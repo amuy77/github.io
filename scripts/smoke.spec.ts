@@ -2,6 +2,7 @@ import { test, expect, type Locator, type Page, type Route } from '@playwright/t
 import { readFileSync } from 'node:fs'
 import qrcode from 'qrcode-generator'
 import { GARDEN_PLANTED, shopGarden } from '../src/features/home/garden'
+import { dayPartOfHour } from '../src/lib/dates'
 import { SHOP_TERRACE_AT } from '../src/features/home/terrace'
 import { TERRACE_LOOK } from '../src/features/home/shop3d/outside'
 import { VOICE_LINES } from '../src/features/home/shop3d/voiceLines'
@@ -639,8 +640,11 @@ test('3D home: sound wakes on the first tap (waves, footsteps, ukulele), follows
   await page.goto('#/')
   await page.waitForFunction(() => (window as unknown as Partial<W>).__lara?.debugState().figure, null, { timeout: 20_000 })
   await page.evaluate(() => { const l = (window as unknown as W).__lara; l.debugSetHour(14); l.debugGoto('mailbox') })
+  // 夜（20〜6 時）は虫の声が重なる。夜かどうかは、いまの本当の時刻で決まる（debugSetHour は LaRa の過ごし方だけを変える）。
+  // GitHub の機械は UTC なので、日本の朝〜昼すぎに走ると「夜」になる。どちらの時間に走っても、時計のとおりであることを確かめる
+  const night = async () => dayPartOfHour(await page.evaluate(() => new Date().getHours())) === 'night'
   // 画面に触れるまでは、音の出口を作らない（ブラウザの決まり。電池も使わない）
-  expect(await snd()).toMatchObject({ enabled: true, active: true, state: 'none', ambient: false, want: { outside: 0, night: false } })
+  expect(await snd()).toMatchObject({ enabled: true, active: true, state: 'none', ambient: false, want: { outside: 0, night: await night() } })
   // 最初のタップ（家具）で目を覚まし、そのタップの音から鳴る。お店の中では、波が遠くにかすかに
   const clips = await page.evaluate(() => (window as unknown as W).__lara.debugHotspotScreenPos('clips'))
   await page.mouse.click(clips!.x, clips!.y)
@@ -658,7 +662,7 @@ test('3D home: sound wakes on the first tap (waves, footsteps, ukulele), follows
   const out = await snd()
   expect(out.counts.step, 'footsteps on the way to the door').toBeGreaterThan(3)
   expect(out.counts.shell, 'the walls and roof pop up once').toBe(1)
-  expect(out.want).toEqual({ outside: 1, night: false, rain: 0 })
+  expect(out.want).toEqual({ outside: 1, night: await night(), rain: 0 })
   // 設定へ移ると（ホームを離れると）、波は止まり、音の出口も休む
   await page.getByRole('link', { name: '設定', exact: true }).click()
   await expect(page).toHaveURL(/#\/settings$/)
