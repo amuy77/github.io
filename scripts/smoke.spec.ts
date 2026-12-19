@@ -279,6 +279,38 @@ test('3D home: LaRa plays with the balance ball (bounce, belly, balance, roll)',
   expect(errors, errors.join('\n')).toEqual([])
 })
 
+test('3D home: LaRa goes out the door, walks where you tap outside, and comes back', async ({ page }, info) => {
+  test.setTimeout(150_000)
+  type S = { figure: boolean; area: string; resident: [number, number, number] | null; out: { dest: [number, number] | null; spot: string | null } }
+  type W = { __lara: { debugState(): S; debugSetHour(h: number | null): void; debugGoto(a: string | null): void; debugOutsideScreenPos(x: number, z: number): { x: number; y: number } } }
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const state = () => page.evaluate(() => (window as unknown as W).__lara.debugState())
+  await stubSupabase(page)
+  await page.goto('#/')
+  await page.waitForFunction(() => (window as unknown as Partial<W>).__lara?.debugState().figure, null, { timeout: 20_000 })
+  // 昼にして、届いている郵便を先に見せておく（見ていないと、外へ出てもすぐ郵便受けへ呼び戻される）
+  await page.evaluate(() => { const l = (window as unknown as W).__lara; l.debugSetHour(14); l.debugGoto('mailbox') })
+  await page.getByRole('button', { name: 'お店の外へ' }).click()
+  // 玄関マットまで歩いて、ドアから外へ
+  await page.waitForFunction(() => (window as unknown as W).__lara.debugState().area === 'outside', null, { timeout: 45_000 })
+  expect((await state()).resident![0], 'LaRa is in the outside area').toBeGreaterThan(40)
+  await expect(page.getByRole('button', { name: 'お店にもどる' })).toBeVisible()
+  await page.waitForTimeout(1500)
+  await page.screenshot({ path: `screenshots/${info.project.name}-outside.png` })
+  // 地面をタップすると、そこへ歩いていく
+  const pos = await page.evaluate(() => (window as unknown as W).__lara.debugOutsideScreenPos(-2.6, -0.6))
+  await page.mouse.click(pos.x, pos.y)
+  await expect.poll(async () => { const d = (await state()).out.dest; return d ? Math.hypot(d[0] + 2.6, d[1] + 0.6) : 99 }, { timeout: 5_000 }).toBeLessThan(0.6)
+  await page.waitForTimeout(2500)
+  await page.screenshot({ path: `screenshots/${info.project.name}-outside-walk.png` })
+  // 「おみせ」でドアまで歩いて、お店の中へ戻る
+  await page.getByRole('button', { name: 'お店にもどる' }).click()
+  await page.waitForFunction(() => (window as unknown as W).__lara.debugState().area === 'inside', null, { timeout: 45_000 })
+  await expect(page.getByRole('button', { name: 'お店の外へ' })).toBeVisible()
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
 test('3D home: LaRa wears each princess dress when it is fixed in settings', async ({ page }, info) => {
   test.setTimeout(120_000)
   const errors: string[] = []

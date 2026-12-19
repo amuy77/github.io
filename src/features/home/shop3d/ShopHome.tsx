@@ -6,7 +6,7 @@ import { AgendaChip } from '@/features/planner/AgendaChip'
 import { cx } from '@/lib/cx'
 import { useNavigate } from 'react-router'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { ShopScene, type FriendEvent, type Hotspot } from './shopScene'
+import { ShopScene, type FriendEvent, type Hotspot, type ShopArea } from './shopScene'
 import { eventLine, greetLine, monologue, tapLine, type Say, type VoiceCtx } from './laraVoice'
 import { paths } from '@/app/routes'
 import { IconX } from '@/components/ui/icons'
@@ -25,7 +25,7 @@ import { noteOutfit, noteSaying } from '@/features/home/album'
 import { TreasureSpot } from '@/features/home/TreasureSpot'
 import { FRIENDS, VISIT_CHANCE, getCharacter, markVisited, planVisit, takeFriendCall, type CharacterDef, type CharacterId } from '@/characters'
 
-type Place = Exclude<Hotspot, 'resident' | 'friend'>
+type Place = Exclude<Hotspot, 'resident' | 'friend' | 'door'>
 const HOT: Record<Place, { em: string; name: string; sub: string; to: string }> = {
   clips: { em: '📌', name: 'ネタ帳', sub: '気になったお店・SNS・ワインやビールのメモ', to: paths.clips },
   recipes: { em: '📖', name: 'レシピ', sub: 'ジャンル別のレシピカード', to: paths.recipes },
@@ -56,6 +56,8 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
   const badgeRef = useRef<HTMLDivElement>(null)
   const sceneRef = useRef<ShopScene | null>(null)
   const [picked, setPicked] = useState<Place | null>(null)
+  /** LaRa がお店の中にいるか外にいるか（「そと / おみせ」のボタン） */
+  const [area, setArea] = useState<ShopArea>('inside')
   const [bubble, setBubble] = useState<{ text: string; x: number; y: number } | null>(null)
   // 遊びに来た友達（LuRu など）と、その吹き出し
   const [friendBubble, setFriendBubble] = useState<{ text: string; x: number; y: number } | null>(null)
@@ -124,9 +126,12 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
           if (lines && !talkingRef.current) friendRefs.current.duet(scene, [{ who: 'friend', say: pickLine(lines.tap) }])
           return
         }
+        // 外のお店のドア: LaRa にお店へ戻ってもらう
+        if (h === 'door') { scene.goInside(); return }
         if (talkingRef.current) stopTalkRef.current()
         setPicked(h)
       },
+      onArea: (a) => { setArea(a); if (a === 'outside' || a === 'going-out') setPicked(null) },
       onFriend: (e) => friendRefs.current.onEvent(scene, e),
       onContextLost: () => onContextLostRef.current?.(),
       // くしゃみ・つまずく・寝落ちから起きる・本を見つけた・カモメ・流れ星 などの直後に、ときどきひとこと
@@ -136,6 +141,7 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
         if (l) say(scene, l)
       },
     })
+    setArea('inside')
     scene.setMode(partRef.current)
     scene.setResidentOutfit(outfitRef.current)
     scene.setResident(true)
@@ -432,7 +438,16 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
         {talking ? <TalkBar talk={talk} onClose={stopTalk} /> : (
           // ふだんは「聞く」と「今日を記録」だけ。それぞれ別のボタンで（予定は LaRa が口で言う）
           <div className="flex items-end justify-between gap-3">
-            <TalkButton onClick={startTalk} dot={answers > 0} floating />
+            <div className="flex items-end gap-2">
+              <TalkButton onClick={startTalk} dot={answers > 0} floating />
+              {/* お店の外へ / お店にもどる（LaRa が玄関まで歩いて、ドアから出入りする） */}
+              <button type="button" disabled={area === 'going-out' || area === 'going-in'}
+                aria-label={area === 'outside' || area === 'going-in' ? 'お店にもどる' : 'お店の外へ'}
+                className="flex h-11 shrink-0 items-center gap-1 rounded-chip border border-line bg-paper/95 px-3.5 text-[14px] font-bold shadow-card backdrop-blur disabled:opacity-60"
+                onClick={() => { const sc = sceneRef.current; if (!sc) return; if (area === 'outside') sc.goInside(); else sc.goOutside() }}>
+                {area === 'outside' ? '🏠 おみせ' : area === 'inside' ? '🌴 そと' : '…'}
+              </button>
+            </div>
             <button type="button" className="h-11 shrink-0 rounded-chip bg-green-600 px-4 text-[14px] font-bold text-white shadow-card" onClick={() => nav(paths.menuDay(today()))}>今日を記録</button>
           </div>
         )}

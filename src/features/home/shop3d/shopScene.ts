@@ -3,7 +3,9 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { DayPart } from '@/lib/dates'
 import { BALL_R, buildBalanceBall, buildLaraFigure, type FigureKind, type LaraFigure, type LaraOutfit, type LaraPose, type LaraProp } from './laraFigure'
 
-export type Hotspot = 'clips' | 'recipes' | 'menu' | 'inbox' | 'add' | 'resident' | 'friend'
+export type Hotspot = 'clips' | 'recipes' | 'menu' | 'inbox' | 'add' | 'resident' | 'friend' | 'door'
+/** LaRa のいる場所（お店の中 / 外）と、ドアを出入りしている途中 */
+export type ShopArea = 'inside' | 'outside' | 'going-out' | 'going-in'
 export interface ShopCounts { books: number; cards: number; leaves: number; chalk: number; inbox: number; decor?: number }
 export interface ShopSceneOptions {
   onTap: (h: Hotspot) => void
@@ -19,6 +21,8 @@ export interface ShopSceneOptions {
   onContextLost?: () => void
   /** ブランド素材（無ければ文字看板だけ） */
   assets?: { wordmark?: string; poster?: string }
+  /** LaRa がお店の外へ出た・中へ戻った（出入りの途中も知らせる）。「そと / おみせ」のボタンの表示に使う */
+  onArea?: (a: ShopArea) => void
 }
 export type ResidentMood = 'idle' | 'worried'
 /** 友達の出来事。arrive: 来た / prank: LaRa を驚かせた（LaRa も驚く） / oops: 自分がころんだ / idle: 遊んでいる合間 / leave: 帰りはじめた / gone: いなくなった */
@@ -47,7 +51,14 @@ const C = {
   cushionA: 0xe8dcc6, cushionB: 0xf3e9d8, rattan: 0xcaa46a, rattanD: 0xa9834f,
   leaf: 0x4f8f5a, leafD: 0x2f6440, monstera: 0x5aa064, monsteraD: 0x3f8752, palm: 0x6aa25a, banana: 0x7cb65e, pothos: 0x8cc06a, succulent: 0x8fb9a0,
   cork: 0xd6b48c, chalk: 0x223a36,
+  // お店の外: 草地・屋根・土・ぬれた砂・浅い海・ヤシの幹・岩
+  grass: 0xa5cf7f, grassD: 0x8bbd68, roof: 0x6fb7b0, roofD: 0x579f98, soil: 0x7a5638, wetSand: 0xd8c08e, shallow: 0x84cbd2,
+  trunk: 0xa88a62, rock: 0xaaa59c, tomato: 0xe2563e, stone: 0xd9d2c4,
 }
+/** お店の外の空の色（遠くは霧でこの色に溶ける） */
+const OUT_SKY: Record<DayPart, number> = { morning: 0xf4e7d6, day: 0xdcefef, evening: 0xf0cdb0, night: 0x1b2332 }
+/** 外でのカメラの向き（少し右から。ドラッグで左右に回せる） */
+const OUT_YAW = 0.3
 
 type MatOpts = { rough?: number; metal?: number; flat?: boolean; alpha?: number; emissive?: number; ei?: number; double?: boolean }
 type PlaceOpts = MatOpts & { ry?: number; rx?: number; rz?: number; seg?: number; sx?: number; sy?: number; sz?: number }
@@ -64,6 +75,7 @@ function makeRand(seed: number) {
   return () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646 }
 }
 
+import { OUT_ORIGIN, FIELD, SAND_Z, SHORE_Z, CAFE, DOOR_X, DOOR_SPOT, MAILBOX, SIGNBOARD, DECK, TABLE, CHAIR, CHAIR2, SEAT_TOP, BED, PALMS, UMBRELLA, TOWEL, ROCKS, OUT_SPOTS, OUT_PLAN, STROLL_POINTS, findOutsidePath, groundY, nearestFree, type OutSpot } from './outside'
 import { lifePart, NODES, SPOTS, SEATED_POSES, WANDER, PLAN, shortestPath, pathLength, BALL_X, BALL_Z, BALL_FACE, type ResidentActivity, type ResidentEvent, type LifePart, type Spot } from './shopLayout'
 // 住人の行動・通り道・時間割は shopLayout.ts。セリフ側（laraVoice）はここから型を取るので再エクスポート
 export type { ResidentActivity, ResidentEvent, LifePart }
@@ -194,6 +206,39 @@ export class ShopScene {
   private lastShadowAt = -1
   private lostTimer = 0
 
+  // ---------- お店の外 ----------
+  /** LaRa がいる場所。外へ出ると画面ごと外のエリアへ切り替わる（お店の中は隠す） */
+  private area: 'inside' | 'outside' = 'inside'
+  private roomGroup: THREE.Group | null = null
+  private outside: THREE.Group | null = null
+  /** タップして歩かせる地面（草地・砂浜・デッキ） */
+  private outGround: THREE.Object3D[] = []
+  /** 波打ちぎわの泡（寄せては返す）と、海のきらめき */
+  private outFoam: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshStandardMaterial>[] = []
+  private outGlints: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>[] = []
+  private outBadgeAnchor = new THREE.Object3D()
+  /** 外のお店の窓（夜は明かりが灯る）と、ドアの横のランプの光 */
+  private outWindowMat = new THREE.MeshStandardMaterial({ color: 0xcfe6ea, emissive: 0xffc977, emissiveIntensity: 0, roughness: 0.3 })
+  private outLamp = new THREE.PointLight(0xffc97a, 0, 8, 2)
+  /** タップした場所の目印（白い輪がふわっと消える） */
+  private tapMarker: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial> | null = null
+  private tapMarkerT = 9
+  /** ドアの出入り（画面を一瞬うすくして切り替える）。at の時刻に切り替わる */
+  private trans: { dir: 'out' | 'in'; at: number } | null = null
+  /**
+   * 外での過ごし方: spot = 今していること（null は歩いているだけ）、path = 曲がり角の点（外のエリアの中の座標）、
+   * left = あといくつしたら帰るか、home = 帰る途中、seat = 最後に上がる座面
+   */
+  private out: { spot: OutSpot | null; path: [number, number][]; left: number; home: boolean; seat: THREE.Vector3 | null; dest: [number, number] | null } = { spot: null, path: [], left: 0, home: false, seat: null, dest: null }
+  /** 外にいる間に友達が来たら、LaRa が戻ってから呼ぶ */
+  private pendingFriend: { kind: FigureKind; stay?: number } | null = null
+  /** 外へ出る前のカメラの向き（戻ったら元に） */
+  private insideYaw = 0.62
+  /** 看板の絵（外のお店の看板にも使う） */
+  private signTex: THREE.CanvasTexture | null = null
+  /** 影を描く範囲の中心（外では LaRa について動く） */
+  private sunBase = new THREE.Vector3()
+
   constructor(private container: HTMLElement, private opts: ShopSceneOptions) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'default' })
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75))
@@ -220,6 +265,7 @@ export class ShopScene {
     this.sun = new THREE.DirectionalLight(0xffffff, 1.6)
     this.lampLight = new THREE.PointLight(0xffc97a, 0, 6, 2)
     this.buildRoom()
+    this.buildOutside()
     this.buildLights()
     this.buildEmote()
     this.setMode('day')
@@ -254,7 +300,10 @@ export class ShopScene {
     this.lampLight.intensity = d.lamp
     this.pendantMat.emissiveIntensity = d.lamp > 0 ? 1.4 : 0
     this.festoonMat.emissiveIntensity = d.garland
+    this.outWindowMat.emissiveIntensity = d.lamp > 0 ? 1.1 : 0
+    this.outLamp.intensity = d.lamp * 1.2
     this.drawSea(m, this.lastT)
+    this.applyAreaLook()
     this.renderer.toneMappingExposure = d.exp
     this.updateResidentState()
     this.invalidate()
@@ -262,6 +311,7 @@ export class ShopScene {
 
   /** LaRa の 3D フィギュアをお店に住まわせる。false で撤去 */
   setResident(enabled: boolean) {
+    if (this.area !== 'inside' || this.trans) this.showInside()
     if (this.resident) { this.scene.remove(this.resident); this.hotspots = this.hotspots.filter((h) => h !== this.resident); this.figure?.dispose(); this.resident = null; this.figure = null }
     if (this.ukeDecor) this.ukeDecor.visible = true
     if (this.ballDecor) this.ballDecor.visible = true
@@ -287,7 +337,7 @@ export class ShopScene {
   /** 今の様子（ひとりごとのセリフと、しゃべってよいかの判断に使う） */
   residentStatus() {
     const spot = SPOTS[this.residentState], arrived = this.arrivedAt >= 0, waking = this.react?.pose === 'wake'
-    return { activity: this.residentState, arrived, sleeping: arrived && !!spot.sleeping && !waking, waking, life: lifePart(this.hourNow()), hour: this.hourNow() }
+    return { activity: this.residentState, arrived, sleeping: arrived && !!spot.sleeping && !waking, waking, life: lifePart(this.hourNow()), hour: this.hourNow(), out: this.area === 'outside' ? this.out.spot?.id ?? null : null }
   }
   /** 話しかけられている間: その場で立ち止まってこっちを向く（寝ていたら起きる）。終わったら元の行動に戻る */
   setListening(on: boolean) {
@@ -344,7 +394,7 @@ export class ShopScene {
   }
 
   /** デバッグ用の状態 */
-  debugState() { return { lively: this.lively, resident: this.resident ? this.resident.position.toArray() : null, state: this.residentState, arrived: this.arrivedAt >= 0, path: this.residentNodes, target: this.residentTarget.toArray(), counts: this.counts, mode: this.mode, figure: !!this.figure, outfit: this.residentOutfit, life: lifePart(this.hourNow()), mailSeen: this.mailSeen, forced: this.forcedActivity(), gesture: this.gesture?.pose ?? null, listening: this.listening, radius: this.radius, roomBox: [this.roomBox.min.toArray(), this.roomBox.max.toArray()], friend: this.friend ? { kind: this.friend.kind, phase: this.friend.phase, at: this.friend.at } : null, ballDecor: this.ballDecor?.visible ?? null, season: this.season, decor: this.decorTiers.filter((o) => o.visible).length } }
+  debugState() { return { lively: this.lively, resident: this.resident ? this.resident.position.toArray() : null, state: this.residentState, arrived: this.arrivedAt >= 0, path: this.residentNodes, target: this.residentTarget.toArray(), counts: this.counts, mode: this.mode, figure: !!this.figure, outfit: this.residentOutfit, life: lifePart(this.hourNow()), mailSeen: this.mailSeen, forced: this.forcedActivity(), gesture: this.gesture?.pose ?? null, listening: this.listening, radius: this.radius, roomBox: [this.roomBox.min.toArray(), this.roomBox.max.toArray()], friend: this.friend ? { kind: this.friend.kind, phase: this.friend.phase, at: this.friend.at } : null, ballDecor: this.ballDecor?.visible ?? null, season: this.season, decor: this.decorTiers.filter((o) => o.visible).length, area: this.currentArea(), out: { spot: this.out.spot?.id ?? null, dest: this.out.dest, left: this.out.left, home: this.out.home } } }
   /** デバッグ用: 時刻を固定する（null で今の時刻に戻す） */
   debugSetHour(h: number | null) { this.hourOverride = h; this.updateResidentState(); this.drawSea(this.mode, this.lastT) }
   /** デバッグ用: 今の場所での時間を飛ばして、次の行動を選ばせる（優先の行動があるときは何もしない） */
@@ -386,6 +436,9 @@ export class ShopScene {
   /** 友達を呼ぶ（kind は laraFigure.ts の体の種類）。もう誰か来ていれば何もしない。stay 秒たったら帰る */
   visitFriend(kind: FigureKind, stay = 100 + Math.random() * 60) {
     if (this.friend || !this.resident) return
+    // 外にいる（出入りの途中も）ときは、LaRa がお店に戻ってから来てもらう。出かけようとしていたら、やめて迎える
+    if (this.area === 'outside' || this.trans) { this.pendingFriend = { kind, stay }; if (this.area === 'outside') this.goInside(); return }
+    if (this.residentState === 'outside') this.goTo(this.baseActivity())
     const fig = buildLaraFigure(kind)
     const g = fig.group
     g.userData.hot = 'friend'
@@ -601,7 +654,7 @@ export class ShopScene {
    */
   private buildRoom() {
     const rand = makeRand(42)
-    const room = new THREE.Group(); this.scene.add(room)
+    const room = new THREE.Group(); this.scene.add(room); this.roomGroup = room
     // S: 動かない飾り（最後にまとめる）。タップできる家具・数で増える物・光り方が変わる物は room に直接置く
     const S = new THREE.Group(); room.add(S)
     const { box, cyl, sph } = { box: this.box.bind(this), cyl: this.cyl.bind(this), sph: this.sph.bind(this) }
@@ -1111,6 +1164,197 @@ export class ShopScene {
     this.seaTex.needsUpdate = true
   }
 
+  /**
+   * お店の外: お店の外観（白い板張りの壁・ミントの屋根・看板・ドア・窓）、右にテラス（ウッドデッキ・テーブル・パラソル・椅子）、
+   * 左手前に花壇、手前に草地から砂浜と海。間取りの数字は outside.ts（歩く道と同じ数字を使う）。
+   * お店の中とは離れた場所（OUT_ORIGIN）に置き、ふだんは隠しておく。動かない物は最後にまとめて軽くする
+   */
+  private buildOutside() {
+    const rand = makeRand(7)
+    const out = new THREE.Group(); out.position.set(...OUT_ORIGIN); out.visible = false; this.scene.add(out); this.outside = out
+    const S = new THREE.Group(); out.add(S)
+    const { box, cyl, sph } = { box: this.box.bind(this), cyl: this.cyl.bind(this), sph: this.sph.bind(this) }
+    const flat = (m: THREE.Mesh) => { m.castShadow = false; return m }
+
+    // ---------- 地面: 奥は草地、手前は砂浜。端が見えないよう広く敷く（タップして歩かせる地面なので、まとめない） ----------
+    const grass = flat(box(out, 90, 0.2, 40, C.grass, 0, -0.1, SAND_Z - 20, { rough: 1 }))
+    // 砂浜は波打ちぎわの少し先まで（その先は海の面が見える）
+    const sandD = SHORE_Z + 0.35 - SAND_Z
+    const sand = flat(box(out, 90, 0.2, sandD, C.sand, 0, -0.1, SAND_Z + sandD / 2, { rough: 1 }))
+    this.outGround.push(grass, sand)
+    // 草地と砂浜の境目をやわらかく（砂のまだら）・草の濃いところ・小さな草の房
+    for (let i = 0; i < 26; i++) flat(cyl(S, 0.3 + rand() * 0.5, 0.3 + rand() * 0.5, 0.01, C.sand, -9 + rand() * 18, 0.004, SAND_Z - 0.2 + rand() * 0.5, { seg: 12 }))
+    for (let i = 0; i < 30; i++) flat(cyl(S, 0.4 + rand() * 0.7, 0.4 + rand() * 0.7, 0.01, C.grassD, -9 + rand() * 18, 0.003, -6 + rand() * 7.6, { seg: 12 }))
+    for (let i = 0; i < 70; i++) {
+      const x = -9 + rand() * 18, z = -6.5 + rand() * 8.4
+      if (Math.abs(x - DOOR_X) < 0.8 && z > CAFE.z1 && z < SAND_Z) continue
+      this.place(S, new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.16, 4), this.M(C.grassD)), x, 0.08, z, { ry: rand() * 3 })
+    }
+    // 草地の小さな花（白・黄・コーラル）
+    for (let i = 0; i < 22; i++) sph(S, 0.035, [C.white, C.mustard, C.coral][i % 3], -8.5 + rand() * 17, 0.05, -5.5 + rand() * 7, { seg: 5 })
+    // ぬれた砂・浅い海・海（遠くは霧に溶ける）
+    flat(box(S, 90, 0.02, 0.7, C.wetSand, 0, 0.005, SHORE_Z - 0.25))
+    const shallow = new THREE.Mesh(new THREE.PlaneGeometry(90, 1.6), this.M(C.shallow, { rough: 0.3 })); shallow.rotation.x = -Math.PI / 2; shallow.position.set(0, -0.01, SHORE_Z + 0.8); out.add(shallow)
+    const sea = new THREE.Mesh(new THREE.PlaneGeometry(90, 60), this.M(C.sea, { rough: 0.25 })); sea.rotation.x = -Math.PI / 2; sea.position.set(0, -0.03, SHORE_Z + 30); sea.receiveShadow = true; out.add(sea)
+    this.outGround.push(shallow, sea)   // 海をタップしても、波打ちぎわまで行く
+    // 寄せては返す泡（2 本）と、海のきらめき
+    for (let i = 0; i < 2; i++) {
+      const foam = new THREE.Mesh(new THREE.PlaneGeometry(90, 0.16), new THREE.MeshStandardMaterial({ color: C.surf, transparent: true, opacity: 0.8, roughness: 0.6 }))
+      foam.rotation.x = -Math.PI / 2; foam.position.set(0, 0.01 - i * 0.004, SHORE_Z + 0.05 + i * 0.5); foam.userData.base = foam.position.z; foam.userData.ph = i * 2.1
+      out.add(foam); this.outFoam.push(foam)
+    }
+    for (let i = 0; i < 14; i++) {
+      const gl = new THREE.Mesh(new THREE.PlaneGeometry(0.5 + rand() * 0.6, 0.05), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0 }))
+      gl.rotation.x = -Math.PI / 2; gl.position.set(-10 + rand() * 20, 0.0, SHORE_Z + 2 + rand() * 9); gl.userData.ph = rand() * 6; out.add(gl); this.outGlints.push(gl)
+    }
+    // 飛び石: ドアの前から砂浜へ
+    for (let i = 0; i < 9; i++) {
+      const k = i / 8, x = DOOR_X + 0.6 + k * 3.2 + Math.sin(k * 3) * 0.4, z = CAFE.z1 + 1.2 + k * (SAND_Z - CAFE.z1 - 1.0)
+      flat(cyl(S, 0.26, 0.28, 0.04, C.stone, x, 0.02, z, { seg: 9, sx: 1.2 }))
+    }
+
+    // ---------- お店の外観 ----------
+    const w = CAFE.x1 - CAFE.x0, d = CAFE.z1 - CAFE.z0, mx = (CAFE.x0 + CAFE.x1) / 2, mz = (CAFE.z0 + CAFE.z1) / 2
+    const base = 0.24, top = base + CAFE.wallH
+    box(S, w + 0.24, base, d + 0.24, C.concreteD, mx, base / 2, mz)
+    box(S, w, CAFE.wallH, d, C.wall, mx, base + CAFE.wallH / 2, mz)
+    // 正面の羽目板の線と、角の柱
+    for (let i = 0; i < 11; i++) box(S, w, 0.014, 0.014, C.plank, mx, base + 0.22 + i * 0.22, CAFE.z1 + 0.008).castShadow = false
+    for (const x of [CAFE.x0, CAFE.x1]) box(S, 0.14, CAFE.wallH, 0.14, C.whiteWood, x, base + CAFE.wallH / 2, CAFE.z1)
+    // 屋根: 切妻（前後に傾いた 2 枚）。妻壁は壁の色、棟に細い丸太
+    const over = 0.4, rh = 1.25, run = d / 2 + over, len = Math.hypot(run, rh), ang = Math.atan2(rh, run)
+    const gable = new THREE.Shape(); gable.moveTo(-d / 2, 0); gable.lineTo(d / 2, 0); gable.lineTo(0, rh * (d / 2) / run); gable.closePath()
+    for (const x of [CAFE.x0 + 0.01, CAFE.x1 - 0.01]) {
+      const gm = new THREE.Mesh(new THREE.ShapeGeometry(gable), this.M(C.wall, { double: true }))
+      gm.rotation.y = Math.PI / 2; gm.position.set(x, top, mz); gm.castShadow = true; S.add(gm)
+    }
+    for (const sgn of [1, -1]) {
+      const pl = box(S, w + 2 * over, 0.12, len, sgn > 0 ? C.roof : C.roofD, mx, top + rh / 2, mz + sgn * run / 2, { rx: sgn * ang })
+      pl.castShadow = true
+    }
+    cyl(S, 0.08, 0.08, w + 2 * over + 0.1, C.roofD, mx, top + rh + 0.03, mz, { rz: Math.PI / 2, seg: 10 })
+    // 看板（お店の中の看板と同じ絵）
+    if (this.signTex) {
+      const frame = this.M(C.whiteWood), face = new THREE.MeshStandardMaterial({ map: this.signTex, roughness: 0.85 })
+      const sign = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.6, 0.07), [frame, frame, frame, frame, face, frame])
+      sign.position.set(mx + 0.9, top - 0.42, CAFE.z1 + 0.05); sign.castShadow = true; out.add(sign)
+    }
+    // ドア（タップすると LaRa がお店に戻る）: 濃い木の扉・丸窓・取っ手・ストライプの日よけ
+    const door = this.hot('door'); out.add(door); door.position.set(DOOR_X, 0, CAFE.z1)   // 拡大・はねるのは扉の真ん中を中心に
+    box(door, 0.96, 1.78, 0.08, C.woodDD, 0, base + 0.89, 0.04)
+    box(door, 1.1, 0.08, 0.1, C.whiteWood, 0, base + 1.82, 0.05)
+    for (const sgn of [-1, 1]) box(door, 0.08, 1.82, 0.1, C.whiteWood, sgn * 0.53, base + 0.91, 0.05)
+    this.place(door, new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.04, 16), this.outWindowMat), 0, base + 1.35, 0.09, { rx: Math.PI / 2 })
+    sph(door, 0.045, C.mustard, 0.32, base + 0.9, 0.11, { seg: 8 })
+    for (let i = 0; i < 6; i++) box(door, 0.24, 0.04, 0.62, i % 2 ? C.white : C.coral, -0.6 + i * 0.24, base + 2.08, 0.3, { rx: 0.42 })
+    this.finishHot(door)
+    // 窓（ドアの左右）: 夜は明かりが灯る。窓の下に花の箱
+    for (const x of [CAFE.x0 + 0.95, DOOR_X + 1.55]) {
+      this.place(out, new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.8, 0.04), this.outWindowMat), x, base + 1.35, CAFE.z1 + 0.02, {})
+      box(S, 1.12, 0.07, 0.08, C.whiteWood, x, base + 1.78, CAFE.z1 + 0.05); box(S, 1.12, 0.07, 0.12, C.whiteWood, x, base + 0.92, CAFE.z1 + 0.06)
+      box(S, 0.06, 0.8, 0.07, C.whiteWood, x, base + 1.35, CAFE.z1 + 0.05)
+      box(S, 1.0, 0.18, 0.22, C.oakD, x, base + 0.8, CAFE.z1 + 0.16)
+      for (let k = 0; k < 4; k++) this.hibiscus(S, x - 0.36 + k * 0.24, base + 0.95, CAFE.z1 + 0.2, k % 2 ? C.hibiscus : C.hibiscusB, 0.07)
+    }
+    // ドアの横のランプ（夕方・夜に灯る。光も足す）
+    for (const sgn of [-1, 1]) {
+      box(S, 0.06, 0.06, 0.16, C.woodDD, DOOR_X + sgn * 0.78, base + 1.62, CAFE.z1 + 0.08)
+      this.place(out, new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), this.festoonMat), DOOR_X + sgn * 0.78, base + 1.52, CAFE.z1 + 0.18, {})
+    }
+    this.outLamp.position.set(DOOR_X, base + 1.6, CAFE.z1 + 0.8); out.add(this.outLamp)
+    // ドアの両脇の鉢植え・玄関マット・郵便受け（タップでトレイ）・黒板の立て看板
+    this.basket(S, DOOR_X - 1.0, CAFE.z1 + 0.35, 0.2, 0.34); sph(S, 0.28, C.monstera, DOOR_X - 1.0, 0.62, CAFE.z1 + 0.35, { seg: 8, sy: 0.9 })
+    this.basket(S, DOOR_X + 1.0, CAFE.z1 + 0.35, 0.2, 0.34); sph(S, 0.26, C.palm, DOOR_X + 1.0, 0.6, CAFE.z1 + 0.35, { seg: 8, sy: 1.1 })
+    flat(box(S, 1.0, 0.03, 0.55, C.jute, DOOR_X, 0.02, CAFE.z1 + 0.45, { rough: 1 }))
+    const mailbox = this.hot('inbox'); out.add(mailbox); mailbox.position.set(MAILBOX[0], 0, MAILBOX[1])
+    cyl(mailbox, 0.04, 0.04, 0.9, C.woodDD, 0, 0.45, 0, { seg: 8 })
+    box(mailbox, 0.42, 0.3, 0.3, C.mint, 0, 1.0, 0); cyl(mailbox, 0.15, 0.15, 0.42, C.mint, 0, 1.15, 0, { rz: Math.PI / 2, seg: 14 })
+    box(mailbox, 0.05, 0.16, 0.02, C.coral, 0.23, 1.12, 0.06)
+    this.outBadgeAnchor.position.set(0, 1.55, 0); mailbox.add(this.outBadgeAnchor)
+    this.finishHot(mailbox)
+    const sb = new THREE.Group(); S.add(sb); sb.position.set(SIGNBOARD[0], 0, SIGNBOARD[1]); sb.rotation.y = -0.5
+    for (const sgn of [-1, 1]) { box(sb, 0.5, 0.72, 0.04, C.oakD, 0, 0.38, sgn * 0.13, { rx: -sgn * 0.18 }); box(sb, 0.42, 0.56, 0.01, C.chalk, 0, 0.4, sgn * 0.155, { rx: -sgn * 0.18 }) }
+    for (let i = 0; i < 3; i++) box(sb, 0.26 - i * 0.05, 0.02, 0.005, C.white, -0.02, 0.55 - i * 0.12, 0.165, { rx: -0.18 })
+
+    // ---------- テラス: ウッドデッキ・テーブル・パラソル・椅子 2 脚・電球のガーランド ----------
+    const dw = DECK.x1 - DECK.x0, dd = DECK.z1 - DECK.z0, dmx = (DECK.x0 + DECK.x1) / 2, dmz = (DECK.z0 + DECK.z1) / 2
+    const deck = flat(box(out, dw, DECK.h, dd, C.oak, dmx, DECK.h / 2, dmz)); deck.receiveShadow = true; this.outGround.push(deck)
+    for (let i = 1; i < Math.floor(dw / 0.3); i++) flat(box(S, 0.014, 0.004, dd, C.oakLine, DECK.x0 + i * 0.3, DECK.h + 0.002, dmz))
+    cyl(S, 0.44, 0.44, 0.04, C.whiteWood, TABLE[0], DECK.h + 0.66, TABLE[1], { seg: 20 }); cyl(S, 0.04, 0.06, 0.64, C.woodDD, TABLE[0], DECK.h + 0.33, TABLE[1], { seg: 8 })
+    cyl(S, 0.025, 0.025, 1.6, C.woodDD, TABLE[0], DECK.h + 1.2, TABLE[1], { seg: 6 })
+    this.place(S, new THREE.Mesh(new THREE.ConeGeometry(1.05, 0.42, 10, 1, true), this.M(C.coral, { double: true })), TABLE[0], DECK.h + 1.92, TABLE[1], {})
+    this.place(S, new THREE.Mesh(new THREE.ConeGeometry(0.5, 0.2, 10, 1, true), this.M(C.white, { double: true })), TABLE[0], DECK.h + 2.03, TABLE[1], {})
+    cyl(S, 0.12, 0.1, 0.09, C.white, TABLE[0] + 0.12, DECK.h + 0.72, TABLE[1] - 0.1, { seg: 10 })
+    for (const [x, z, ry] of [[CHAIR[0], CHAIR[1], Math.PI / 2], [CHAIR2[0], CHAIR2[1], -Math.PI / 2]] as const) {
+      const ch = new THREE.Group(); S.add(ch); ch.position.set(x, DECK.h, z); ch.rotation.y = ry
+      cyl(ch, 0.22, 0.2, 0.06, C.cushionB, 0, SEAT_TOP - DECK.h - 0.03, 0, { seg: 14 })
+      cyl(ch, 0.19, 0.17, SEAT_TOP - DECK.h - 0.06, C.rattan, 0, (SEAT_TOP - DECK.h - 0.06) / 2, 0, { seg: 12, rough: 1 })
+      box(ch, 0.42, 0.42, 0.06, C.rattan, 0, SEAT_TOP - DECK.h + 0.2, -0.2, { rx: -0.12 })
+    }
+    // ガーランド: デッキの奥の 2 本の柱の間に電球（夕方・夜に灯る）
+    const p1 = new THREE.Vector3(DECK.x0 + 0.2, 2.3, DECK.z0 + 0.2), p2 = new THREE.Vector3(DECK.x1 - 0.2, 2.3, DECK.z0 + 0.2)
+    for (const pp of [p1, p2]) cyl(S, 0.05, 0.05, 2.3, C.woodDD, pp.x, 1.15, pp.z, { seg: 8 })
+    const sag = new THREE.QuadraticBezierCurve3(p1, new THREE.Vector3((p1.x + p2.x) / 2, 1.8, p1.z), p2)
+    this.place(S, new THREE.Mesh(new THREE.TubeGeometry(sag, 20, 0.008, 4, false), this.M(C.ink)), 0, 0, 0, {})
+    for (let i = 1; i < 10; i++) { const q = sag.getPoint(i / 10); this.place(out, new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), this.festoonMat), q.x, q.y - 0.06, q.z, {}) }
+
+    // ---------- 花壇: 木の枠・土・野菜と花・小さな札 ----------
+    const bw = BED.x1 - BED.x0, bd = BED.z1 - BED.z0, bmx = (BED.x0 + BED.x1) / 2, bmz = (BED.z0 + BED.z1) / 2
+    box(S, bw, BED.h, bd, C.oakD, bmx, BED.h / 2, bmz)
+    flat(box(S, bw - 0.16, 0.04, bd - 0.16, C.soil, bmx, BED.h + 0.01, bmz))
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 6; c++) {
+      const x = BED.x0 + 0.35 + c * ((bw - 0.7) / 5), z = BED.z0 + 0.45 + r * ((bd - 0.9) / 2)
+      if (r === 1) { sph(S, 0.13, C.leaf, x, BED.h + 0.12, z, { seg: 7 }); if (c % 2 === 0) sph(S, 0.055, C.tomato, x + 0.06, BED.h + 0.12, z + 0.08, { seg: 6 }) }
+      else { this.place(S, new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.22, 5), this.M(C.leafD)), x, BED.h + 0.12, z, {}); this.hibiscus(S, x, BED.h + 0.26, z, [C.hibiscus, C.hibiscusB, C.coral, C.mustard][(r + c) % 4], 0.07) }
+    }
+    const tag = box(S, 0.34, 0.2, 0.03, C.whiteWood, BED.x1 - 0.3, BED.h + 0.3, BED.z1 + 0.02); tag.rotation.x = -0.2
+    cyl(S, 0.015, 0.015, 0.4, C.woodDD, BED.x1 - 0.3, BED.h + 0.05, BED.z1 + 0.02, { seg: 4 })
+
+    // ---------- 浜辺: ヤシの木・パラソルとタオル・岩・貝がら・流木 ----------
+    for (const [x, z] of PALMS) {
+      const g = new THREE.Group(); S.add(g); g.position.set(x, 0, z)
+      const lean = (rand() - 0.5) * 0.5, h = 2.6 + rand() * 0.8
+      let px = 0, py = 0
+      for (let i = 0; i < 8; i++) {
+        const nx = px + lean * 0.12 * (i + 1) / 4, ny = py + h / 8
+        const seg = cyl(g, 0.11 - i * 0.006, 0.13 - i * 0.006, h / 8 + 0.02, i % 2 ? C.trunk : C.driftwood, (px + nx) / 2, (py + ny) / 2, 0, { seg: 8 })
+        seg.rotation.z = -lean * 0.12; px = nx; py = ny
+      }
+      const crown = new THREE.Group(); g.add(crown); crown.position.set(px, py, 0); crown.scale.setScalar(2.1)
+      this.palm(crown, new THREE.Vector3(0, 0, 0), 8, 0.55, rand)
+      for (let k = 0; k < 3; k++) sph(g, 0.07, C.woodDD, px + Math.cos(k * 2.1) * 0.1, py - 0.08, Math.sin(k * 2.1) * 0.1, { seg: 6 })
+    }
+    cyl(S, 0.03, 0.03, 2.1, C.whiteWood, UMBRELLA[0], 1.05, UMBRELLA[1], { seg: 6 })
+    this.place(S, new THREE.Mesh(new THREE.ConeGeometry(1.1, 0.45, 12, 1, true), this.M(C.mint, { double: true })), UMBRELLA[0], 2.0, UMBRELLA[1], { rz: 0.12 })
+    this.place(S, new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.19, 12, 1, true), this.M(C.white, { double: true })), UMBRELLA[0] + 0.03, 2.13, UMBRELLA[1], { rz: 0.12 })
+    flat(box(S, 1.3, 0.02, 0.62, C.coral, TOWEL[0], 0.012, TOWEL[1], { ry: 0.1 }))
+    for (const dz of [-0.18, 0.18]) flat(box(S, 1.3, 0.004, 0.08, C.white, TOWEL[0], 0.024, TOWEL[1] + dz, { ry: 0.1 }))
+    for (const [x, z, r] of ROCKS) {
+      const rk = this.place(S, new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), this.M(C.rock, { flat: true })), x, r * 0.35, z, { sy: 0.6, ry: rand() * 3 })
+      rk.castShadow = true
+    }
+    for (let i = 0; i < 18; i++) sph(S, 0.045 + rand() * 0.03, [C.shell, C.coral, C.white][i % 3], -8 + rand() * 16, 0.01, SAND_Z + 0.6 + rand() * (SHORE_Z - SAND_Z - 1.2), { seg: 6, sy: 0.45 })
+    cyl(S, 0.08, 0.1, 1.5, C.driftwood, -4.8, 0.08, 3.9, { rz: Math.PI / 2, ry: 0.4, seg: 7 })
+
+    // ---------- まわり: 奥と左右の生け垣、遠くの木（世界の端を隠す） ----------
+    const bush = (x: number, z: number, r: number) => sph(S, r, rand() < 0.5 ? C.leaf : C.leafD, x, r * 0.6, z, { seg: 8, sy: 0.8 })
+    for (let x = -10; x <= 10; x += 0.9) bush(x + rand() * 0.3, FIELD.z0 - 0.9 - rand() * 0.4, 0.55 + rand() * 0.3)
+    for (let z = FIELD.z0; z <= SAND_Z - 0.4; z += 0.9) { bush(FIELD.x0 - 0.8, z, 0.5 + rand() * 0.3); bush(FIELD.x1 + 0.8, z, 0.5 + rand() * 0.3) }
+    for (let i = 0; i < 16; i++) {
+      const x = -14 + i * 1.9 + rand(), z = -10 - rand() * 3, h = 1.6 + rand() * 1.4
+      cyl(S, 0.12, 0.16, h, C.trunk, x, h / 2, z, { seg: 6 })
+      sph(S, 0.9 + rand() * 0.5, rand() < 0.5 ? C.leaf : C.monsteraD, x, h + 0.5, z, { seg: 8 })
+    }
+
+    // タップした場所の目印
+    const marker = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.24, 24), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false }))
+    marker.rotation.x = -Math.PI / 2; marker.visible = false; out.add(marker); this.tapMarker = marker
+
+    this.mergeStatic(S)
+    this.mergeStatic(mailbox, (o) => o === this.outBadgeAnchor)
+    this.mergeStatic(door)
+  }
+
   /** ハイビスカスの花（5 枚の花びら + 黄色いしべ） */
   private hibiscus(p: THREE.Object3D, x: number, y: number, z: number, color: number, r: number) {
     const f = new THREE.Group(); p.add(f); f.position.set(x, y, z)
@@ -1198,6 +1442,7 @@ export class ShopScene {
     // 壁の看板: クリーム色の板 + ロゴのワードマーク（無ければ文字を描く）
     const canvas = document.createElement('canvas'); canvas.width = 512; canvas.height = 160
     const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace
+    this.signTex = tex
     const draw = () => {
       const g = canvas.getContext('2d')!
       g.fillStyle = '#FBF7F0'; g.fillRect(0, 0, 512, 160)
@@ -1248,7 +1493,7 @@ export class ShopScene {
     this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.camera.near = 1; this.sun.shadow.camera.far = 25
     const sc = this.sun.shadow.camera; sc.left = -6; sc.right = 6; sc.top = 6; sc.bottom = -6
     this.sun.shadow.bias = -0.0008; this.sun.shadow.normalBias = 0.02
-    this.scene.add(this.sun)
+    this.scene.add(this.sun); this.scene.add(this.sun.target)
     const fill = new THREE.DirectionalLight(0xfff1dc, 0.35); fill.position.set(-5, 3, 5); this.scene.add(fill)
   }
 
@@ -1267,6 +1512,8 @@ export class ShopScene {
   private updateResidentState(force = false) {
     if (!this.resident) return
     const want = this.forcedActivity(), s = this.residentState
+    // 外にいる間: 寝る時間や新しい郵便が来たら、お店へ帰る（中に戻ってから、そっちへ行く）
+    if (!force && (this.area === 'outside' || this.trans)) { if (want && this.area === 'outside' && !this.out.home && !this.trans) this.goInside(); return }
     if (force) { this.goTo(want ?? this.baseActivity(), true); return }
     // 郵便受けの前にいるうちにまた届いたら、その場で知らせる
     if (want === 'mailbox' && s === 'mailbox' && this.arrivedAt >= 0) { this.mailSeen = this.counts.inbox; this.showEmote('!'); this.holdResident(8); return }
@@ -1277,6 +1524,7 @@ export class ShopScene {
   /** 行動を始める: 通り道の最短経路で場所へ向かう（teleport なら瞬間移動。keepProp なら持っている小物を持ったまま歩く） */
   private goTo(act: ResidentActivity, teleport = false, keepProp = false) {
     if (!this.resident) return
+    if (this.area !== 'inside' || this.trans) this.showInside()   // お店の中の行動は、中にいるときだけ
     const target = act === 'wander' ? this.wanderNode() : SPOTS[act].node
     this.targetNode = target
     this.residentState = act; this.arrivedAt = -1; this.gesture = null; this.react = null; this.pauseUntil = 0; this.nextSwitch = 0
@@ -1329,6 +1577,7 @@ export class ShopScene {
     if (this.counts.inbox > 0) add('mailbox', 2)
     if (this.residentMood === 'worried') { add('counter', 3); add('chalkboard', 2) }
     if (this.counts.inbox > 0) w.delete('peek')   // 何か届いているときは「からっぽ」をのぞかない
+    if (this.friend || this.pendingFriend) w.delete('outside')   // 友達が来ているときは出かけない
     w.delete(this.residentState)
     const plan = [...w]
     if (!plan.length) return
@@ -1371,7 +1620,8 @@ export class ShopScene {
     if (this.gesture?.pose === 'doze') { this.gesture = null; this.react = { pose: 'hop', until: t + 1 }; this.showEmote('!'); return }
     this.gesture = null
     // 座っている・寝ころんでいるときは、その姿勢のまま気持ちマークだけ
-    if (!walking && spot.pose && SEATED_POSES.includes(spot.pose)) { this.showEmote(spot.pose === 'lie' ? '♪' : '♡'); return }
+    const pose = this.area === 'outside' ? this.out.spot?.pose : spot.pose
+    if (!walking && pose && SEATED_POSES.includes(pose)) { this.showEmote(pose === 'lie' ? '♪' : '♡'); return }
     const r = Math.random()
     if (walking || r < 0.4) this.figure?.spin()
     else if (r < 0.65) { this.react = { pose: 'hop', until: t + 1.4 }; this.showEmote('♪') }
@@ -1415,6 +1665,7 @@ export class ShopScene {
    * 上の見出しと下の案内カードの帯を避けて画面いっぱいに収まるよう、カメラの距離と注視点を数回くり返して合わせる
    */
   private fit() {
+    if (this.area === 'outside') { this.fitOutside(); return }
     const w = this.container.clientWidth || 1, h = this.container.clientHeight || 1
     const aspect = w / h
     this.camera.aspect = aspect
@@ -1462,7 +1713,7 @@ export class ShopScene {
     const r = this.el.getBoundingClientRect()
     this.ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1)
     this.ray.setFromCamera(this.ndc, this.camera)
-    const hits = this.ray.intersectObjects(this.hotspots, true)
+    const hits = this.ray.intersectObjects(this.hotspots.filter((g) => this.shown(g)), true)
     if (!hits.length) return null
     const root = hits[0].object.userData.hotRoot as THREE.Group | undefined
     if (root) return root
@@ -1477,17 +1728,18 @@ export class ShopScene {
     el.addEventListener('pointermove', (e) => {
       if (this.dragging) {
         const dx = e.clientX - this.lastX; this.lastX = e.clientX; this.moved += Math.abs(dx)
-        // 右へ回すとほぼ正面（-0.15）まで、左へは基本の向きから 0.55 まで
-        this.yaw = THREE.MathUtils.clamp(this.yaw - dx * 0.004, -0.15, this.yawBase + 0.55)
+        // 右へ回すとほぼ正面（-0.15）まで、左へは基本の向きから 0.55 まで。外では左右に同じくらい
+        const [lo, hi] = this.area === 'outside' ? [OUT_YAW - 0.9, OUT_YAW + 0.9] : [-0.15, this.yawBase + 0.55]
+        this.yaw = THREE.MathUtils.clamp(this.yaw - dx * 0.004, lo, hi)
         this.updateCamera(); this.invalidate()
       } else if (e.pointerType === 'mouse') {
         const h = this.pick(e)
         if (h !== this.hovered) { this.hovered = h; el.style.cursor = h ? 'pointer' : 'grab'; this.opts.onHover?.(h ? (h.userData.hot as Hotspot) : null); this.invalidate() }
       }
     })
-    el.addEventListener('pointerup', () => {
+    el.addEventListener('pointerup', (e) => {
       this.dragging = false
-      if (this.moved < 6 && this.pressed) this.tap(this.pressed)
+      if (this.moved < 6) { if (this.pressed) this.tap(this.pressed); else if (this.area === 'outside') this.tapGround(e) }
       this.pressed = null
     })
     el.addEventListener('pointercancel', () => { this.dragging = false; this.pressed = null })
@@ -1505,7 +1757,7 @@ export class ShopScene {
   private placeBadge() {
     const b = this.opts.badgeEl
     if (!b) return
-    this.badgeAnchor.getWorldPosition(this.tmp); this.tmp.project(this.camera)
+    ;(this.area === 'outside' ? this.outBadgeAnchor : this.badgeAnchor).getWorldPosition(this.tmp); this.tmp.project(this.camera)
     const r = this.el.getBoundingClientRect()
     b.style.left = `${r.left + ((this.tmp.x + 1) / 2) * r.width}px`
     b.style.top = `${r.top + ((1 - this.tmp.y) / 2) * r.height}px`
@@ -1521,6 +1773,8 @@ export class ShopScene {
     this.lastFrameAt = now
     const dt = Math.min(this.clock.getDelta(), 0.05)
     const t = this.clock.elapsedTime
+    // ドアの出入り: 画面がうすくなりきったところで、中と外を切り替える
+    if (this.trans && t >= this.trans.at) this.finishTrans()
 
     if (!this.opts.reducedMotion) {
       for (const s of this.steam) {
@@ -1532,7 +1786,8 @@ export class ShopScene {
       }
       // 窓の外: 1 秒に 8 回ほど描き直して、雲・波・光を動かす。ときどきカモメ（夜は流れ星）
       if (t > this.nextFly) { this.flyAt = t; this.flyWaved = false; this.nextFly = t + 20 + Math.random() * 30 }
-      if (t - this.seaDrawnAt > (this.lively ? 0.12 : 0.25)) { this.seaDrawnAt = t; this.drawSea(this.mode, t) }
+      if (this.area === 'inside' && t - this.seaDrawnAt > (this.lively ? 0.12 : 0.25)) { this.seaDrawnAt = t; this.drawSea(this.mode, t) }
+      if (this.area === 'outside') this.animateOutside(t, dt)
       this.needsRender = true
     }
     // 住人: 通り道に沿って歩く（曲がり角でときどき立ち止まる）→ 着いたら場所ごとの仕草と、合間の小さな仕草 → しばらくしたら次の行動へ
@@ -1550,8 +1805,10 @@ export class ShopScene {
           waving: !!this.react?.waving, brewing: false, sleeping: false, worried: this.residentMood === 'worried',
         })
         this.updateEmote(dt)
+        if (this.area === 'outside') this.followCamera(Math.min(1, dt * 2.5))
         this.needsRender = true
-      } else {
+      } else if (this.area === 'outside') this.updateOutside(t, dt)
+      else {
       const p = this.resident.position
       const paused = t < this.pauseUntil
       let walking = false
@@ -1578,6 +1835,8 @@ export class ShopScene {
       const spot = SPOTS[this.residentState]
       const arrived = !walking && !paused
       if (arrived && this.arrivedAt < 0) { this.residentAt = this.targetNode; this.arrive(t) }
+      // 玄関マットに着いたら、ドアを出て外へ
+      if (arrived && this.residentState === 'outside' && !this.trans) this.beginTrans('out')
       const free = !this.forcedActivity() && !this.opts.reducedMotion
       if (arrived) {
         facing = spot.face === 'camera' ? this.yaw : spot.face
@@ -1635,11 +1894,275 @@ export class ShopScene {
       if (!this.bounces.some((b) => b.g === g) && Math.abs(g.scale.x - want) > 0.001) { g.scale.setScalar(want); this.needsRender = true }
     }
     // 次のフレームの速さを決める「動きがあるか」: 歩いている・友達がいる・ドラッグ中・はねている小物・仕草や反応の最中・吹き出しの絵文字・話しかけ中
-    this.lively = (!!this.resident && this.arrivedAt < 0) || !!this.friend || this.dragging || this.bounces.length > 0 || !!this.react || !!this.gesture || this.emoteT < 3 || this.listening
+    this.lively = (!!this.resident && this.arrivedAt < 0) || !!this.trans || this.tapMarkerT < 1.2 || !!this.friend || this.dragging || this.bounces.length > 0 || !!this.react || !!this.gesture || this.emoteT < 3 || this.listening
     if (this.needsRender) {
       if (this.shadowDirty || this.lively || t - this.lastShadowAt > 0.5) { this.renderer.shadowMap.needsUpdate = true; this.shadowDirty = false; this.lastShadowAt = t }
       this.renderer.render(this.scene, this.camera); this.placeBadge(); this.needsRender = false
     }
+  }
+
+  // ---------- お店の外: 出入り・外での過ごし方・カメラ ----------
+  /** 今 LaRa がいる場所（ドアへ向かっている途中・出入りの途中も） */
+  currentArea(): ShopArea {
+    if (this.trans) return this.trans.dir === 'out' ? 'going-out' : 'going-in'
+    if (this.area === 'inside' && this.residentState === 'outside') return 'going-out'
+    if (this.area === 'outside' && this.out.home) return 'going-in'
+    return this.area
+  }
+  private notifyArea() { this.opts.onArea?.(this.currentArea()) }
+  /** 「そと」: 玄関マットまで歩いて、ドアから外へ。友達が来ていたら先に帰ってもらう。省エネ設定なら歩かずにすぐ切り替える */
+  goOutside() {
+    if (!this.resident || this.trans || this.area === 'outside' || this.residentState === 'outside') return
+    if (this.friend) this.sendFriendHome()
+    if (this.opts.reducedMotion) { this.residentState = 'outside'; this.beginTrans('out'); return }
+    this.goTo('outside'); this.showEmote('♪'); this.emitSay('goOut'); this.notifyArea()
+  }
+  /** 「おみせ」: 外にいたらドアまで歩いて中へ。ドアへ向かっている途中なら、出かけるのをやめる */
+  goInside() {
+    if (!this.resident || this.trans) return
+    if (this.area === 'inside') {
+      if (this.residentState === 'outside') { this.goTo(this.forcedActivity() ?? this.baseActivity()); this.notifyArea() }
+      return
+    }
+    if (this.out.home) return
+    this.out.home = true
+    if (this.opts.reducedMotion) { this.beginTrans('in'); return }
+    this.outWalk(DOOR_SPOT, null)
+    this.notifyArea()
+  }
+  /** ドアの出入り: 画面を一瞬うすくして、そのあいだに中と外を切り替える */
+  private beginTrans(dir: 'out' | 'in') {
+    this.trans = { dir, at: this.lastT + 0.4 }
+    this.el.style.transition = 'opacity 0.36s ease'; this.el.style.opacity = '0'
+    this.notifyArea(); this.invalidate()
+  }
+  private finishTrans() {
+    const dir = this.trans?.dir
+    this.trans = null
+    if (dir === 'out') this.enterOutside(); else this.enterInside()
+    this.el.style.opacity = '1'
+  }
+  /** 外のエリアへ: お店の中を隠して外を見せ、LaRa をドアの前に立たせる。カメラは LaRa に合わせる */
+  private enterOutside() {
+    this.area = 'outside'
+    if (this.roomGroup) this.roomGroup.visible = false
+    if (this.outside) this.outside.visible = true
+    if (this.friend) this.removeFriend()
+    this.insideYaw = this.yaw; this.yaw = OUT_YAW
+    const t = this.lastT
+    this.residentState = 'outside'; this.setResidentProp('none'); this.gesture = null; this.react = null; this.pauseUntil = 0
+    this.out = { spot: null, path: [], left: 3 + Math.floor(Math.random() * 3), home: false, seat: null, dest: null }
+    this.resident?.position.set(OUT_ORIGIN[0] + DOOR_SPOT[0], 0, OUT_ORIGIN[2] + DOOR_SPOT[1])
+    this.arrivedAt = t; this.nextGesture = t + 5
+    // ドアの前でひと呼吸してから歩き出す（省エネ設定ではドアの前に立ったまま）
+    this.nextSwitch = this.opts.reducedMotion ? Infinity : t + 1.2
+    this.showEmote('♪')
+    // 友達が来るのを待たせているときは、すぐに帰る
+    if (this.pendingFriend) this.out.left = 0
+    this.applyAreaLook(); this.fit(); this.notifyArea()
+  }
+  /** お店の中を見せる（LaRa は玄関マットの上）。出入りの途中でも、すぐに切り替える */
+  private showInside() {
+    this.area = 'inside'; this.trans = null; this.el.style.opacity = '1'
+    if (this.roomGroup) this.roomGroup.visible = true
+    if (this.outside) this.outside.visible = false
+    this.yaw = this.insideYaw
+    this.out = { spot: null, path: [], left: 0, home: false, seat: null, dest: null }
+    if (this.resident) this.resident.position.fromArray(NODES.door)
+    this.residentAt = 'door'; this.residentNodes = ['door']; this.targetNode = 'door'
+    if (this.tapMarker) this.tapMarker.visible = false
+    this.applyAreaLook(); this.fit()
+  }
+  /** 外から帰ってきた: 「ただいま」。寝る時間・郵便があればそっちへ、なければ次の行動を選び直す。待たせていた友達も呼ぶ */
+  private enterInside() {
+    this.showInside()
+    this.residentState = 'outside'   // pickNext がすぐにまた「外」を選ばないように
+    this.showEmote('♡'); this.emitSay('comeHome')
+    const want = this.forcedActivity()
+    if (want) this.goTo(want)
+    else if (this.opts.reducedMotion) this.goTo(this.baseActivity())
+    else this.pickNext()
+    if (this.pendingFriend) { const f = this.pendingFriend; this.pendingFriend = null; this.visitFriend(f.kind, f.stay) }
+    this.notifyArea()
+  }
+  /** 中と外で変わる見た目: 空の色・遠くの霧（外だけ）・影を描く範囲と太陽の向き */
+  private applyAreaLook() {
+    const m = this.mode, outside = this.area === 'outside'
+    this.scene.background = new THREE.Color(outside ? OUT_SKY[m] : MODES[m].bg)
+    this.scene.fog = outside ? new THREE.Fog(OUT_SKY[m], 17, 40) : null
+    const sc = this.sun.shadow.camera, half = outside ? 9 : 6
+    sc.left = -half; sc.right = half; sc.top = half; sc.bottom = -half; sc.updateProjectionMatrix()
+    this.placeSun(true)
+    this.invalidate()
+  }
+  /** 太陽（影を落とす光）を、お店の中では部屋の真ん中、外ではカメラの見ているあたりに向ける（1 マスずつ動かして影のちらつきを抑える） */
+  private placeSun(force = false) {
+    const b = new THREE.Vector3()
+    if (this.area === 'outside') b.set(Math.round(this.target.x), 0, Math.round(this.target.z))
+    if (!force && b.equals(this.sunBase)) return
+    this.sunBase.copy(b)
+    const [x, y, z] = MODES[this.mode].sun[2]
+    this.sun.position.set(b.x + x, b.y + y, b.z + z)
+    this.sun.target.position.copy(b); this.sun.target.updateMatrixWorld()
+    this.shadowDirty = true
+  }
+  /** 外のカメラ: 少し高めから見下ろして、LaRa についていく（縦長の画面は少し引く） */
+  private fitOutside() {
+    const w = this.container.clientWidth || 1, h = this.container.clientHeight || 1, aspect = w / h
+    const portrait = aspect < 0.8
+    this.camera.aspect = aspect
+    this.camera.fov = portrait ? 40 : 34; this.pitch = 0.86
+    this.radius = portrait ? 19.5 : aspect < 1.2 ? 15.5 : 14
+    this.camera.updateProjectionMatrix()
+    this.renderer.setSize(w, h, false)
+    this.followCamera(1)
+    this.invalidate()
+  }
+  /** カメラの注視点を LaRa へ寄せる（k = 追いつく割合。1 ですぐ）。外のエリアの端は見せすぎない */
+  private followCamera(k: number) {
+    if (!this.resident) return
+    const lx = THREE.MathUtils.clamp(this.resident.position.x - OUT_ORIGIN[0], -4.6, 4.6)
+    const lz = THREE.MathUtils.clamp(this.resident.position.z - OUT_ORIGIN[2], -3.8, 3.6)
+    this.target.lerp(this.tmp.set(OUT_ORIGIN[0] + lx, 0.6, OUT_ORIGIN[2] + lz), k)
+    this.updateCamera()
+  }
+  /** 外での毎フレーム: 道に沿って歩く → 着いたらすること → しばらくしたら次へ（何回かしたらお店へ帰る） */
+  private updateOutside(t: number, dt: number) {
+    const fig = this.figure!, p = this.resident!.position, o = this.out
+    const paused = t < this.pauseUntil || !!this.trans
+    let walking = false, facing: number | null = null
+    if (!paused && o.path.length) {
+      const [tx, tz] = o.path[0], dx = OUT_ORIGIN[0] + tx - p.x, dz = OUT_ORIGIN[2] + tz - p.z, dist = Math.hypot(dx, dz)
+      if (dist > 0.02) {
+        const step = Math.min(dist, dt * 1.6)
+        p.x += (dx / dist) * step; p.z += (dz / dist) * step
+        facing = Math.atan2(dx, dz); walking = true
+      } else {
+        o.path.shift()
+        walking = o.path.length > 0 || !!o.seat
+        // 曲がり角でときどき立ち止まって、きょろきょろ
+        if (o.path.length && !this.opts.reducedMotion && Math.random() < 0.12) this.pauseUntil = t + 0.8 + Math.random() * 0.8
+      }
+      // デッキに上がる・降りるときは、なめらかに高さを変える
+      const gy = groundY(p.x - OUT_ORIGIN[0], p.z - OUT_ORIGIN[2])
+      p.y += (gy - p.y) * Math.min(1, dt * 14)
+    } else if (!paused && o.seat) {
+      // 最後に座面へ上がる
+      const d = this.tmp.copy(o.seat).sub(p), dist = d.length()
+      if (dist > 0.02) { p.add(d.normalize().multiplyScalar(Math.min(dist, dt * 1.2))); walking = true }
+      else { p.copy(o.seat); o.seat = null }
+    }
+    const arrived = !walking && !paused
+    if (arrived && this.arrivedAt < 0) this.arriveOutside(t)
+    const spot = o.spot
+    if (arrived) {
+      if (spot) facing = spot.face
+      if (o.home) { if (!this.trans) this.beginTrans('in') }
+      else {
+        if (this.gesture && t > this.gesture.until) this.gesture = null
+        const standing = !spot || ['gaze', 'lookaround', 'water'].includes(spot.pose)
+        if (!this.opts.reducedMotion && standing && !this.gesture && !this.react && t > this.nextGesture) {
+          this.nextGesture = t + 5 + Math.random() * 4
+          const r = Math.random()
+          if (r < 0.25) this.gesture = { pose: 'stretch', until: t + 2.4 }
+          else if (r < 0.5) { this.gesture = { pose: 'hop', until: t + 1.2 }; this.showEmote('♪') }
+          else if (r < 0.7) this.showEmote('♪')
+        }
+        if (!this.opts.reducedMotion && t > this.nextSwitch) this.nextOutside()
+      }
+    }
+    if (this.react && t > this.react.until) this.react = null
+    const pose = paused && !this.trans ? this.react?.pose ?? 'lookaround' : arrived ? this.react?.pose ?? this.gesture?.pose ?? spot?.pose ?? 'stand' : undefined
+    fig.update(t, dt, {
+      walking, facing, reduced: !!this.opts.reducedMotion, pose, skip: false, sleepSide: this.sleepSide,
+      waving: arrived && !!this.react?.waving, brewing: false, sleeping: false, worried: this.residentMood === 'worried',
+    })
+    this.updateEmote(dt)
+    this.followCamera(Math.min(1, dt * 2.5))
+    this.placeSun()
+    this.needsRender = true
+  }
+  /** 外の場所に着いた: 小物を持ち、気持ちマーク、いる時間を決める */
+  private arriveOutside(t: number) {
+    this.arrivedAt = t
+    const s = this.out.spot
+    if (this.out.home) return
+    if (!s) { this.nextSwitch = t + 1; return }
+    this.setResidentProp(s.prop ?? 'none')
+    if (s.emote) this.showEmote(this.mode === 'night' && s.id === 'sea' ? '☆' : s.emote)
+    const [a, b] = s.stay
+    this.nextSwitch = Math.max(this.nextSwitch, t + a + Math.random() * (b - a))
+    this.nextGesture = t + 4 + Math.random() * 4
+  }
+  /** 外で次にすることを、時間帯ごとの選ばれやすさで選ぶ（同じことは続けない）。何回かしたら、お店へ帰る */
+  private nextOutside() {
+    const o = this.out
+    if (o.left <= 0 || this.forcedActivity()) { this.goInside(); return }
+    o.left--
+    const w = OUT_PLAN[lifePart(this.hourNow())].filter(([a]) => a !== o.spot?.id)
+    let r = Math.random() * w.reduce((sum, [, n]) => sum + n, 0), pick = w[w.length - 1][0]
+    for (const [a, n] of w) { r -= n; if (r <= 0) { pick = a; break } }
+    const spot = OUT_SPOTS[pick]
+    this.outWalk(pick === 'stroll' ? STROLL_POINTS[Math.floor(Math.random() * STROLL_POINTS.length)] : spot.at, spot)
+  }
+  /** 外のある場所へ歩き出す（spot が null なら着いたら立つだけ。座る場所なら、最後に座面へ上がる） */
+  private outWalk(to: [number, number], spot: OutSpot | null) {
+    if (!this.resident) return
+    const p = this.resident.position
+    this.out.path = findOutsidePath([p.x - OUT_ORIGIN[0], p.z - OUT_ORIGIN[2]], to)
+    this.out.spot = spot
+    this.out.dest = this.out.path[this.out.path.length - 1] ?? to
+    this.out.seat = spot?.seat ? new THREE.Vector3(OUT_ORIGIN[0] + spot.seat[0], spot.seat[1], OUT_ORIGIN[2] + spot.seat[2]) : null
+    this.arrivedAt = -1; this.gesture = null; this.react = null; this.pauseUntil = 0
+    this.setResidentProp('none')
+    this.invalidate()
+  }
+  /** 外で地面をタップ: LaRa がそこへ歩いていって、しばらくきょろきょろ（白い輪が目印） */
+  private tapGround(e: PointerEvent) {
+    if (!this.resident || this.trans || this.listening || this.out.home) return
+    const r = this.el.getBoundingClientRect()
+    this.ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1)
+    this.ray.setFromCamera(this.ndc, this.camera)
+    const hit = this.ray.intersectObjects(this.outGround, false)[0]
+    if (!hit) return
+    const [x, z] = nearestFree(hit.point.x - OUT_ORIGIN[0], hit.point.z - OUT_ORIGIN[2])
+    this.outWalk([x, z], { id: 'stroll', at: [x, z], face: this.yaw, pose: 'lookaround', emote: '♪', stay: [6, 9] })
+    if (this.tapMarker) {
+      this.tapMarker.position.set(x, groundY(x, z) + 0.02, z); this.tapMarker.visible = true; this.tapMarkerT = 0
+    }
+    this.showEmote('!')
+    try { navigator.vibrate?.(8) } catch { /* noop */ }
+  }
+  /** 外の動き: 寄せては返す泡、海のきらめき、タップの目印 */
+  private animateOutside(t: number, dt: number) {
+    for (const f of this.outFoam) {
+      const k = Math.sin(t * 0.7 + (f.userData.ph as number))
+      f.position.z = (f.userData.base as number) + k * 0.2; f.material.opacity = 0.55 + 0.3 * k
+    }
+    for (const g of this.outGlints) g.material.opacity = Math.max(0, Math.sin(t * 1.3 + (g.userData.ph as number))) * 0.5
+    if (this.tapMarker?.visible) {
+      this.tapMarkerT += dt
+      const k = Math.min(1, this.tapMarkerT / 1.2)
+      this.tapMarker.material.opacity = 0.9 * (1 - k); this.tapMarker.scale.setScalar(1 + k * 0.8)
+      if (k >= 1) this.tapMarker.visible = false
+    }
+  }
+  /** 見えているか（親までさかのぼって確かめる。隠したエリアの家具はタップしない） */
+  private shown(o: THREE.Object3D | null): boolean {
+    for (; o; o = o.parent) if (!o.visible) return false
+    return true
+  }
+  /** テスト用: 外の地面の点（外のエリアの座標）が画面のどこに見えるか */
+  debugOutsideScreenPos(x: number, z: number): { x: number; y: number } {
+    this.tmp.set(OUT_ORIGIN[0] + x, groundY(x, z), OUT_ORIGIN[2] + z).project(this.camera)
+    const r = this.el.getBoundingClientRect()
+    return { x: r.left + ((this.tmp.x + 1) / 2) * r.width, y: r.top + ((1 - this.tmp.y) / 2) * r.height }
+  }
+  /** デバッグ用: 歩かずに、すぐ外 / 中へ */
+  debugArea(a: 'inside' | 'outside') {
+    if (!this.resident) return
+    if (a === 'outside') { if (this.area !== 'outside') { this.residentState = 'outside'; this.enterOutside() } }
+    else if (this.area !== 'inside') this.enterInside()
   }
 
   /** 描き直す（部屋・服・照明・小物が変わったとき。影も描き直す） */
