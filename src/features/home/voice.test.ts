@@ -104,7 +104,7 @@ describe('LaRa のセリフ', () => {
     expect(youName('ゆうま')).toBe('ゆうまさん')
     expect(youName(' あやちゃん ')).toBe('あやちゃん')
     expect(youName('')).toBe('お客さん')
-    const staffTalk = /トレイ|「聞く」|ネタ帳|相談|何出した|今日のメニュー|店主|件ある|品になった|記録/
+    const staffTalk = /トレイ|「聞く」|ネタ帳|相談|何出した|今日のメニュー|店主|件ある|品になった|記録|いっしょにねる|いっしょ…むにゃ/
     const guest = (over: Partial<VoiceCtx> = {}) => ctx({ inbox: 0, answers: 0, recipes: 0, clips: 0, streak: 0, menuToday: false, stamps: { total: 7, left: 3, today: true }, ...over })
     setVoiceGuest('ゆうま')
     try {
@@ -112,6 +112,9 @@ describe('LaRa のセリフ', () => {
       for (let i = 0; i < 1500; i++) {
         const c = guest({ activity: (['window', 'mailbox', 'read', 'machine', 'outside'] as const)[i % 5], life: (['morning', 'day', 'evening', 'late'] as const)[i % 4] })
         said.push(...monologue(c), ...tapLine(c, 1 + (i % 5), i % 2 === 0), ...greetLine(c, (['normal', 'long', 'soon'] as const)[i % 3]))
+        // 寝ているとき・起こされたときのセリフも（寝言・寝起き）
+        const zz = guest({ sleeping: i % 2 === 0, waking: i % 2 === 1, activity: i % 4 < 2 ? 'nap' : 'window', life: i % 4 < 2 ? 'day' : 'sleep' })
+        said.push(...monologue(zz), ...tapLine(zz, 1, false))
         said.push(...(eventLine((['sneeze', 'trip', 'gull', 'goOut', 'comeHome'] as const)[i % 5]) ?? []))
         said.push(...placeLine((['clips', 'recipes', 'menu', 'inbox', 'add'] as const)[i % 5]))
       }
@@ -121,12 +124,21 @@ describe('LaRa のセリフ', () => {
       }
       // 呼び名で呼ぶ（お客さん向けのあいさつと、「店主さん」を言いかえたセリフ）。スタンプの数も言う
       expect(said.some((b) => b.includes('ゆうまさん、いらっしゃい'))).toBe(true)
-      expect(said.some((b) => b.includes('ゆうまさんの手、あったかいね'))).toBe(true)
+      // 「店主さん」と呼ぶセリフは、呼び名に言いかえる（1 回のタップで出るのは 2% ほどなので、外れようのない回数だけ押す）
+      const taps: string[] = []
+      for (let i = 0; i < 4000; i++) taps.push(...tapLine(guest(), 1, false))
+      expect(taps.some((b) => b.includes('ゆうまさんの手、あったかいね'))).toBe(true)
+      for (const b of taps) expect(b, `「${b}」 is shop talk`).not.toMatch(staffTalk)
       expect(said.some((b) => /スタンプ、?7こ|7かいも/.test(b))).toBe(true)
       expect(said.some((b) => b.includes('あと3こ'))).toBe(true)
       // 開いたときのあいさつは、いつも呼び名で（寝ているときは寝言）
       for (let i = 0; i < 200; i++) expect(greetLine(guest(), 'normal').join('')).toContain('ゆうまさん')
-      expect(greetLine(guest({ sleeping: true }), 'normal').join('')).not.toContain('ゆうまさん')
+      const greets = VOICE_LINES['guest.greet'].map((l) => l.join('').replaceAll('{you}', 'ゆうまさん'))
+      for (let i = 0; i < 200; i++) {
+        const asleep = greetLine(guest({ sleeping: true }), 'normal').join('')
+        expect(greets, `「${asleep}」 is a greeting, said in her sleep`).not.toContain(asleep)
+        expect(asleep).not.toMatch(staffTalk)
+      }
       // スタンプがまだ無い人には、数の話をしない（押し方を言う）
       const none: string[] = []
       for (let i = 0; i < 600; i++) none.push(...monologue(guest({ stamps: { total: 0, left: 10, today: false } })))
