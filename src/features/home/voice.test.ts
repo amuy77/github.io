@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { CHAT_LINES, chatLine } from './chat/chatVoice'
 import { VOICE_LINES } from './shop3d/voiceLines'
-import { eventLine, gardenGrewLine, gardenTapLine, greetLine, monologue, placeLine, setVoiceGuest, tapLine, weatherReport, youName, type VoiceCtx } from './shop3d/laraVoice'
+import { eventLine, findHintLine, gardenGrewLine, gardenTapLine, greetLine, monologue, placeLine, setVoiceGuest, tapLine, weatherReport, youName, type VoiceCtx } from './shop3d/laraVoice'
 import { SHOP_PLACE, buildWeather } from '@/features/weather/jma'
 import forecast from '@/features/weather/fixtures/forecast-450000.json'
 import point from '@/features/weather/fixtures/point-87376.json'
@@ -45,6 +45,8 @@ describe('LaRa のセリフ', () => {
       'guest.greet', 'guest.musing', 'guest.stamps', 'guest.left', 'guest.today', 'guest.noStamps', ...['recipes', 'clips', 'menu', 'inbox', 'add'].map((h) => `guest.tap.${h}`),
       // 花壇: はじめて見せるとき・育ったとき・タップされたとき（お店側と、お客さん向け）
       ...['garden', 'guest.garden'].flatMap((g) => [`${g}.intro`, ...['grow', 'flower', 'veg', 'full'].map((n) => `${g}.grew.${n}`), `${g}.tap.growing`, `${g}.tap.full`]), 'guest.garden.tap.bare',
+      // 浜辺に落ちているものに気づいたとき（お店側もお客さん側も同じ言葉）
+      'find.hint',
     ]
     expect(need.filter((k) => !VOICE_LINES[k]?.length), 'scenes without lines').toEqual([])
     const withN = new Set(['data.inbox', 'data.recipes', 'data.clips', 'data.streak', 'guest.stamps', 'guest.left'])
@@ -121,6 +123,8 @@ describe('LaRa のセリフ', () => {
         said.push(...placeLine((['clips', 'recipes', 'menu', 'inbox', 'add'] as const)[i % 5]))
         // 花壇の話も、お客さんには「来てくれた日」の話（記録の話はしない）
         said.push(...gardenGrewLine((['intro', 'grow', 'flower', 'veg', 'full'] as const)[i % 5]), ...gardenTapLine((['bare', 'growing', 'full'] as const)[i % 3]))
+        // 浜辺に落ちているものに気づいたとき
+        said.push(...findHintLine())
       }
       for (const b of said) {
         expect(b, `「${b}」 is shop talk`).not.toMatch(staffTalk)

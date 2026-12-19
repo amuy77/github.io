@@ -230,6 +230,10 @@ export function gardenTapLine(look: GardenLook): Say {
   const base = guest ? 'guest.garden.tap' : 'garden.tap'
   return pickFrom(lines(`${base}.${look}`)) ?? pickFrom(lines(`${base}.growing`)) ?? ['花壇だよ']
 }
+/** 浜辺に何か落ちているのに気づいたとき（まだ拾っていない日に 1 回だけ。お店側もお客さん側も同じ） */
+export function findHintLine(): Say {
+  return pickFrom(lines('find.hint')) ?? ['浜辺で、何か光ってるよ']
+}
 
 const SKY_WORD = { clear: '晴れ', cloudy: 'くもり', rain: '雨', snow: '雪' } as const
 /**

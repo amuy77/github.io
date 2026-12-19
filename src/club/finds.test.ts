@@ -1,0 +1,41 @@
+// @vitest-environment happy-dom
+import { beforeEach, describe, expect, it } from 'vitest'
+import { treasureOf } from '@/features/home/album'
+import { forgetClubPlay, foundList, pickFind, readFinds } from './finds'
+
+describe('club finds — what a customer picked up on the beach', () => {
+  beforeEach(() => localStorage.clear())
+
+  it('one a day: the second pick on the same day gives nothing, the next day gives another', () => {
+    const first = pickFind(7, '2027-03-01')
+    expect(first?.id).toBe(treasureOf('2027-03-01').id)
+    expect(pickFind(7, '2027-03-01')).toBeNull()
+    expect(pickFind(7, '2027-03-02')?.id).toBe(treasureOf('2027-03-02').id)
+    const f = readFinds(7)
+    expect(f.pickedOn).toBe('2027-03-02')
+    expect(Object.values(f.treasures).reduce((a, b) => a + b, 0)).toBe(2)
+  })
+
+  it('is kept per member, and never touches the shop app\'s album', () => {
+    pickFind(7, '2027-03-01')
+    expect(readFinds(8)).toEqual({ treasures: {}, pickedOn: null })
+    expect(pickFind(8, '2027-03-01')).not.toBeNull()
+    expect(localStorage.getItem('lara.album')).toBeNull()
+  })
+
+  it('lists what was found with how many, and nothing that was not', () => {
+    expect(foundList(readFinds(7))).toEqual([])
+    const t = pickFind(7, '2027-03-01')!
+    expect(foundList(readFinds(7))).toEqual([{ id: t.id, emoji: t.emoji, name: t.name, n: 1 }])
+  })
+
+  it('survives broken storage, and leaving the club forgets it on this phone', () => {
+    localStorage.setItem('lara.club.finds:7', '{broken')
+    expect(readFinds(7)).toEqual({ treasures: {}, pickedOn: null })
+    pickFind(7, '2027-03-01')
+    localStorage.setItem('lara.club.gardenSeen', '[3,1]')
+    forgetClubPlay(7)
+    expect(readFinds(7)).toEqual({ treasures: {}, pickedOn: null })
+    expect(localStorage.getItem('lara.club.gardenSeen')).toBeNull()
+  })
+})

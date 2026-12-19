@@ -59,7 +59,7 @@ interface ClubDb {
   token: string
 }
 
-async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[]; name?: string; freshGarden?: boolean } = {}): Promise<ClubDb> {
+async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[]; name?: string; freshGarden?: boolean; freshFinds?: boolean } = {}): Promise<ClubDb> {
   const s = session()
   const now = new Date().toISOString()
   const db: ClubDb = {
@@ -69,6 +69,12 @@ async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[];
   if (opts.loggedIn !== false) await page.addInitScript(([value]) => { if (!sessionStorage.getItem('club.smoke.out')) localStorage.setItem('lara-club-auth', value) }, [JSON.stringify(s)])
   // 花壇は、いまのスタンプの数の姿をもう見たことにしておく（見たことが無いと、LaRa が花壇の話を先にする）。花壇のテスト（freshGarden）では、覚えていないところから
   if (!opts.freshGarden) await page.addInitScript((seen: string) => { if (!localStorage.getItem('lara.club.gardenSeen')) localStorage.setItem('lara.club.gardenSeen', seen) }, JSON.stringify(clubGarden(db.days.length)))
+  // 浜辺に落ちているものは、今日はもう拾ったことにしておく（地面や家具のタップの邪魔をしないように）。そのテスト（freshFinds）では、まだ拾っていないところから
+  if (!opts.freshFinds) await page.addInitScript(() => {
+    if (localStorage.getItem('lara.club.finds:1001')) return
+    const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    localStorage.setItem('lara.club.finds:1001', JSON.stringify({ treasures: {}, pickedOn: day }))
+  })
   const json = (body: unknown, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(body) })
   await page.route(`https://${REF}.supabase.co/**`, async (route) => {
     const req = route.request()
@@ -425,6 +431,51 @@ test("club world: the flowerbed blooms with the customer's visits — one flower
   await page.waitForTimeout(1200)
   await page.screenshot({ path: `screenshots/${info.project.name}-club-garden-grew.png` })
   // お客さんの役割で読めないお店の表は、読もうともしない
+  expect(db.strays).toEqual([])
+})
+
+test("club world: something lies on the beach each day — LaRa fetches it, and it is kept on the member's card page (on this phone, not in the shop's album)", async ({ page }, info) => {
+  test.setTimeout(240_000)
+  type T = { at: [number, number]; going: boolean; gone: boolean } | null
+  type L = { debugState(): { treasure: T; area: string }; debugHotspotScreenPos(h: string): { x: number; y: number } | null }
+  const state = () => page.evaluate(() => (window as unknown as { __lara: L }).__lara.debugState())
+  const db = await stubClub(page, { days: [jstDay(3)], freshFinds: true })
+  await stubWeather(page)
+
+  // まだ何も拾っていない: 会員証のページには、どこで見つかるかだけ
+  await page.goto(CLUB)
+  await expect(page.getByTestId('club-finds-empty')).toHaveText('LaRa のお店の浜辺に、1 日 1 つ、何かが落ちてるよ。見つけたら、ここに並ぶよ。')
+
+  await page.getByTestId('club-world-link').click()
+  await worldReady(page)
+  await expect.poll(async () => (await state()).treasure?.at ?? null, { timeout: 15_000 }).not.toBeNull()
+  const at = await page.evaluate(() => (window as unknown as { __lara: L }).__lara.debugHotspotScreenPos('treasure'))
+  expect(at, 'the find can be tapped').not.toBeNull()
+  expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName, [at!.x, at!.y])).toBe('CANVAS')
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-beach-find.png` })
+  await page.mouse.click(at!.x, at!.y)
+  await expect.poll(async () => (await state()).area, { timeout: 15_000 }).toMatch(/going-out|outside/)
+  await expect(page.getByText(/を拾った！会員証に入れたよ/)).toBeVisible({ timeout: 90_000 })
+  await expect(page.getByRole('status', { name: 'LaRa のひとこと' }).last()).toBeVisible({ timeout: 5_000 })
+  await expect.poll(async () => (await state()).treasure, { timeout: 5_000 }).toBeNull()
+  // この端末に、会員ごとに覚える。お店側のアルバム（同じ場所に置いてある別アプリの記録）にはさわらない
+  const kept = await page.evaluate(() => ({ club: JSON.parse(localStorage.getItem('lara.club.finds:1001') ?? '{}') as { pickedOn?: string; treasures?: Record<string, number> }, shop: localStorage.getItem('lara.album') }))
+  expect(Object.values(kept.club.treasures ?? {})).toEqual([1])
+  expect(kept.shop).toBeNull()
+
+  // 会員証のページに並ぶ
+  await page.getByRole('link', { name: '会員証' }).click()
+  await expect(page.getByTestId('club-finds').getByRole('listitem')).toHaveCount(1)
+  await expect(page.getByTestId('club-finds-count')).toHaveText('1 しゅるい')
+  await page.getByTestId('club-finds').scrollIntoViewIfNeeded()
+  await expect(page.getByText(/を拾った！/)).toHaveCount(0, { timeout: 10_000 })
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-finds.png`, fullPage: true })
+
+  // 1 日 1 つ: もう一度お店を開いても、もう落ちていない
+  await page.getByTestId('club-world-link').click()
+  await worldReady(page)
+  await page.waitForTimeout(2500)
+  expect((await state()).treasure).toBeNull()
   expect(db.strays).toEqual([])
 })
 

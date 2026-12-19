@@ -7,7 +7,7 @@ import { cx } from '@/lib/cx'
 import { useNavigate } from 'react-router'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { ShopScene, skyColor, type FriendEvent, type Hotspot, type ShopArea, type ShopWeather } from './shopScene'
-import { eventLine, gardenGrewLine, gardenTapLine, greetLine, monologue, tapLine, weatherReport, type Say, type VoiceCtx } from './laraVoice'
+import { eventLine, findHintLine, gardenGrewLine, gardenTapLine, greetLine, monologue, tapLine, weatherReport, type Say, type VoiceCtx } from './laraVoice'
 import { bubbleLines } from './bubbleLines'
 import { paths } from '@/app/routes'
 import { IconHome, IconPalm, IconX } from '@/components/ui/icons'
@@ -24,14 +24,15 @@ import { useUnseenAnswers } from '@/features/home/chat/unseenAnswers'
 import { useMenuLogs } from '@/features/menu/hooks'
 import { useAgendaLine } from '@/features/planner/api'
 import { recordedLine, takeJustRecorded } from '@/features/game/justRecorded'
-import { noteOutfit, noteSaying } from '@/features/home/album'
-import { TreasureSpot } from '@/features/home/TreasureSpot'
+import { noteOutfit, noteSaying, pickTreasure, readAlbum } from '@/features/home/album'
+import { useBeachFind } from '@/features/home/useBeachFind'
+import { useToast } from '@/components/ui/Toast'
 import { sound } from '@/features/home/sound'
 import { useWeather } from '@/features/weather/api'
 import { WeatherChip } from '@/features/weather/WeatherChip'
 import { FRIENDS, VISIT_CHANCE, getCharacter, markVisited, planVisit, takeFriendCall, type CharacterDef, type CharacterId } from '@/characters'
 
-type Place = Exclude<Hotspot, 'resident' | 'friend' | 'door' | 'garden'>
+type Place = Exclude<Hotspot, 'resident' | 'friend' | 'door' | 'garden' | 'treasure'>
 /** 友達の声の高さ（LaRa より低め） */
 const FRIEND_VOICE = 380
 const HOT: Record<Place, { em: string; name: string; sub: string; to: string }> = {
@@ -68,6 +69,9 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
   onContextLostRef.current = onContextLost
   const reduced = useReducedMotion()
   const ref = useRef<HTMLDivElement>(null)
+  const toast = useToast()
+  const toastRef = useRef(toast)
+  useEffect(() => { toastRef.current = toast })
   const badgeRef = useRef<HTMLDivElement>(null)
   const sceneRef = useRef<ShopScene | null>(null)
   const [picked, setPicked] = useState<Place | null>(null)
@@ -111,6 +115,10 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
   const seqRef = useRef<number[]>([])
   // セリフに使う今の数（レシピ・ネタ・確認待ち・連続記録）と、今日のメニューがもう記録されているか
   const [day, setDay] = useState(today)
+  const dayRef = useRef(day)
+  useEffect(() => { dayRef.current = day })
+  // 浜辺のたからものを最後に拾った日（今日なら、もう落ちていない）
+  const [foundOn, setFoundOn] = useState(() => readAlbum().pickedOn)
   const menuToday = (useMenuLogs(day, day).data?.length ?? 0) > 0
   const dataRef = useRef({ counts, streak, leaves, decor, menuToday })
   // 最初のあいさつをもう済ませたか（先にタップしたり話しかけたりしたら、それをあいさつ代わりにする）
@@ -162,8 +170,17 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
           if (!talkingRef.current && !st.sleeping && !st.waking) { greetedRef.current = true; say(scene, gardenTapLine(gardenLook(garden()))) }
           return
         }
+        if (h === 'treasure') return   // 浜辺に落ちているもの: 3D の側で LaRa が拾いに行く（onFind）
         if (talkingRef.current) stopTalkRef.current()
         setPicked(h)
+      },
+      // 浜辺に落ちていたものを拾った: アルバムへ。LaRa が拾ってきたときは、ひとこと
+      onFind: (byLara) => {
+        const got = pickTreasure(dayRef.current)
+        setFoundOn(dayRef.current)
+        if (!got) return
+        toastRef.current(`${got.emoji} ${got.name}を拾った！アルバムに入れたよ`, 'success')
+        if (byLara && !talkingRef.current) say(scene, [got.line])
       },
       onArea: (a) => { setArea(a); if (a === 'outside' || a === 'going-out') setPicked(null) },
       onSound: (e) => sound.play(e),
@@ -194,6 +211,12 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
     ;(window as unknown as { __laraSound?: typeof sound }).__laraSound = sound
     return () => { scene.dispose(); sceneRef.current = null; if (w.__lara === scene) delete w.__lara }
   }, [reduced, garden])
+  // 浜辺に 1 日 1 つ落ちているもの: 画面に見えている砂浜のどこかに置く（今日もう拾っていたら置かない）
+  useBeachFind(sceneRef, ref, {
+    day, waiting: foundOn !== day, remake: reduced, hintKey: 'lara.home.findHint',
+    busy: () => { const st = sceneRef.current?.residentStatus(); return talkingRef.current || !!pickedRef.current || !!bubbleRef.current || !greetedRef.current || !st || st.sleeping || st.waking },
+    onHint: (scene) => say(scene, findHintLine()),
+  })
 
   /** セリフを選ぶための今の様子（シーンの様子 + 心配・服・日付・数） */
   function voiceCtx(st: ResidentStatus): VoiceCtx {
@@ -435,15 +458,12 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
         </div>
         <div className="flex items-center gap-1.5">
           <AgendaChip />
-          <AlbumChip />
+          <AlbumChip where="浜辺" />
           <HomeModeChip showing="3d" />
           <SettingsChip />
         </div>
       </div>
 
-      {/* 1 日 1 つ落ちているたからもの（場所は日によって変わる） */}
-      <TreasureSpot className="absolute top-[60%] -translate-x-1/2" style={{ left: `${[16, 30, 68, 82][Number(day.slice(8, 10)) % 4]}%` }}
-        onPicked={(line) => { const scene = sceneRef.current; if (scene) { scene.residentReply('happy'); say(scene, [line]) } }} />
       {/* 住人の吹き出し */}
       <AnimatePresence>
         {bubble && (

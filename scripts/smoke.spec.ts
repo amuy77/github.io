@@ -459,6 +459,86 @@ test('garden: the flowerbed grows with the days you record — LaRa says how at 
   expect(errors, errors.join('\n')).toEqual([])
 })
 
+test("beach find: today's treasure lies on the sand — tap it and LaRa walks out, picks it up, and it goes in the album; one a day", async ({ page }, info) => {
+  test.setTimeout(240_000)
+  type T = { at: [number, number]; going: boolean; gone: boolean } | null
+  type W = { __lara?: { debugState(): { figure: boolean; treasure: T; area: string }; debugSetHour(h: number | null): void; debugHotspotScreenPos(h: string): { x: number; y: number } | null } }
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await stubSupabase(page)
+  // 今日のたからものは、まだ拾っていない（スタブは「拾ったこと」にしているので、最初の 1 回だけ消す。開き直したときは残す）
+  await page.addInitScript(() => { if (!sessionStorage.getItem('lara.smoke.keepTreasure')) { sessionStorage.setItem('lara.smoke.keepTreasure', '1'); localStorage.removeItem('lara.album') } })
+  const ready = async () => {
+    await page.waitForFunction(() => !!(window as unknown as W).__lara, null, { timeout: 20_000 })
+    await page.evaluate(() => (window as unknown as W).__lara!.debugSetHour(12))
+    await page.waitForFunction(() => (window as unknown as W).__lara?.debugState().figure, null, { timeout: 20_000 })
+  }
+  const state = () => page.evaluate(() => (window as unknown as W).__lara!.debugState())
+  const bubble = page.getByRole('status', { name: 'LaRa のひとこと' }).last()
+
+  await page.goto('#/')
+  await ready()
+  // 砂浜のどこかに置かれる。お店の中を見ている画面のままで見えていて、ボタンの下になっていない（指で押せる）
+  await expect.poll(async () => (await state()).treasure?.at ?? null, { timeout: 15_000 }).not.toBeNull()
+  const at = await page.evaluate(() => (window as unknown as W).__lara!.debugHotspotScreenPos('treasure'))
+  expect(at, 'the find can be tapped').not.toBeNull()
+  const vp = page.viewportSize()!
+  expect(at!.x > 22 && at!.x < vp.width - 22 && at!.y > 22 && at!.y < vp.height - 22, `on screen: ${JSON.stringify(at)}`).toBe(true)
+  expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName, [at!.x, at!.y])).toBe('CANVAS')
+  // 前の「画面に浮かぶボタン」は、3D のホームにはもう無い
+  await expect(page.getByRole('button', { name: '何か落ちてる' })).toHaveCount(0)
+  await page.screenshot({ path: `screenshots/${info.project.name}-beach-find.png` })
+  // 小さな光だけでは気づきにくいので、あいさつのあとで LaRa が 1 回だけ教えてくれる（その日はもう言わない）
+  const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  await expect(bubble).toHaveText(new RegExp(`^(${VOICE_LINES['find.hint'].flat().map(esc).join('|')})$`), { timeout: 45_000 })
+  expect(await page.evaluate(() => localStorage.getItem('lara.home.findHint'))).toBe(iso(daysAgo(0)))
+  await expect(bubble).toHaveCount(0, { timeout: 15_000 })
+
+  // タップ: LaRa がドアから出て、拾いに行く
+  await page.mouse.click(at!.x, at!.y)
+  await expect.poll(async () => (await state()).treasure?.going ?? null, { timeout: 5_000 }).toBe(true)
+  await expect.poll(async () => (await state()).area, { timeout: 15_000 }).toMatch(/going-out|outside/)
+  // 着いて、しゃがんで、拾う: アルバムに入って、LaRa がひとこと。砂浜からは消える
+  await expect(page.getByText(/を拾った！アルバムに入れたよ/)).toBeVisible({ timeout: 90_000 })
+  await expect(bubble).toBeVisible({ timeout: 5_000 })
+  await page.screenshot({ path: `screenshots/${info.project.name}-beach-found.png` })
+  const album = await page.evaluate(() => JSON.parse(localStorage.getItem('lara.album') ?? '{}') as { pickedOn?: string; treasures?: Record<string, number> })
+  expect(album.pickedOn).toBe(iso(daysAgo(0)))
+  expect(Object.values(album.treasures ?? {})).toEqual([1])
+  await expect.poll(async () => (await state()).treasure, { timeout: 5_000 }).toBeNull()
+
+  // 1 日 1 つ: 開き直しても、もう落ちていない
+  await page.reload()
+  await ready()
+  await page.waitForTimeout(2500)
+  expect((await state()).treasure).toBeNull()
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
+test('beach find: while LaRa sleeps, a tap picks it up on the spot (she is not woken)', async ({ page }) => {
+  test.setTimeout(120_000)
+  type T = { at: [number, number]; going: boolean; gone: boolean } | null
+  type W = { __lara?: { debugState(): { figure: boolean; treasure: T; area: string }; debugSetHour(h: number | null): void; debugHotspotScreenPos(h: string): { x: number; y: number } | null } }
+  await stubSupabase(page)
+  await page.addInitScript(() => { if (!sessionStorage.getItem('lara.smoke.keepTreasure')) { sessionStorage.setItem('lara.smoke.keepTreasure', '1'); localStorage.removeItem('lara.album') } })
+  await page.goto('#/')
+  await page.waitForFunction(() => !!(window as unknown as W).__lara, null, { timeout: 20_000 })
+  // 夜中の 2 時: LaRa は寝ている
+  await page.evaluate(() => (window as unknown as W).__lara!.debugSetHour(2))
+  await page.waitForFunction(() => (window as unknown as W).__lara?.debugState().figure, null, { timeout: 20_000 })
+  const state = () => page.evaluate(() => (window as unknown as W).__lara!.debugState())
+  await expect.poll(async () => (await state()).treasure?.at ?? null, { timeout: 15_000 }).not.toBeNull()
+  const at = await page.evaluate(() => (window as unknown as W).__lara!.debugHotspotScreenPos('treasure'))
+  expect(at).not.toBeNull()
+  await page.mouse.click(at!.x, at!.y)
+  await expect(page.getByText(/を拾った！アルバムに入れたよ/)).toBeVisible({ timeout: 5_000 })
+  expect((await state()).area).toBe('inside')
+  // 寝ているので、LaRa は何も言わない
+  await page.waitForTimeout(1500)
+  await expect(page.getByRole('status', { name: 'LaRa のひとこと' })).toHaveCount(0)
+  await expect.poll(async () => (await state()).treasure, { timeout: 5_000 }).toBeNull()
+})
+
 test('3D home: sound wakes on the first tap (waves, footsteps, ukulele), follows LaRa outside, and the 音 switch turns it off', async ({ page }) => {
   test.setTimeout(180_000)
   type D = { enabled: boolean; active: boolean; state: string; ambient: boolean; want: { outside: number; night: boolean } | null; counts: Record<string, number> }
@@ -1901,6 +1981,8 @@ test('stage1: a menu dish has a price, and analysis shows sales, weekdays and to
   await page.getByRole('button', { name: '保存する' }).click()
   await expect.poll(() => patches.length).toBe(1)
   expect(patches[0]).toMatchObject({ price: 650 })
+  // 保存すると、そのレシピのページへ移る。移り終わるのを待ってから次へ（遅い環境で、あとの移動を追い越して戻されないように）
+  await expect(page).toHaveURL(/#\/recipes\/[0-9a-f-]+$/)
   // 「お手本」では価格の欄は出ない
   await page.goto('#/recipes/d1000000-0000-4000-8000-000000000003/edit')
   await expect(page.getByLabel('価格（税込・円）')).toHaveCount(0)

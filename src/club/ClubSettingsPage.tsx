@@ -10,6 +10,7 @@ import { friendlyError } from '@/lib/errors'
 import { useClubMember, useRenameMember } from './api'
 import { memberNoLabel } from './code'
 import { leaveClub } from './line'
+import { forgetClubPlay } from './finds'
 
 /** LaRa Club の設定: 呼び名・ログアウト・退会 */
 export function ClubSettingsPage() {
@@ -44,7 +45,7 @@ export function ClubSettingsPage() {
 
       <Confirm open={asking === 'logout'} onClose={() => setAsking(null)} title="ログアウトしますか？" body="もう一度使うときは、LINE でログインします。スタンプは消えません" confirmLabel="ログアウト" onConfirm={() => signOut()} />
       <Confirm open={asking === 'leave'} onClose={() => setAsking(null)} title="退会しますか？" body="会員証とスタンプが全部消えます。元に戻せません" confirmLabel="退会する" danger
-        onConfirm={async () => { try { await leaveClub() } catch (e) { toast(friendlyError(e, '退会できませんでした'), 'error'); throw e } }} />
+        onConfirm={async () => { try { await leaveClub(); forgetClubPlay(m?.member_no ?? null) } catch (e) { toast(friendlyError(e, '退会できませんでした'), 'error'); throw e } }} />
     </div>
   )
 }

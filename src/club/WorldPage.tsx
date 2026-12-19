@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { ShopScene, skyColor, type ShopArea, type ShopWeather } from '@/features/home/shop3d/shopScene'
-import { eventLine, gardenGrewLine, gardenTapLine, greetLine, monologue, placeLine, setVoiceGuest, tapLine, weatherReport, type Say, type VoiceCtx } from '@/features/home/shop3d/laraVoice'
+import { eventLine, findHintLine, gardenGrewLine, gardenTapLine, greetLine, monologue, placeLine, setVoiceGuest, tapLine, weatherReport, type Say, type VoiceCtx } from '@/features/home/shop3d/laraVoice'
 import { bubbleLines } from '@/features/home/shop3d/bubbleLines'
 import { outfitFor } from '@/features/home/shop3d/outfit'
 import { sound } from '@/features/home/sound'
@@ -17,6 +17,9 @@ import { IconArrowLeft, IconHome, IconPalm, IconSound, IconSoundOff } from '@/co
 import { cx } from '@/lib/cx'
 import { dayPart, today } from '@/lib/dates'
 import { useClubMember, useClubVisits } from './api'
+import { pickFind, readFinds } from './finds'
+import { useBeachFind } from '@/features/home/useBeachFind'
+import { useToast } from '@/components/ui/Toast'
 import { CARD_SIZE, jstDay, stampCard } from './stamps'
 import { worldCounts } from './world'
 import { WorldNote } from './WorldNote'
@@ -70,7 +73,16 @@ function World({ onContextLost }: { onContextLost: () => void }) {
   const { sound: soundOn } = useSettings()
 
   // 話す相手はお客さん。呼び名で呼ぶ（画面を離れたら戻す）
-  const name = useClubMember().data?.display_name ?? ''
+  const member = useClubMember().data
+  const name = member?.display_name ?? ''
+  // 浜辺でひろったものは、会員ごとにこの端末に覚える。foundOn: この画面で拾った日（拾った直後に、もう置かないため）
+  const memberNo = member?.member_no ?? null
+  const memberNoRef = useRef(memberNo)
+  useEffect(() => { memberNoRef.current = memberNo })
+  const [foundOn, setFoundOn] = useState<string | null>(null)
+  const toast = useToast()
+  const toastRef = useRef(toast)
+  useEffect(() => { toastRef.current = toast })
   useEffect(() => { setVoiceGuest(name); return () => setVoiceGuest(null) }, [name])
 
   // スタンプ: LaRa のセリフと、お店のにぎやかさ（葉・飾り）に使う。まだ読めていない間は、スタンプの話はしない
@@ -91,6 +103,8 @@ function World({ onContextLost }: { onContextLost: () => void }) {
   const sky = weather?.now.sky ?? 'clear'
   const fall = weather?.now.fall ?? 0
   const [day, setDay] = useState(today)
+  const dayRef = useRef(day)
+  useEffect(() => { dayRef.current = day })
   const outfit = outfitFor('auto', day)
   const outfitRef = useRef(outfit)
   // 花壇: スタンプ 1 個でひとつ咲く。前に見たときより咲いていたら、花壇が見えているときにぽんと咲いて、LaRa が教えてくれる（寝ているときは咲くだけ）
@@ -107,7 +121,7 @@ function World({ onContextLost }: { onContextLost: () => void }) {
       reducedMotion: !!reduced,
       assets: { wordmark: WORDMARK, poster: LOGO_FULL },
       onTap: (h) => {
-        if (h === 'friend') return
+        if (h === 'friend' || h === 'treasure') return   // 浜辺に落ちているものは、3D の側で LaRa が拾いに行く（onFind）
         // 外のお店のドア: LaRa にお店へ戻ってもらう
         if (h === 'door') { scene.goInside(); return }
         greetedRef.current = true
@@ -120,6 +134,16 @@ function World({ onContextLost }: { onContextLost: () => void }) {
         }
         // 家具と花壇: ページは開かない。LaRa がそのことをひとこと（寝ているときは起こさない）
         if (!st.sleeping && !st.waking) say(scene, h === 'garden' ? gardenTapLine(gardenLook(garden())) : placeLine(h))
+      },
+      // 浜辺に落ちていたものを拾った: この端末に覚えて（会員証のページに並ぶ）、LaRa が拾ってきたときはひとこと
+      onFind: (byLara) => {
+        const no = memberNoRef.current
+        if (no === null) return
+        const got = pickFind(no, dayRef.current)
+        setFoundOn(dayRef.current)
+        if (!got) return
+        toastRef.current(`${got.emoji} ${got.name}を拾った！会員証に入れたよ`, 'success')
+        if (byLara) say(scene, [got.line])
       },
       onArea: (a) => setArea(a),
       onSound: (e) => sound.play(e),
@@ -142,6 +166,12 @@ function World({ onContextLost }: { onContextLost: () => void }) {
     w.__lara = scene   // デバッグ・確認用
     return () => { scene.dispose(); sceneRef.current = null; if (w.__lara === scene) delete w.__lara }
   }, [reduced, garden])
+  // 浜辺に 1 日 1 つ落ちているもの: 画面に見えている砂浜のどこかに置く（会員が分かるまで・今日もう拾っていたら置かない）
+  useBeachFind(sceneRef, ref, {
+    day, waiting: memberNo !== null && (foundOn ?? readFinds(memberNo).pickedOn) !== day, remake: reduced, hintKey: 'lara.club.findHint',
+    busy: () => { const st = sceneRef.current?.residentStatus(); return !!bubbleRef.current || !greetedRef.current || !st || st.sleeping || st.waking },
+    onHint: (scene) => say(scene, findHintLine()),
+  })
 
   /** セリフを選ぶための今の様子。お店の数字（レシピ・ネタ・記録）は渡さない */
   function voiceCtx(st: ResidentStatus): VoiceCtx {

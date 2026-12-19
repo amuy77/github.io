@@ -11,6 +11,7 @@ import { webglAvailable } from '@/features/home/webgl'
 import { cx } from '@/lib/cx'
 import { useClubMember, useClubSecret, useClubVisits } from './api'
 import { CLUB_STEP_SEC, clubCode, clubQrText, clubSecondsLeft, clubStep, memberNoLabel } from './code'
+import { foundList, readFinds } from './finds'
 import { CARD_SIZE, cardLine, jstDay, stampCard } from './stamps'
 import { QrCode } from './QrCode'
 
@@ -84,6 +85,7 @@ export function CardPage() {
   }
   const m = member.data
   const left = clubSecondsLeft(now)
+  const found = foundList(readFinds(m.member_no))
 
   return (
     <div className="flex flex-col gap-5 pt-[calc(14px+var(--safe-top))]">
@@ -144,6 +146,32 @@ export function CardPage() {
         </ol>
         {visits.data?.[0] && <p className="text-[14px] text-muted">さいごに来た日: {Number(visits.data[0].day.slice(5, 7))} 月 {Number(visits.data[0].day.slice(8, 10))} 日</p>}
       </section>
+
+      {/* 浜辺でひろったもの（LaRa のお店の砂浜に、1 日 1 つ落ちている）。3D を出せない端末では拾えないので、何も無ければ出さない */}
+      {(found.length > 0 || webglAvailable()) && (
+        <section aria-label="浜辺でひろったもの" className="flex flex-col gap-3 rounded-card border border-line bg-paper px-4 py-5 shadow-card">
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 className="font-display text-[20px] font-extrabold">浜辺でひろったもの</h2>
+            {found.length > 0 && <p className="text-[14px] font-bold text-muted" data-testid="club-finds-count">{found.length} しゅるい</p>}
+          </div>
+          {found.length === 0 ? (
+            <p className="text-[14px] text-muted" data-testid="club-finds-empty">LaRa のお店の浜辺に、1 日 1 つ、何かが落ちてるよ。見つけたら、ここに並ぶよ。</p>
+          ) : (
+            <>
+              <ul className="grid grid-cols-3 gap-2" data-testid="club-finds">
+                {found.map((t) => (
+                  <li key={t.id} className="flex flex-col items-center gap-0.5 rounded-card border border-line px-1 py-2 text-center">
+                    <span className="text-[28px] leading-none" aria-hidden>{t.emoji}</span>
+                    <span className="text-[14px] font-bold leading-tight">{t.name}</span>
+                    {t.n > 1 && <span className="text-[14px] tabular-nums text-muted">× {t.n}</span>}
+                  </li>
+                ))}
+              </ul>
+              <p className="text-[14px] text-muted">このスマホに覚えているよ</p>
+            </>
+          )}
+        </section>
+      )}
     </div>
   )
 }

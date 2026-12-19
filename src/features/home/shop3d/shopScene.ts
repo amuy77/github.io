@@ -4,13 +4,15 @@ import type { DayPart } from '@/lib/dates'
 import type { SoundEvent, Surface } from '@/features/home/sound/engine'
 import { BALL_R, buildBalanceBall, buildLaraFigure, type FigureKind, type LaraFigure, type LaraOutfit, type LaraPose, type LaraProp } from './laraFigure'
 
-export type Hotspot = 'clips' | 'recipes' | 'menu' | 'inbox' | 'add' | 'resident' | 'friend' | 'door' | 'garden'
+export type Hotspot = 'clips' | 'recipes' | 'menu' | 'inbox' | 'add' | 'resident' | 'friend' | 'door' | 'garden' | 'treasure'
 /** LaRa のいる場所（お店の中 / 外）と、出かける途中・帰る途中 */
 export type ShopArea = 'inside' | 'outside' | 'going-out' | 'going-in'
 /** garden: 花壇の 12 マスの段階（育つ順。0 土だけ・1 芽・2 つぼみ / 若い葉・3 花 / 実。features/home/garden.ts）。渡さなければ、ぜんぶ咲いた花壇 */
 export interface ShopCounts { books: number; cards: number; leaves: number; chalk: number; inbox: number; decor?: number; garden?: number[] }
 export interface ShopSceneOptions {
   onTap: (h: Hotspot) => void
+  /** 浜辺に落ちていたものを拾った（byLara: LaRa が歩いていって拾った。false は、寝ている・話している などで、その場で拾ったとき） */
+  onFind?: (byLara: boolean) => void
   onHover?: (h: Hotspot | null) => void
   /** 郵便受けの上に重ねる HTML バッジ（位置はシーンが毎フレーム更新） */
   badgeEl?: HTMLElement | null
@@ -301,6 +303,11 @@ export class ShopScene {
   private out: { spot: OutSpot | null; path: [number, number][]; left: number; home: false | 'walk' | 'open' | 'enter'; seat: THREE.Vector3 | null; dest: [number, number] | null; then: [number, number] | null } = { spot: null, path: [], left: 0, home: false, seat: null, dest: null, then: null }
   /** 外にいる間に友達が来たら、LaRa が戻ってから呼ぶ */
   private pendingFriend: { kind: FigureKind; stay?: number } | null = null
+  /** 浜辺に落ちているもの（1 日 1 つ）: 砂の小山から何かがのぞいていて、上で光がきらっとする。at が null なら置いていない。goneAt: 拾われた時刻（消える動きの途中） */
+  private treasure: { g: THREE.Group; body: THREE.Group; glint: THREE.Sprite; at: [number, number] | null; goneAt: number } | null = null
+  /** LaRa が拾いに向かっている。findAt: しゃがんでから拾う時刻（0 = まだ着いていない） */
+  private findGoing = false
+  private findAt = 0
   /** 看板の絵（外から見たお店の看板にも使う） */
   private signTex: THREE.CanvasTexture | null = null
   /** 影を描く範囲の中心（カメラの見ているあたりへ、1 マスずつ動かす） */
@@ -509,7 +516,7 @@ export class ShopScene {
   }
 
   /** デバッグ用の状態 */
-  debugState() { return { lively: this.lively, softwareGl: this.softwareGl, pixels: this.el.width * this.el.height, resident: this.resident ? this.resident.position.toArray() : null, state: this.residentState, arrived: this.arrivedAt >= 0, path: this.residentNodes, target: this.residentTarget.toArray(), counts: this.counts, mode: this.mode, figure: !!this.figure, outfit: this.residentOutfit, life: lifePart(this.hourNow()), mailSeen: this.mailSeen, forced: this.forcedActivity(), gesture: this.gesture?.pose ?? null, listening: this.listening, radius: this.radius, roomBox: [this.roomBox.min.toArray(), this.roomBox.max.toArray()], friend: this.friend ? { kind: this.friend.kind, phase: this.friend.phase, at: this.friend.at } : null, ballDecor: this.ballDecor?.visible ?? null, season: this.season, decor: this.decorTiers.filter((o) => o.visible).length, garden: this.gardenPlots.map((p) => p.stage), gardenGrew: this.gardenGrew, gardenInView: this.gardenInView(), area: this.currentArea(), shell: this.shellK, out: { spot: this.out.spot?.id ?? null, dest: this.out.dest, left: this.out.left, home: this.out.home, then: this.out.then }, weather: { ...this.wx, lamp: this.lampNow, drops: this.fall && (this.fall.rain.visible || this.fall.snow.visible) ? this.fall.n : 0 }, prop: this.figure?.prop() ?? null } }
+  debugState() { return { lively: this.lively, softwareGl: this.softwareGl, pixels: this.el.width * this.el.height, resident: this.resident ? this.resident.position.toArray() : null, state: this.residentState, arrived: this.arrivedAt >= 0, path: this.residentNodes, target: this.residentTarget.toArray(), counts: this.counts, mode: this.mode, figure: !!this.figure, outfit: this.residentOutfit, life: lifePart(this.hourNow()), mailSeen: this.mailSeen, forced: this.forcedActivity(), gesture: this.gesture?.pose ?? null, listening: this.listening, radius: this.radius, roomBox: [this.roomBox.min.toArray(), this.roomBox.max.toArray()], friend: this.friend ? { kind: this.friend.kind, phase: this.friend.phase, at: this.friend.at } : null, ballDecor: this.ballDecor?.visible ?? null, season: this.season, decor: this.decorTiers.filter((o) => o.visible).length, garden: this.gardenPlots.map((p) => p.stage), gardenGrew: this.gardenGrew, gardenInView: this.gardenInView(), treasure: this.treasure?.at ? { at: this.treasure.at, going: this.findGoing, gone: this.treasure.goneAt >= 0 } : null, area: this.currentArea(), shell: this.shellK, out: { spot: this.out.spot?.id ?? null, dest: this.out.dest, left: this.out.left, home: this.out.home, then: this.out.then }, weather: { ...this.wx, lamp: this.lampNow, drops: this.fall && (this.fall.rain.visible || this.fall.snow.visible) ? this.fall.n : 0 }, prop: this.figure?.prop() ?? null } }
   /** 確認用（見せる画像を撮るとき）: CPU で描いている環境でも、画面のままの細かさで描く */
   debugSharp(on = true) { this.sharp = on; this.fit() }
   /** デバッグ用: 時刻を固定する（null で今の時刻に戻す） */
@@ -1510,6 +1517,31 @@ export class ShopScene {
       if (rand() < 0.6) sph(S, r * 0.6, C.monsteraD, x + r * 0.7, r * 0.35, z + r * 0.3, { seg: 7, sy: 0.8 })
     }
 
+    // 浜辺に落ちているもの（場所はその日ごとに setTreasure で決まる。それまでは出さない）
+    const tr = this.hot('treasure'), trBody = new THREE.Group()
+    tr.add(trBody)
+    sph(trBody, 0.21, 0xcfb482, 0, 0.0, 0, { seg: 8, sy: 0.42 })
+    sph(trBody, 0.09, C.coral, 0.03, 0.08, 0.03, { seg: 8, sy: 0.85 })
+    // 指で押しやすいように、見えない大きめの当たり（44px ぶん）
+    const trHit = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 1.0, 10), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }))
+    trHit.position.y = 0.45; trHit.castShadow = false; tr.add(trHit)
+    const gc = document.createElement('canvas'); gc.width = gc.height = 64
+    const gx = gc.getContext('2d')
+    if (gx) {
+      const glow = gx.createRadialGradient(32, 32, 0, 32, 32, 30)
+      // 砂の色の上でも見えるように、金色の光の輪と、ふちどりのある星
+      glow.addColorStop(0, 'rgba(255,214,90,0.95)'); glow.addColorStop(0.45, 'rgba(255,196,60,0.45)'); glow.addColorStop(1, 'rgba(255,196,60,0)')
+      gx.fillStyle = glow; gx.fillRect(0, 0, 64, 64)
+      gx.fillStyle = '#fffdf2'; gx.strokeStyle = '#e39a1c'; gx.lineWidth = 2.5; gx.lineJoin = 'round'; gx.beginPath()
+      for (const [x, y] of [[32, 3], [38, 26], [61, 32], [38, 38], [32, 61], [26, 38], [3, 32], [26, 26]]) gx.lineTo(x, y)
+      gx.closePath(); gx.stroke(); gx.fill()
+    }
+    const glintTex = new THREE.CanvasTexture(gc); glintTex.colorSpace = THREE.SRGBColorSpace
+    const glint = new THREE.Sprite(new THREE.SpriteMaterial({ map: glintTex, transparent: true, depthWrite: false }))
+    glint.scale.setScalar(0.62); glint.position.y = 0.55; tr.add(glint)
+    this.finishHot(tr); tr.visible = false; out.add(tr)
+    this.treasure = { g: tr, body: trBody, glint, at: null, goneAt: -1 }
+
     // タップした場所の目印
     const marker = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.24, 24), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false }))
     marker.rotation.x = -Math.PI / 2; marker.visible = false; out.add(marker); this.tapMarker = marker
@@ -1772,6 +1804,8 @@ export class ShopScene {
   private updateResidentState(force = false) {
     if (!this.resident) return
     const want = this.forcedActivity(), s = this.residentState
+    // 浜辺に落ちているものを頼まれて拾いに行く途中は、先にそれを済ませる（郵便や寝る時間は、拾ってから）
+    if (!force && this.findGoing && (this.area === 'outside' || s === 'outside')) return
     // 外にいる間: 寝る時間や新しい郵便が来たら、お店へ帰る（中に戻ってから、そっちへ行く）
     if (!force && this.area === 'outside') { if (want && !this.out.home) this.goInside(); return }
     if (force) { this.goTo(want ?? this.baseActivity(), true); return }
@@ -2015,6 +2049,7 @@ export class ShopScene {
     el.addEventListener('pointercancel', () => { this.dragging = false; this.pressed = null })
   }
   private tap(g: THREE.Group) {
+    if (g.userData.hot === 'treasure') { this.tapTreasure(); return }
     if (g === this.resident) this.reactTap()
     else if (this.friend && g === this.friend.group) this.reactFriendTap()
     else { this.bounces.push({ g, t: 0 }); this.opts.onSound?.({ kind: 'tap' }) }
@@ -2173,7 +2208,7 @@ export class ShopScene {
       if (!this.bounces.some((b) => b.g === g) && Math.abs(g.scale.x - want) > 0.001) { g.scale.setScalar(want); this.needsRender = true }
     }
     // 次のフレームの速さを決める「動きがあるか」: 歩いている・友達がいる・ドラッグ中・はねている小物・仕草や反応の最中・吹き出しの絵文字・話しかけ中
-    this.lively = (!!this.resident && this.arrivedAt < 0) || (this.shellK > 0 && this.shellK < 1) || !!this.focus || this.tapMarkerT < 1.2 || !!this.friend || this.dragging || this.bounces.length > 0 || !!this.react || !!this.gesture || this.emoteT < 3 || this.listening
+    this.lively = (!!this.resident && this.arrivedAt < 0) || (!!this.treasure && this.treasure.goneAt >= 0 && this.treasure.g.visible) || (this.shellK > 0 && this.shellK < 1) || !!this.focus || this.tapMarkerT < 1.2 || !!this.friend || this.dragging || this.bounces.length > 0 || !!this.react || !!this.gesture || this.emoteT < 3 || this.listening
     if (this.needsRender) {
       if (this.shadowDirty || this.lively || t - this.lastShadowAt > 0.5) { this.renderer.shadowMap.needsUpdate = true; this.shadowDirty = false; this.lastShadowAt = t }
       this.renderer.render(this.scene, this.camera); this.placeBadge(); this.needsRender = false
@@ -2463,6 +2498,7 @@ export class ShopScene {
     let arrived = !walking && !paused
     // 着いたときの処理で、そのまま次の場所へ歩き出すことがある（ドアを出て、呼ばれた場所へ）。そのときは「着いた」の続きはしない
     if (arrived && this.arrivedAt < 0) { this.arriveOutside(t); if (this.arrivedAt < 0) arrived = false }
+    if (this.findAt && t > this.findAt) this.foundTreasure(true)
     const spot = o.spot
     if (arrived) {
       if (spot) facing = spot.face
@@ -2503,10 +2539,18 @@ export class ShopScene {
     if (o.home) return
     if (!s) {
       // ドアを出たところ: 呼ばれた場所があればそこへ、なければひと呼吸してから気ままに
-      if (o.then) { const [x, z] = o.then; o.then = null; this.outWalk([x, z], { id: 'stroll', at: [x, z], face: this.yaw, pose: 'lookaround', emote: '♪', stay: [6, 9] }) }
+      if (o.then) {
+        const [x, z] = o.then, at = this.findGoing ? this.treasure?.at : null
+        o.then = null
+        // 浜辺に落ちているものを拾いに出てきたときは、そこでしゃがむ
+        if (at) this.outWalk([x, z], this.findSpot([x, z], at), true)
+        else this.outWalk([x, z], { id: 'stroll', at: [x, z], face: this.yaw, pose: 'lookaround', emote: '♪', stay: [6, 9] })
+      }
       else this.nextSwitch = t + 0.6
       return
     }
+    // 落ちているものの前に着いた: しゃがんで、ひと呼吸してから拾う
+    if (this.findGoing) this.findAt = t + 0.9
     this.setResidentProp(this.umbrellaUp() ? 'umbrella' : s.prop ?? 'none')
     if (s.emote) this.showEmote(this.mode === 'night' && s.id === 'sea' && this.wx.sky === 'clear' ? '☆' : s.emote)
     const [a, b] = s.stay
@@ -2526,8 +2570,9 @@ export class ShopScene {
     this.outWalk(pick === 'stroll' ? STROLL_POINTS[Math.floor(Math.random() * STROLL_POINTS.length)] : spot.at, spot)
   }
   /** 外のある場所へ歩き出す（spot が null なら着いたら立つだけ。座る場所なら、最後に座面へ上がる） */
-  private outWalk(to: [number, number], spot: OutSpot | null) {
+  private outWalk(to: [number, number], spot: OutSpot | null, find = false) {
     if (!this.resident) return
+    this.findGoing = find; this.findAt = 0
     const p = this.resident.position
     this.out.path = findOutsidePath([p.x, p.z], to)
     this.out.spot = spot
@@ -2536,6 +2581,66 @@ export class ShopScene {
     this.arrivedAt = -1; this.gesture = null; this.react = null; this.pauseUntil = 0
     this.setResidentProp(this.umbrellaUp() ? 'umbrella' : 'none')
     this.invalidate()
+  }
+  /** 浜辺に落ちているものを置く（null で片づける）。at は砂浜の上の場所 */
+  setTreasure(at: [number, number] | null) {
+    const tr = this.treasure
+    if (!tr) return
+    tr.at = at; tr.goneAt = -1; this.findAt = 0
+    if (!at) this.findGoing = false
+    tr.g.visible = !!at
+    if (at) { tr.g.position.set(at[0], 0, at[1]); tr.body.scale.setScalar(1); tr.glint.scale.setScalar(0.62); tr.glint.material.opacity = 0.95 }
+    this.invalidate()
+  }
+  /** 浜辺に落ちているものが、まだそこにあって、LaRa も拾いに向かっていない */
+  treasureWaiting(): boolean {
+    const tr = this.treasure
+    return !!tr?.at && tr.goneAt < 0 && !this.findGoing
+  }
+  /** 拾いに行くときに立つ場所と向き（落ちているものの方を向いてしゃがむ） */
+  private findSpot(stand: [number, number], at: [number, number]): OutSpot {
+    return { id: 'shells', at: stand, face: Math.atan2(at[0] - stand[0], at[1] - stand[1]), pose: 'crouch', stay: [4, 6] }
+  }
+  /**
+   * 浜辺に落ちているものをタップ: LaRa が歩いていって、しゃがんで拾う（お店の中にいたら、ドアから出て向かう）。
+   * LaRa が動けないとき（寝ている・話を聞いている・家具に寄っている・友達が来ている・お店へ入るところ・動きを減らす設定）は、その場で拾える
+   */
+  private tapTreasure() {
+    const tr = this.treasure
+    if (!tr?.at || tr.goneAt >= 0) return
+    this.bounces.push({ g: tr.g, t: 0 }); this.opts.onSound?.({ kind: 'tap' })
+    try { navigator.vibrate?.(10) } catch { /* noop */ }
+    const o = this.out
+    const cannot = !this.resident || !!this.opts.reducedMotion || this.listening || !!this.focus || !!this.friend || lifePart(this.hourNow()) === 'sleep' || (this.area === 'outside' && (o.home === 'open' || o.home === 'enter'))
+    if (cannot) { this.foundTreasure(false); return }
+    const [x, z] = tr.at, stand = nearestFree(x - 0.5, z)
+    if (this.area === 'inside') { this.goOutside(stand); this.findGoing = true }
+    else {
+      // 帰る途中なら引き返す
+      if (o.home === 'walk') { o.home = false; o.left = Math.max(o.left, 1); this.notifyArea() }
+      this.outWalk(stand, this.findSpot(stand, [x, z]), true)
+      this.showEmote('!')
+    }
+    if (this.tapMarker) { this.tapMarker.position.set(x, 0.02, z); this.tapMarker.visible = true; this.tapMarkerT = 0 }
+    this.invalidate()
+  }
+  /** 拾った: きらっと消えて、呼び出し側に知らせる（アルバムに入れる・LaRa のひとこと） */
+  private foundTreasure(byLara: boolean) {
+    const tr = this.treasure
+    if (!tr?.at || tr.goneAt >= 0) return
+    this.findGoing = false; this.findAt = 0
+    tr.goneAt = this.lastT
+    if (this.opts.reducedMotion) { tr.g.visible = false; tr.at = null }
+    if (byLara) { this.gesture = { pose: 'hop', until: this.lastT + 1.2 }; this.showEmote('☆') }
+    else this.opts.onSound?.({ kind: 'emote', ch: '☆' })
+    this.opts.onFind?.(byLara)
+    this.invalidate()
+  }
+  /** 外の地面の点が、画面のどこに見えるか（落ちているものの置き場所を、画面に見えている砂浜から選ぶのに使う） */
+  groundScreenPos(x: number, z: number): { x: number; y: number } {
+    this.tmp.set(x, groundY(x, z), z).project(this.camera)
+    const r = this.el.getBoundingClientRect()
+    return { x: r.left + ((this.tmp.x + 1) / 2) * r.width, y: r.top + ((1 - this.tmp.y) / 2) * r.height }
   }
   /**
    * 何もない所をタップ: 外の地面（庭・浜辺・テラス・海）なら、LaRa がそこへ歩いていく（お店の中にいたら、ドアから出て向かう）。
@@ -2566,6 +2671,19 @@ export class ShopScene {
       f.scale.setScalar(1 + k * 0.011); f.material.opacity = 0.55 + 0.3 * k
     }
     for (const g of this.outGlints) g.material.opacity = Math.max(0, Math.sin(t * 1.3 + (g.userData.ph as number))) * 0.5
+    // 浜辺に落ちているもの: 光がゆっくりまたたく。拾われたら、きらっと大きくなって消える
+    const tr = this.treasure
+    if (tr?.g.visible) {
+      if (tr.goneAt >= 0) {
+        const k = Math.min(1, (t - tr.goneAt) / 0.45)
+        tr.glint.scale.setScalar(0.62 + k * 0.9); tr.glint.material.opacity = 1 - k; tr.body.scale.setScalar(Math.max(0.001, 1 - k))
+        if (k >= 1) { tr.g.visible = false; tr.at = null }
+      } else {
+        const p = 0.5 + 0.5 * Math.sin(t * 3.1)
+        tr.glint.scale.setScalar(0.52 + 0.2 * p); tr.glint.material.opacity = 0.7 + 0.3 * p
+        tr.glint.position.y = 0.55 + 0.05 * Math.sin(t * 1.7); tr.glint.material.rotation = Math.sin(t * 0.9) * 0.35
+      }
+    }
     if (this.tapMarker?.visible) {
       this.tapMarkerT += dt
       const k = Math.min(1, this.tapMarkerT / 1.2)
@@ -2604,11 +2722,7 @@ export class ShopScene {
     return this.hotspots.filter((g) => this.shown(g) && !(closed && (inside(g) || g === this.friend?.group)))
   }
   /** テスト用: 外の地面の点が画面のどこに見えるか */
-  debugOutsideScreenPos(x: number, z: number): { x: number; y: number } {
-    this.tmp.set(x, groundY(x, z), z).project(this.camera)
-    const r = this.el.getBoundingClientRect()
-    return { x: r.left + ((this.tmp.x + 1) / 2) * r.width, y: r.top + ((1 - this.tmp.y) / 2) * r.height }
-  }
+  debugOutsideScreenPos(x: number, z: number): { x: number; y: number } { return this.groundScreenPos(x, z) }
   /**
    * テスト用: いま画面に見えていて、タップすれば LaRa が歩いていける地面を、LaRa のまわりから探す。
    * 画面の位置（x, y）と、歩いていく先（dest）を返す。LaRa は外を気ままに歩き、カメラもついていくので、
