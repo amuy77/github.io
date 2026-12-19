@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { ShopScene, skyColor, type Hotspot, type ShopArea, type ShopWeather } from '@/features/home/shop3d/shopScene'
-import { eventLine, greetLine, monologue, placeLine, setVoiceGuest, tapLine, weatherReport, type Say, type VoiceCtx } from '@/features/home/shop3d/laraVoice'
+import { ShopScene, skyColor, type ShopArea, type ShopWeather } from '@/features/home/shop3d/shopScene'
+import { eventLine, gardenGrewLine, gardenTapLine, greetLine, monologue, placeLine, setVoiceGuest, tapLine, weatherReport, type Say, type VoiceCtx } from '@/features/home/shop3d/laraVoice'
 import { bubbleLines } from '@/features/home/shop3d/bubbleLines'
 import { outfitFor } from '@/features/home/shop3d/outfit'
 import { sound } from '@/features/home/sound'
 import { webglAvailable } from '@/features/home/webgl'
+import { clubGarden, gardenLook } from '@/features/home/garden'
+import { useGardenGrowth } from '@/features/home/useGarden'
 import { useWeather } from '@/features/weather/api'
 import { WeatherChip } from '@/features/weather/WeatherChip'
 import { updateSettings, useSettings } from '@/features/settings/useSettings'
@@ -20,7 +22,6 @@ import { worldCounts } from './world'
 import { WorldNote } from './WorldNote'
 
 type ResidentStatus = ReturnType<ShopScene['residentStatus']>
-type Place = Exclude<Hotspot, 'resident' | 'friend' | 'door'>
 /** 浮いた白いボタン（お店側の「そと / おみせ」と同じ形） */
 const FLOAT_BTN = 'pointer-events-auto flex h-11 shrink-0 items-center gap-1 rounded-chip border border-line bg-paper/95 px-3.5 text-[14px] font-bold text-espresso shadow-card backdrop-blur'
 /** 吹き出しの最大の幅（px） */
@@ -41,7 +42,7 @@ const skyHaze = (part: ReturnType<typeof dayPart>, sky: ShopWeather['sky']) => {
  * LaRa Club の「LaRa のお店」: お店側のホームと同じ 3D の世界を、お客さんが眺めて遊べる画面。
  * - LaRa はお客さんを呼び名で呼び、お店の人向けの話（トレイ・相談・記録）はしない
  * - 家具をタップすると、ページは開かずに LaRa がその家具のことをひとこと言う（お店の中身は見せない）
- * - スタンプがたまるほど、鉢植えの葉と飾りがふえる（world.ts）
+ * - スタンプがたまるほど、鉢植えの葉と飾りがふえる（world.ts）。花壇は、来てくれた日にひとつ咲く（features/home/garden.ts）
  */
 export function WorldPage() {
   // 絵が止まったら（ブラウザが 3D を取り上げたら）、わけを言って、開き直せるようにする
@@ -92,6 +93,12 @@ function World({ onContextLost }: { onContextLost: () => void }) {
   const [day, setDay] = useState(today)
   const outfit = outfitFor('auto', day)
   const outfitRef = useRef(outfit)
+  // 花壇: スタンプ 1 個でひとつ咲く。前に見たときより咲いていたら、花壇が見えているときにぽんと咲いて、LaRa が教えてくれる（寝ているときは咲くだけ）
+  const garden = useGardenGrowth(sceneRef, visits ? clubGarden(total) : null, {
+    seenKey: 'lara.club.gardenSeen', start: clubGarden(0), still: !!reduced,
+    busy: () => !!bubbleRef.current || !greetedRef.current,
+    onNews: (news, scene) => { const st = scene.residentStatus(); if (!st.sleeping && !st.waking) say(scene, gardenGrewLine(news)) },
+  })
 
   useEffect(() => {
     const el = ref.current
@@ -111,8 +118,8 @@ function World({ onContextLost }: { onContextLost: () => void }) {
           say(scene, tapLine(voiceCtx(st), taps.n, !st.arrived))
           return
         }
-        // 家具: ページは開かない。LaRa がその家具のことをひとこと（寝ているときは起こさない）
-        if (!st.sleeping && !st.waking) say(scene, placeLine(h as Place))
+        // 家具と花壇: ページは開かない。LaRa がそのことをひとこと（寝ているときは起こさない）
+        if (!st.sleeping && !st.waking) say(scene, h === 'garden' ? gardenTapLine(gardenLook(garden())) : placeLine(h))
       },
       onArea: (a) => setArea(a),
       onSound: (e) => sound.play(e),
@@ -129,12 +136,12 @@ function World({ onContextLost }: { onContextLost: () => void }) {
     scene.setWeather(weatherRef.current ? { sky: weatherRef.current.now.sky, fall: weatherRef.current.now.fall } : null)
     scene.setResidentOutfit(outfitRef.current)
     scene.setResident(true)
-    scene.setCounts(worldCounts(totalRef.current))
+    scene.setCounts({ ...worldCounts(totalRef.current), garden: garden() })
     sceneRef.current = scene
     const w = window as unknown as { __lara?: ShopScene }
     w.__lara = scene   // デバッグ・確認用
     return () => { scene.dispose(); sceneRef.current = null; if (w.__lara === scene) delete w.__lara }
-  }, [reduced])
+  }, [reduced, garden])
 
   /** セリフを選ぶための今の様子。お店の数字（レシピ・ネタ・記録）は渡さない */
   function voiceCtx(st: ResidentStatus): VoiceCtx {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { CHAT_LINES, chatLine } from './chat/chatVoice'
 import { VOICE_LINES } from './shop3d/voiceLines'
-import { eventLine, greetLine, monologue, placeLine, setVoiceGuest, tapLine, weatherReport, youName, type VoiceCtx } from './shop3d/laraVoice'
+import { eventLine, gardenGrewLine, gardenTapLine, greetLine, monologue, placeLine, setVoiceGuest, tapLine, weatherReport, youName, type VoiceCtx } from './shop3d/laraVoice'
 import { SHOP_PLACE, buildWeather } from '@/features/weather/jma'
 import forecast from '@/features/weather/fixtures/forecast-450000.json'
 import point from '@/features/weather/fixtures/point-87376.json'
@@ -43,6 +43,8 @@ describe('LaRa のセリフ', () => {
       'events.sneeze', 'events.trip', 'events.doze', 'events.foundBook', 'events.gull', 'events.star', 'events.yawn', 'events.goOut', 'events.comeHome',
       'weather.rain', 'weather.rain.window', 'weather.rain.outside', 'weather.cloudy', 'weather.snow', 'weather.hot', 'weather.cold', 'events.goOutRain', 'events.comeHomeRain',
       'guest.greet', 'guest.musing', 'guest.stamps', 'guest.left', 'guest.today', 'guest.noStamps', ...['recipes', 'clips', 'menu', 'inbox', 'add'].map((h) => `guest.tap.${h}`),
+      // 花壇: はじめて見せるとき・育ったとき・タップされたとき（お店側と、お客さん向け）
+      ...['garden', 'guest.garden'].flatMap((g) => [`${g}.intro`, ...['grow', 'flower', 'veg', 'full'].map((n) => `${g}.grew.${n}`), `${g}.tap.growing`, `${g}.tap.full`]), 'guest.garden.tap.bare',
     ]
     expect(need.filter((k) => !VOICE_LINES[k]?.length), 'scenes without lines').toEqual([])
     const withN = new Set(['data.inbox', 'data.recipes', 'data.clips', 'data.streak', 'guest.stamps', 'guest.left'])
@@ -117,6 +119,8 @@ describe('LaRa のセリフ', () => {
         said.push(...monologue(zz), ...tapLine(zz, 1, false))
         said.push(...(eventLine((['sneeze', 'trip', 'gull', 'goOut', 'comeHome'] as const)[i % 5]) ?? []))
         said.push(...placeLine((['clips', 'recipes', 'menu', 'inbox', 'add'] as const)[i % 5]))
+        // 花壇の話も、お客さんには「来てくれた日」の話（記録の話はしない）
+        said.push(...gardenGrewLine((['intro', 'grow', 'flower', 'veg', 'full'] as const)[i % 5]), ...gardenTapLine((['bare', 'growing', 'full'] as const)[i % 3]))
       }
       for (const b of said) {
         expect(b, `「${b}」 is shop talk`).not.toMatch(staffTalk)
@@ -131,6 +135,8 @@ describe('LaRa のセリフ', () => {
       for (const b of taps) expect(b, `「${b}」 is shop talk`).not.toMatch(staffTalk)
       expect(said.some((b) => /スタンプ、?7こ|7かいも/.test(b))).toBe(true)
       expect(said.some((b) => b.includes('あと3こ'))).toBe(true)
+      expect(said.some((b) => b.includes('ゆうまさんのお花'))).toBe(true)
+      expect(said.some((b) => /来た日に、ひとつ咲く|来てくれた日に、ひとつ咲く/.test(b))).toBe(true)
       // 開いたときのあいさつは、いつも呼び名で（寝ているときは寝言）
       for (let i = 0; i < 200; i++) expect(greetLine(guest(), 'normal').join('')).toContain('ゆうまさん')
       const greets = VOICE_LINES['guest.greet'].map((l) => l.join('').replaceAll('{you}', 'ゆうまさん'))
@@ -150,5 +156,23 @@ describe('LaRa のセリフ', () => {
     for (let i = 0; i < 1500; i++) back.push(...monologue(ctx({ recipes: 3, clips: 2, streak: 4 })), ...tapLine(ctx(), 1, false), ...greetLine(ctx(), 'normal'))
     expect(back.some((b) => b.includes('店主さん'))).toBe(true)
     for (const b of back) expect(b, `「${b}」`).not.toMatch(/\{you\}|ゆうまさん|スタンプ|会員証/)
+  })
+
+  it('LaRa voice: the garden — the owner hears that it grows on recorded days, and each kind of growth has its own words', () => {
+    const of = (key: string) => VOICE_LINES[key].map((l) => l.join('/'))
+    for (let i = 0; i < 60; i++) {
+      // はじめて見せるときは、どうすると育つかを言う
+      expect(gardenGrewLine('intro').join('')).toContain('記録した日')
+      for (const news of ['grow', 'flower', 'veg', 'full'] as const) expect(of(`garden.grew.${news}`)).toContain(gardenGrewLine(news).join('/'))
+      expect(of('garden.tap.growing')).toContain(gardenTapLine('growing').join('/'))
+      expect(of('garden.tap.full')).toContain(gardenTapLine('full').join('/'))
+      // お店側の花壇は、はじめからひとつ咲いている（「まだ芽だけ」のセリフは無い）ので、育っている途中の話をする
+      expect(of('garden.tap.growing')).toContain(gardenTapLine('bare').join('/'))
+    }
+    // お店側のセリフは、お客さんの話をしない
+    for (const key of Object.keys(VOICE_LINES).filter((k) => k.startsWith('garden.'))) for (const b of VOICE_LINES[key].flat()) expect(b, `${key}: 「${b}」`).not.toMatch(/スタンプ|会員証|来てくれた/)
+    // お客さん向けは、記録の話をしない。育ち方（来てくれた日に咲く）は、はじめのひとことで言う
+    for (const key of Object.keys(VOICE_LINES).filter((k) => k.startsWith('guest.garden.'))) for (const b of VOICE_LINES[key].flat()) expect(b, `${key}: 「${b}」`).not.toMatch(/記録|店主/)
+    for (const l of VOICE_LINES['guest.garden.intro']) expect(l.join('')).toMatch(/来た日に、ひとつ咲く/)
   })
 })

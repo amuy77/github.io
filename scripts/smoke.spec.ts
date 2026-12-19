@@ -1,6 +1,8 @@
 import { test, expect, type Locator, type Page, type Route } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import qrcode from 'qrcode-generator'
+import { GARDEN_PLANTED, shopGarden } from '../src/features/home/garden'
+import { VOICE_LINES } from '../src/features/home/shop3d/voiceLines'
 
 // ビルド時に VITE_SUPABASE_URL=https://lara-smoke.supabase.co を渡している前提
 const REF = 'lara-smoke'
@@ -142,7 +144,7 @@ type StubWeather = keyof typeof JMA_NOW
 const CHARACTER_IDS = [...(readFileSync(new URL('../src/characters/types.ts', import.meta.url), 'utf8').match(/export type CharacterId = ([^\n]+)/)?.[1] ?? '').matchAll(/'([\w-]+)'/g)].map((m) => m[1])
 if (!CHARACTER_IDS.includes('luru')) throw new Error('smoke: could not read the character ids from src/characters/types.ts')
 
-async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean; agenda?: (date: string) => object; weather?: StubWeather; rpc?: Record<string, (args: unknown) => unknown> } = {}) {
+async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean; agenda?: (date: string) => object; weather?: StubWeather; rpc?: Record<string, (args: unknown) => unknown>; freshGarden?: boolean } = {}) {
   const s = session()
   // 天気（気象庁）は外に取りに行かず、決まった空を返す（ふだんは晴れ）
   await page.route('https://www.jma.go.jp/bosai/**', (route) => {
@@ -169,6 +171,9 @@ async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean
     const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
     localStorage.setItem('lara.visits', JSON.stringify({ date: day, rolled: Object.fromEntries(ids.map((id) => [id, false])), done: {} }))
   }, CHARACTER_IDS)
+  // 花壇は、もう見たことにしておく（テストのデータの「記録した日」は 3 日 → その姿）。見たことが無いと、LaRa が花壇の話をしに立ち止まって、
+  // 関係のないテストの歩く時間がずれる。花壇のテスト（freshGarden）では、覚えていないところから始める
+  if (!opts.freshGarden) await page.addInitScript((seen: string) => { if (!localStorage.getItem('lara.home.gardenSeen')) localStorage.setItem('lara.home.gardenSeen', seen) }, JSON.stringify(shopGarden(3)))
   // 今日のたからものは拾ったことにしておく（家具のタップの邪魔をしないように。たからもののテストでは消す）
   await page.addInitScript(() => {
     if (sessionStorage.getItem('lara.smoke.keepTreasure') || localStorage.getItem('lara.album')) return
@@ -196,7 +201,7 @@ async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean
       if (target.includes('maps.app.goo.gl')) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ final_url: 'https://www.google.com/maps/place/%E3%83%91%E3%83%B3%E5%B1%8B+A/@35.66,139.70,17z/data=!3d35.6612!4d139.7012', title: 'パン屋 A · 〒150-0001 東京都渋谷区神宮前4-5-6' }) })
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ title: '' }) })
     }
-    if (p.includes('/rest/v1/rpc/activity_days')) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([iso(daysAgo(2)), iso(daysAgo(1)), iso(daysAgo(0))]) })
+    if (p.includes('/rest/v1/rpc/activity_days')) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(opts.rpc?.activity_days ? opts.rpc.activity_days(req.postDataJSON()) : [iso(daysAgo(2)), iso(daysAgo(1)), iso(daysAgo(0))]) })
     // DB 関数（RPC）: save_menu_log はその日の記録の id（無ければ新しい id）、それ以外は null
     const rpc = p.match(/\/rest\/v1\/rpc\/([a-z_]+)/)
     if (rpc) {
@@ -382,10 +387,75 @@ test('3D home: LaRa walks out the door into the garden, goes where you tap, and 
   await expect(page.getByRole('button', { name: 'お店の外へ' })).toBeVisible()
   // お店の中から庭をタップしても、LaRa がそこへ出かける
   await page.evaluate(() => (window as unknown as W).__lara.debugGoto('mailbox'))
-  const yard = await page.evaluate(() => (window as unknown as W).__lara.debugOutsideScreenPos(1.4, 7.6))
+  // （花壇の手前の、空いている地面。花壇そのものをタップすると、LaRa は花壇の話をする）
+  const yard = await page.evaluate(() => (window as unknown as W).__lara.debugOutsideScreenPos(0.6, 9.0))
   await page.mouse.click(yard.x, yard.y)
   await expect.poll(async () => (await state()).area, { timeout: 5_000 }).toMatch(/going-out|outside/)
-  await page.waitForFunction(() => { const s = (window as unknown as W).__lara.debugState(); return s.area === 'outside' && !!s.out.dest && Math.hypot(s.out.dest[0] - 1.4, s.out.dest[1] - 7.6) < 0.6 }, null, { timeout: 45_000 })
+  await page.waitForFunction(() => { const s = (window as unknown as W).__lara.debugState(); return s.area === 'outside' && !!s.out.dest && Math.hypot(s.out.dest[0] - 0.6, s.out.dest[1] - 9.0) < 0.6 }, null, { timeout: 45_000 })
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
+test('garden: the flowerbed grows with the days you record — LaRa says how at first, shows what grew next time, and talks about it when tapped', async ({ page }, info) => {
+  test.setTimeout(180_000)
+  type G = { figure: boolean; garden: number[]; gardenGrew: number; gardenInView: boolean }
+  type W = { __lara?: { debugState(): G; debugSetHour(h: number | null): void; debugHotspotScreenPos(h: string): { x: number; y: number } | null } }
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  // 花壇を植えた日からの「記録した日」の数。テストの中で増やす（連続記録の方の問い合わせは、いつもの 3 日のまま）
+  let recorded = 0
+  await stubSupabase(page, { freshGarden: true, rpc: { activity_days: (args) => ((args as { since: string }).since === GARDEN_PLANTED ? Array.from({ length: recorded }, (_, i) => iso(daysAgo(i))) : [iso(daysAgo(2)), iso(daysAgo(1)), iso(daysAgo(0))]) } })
+  const ready = async () => {
+    await page.waitForFunction(() => !!(window as unknown as W).__lara, null, { timeout: 20_000 })
+    // 昼にする（GitHub の機械は UTC なので、日本の昼は「夜」。寝ていると LaRa は話さない）
+    await page.evaluate(() => (window as unknown as W).__lara!.debugSetHour(12))
+    await page.waitForFunction(() => (window as unknown as W).__lara?.debugState().figure, null, { timeout: 20_000 })
+  }
+  const state = () => page.evaluate(() => (window as unknown as W).__lara!.debugState())
+  const bubble = page.getByRole('status', { name: 'LaRa のひとこと' }).last()
+  const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const oneOf = (key: string) => new RegExp(`^(${VOICE_LINES[key].flat().map(esc).join('|')})$`)
+
+  // はじめて: 植えたばかりの花壇（右の列に、花がひとつ咲いていて、奥に芽）。スマホの画面でも花壇が見えている
+  await page.goto('#/')
+  await ready()
+  expect((await state()).garden).toEqual(shopGarden(0))
+  expect(shopGarden(0)).toEqual([3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+  expect((await state()).gardenInView, 'the flowerbed is on screen').toBe(true)
+  // あいさつのあとで、どうすると育つかを LaRa が教えてくれる（1 回だけ。見た姿は端末に覚える）
+  await expect(bubble).toHaveText(oneOf('garden.intro'), { timeout: 40_000 })
+  await expect(bubble).toHaveText(/記録した日に、ひとつ(ずつ)?育つ/, { timeout: 15_000 })
+  expect(await page.evaluate(() => localStorage.getItem('lara.home.gardenSeen'))).toBe(JSON.stringify(shopGarden(0)))
+  await page.screenshot({ path: `screenshots/${info.project.name}-garden-intro.png` })
+
+  // 2 日記録して、開き直す: 前に見た姿でまず出て、あいさつのあとに、ぽんと育つ（奥の野菜が育ちきって、となりの列に次の芽）
+  // （端末に残した問い合わせの結果は 30 秒は新しい扱いなので、ここでは「日をあらためて開いた」ことにして捨てる。
+  //   アプリの中で記録したときは、記録の保存が数え直しを呼ぶ）
+  recorded = 2
+  await page.addInitScript(() => localStorage.removeItem('lara.query-cache'))
+  await page.reload()
+  await ready()
+  await expect.poll(async () => (await state()).gardenGrew, { timeout: 40_000 }).toBe(2)
+  expect((await state()).garden).toEqual([3, 3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+  await expect(bubble).toHaveText(oneOf('garden.grew.veg'), { timeout: 15_000 })
+  expect(await page.evaluate(() => localStorage.getItem('lara.home.gardenSeen'))).toBe(JSON.stringify(shopGarden(2)))
+  await page.waitForTimeout(1200)
+  await page.screenshot({ path: `screenshots/${info.project.name}-garden-grew.png` })
+
+  // 花壇をタップ: 開くページは無い。LaRa が花壇のことをひとこと
+  await expect(bubble).toHaveCount(0, { timeout: 15_000 })
+  const at = await page.evaluate(() => (window as unknown as W).__lara!.debugHotspotScreenPos('garden'))
+  expect(at, 'the flowerbed can be tapped').not.toBeNull()
+  await page.mouse.click(at!.x, at!.y)
+  await expect(bubble).toHaveText(oneOf('garden.tap.growing'))
+  await expect(page.getByRole('button', { name: '開く →' })).toHaveCount(0)
+  await expect(page).toHaveURL(/#\/$/)
+
+  // もう一度開いても、同じ育ち方は言わない（育っていないので、そのままの姿）
+  await page.reload()
+  await ready()
+  await page.waitForTimeout(9000)
+  expect((await state()).gardenGrew).toBe(0)
+  expect((await state()).garden).toEqual(shopGarden(2))
   expect(errors, errors.join('\n')).toEqual([])
 })
 

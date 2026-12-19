@@ -35,8 +35,8 @@ export const CHAIR: [number, number] = [6.45, -0.1]
 export const CHAIR2: [number, number] = [7.95, -0.1]
 /** 椅子の座面の高さ（デッキの上） */
 export const SEAT_TOP = DECK.h + 0.44
-/** 花壇（お店の正面の左） */
-export const BED = { x0: -3.0, x1: -0.2, z0: 6.8, z1: 8.1, h: 0.28 }
+/** 花壇（お店の正面、飛び石の左どなり。育つのが楽しみな場所なので、スマホでお店の中を見ているときも全体が見える位置に） */
+export const BED = { x0: -1.3, x1: 1.5, z0: 6.8, z1: 8.1, h: 0.28 }
 /** ヤシの木（x, z, 高さ）。お店の裏のものは、壁の上から葉がのぞく */
 export const PALMS: [number, number, number][] = [[-7.2, 9.6, 3.2], [10.8, 8.9, 3.4], [11.8, 1.6, 3.0], [-8.4, 6.4, 2.8], [-1.4, -5.2, 3.3], [3.4, -6.0, 3.8], [-6.2, -4.2, 3.4], [8.6, -5.9, 3.6]]
 /** ビーチパラソル / タオル / 岩（x, z, 半径） */
@@ -199,7 +199,7 @@ export interface OutSpot {
 export const OUT_SPOTS: Record<OutActivity, OutSpot> = {
   // 花壇に水やり / しゃがんでお花に話しかける
   garden: { id: 'garden', at: [BED.x1 + 0.55, (BED.z0 + BED.z1) / 2], face: -Math.PI / 2, pose: 'water', prop: 'watering', emote: '♡', stay: [8, 12] },
-  flowers: { id: 'flowers', at: [-1.6, BED.z1 + 0.55], face: Math.PI, pose: 'crouch', emote: '♡', stay: [7, 10] },
+  flowers: { id: 'flowers', at: [(BED.x0 + BED.x1) / 2, BED.z1 + 0.55], face: Math.PI, pose: 'crouch', emote: '♡', stay: [7, 10] },
   // 波打ちぎわで貝がら探し / 海を眺める
   shells: { id: 'shells', at: [0.4, SHORE_Z - 0.95], face: 0.3, pose: 'crouch', emote: '!', stay: [6, 9] },
   sea: { id: 'sea', at: [2.6, SHORE_Z - 0.55], face: 0, pose: 'gaze', emote: '♪', stay: [10, 15] },

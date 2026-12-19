@@ -7,13 +7,15 @@ import { cx } from '@/lib/cx'
 import { useNavigate } from 'react-router'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { ShopScene, skyColor, type FriendEvent, type Hotspot, type ShopArea, type ShopWeather } from './shopScene'
-import { eventLine, greetLine, monologue, tapLine, weatherReport, type Say, type VoiceCtx } from './laraVoice'
+import { eventLine, gardenGrewLine, gardenTapLine, greetLine, monologue, tapLine, weatherReport, type Say, type VoiceCtx } from './laraVoice'
 import { bubbleLines } from './bubbleLines'
 import { paths } from '@/app/routes'
 import { IconHome, IconPalm, IconX } from '@/components/ui/icons'
 import { dayPart, formatMD, today } from '@/lib/dates'
 import { LOGO_FULL, WORDMARK } from '@/components/mascot/Mascot'
-import type { HomeCounts } from '../useCounts'
+import { useGardenDays, type HomeCounts } from '../useCounts'
+import { gardenLook, shopGarden } from '@/features/home/garden'
+import { useGardenGrowth } from '@/features/home/useGarden'
 import { useSettings } from '@/features/settings/useSettings'
 import { outfitFor } from './outfit'
 import { TalkBar, TalkBubbleBody, TalkButton } from '@/features/home/chat/LaraTalk'
@@ -29,7 +31,7 @@ import { useWeather } from '@/features/weather/api'
 import { WeatherChip } from '@/features/weather/WeatherChip'
 import { FRIENDS, VISIT_CHANCE, getCharacter, markVisited, planVisit, takeFriendCall, type CharacterDef, type CharacterId } from '@/characters'
 
-type Place = Exclude<Hotspot, 'resident' | 'friend' | 'door'>
+type Place = Exclude<Hotspot, 'resident' | 'friend' | 'door' | 'garden'>
 /** 友達の声の高さ（LaRa より低め） */
 const FRIEND_VOICE = 380
 const HOT: Record<Place, { em: string; name: string; sub: string; to: string }> = {
@@ -122,6 +124,13 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
   const outfitRef = useRef(outfit)
   // 今日の服を、アルバムの服の図鑑に
   useEffect(() => { noteOutfit(outfit) }, [outfit])
+  // 花壇: 記録した日に育つ。前に見たときより育っていたら、花壇が見えているときにぽんと育って、LaRa が教えてくれる（寝ているときは育つだけ）
+  const gardenDays = useGardenDays().data
+  const garden = useGardenGrowth(sceneRef, gardenDays == null ? null : shopGarden(gardenDays), {
+    seenKey: 'lara.home.gardenSeen', start: shopGarden(0), still: !!reduced,
+    busy: () => talkingRef.current || !!pickedRef.current || !!bubbleRef.current || !greetedRef.current,
+    onNews: (news, scene) => { const st = scene.residentStatus(); if (!st.sleeping && !st.waking) say(scene, gardenGrewLine(news)) },
+  })
 
   useEffect(() => {
     const el = ref.current
@@ -147,6 +156,12 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
         }
         // 外のお店のドア: LaRa にお店へ戻ってもらう
         if (h === 'door') { scene.goInside(); return }
+        // 花壇: 開くページは無い。LaRa が花壇のことをひとこと（寝ているとき・話しかけている間は言わない）
+        if (h === 'garden') {
+          const st = scene.residentStatus()
+          if (!talkingRef.current && !st.sleeping && !st.waking) { greetedRef.current = true; say(scene, gardenTapLine(gardenLook(garden()))) }
+          return
+        }
         if (talkingRef.current) stopTalkRef.current()
         setPicked(h)
       },
@@ -168,7 +183,7 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
     scene.setResident(true)
     // 省エネ設定の切り替えで作り直したときも、本・葉っぱ・心配顔は今の値のまま。友達は作り直したシーンにはいないので忘れる
     const d = dataRef.current
-    scene.setCounts({ books: Math.min(24, d.counts.recipes), cards: Math.min(12, d.counts.clips), leaves: d.leaves, decor: d.decor, chalk: Math.min(30, d.counts.menuLogs), inbox: d.counts.inbox })
+    scene.setCounts({ books: Math.min(24, d.counts.recipes), cards: Math.min(12, d.counts.clips), leaves: d.leaves, decor: d.decor, chalk: Math.min(30, d.counts.menuLogs), inbox: d.counts.inbox, garden: garden() })
     scene.setResidentMood(worriedRef.current ? 'worried' : 'idle')
     friendRef.current = null
     for (const id of friendTimers.current) window.clearTimeout(id)
@@ -178,7 +193,7 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
     w.__lara = scene   // デバッグ用
     ;(window as unknown as { __laraSound?: typeof sound }).__laraSound = sound
     return () => { scene.dispose(); sceneRef.current = null; if (w.__lara === scene) delete w.__lara }
-  }, [reduced])
+  }, [reduced, garden])
 
   /** セリフを選ぶための今の様子（シーンの様子 + 心配・服・日付・数） */
   function voiceCtx(st: ResidentStatus): VoiceCtx {
@@ -432,7 +447,7 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
       {/* 住人の吹き出し */}
       <AnimatePresence>
         {bubble && (
-          <motion.div key={bubble.text + bubble.x} initial={{ opacity: 0, y: 6, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0 }}
+          <motion.div key={bubble.text + bubble.x} role="status" aria-label="LaRa のひとこと" initial={{ opacity: 0, y: 6, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0 }}
             className="pointer-events-none absolute w-max -translate-x-1/2 -translate-y-full rounded-card border border-line bg-paper px-3 py-2 text-[13px] font-bold shadow-card"
             style={{ left: bubble.x, top: bubble.y - 8, maxWidth: BUBBLE_MAX }}>
             {/* 長いセリフは、句読点のところで 2 行に分ける（1 文字だけが 2 行目に落ちないように） */}

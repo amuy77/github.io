@@ -4,10 +4,11 @@ import type { DayPart } from '@/lib/dates'
 import type { SoundEvent, Surface } from '@/features/home/sound/engine'
 import { BALL_R, buildBalanceBall, buildLaraFigure, type FigureKind, type LaraFigure, type LaraOutfit, type LaraPose, type LaraProp } from './laraFigure'
 
-export type Hotspot = 'clips' | 'recipes' | 'menu' | 'inbox' | 'add' | 'resident' | 'friend' | 'door'
+export type Hotspot = 'clips' | 'recipes' | 'menu' | 'inbox' | 'add' | 'resident' | 'friend' | 'door' | 'garden'
 /** LaRa のいる場所（お店の中 / 外）と、出かける途中・帰る途中 */
 export type ShopArea = 'inside' | 'outside' | 'going-out' | 'going-in'
-export interface ShopCounts { books: number; cards: number; leaves: number; chalk: number; inbox: number; decor?: number }
+/** garden: 花壇の 12 マスの段階（育つ順。0 土だけ・1 芽・2 つぼみ / 若い葉・3 花 / 実。features/home/garden.ts）。渡さなければ、ぜんぶ咲いた花壇 */
+export interface ShopCounts { books: number; cards: number; leaves: number; chalk: number; inbox: number; decor?: number; garden?: number[] }
 export interface ShopSceneOptions {
   onTap: (h: Hotspot) => void
   onHover?: (h: Hotspot | null) => void
@@ -115,12 +116,17 @@ const RAIN_POSES: LaraPose[] = ['gaze', 'lookaround', 'stand']
 const FALL_BOX = { w: 22, d: 20, h: 8.5, back: 11 }
 
 /** 決定的な乱数（小物の配置が毎回同じになるように） */
+/** 花壇の育ったマスは、この大きさから育つ */
+const GROW_FROM = 0.45
+/** 少し行きすぎてから戻る動き（0 → 1。途中で 1.1 くらいまでふくらむ） */
+const backOut = (x: number) => 1 + 2.70158 * (x - 1) ** 3 + 1.70158 * (x - 1) ** 2
 function makeRand(seed: number) {
   return () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646 }
 }
 
 import { ROOM, GRASS, SAND, SAND_Z, SHORE_Z, DOOR_X, DOOR_SPOT, DOOR_POTS, MAILBOX, SIGNBOARD, DECK, TABLE, CHAIR, CHAIR2, SEAT_TOP, BED, PALMS, UMBRELLA, TOWEL, ROCKS, OUT_SPOTS, OUT_PLAN, OUT_PLAN_RAIN, OUT_PLAN_SNOW, STROLL_POINTS, findOutsidePath, groundY, inRoom, nearestFree, type OutSpot } from './outside'
 import { isSoftwareRenderer, MAX_FRAME_DT, renderPixelRatio } from './renderBudget'
+import { GARDEN_FULL, GARDEN_PLOTS, gardenPlotAt } from '@/features/home/garden'
 import { lifePart, NODES, SPOTS, SEATED_POSES, WANDER, PLAN, shortestPath, pathLength, BALL_X, BALL_Z, BALL_FACE, type ResidentActivity, type ResidentEvent, type LifePart, type Spot } from './shopLayout'
 // 住人の行動・通り道・時間割は shopLayout.ts。セリフ側（laraVoice）はここから型を取るので再エクスポート
 export type { ResidentActivity, ResidentEvent, LifePart }
@@ -164,7 +170,8 @@ export class ShopScene {
   private needsRender = true
   private raf = 0
   private clock = new THREE.Clock()
-  private bounces: { g: THREE.Object3D; t: number }[] = []
+  /** ぽんとはねる物。grow = 花壇の育ったマス（小さいところから、少し行きすぎて戻る） */
+  private bounces: { g: THREE.Object3D; t: number; grow?: boolean }[] = []
   private hovered: THREE.Group | null = null
   private pressed: THREE.Group | null = null
   private dragging = false
@@ -215,6 +222,10 @@ export class ShopScene {
   private ballDecor: THREE.Object3D | null = null
   /** 改装の飾り（記録・ネタ・レシピの累計で 1 つずつ増える。減らない） */
   private decorTiers: THREE.Object3D[] = []
+  /** 花壇の 12 マス（育つ順）。マスごとに 芽・つぼみ / 若い葉・花 / 実 の絵を持っていて、今の段階のものだけ見せる */
+  private gardenPlots: { plot: THREE.Group; stages: THREE.Group[]; stage: number }[] = []
+  /** この絵を作ってから、ぽんと育ったマスの数（テスト用） */
+  private gardenGrew = 0
   /** 季節の飾り（今の月のもの） */
   private season: string | null = null
   /** 郵便受けで知らせ終わった未読の数（これより増えたら郵便受けへ行く） */
@@ -355,6 +366,7 @@ export class ShopScene {
     this.leaves.forEach((o, i) => { o.visible = i < this.counts.leaves })
     this.chalkLines.forEach((o, i) => { o.visible = i < this.counts.chalk })
     this.decorTiers.forEach((o, i) => { o.visible = i < (this.counts.decor ?? 0) })
+    this.showGarden()
     if (this.opts.badgeEl) { this.opts.badgeEl.textContent = String(this.counts.inbox); this.opts.badgeEl.style.display = this.counts.inbox > 0 ? 'block' : 'none' }
     this.updateResidentState()
     this.invalidate()
@@ -497,7 +509,7 @@ export class ShopScene {
   }
 
   /** デバッグ用の状態 */
-  debugState() { return { lively: this.lively, softwareGl: this.softwareGl, pixels: this.el.width * this.el.height, resident: this.resident ? this.resident.position.toArray() : null, state: this.residentState, arrived: this.arrivedAt >= 0, path: this.residentNodes, target: this.residentTarget.toArray(), counts: this.counts, mode: this.mode, figure: !!this.figure, outfit: this.residentOutfit, life: lifePart(this.hourNow()), mailSeen: this.mailSeen, forced: this.forcedActivity(), gesture: this.gesture?.pose ?? null, listening: this.listening, radius: this.radius, roomBox: [this.roomBox.min.toArray(), this.roomBox.max.toArray()], friend: this.friend ? { kind: this.friend.kind, phase: this.friend.phase, at: this.friend.at } : null, ballDecor: this.ballDecor?.visible ?? null, season: this.season, decor: this.decorTiers.filter((o) => o.visible).length, area: this.currentArea(), shell: this.shellK, out: { spot: this.out.spot?.id ?? null, dest: this.out.dest, left: this.out.left, home: this.out.home, then: this.out.then }, weather: { ...this.wx, lamp: this.lampNow, drops: this.fall && (this.fall.rain.visible || this.fall.snow.visible) ? this.fall.n : 0 }, prop: this.figure?.prop() ?? null } }
+  debugState() { return { lively: this.lively, softwareGl: this.softwareGl, pixels: this.el.width * this.el.height, resident: this.resident ? this.resident.position.toArray() : null, state: this.residentState, arrived: this.arrivedAt >= 0, path: this.residentNodes, target: this.residentTarget.toArray(), counts: this.counts, mode: this.mode, figure: !!this.figure, outfit: this.residentOutfit, life: lifePart(this.hourNow()), mailSeen: this.mailSeen, forced: this.forcedActivity(), gesture: this.gesture?.pose ?? null, listening: this.listening, radius: this.radius, roomBox: [this.roomBox.min.toArray(), this.roomBox.max.toArray()], friend: this.friend ? { kind: this.friend.kind, phase: this.friend.phase, at: this.friend.at } : null, ballDecor: this.ballDecor?.visible ?? null, season: this.season, decor: this.decorTiers.filter((o) => o.visible).length, garden: this.gardenPlots.map((p) => p.stage), gardenGrew: this.gardenGrew, gardenInView: this.gardenInView(), area: this.currentArea(), shell: this.shellK, out: { spot: this.out.spot?.id ?? null, dest: this.out.dest, left: this.out.left, home: this.out.home, then: this.out.then }, weather: { ...this.wx, lamp: this.lampNow, drops: this.fall && (this.fall.rain.visible || this.fall.snow.visible) ? this.fall.n : 0 }, prop: this.figure?.prop() ?? null } }
   /** 確認用（見せる画像を撮るとき）: CPU で描いている環境でも、画面のままの細かさで描く */
   debugSharp(on = true) { this.sharp = on; this.fit() }
   /** デバッグ用: 時刻を固定する（null で今の時刻に戻す） */
@@ -682,6 +694,27 @@ export class ShopScene {
       skip: walking && f.phase === 'enter', sleepSide: 1, waving: !walking && f.phase === 'leave', brewing: false, sleeping: false, worried: false,
     })
     this.invalidate()
+  }
+
+  /** 花壇を今の数（counts.garden）の段階にする。前より育ったマスは、ぽんと育って、きらっと音がする */
+  private showGarden() {
+    const want = this.counts.garden
+    let grew = 0
+    this.gardenPlots.forEach((p, i) => {
+      const stage = want ? Math.max(0, Math.min(GARDEN_FULL, Math.floor(want[i] ?? 0))) : GARDEN_FULL
+      if (stage === p.stage) return
+      p.stages.forEach((g, k) => { g.visible = k === stage - 1 })
+      if (stage > p.stage && !this.opts.reducedMotion) { this.bounces.push({ g: p.plot, t: -grew * 0.3, grow: true }); p.plot.scale.setScalar(GROW_FROM); grew++; this.gardenGrew++ }
+      p.stage = stage
+    })
+    if (grew) this.opts.onSound?.({ kind: 'emote', ch: '☆' })
+  }
+  /** 花壇の、次に育つマスのあたりが画面に見えているか（育ったことを LaRa が教えるのは、見えているときだけ） */
+  gardenInView(): boolean {
+    const next = this.gardenPlots.find((p) => p.stage < GARDEN_FULL) ?? this.gardenPlots[this.gardenPlots.length - 1]
+    if (!next || !this.shown(next.plot)) return false
+    next.plot.getWorldPosition(this.tmp).project(this.camera)
+    return Math.abs(this.tmp.x) < 0.9 && Math.abs(this.tmp.y) < 0.88 && this.tmp.z < 1
   }
 
   residentScreenPos(): { x: number; y: number } | null {
@@ -1405,17 +1438,45 @@ export class ShopScene {
     this.place(S, new THREE.Mesh(new THREE.TubeGeometry(sag, 20, 0.008, 4, false), this.M(C.ink)), 0, 0, 0, {})
     for (let i = 1; i < 10; i++) { const q = sag.getPoint(i / 10); this.place(out, new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), this.festoonMat), q.x, q.y - 0.06, q.z, {}) }
 
-    // ---------- 花壇: 木の枠・土・野菜と花・小さな札 ----------
-    const bw = BED.x1 - BED.x0, bd = BED.z1 - BED.z0, bmx = (BED.x0 + BED.x1) / 2, bmz = (BED.z0 + BED.z1) / 2
-    box(S, bw, BED.h, bd, C.oakD, bmx, BED.h / 2, bmz)
-    flat(box(S, bw - 0.16, 0.04, bd - 0.16, C.soil, bmx, BED.h + 0.01, bmz))
-    for (let r = 0; r < 2; r++) for (let c = 0; c < 6; c++) {
-      const x = BED.x0 + 0.35 + c * ((bw - 0.7) / 5), z = BED.z0 + 0.38 + r * (bd - 0.76)
-      if (r === 0) { sph(S, 0.13, C.leaf, x, BED.h + 0.12, z, { seg: 7 }); if (c % 2 === 0) sph(S, 0.055, C.tomato, x + 0.06, BED.h + 0.12, z + 0.08, { seg: 6 }) }
-      else { this.place(S, new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.22, 5), this.M(C.leafD)), x, BED.h + 0.12, z, {}); this.hibiscus(S, x, BED.h + 0.26, z, [C.hibiscus, C.hibiscusB, C.coral, C.mustard][c % 4], 0.07) }
+    // ---------- 花壇: 木の枠・土・小さな札。タップすると、LaRa が花壇のことを話す ----------
+    // 育つ 12 マス（右の列から左へ、列ごとに 手前の花 → 奥の野菜）。マスごとに 芽 → つぼみ / 若い葉 → 花 / 実 の絵を作っておいて、今の段階だけ見せる（showGarden）
+    const bw = BED.x1 - BED.x0, bd = BED.z1 - BED.z0
+    const bed = this.hot('garden'); bed.position.set((BED.x0 + BED.x1) / 2, 0, (BED.z0 + BED.z1) / 2)
+    box(bed, bw, BED.h, bd, C.oakD, 0, BED.h / 2, 0)
+    flat(box(bed, bw - 0.16, 0.04, bd - 0.16, C.soil, 0, BED.h + 0.01, 0))
+    // 札は左の端に（右の列から育つので、最初の芽や花を隠さないように）
+    const tag = box(bed, 0.34, 0.2, 0.03, C.whiteWood, -bw / 2 + 0.3, BED.h + 0.3, bd / 2 + 0.02); tag.rotation.x = -0.2
+    cyl(bed, 0.015, 0.015, 0.4, C.woodDD, -bw / 2 + 0.3, BED.h + 0.05, bd / 2 + 0.02, { seg: 4 })
+    const part = (p: THREE.Object3D, geo: THREE.BufferGeometry, color: number, x: number, y: number, z: number, o: PlaceOpts = {}) => this.place(p, new THREE.Mesh(geo, this.M(color)), x, y, z, o)
+    for (let i = 0; i < GARDEN_PLOTS; i++) {
+      const { col, flower } = gardenPlotAt(i)
+      const plot = new THREE.Group(); bed.add(plot)
+      plot.position.set(-bw / 2 + 0.35 + col * ((bw - 0.7) / 5), BED.h, -bd / 2 + 0.38 + (flower ? bd - 0.76 : 0))
+      // スマホの小さな画面でも芽やつぼみが分かるよう、少し大きめに
+      const [sprout, young, grown] = [0, 1, 2].map(() => { const g = new THREE.Group(); g.scale.setScalar(1.4); plot.add(g); return g })
+      // 芽: 短い茎に、明るい緑のふた葉
+      part(sprout, new THREE.CylinderGeometry(0.01, 0.014, 0.08, 5), C.banana, 0, 0.06, 0)
+      for (const sgn of [-1, 1]) part(sprout, new THREE.SphereGeometry(0.046, 6, 5), C.pothos, sgn * 0.04, 0.108, 0, { sy: 0.36, rz: sgn * 0.45 })
+      if (flower) {
+        // 花: 短い茎につぼみ → ハイビスカス
+        const color = [C.hibiscus, C.hibiscusB, C.coral, C.mustard][col % 4]
+        part(young, new THREE.ConeGeometry(0.046, 0.16, 5), C.leafD, 0, 0.1, 0)
+        part(young, new THREE.SphereGeometry(0.04, 6, 5), color, 0, 0.2, 0, { sy: 1.3 })
+        part(grown, new THREE.ConeGeometry(0.06, 0.22, 5), C.leafD, 0, 0.12, 0)
+        this.hibiscus(grown, 0, 0.26, 0, color, 0.07)
+      } else {
+        // 野菜: 若い葉 → 大きな葉（ひとつおきに、トマトの実）
+        part(young, new THREE.SphereGeometry(0.085, 7, 7), C.leaf, 0, 0.085, 0)
+        sph(grown, 0.13, C.leaf, 0, 0.12, 0, { seg: 7 })
+        if (col % 2 === 0) sph(grown, 0.055, C.tomato, 0.06, 0.12, 0.08, { seg: 6 })
+      }
+      sprout.visible = young.visible = false
+      this.gardenPlots.push({ plot, stages: [sprout, young, grown], stage: GARDEN_FULL })
     }
-    const tag = box(S, 0.34, 0.2, 0.03, C.whiteWood, BED.x1 - 0.3, BED.h + 0.3, BED.z1 + 0.02); tag.rotation.x = -0.2
-    cyl(S, 0.015, 0.015, 0.4, C.woodDD, BED.x1 - 0.3, BED.h + 0.05, BED.z1 + 0.02, { seg: 4 })
+    this.finishHot(bed)
+    for (const p of this.gardenPlots) for (const g of p.stages) this.mergeStatic(g)
+    this.mergeStatic(bed, (o) => this.gardenPlots.some((p) => p.plot === o))
+    out.add(bed)
 
     // ---------- ヤシの木・ビーチパラソルとタオル・岩・貝がら・流木・サーフボード・茂み ----------
     for (const [x, z, h] of PALMS) {
@@ -2101,8 +2162,8 @@ export class ShopScene {
     }
     this.updateFriend(t, dt)
     for (let i = this.bounces.length - 1; i >= 0; i--) {
-      const b = this.bounces[i]; b.t += dt * 3
-      const s = b.t < 1 ? 1 + Math.sin(b.t * Math.PI) * 0.1 : 1
+      const b = this.bounces[i]; b.t += dt * (b.grow ? 2.2 : 3)
+      const s = b.t >= 1 ? 1 : b.grow ? GROW_FROM + (1 - GROW_FROM) * backOut(Math.max(0, b.t)) : 1 + Math.sin(b.t * Math.PI) * 0.1
       b.g.scale.setScalar(s)
       if (b.t >= 1) { b.g.scale.setScalar(1); this.bounces.splice(i, 1) }
       this.needsRender = true

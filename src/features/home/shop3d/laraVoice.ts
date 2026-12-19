@@ -3,6 +3,7 @@ import type { LaraOutfit } from './outfit'
 import { VOICE_LINES } from './voiceLines'
 import { dayPartOfHour } from '@/lib/dates'
 import type { Weather } from '@/features/weather/jma'
+import type { GardenLook, GardenNews } from '@/features/home/garden'
 
 /**
  * LaRa のしゃべる言葉を選ぶ。セリフそのものは voiceLines.ts（場面ごとの key → 吹き出しの並びの一覧）。
@@ -213,6 +214,21 @@ export function eventLine(e: ResidentEvent, rain = false): Say | null {
 /** LaRa Club で家具をタップされたとき: その家具のことを、ひとこと（お店側ではページが開くので使わない） */
 export function placeLine(place: 'clips' | 'recipes' | 'menu' | 'inbox' | 'add'): Say {
   return pickFrom(lines(`guest.tap.${place}`)) ?? ['それはね、ないしょ']
+}
+
+/**
+ * 花壇のひとこと（features/home/garden.ts）。お店側では記録の話、LaRa Club ではお客さんが来てくれた日の話:
+ * - 'intro': はじめて見せるとき（どうすると育つかを教える）
+ * - 育ったことに気づいたとき（芽やつぼみ / 花 / 野菜 / ぜんぶ咲いた）
+ */
+export function gardenGrewLine(news: GardenNews | 'intro'): Say {
+  const base = guest ? 'guest.garden' : 'garden'
+  return pickFrom(lines(news === 'intro' ? `${base}.intro` : `${base}.grew.${news}`)) ?? ['花壇、育ったよ']
+}
+/** 花壇をタップされたとき: いまの花壇の様子（まだ芽だけ / 育っている途中 / ぜんぶ咲いた）で、ひとこと */
+export function gardenTapLine(look: GardenLook): Say {
+  const base = guest ? 'guest.garden.tap' : 'garden.tap'
+  return pickFrom(lines(`${base}.${look}`)) ?? pickFrom(lines(`${base}.growing`)) ?? ['花壇だよ']
 }
 
 const SKY_WORD = { clear: '晴れ', cloudy: 'くもり', rain: '雨', snow: '雪' } as const

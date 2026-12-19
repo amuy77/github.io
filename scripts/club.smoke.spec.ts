@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 import { createHmac } from 'node:crypto'
 import jsQR from 'jsqr'
 import { VOICE_LINES } from '../src/features/home/shop3d/voiceLines'
+import { clubGarden } from '../src/features/home/garden'
 
 // LaRa Club（お客さん用アプリ・/github.io/club/）のスモーク。
 // 前提: `npm run build && npm run build:club` を、VITE_SUPABASE_URL=https://lara-smoke.supabase.co と VITE_LINE_CHANNEL_ID=1234567890 を付けて済ませてある。
@@ -58,7 +59,7 @@ interface ClubDb {
   token: string
 }
 
-async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[]; name?: string } = {}): Promise<ClubDb> {
+async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[]; name?: string; freshGarden?: boolean } = {}): Promise<ClubDb> {
   const s = session()
   const now = new Date().toISOString()
   const db: ClubDb = {
@@ -66,6 +67,8 @@ async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[];
     days: opts.days ?? [], fn: [], renames: [], logouts: 0, strays: [], token: s.access_token,
   }
   if (opts.loggedIn !== false) await page.addInitScript(([value]) => { if (!sessionStorage.getItem('club.smoke.out')) localStorage.setItem('lara-club-auth', value) }, [JSON.stringify(s)])
+  // 花壇は、いまのスタンプの数の姿をもう見たことにしておく（見たことが無いと、LaRa が花壇の話を先にする）。花壇のテスト（freshGarden）では、覚えていないところから
+  if (!opts.freshGarden) await page.addInitScript((seen: string) => { if (!localStorage.getItem('lara.club.gardenSeen')) localStorage.setItem('lara.club.gardenSeen', seen) }, JSON.stringify(clubGarden(db.days.length)))
   const json = (body: unknown, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(body) })
   await page.route(`https://${REF}.supabase.co/**`, async (route) => {
     const req = route.request()
@@ -382,6 +385,46 @@ test('club world: she walks outside on the button, and the sound can be switched
   await page.waitForFunction(() => { const s = (window as unknown as World).__lara!.debugState(); return s.area === 'outside' && s.shell === 1 }, null, { timeout: 45_000 })
   await expect(page.getByRole('button', { name: 'お店にもどる' })).toBeVisible()
   await page.screenshot({ path: `screenshots/${info.project.name}-club-world-outside.png` })
+  expect(db.strays).toEqual([])
+})
+
+test("club world: the flowerbed blooms with the customer's visits — one flower per stamp, and LaRa says so in their name", async ({ page }, info) => {
+  test.setTimeout(180_000)
+  type G = { garden: number[]; gardenGrew: number; gardenInView: boolean }
+  const state = () => page.evaluate(() => (window as unknown as { __lara: { debugState(): G } }).__lara.debugState())
+  const db = await stubClub(page, { days: [jstDay(4)], freshGarden: true })
+  await stubWeather(page)
+  const bubble = page.getByRole('status', { name: 'LaRa のひとこと' }).last()
+  const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const oneOf = (key: string) => new RegExp(`^(${VOICE_LINES[key].flat().map((b) => esc(b.replaceAll('{you}', 'はなさん'))).join('|')})$`)
+
+  // スタンプ 1 個: 花がひとつ咲いていて、奥に次の芽。はじめて開いたときは、どうすると咲くかを LaRa が教えてくれる（呼び名で）
+  await page.goto(`${CLUB}#/world`)
+  await worldReady(page)
+  await expect(bubble).toHaveText(oneOf('guest.garden.intro'), { timeout: 40_000 })
+  await expect(bubble).toHaveText(/^はなさんが来た日に、ひとつ咲く(の|よ)$/, { timeout: 15_000 })
+  expect((await state()).garden).toEqual([3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+  expect(await page.evaluate(() => localStorage.getItem('lara.club.gardenSeen'))).toBe(JSON.stringify(clubGarden(1)))
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-garden.png` })
+
+  // 花壇をタップ: LaRa が花壇のことをひとこと（お店のページは開かない）
+  await expect(bubble).toHaveCount(0, { timeout: 15_000 })
+  const at = await page.evaluate(() => (window as unknown as { __lara: { debugHotspotScreenPos(h: string): { x: number; y: number } | null } }).__lara.debugHotspotScreenPos('garden'))
+  expect(at, 'the flowerbed can be tapped').not.toBeNull()
+  await page.mouse.click(at!.x, at!.y)
+  await expect(bubble).toHaveText(oneOf('guest.garden.tap.growing'))
+  await expect(page).toHaveURL(/#\/world$/)
+
+  // お店でスタンプをもう 1 個押してもらって、開き直す: 前に見た姿でまず出て、あいさつのあとに、ぽんと育つ（芽だった野菜が育ちきって、となりの列に次の芽）
+  db.days.push(jstDay(0))
+  await page.reload()
+  await worldReady(page)
+  await expect.poll(async () => (await state()).gardenGrew, { timeout: 40_000 }).toBe(2)
+  expect((await state()).garden).toEqual([3, 3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+  await expect(bubble).toHaveText(oneOf('guest.garden.grew.veg'), { timeout: 15_000 })
+  await page.waitForTimeout(1200)
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-garden-grew.png` })
+  // お客さんの役割で読めないお店の表は、読もうともしない
   expect(db.strays).toEqual([])
 })
 
