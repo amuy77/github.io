@@ -8,7 +8,7 @@ export type Hotspot = 'clips' | 'recipes' | 'menu' | 'inbox' | 'add' | 'resident
 /** LaRa のいる場所（お店の中 / 外）と、出かける途中・帰る途中 */
 export type ShopArea = 'inside' | 'outside' | 'going-out' | 'going-in'
 /** garden: 花壇の 12 マスの段階（育つ順。0 土だけ・1 芽・2 つぼみ / 若い葉・3 花 / 実。features/home/garden.ts）。渡さなければ、ぜんぶ咲いた花壇 */
-export interface ShopCounts { books: number; cards: number; leaves: number; chalk: number; inbox: number; decor?: number; garden?: number[] }
+export interface ShopCounts { books: number; cards: number; leaves: number; chalk: number; inbox: number; decor?: number; garden?: number[]; terrace?: number }
 export interface ShopSceneOptions {
   onTap: (h: Hotspot) => void
   /** 浜辺に落ちていたものを拾った（byLara: LaRa が歩いていって拾った。false は、寝ている・話している などで、その場で拾ったとき） */
@@ -126,7 +126,7 @@ function makeRand(seed: number) {
   return () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646 }
 }
 
-import { ROOM, GRASS, SAND, SAND_Z, SHORE_Z, DOOR_X, DOOR_SPOT, DOOR_POTS, MAILBOX, SIGNBOARD, DECK, TABLE, CHAIR, CHAIR2, SEAT_TOP, BED, PALMS, UMBRELLA, TOWEL, ROCKS, OUT_SPOTS, OUT_PLAN, OUT_PLAN_RAIN, OUT_PLAN_SNOW, STROLL_POINTS, findOutsidePath, groundY, inRoom, nearestFree, type OutSpot } from './outside'
+import { ROOM, GRASS, SAND, SAND_Z, SHORE_Z, DOOR_X, DOOR_SPOT, DOOR_POTS, MAILBOX, SIGNBOARD, DECK, TABLE, CHAIR, CHAIR2, SEAT_TOP, BED, PALMS, UMBRELLA, TOWEL, ROCKS, LANTERNS, TERRACE_PLANT, BENCH, TABLE2, STOOLS, HAMMOCK, OUT_SPOTS, OUT_PLAN, OUT_PLAN_RAIN, OUT_PLAN_SNOW, OUT_NEEDS, STROLL_POINTS, findOutsidePath, groundY, inRoom, nearestFree, type OutActivity, type OutSpot } from './outside'
 import { isSoftwareRenderer, MAX_FRAME_DT, renderPixelRatio } from './renderBudget'
 import { GARDEN_FULL, GARDEN_PLOTS, gardenPlotAt } from '@/features/home/garden'
 import { lifePart, NODES, SPOTS, SEATED_POSES, WANDER, PLAN, shortestPath, pathLength, BALL_X, BALL_Z, BALL_FACE, type ResidentActivity, type ResidentEvent, type LifePart, type Spot } from './shopLayout'
@@ -228,6 +228,11 @@ export class ShopScene {
   private gardenPlots: { plot: THREE.Group; stages: THREE.Group[]; stage: number }[] = []
   /** この絵を作ってから、ぽんと育ったマスの数（テスト用） */
   private gardenGrew = 0
+  /** テラスに増えていく家具（届く順）。terraceShown = 今見せている数、terraceSet = いちど数を受け取ったか（はじめの 1 回は、ぽんと出さずに置く） */
+  private terracePieces: THREE.Group[] = []
+  private terraceShown = 0
+  private terraceSet = false
+  private hammockCloth: THREE.Group | null = null
   /** 季節の飾り（今の月のもの） */
   private season: string | null = null
   /** 郵便受けで知らせ終わった未読の数（これより増えたら郵便受けへ行く） */
@@ -374,6 +379,7 @@ export class ShopScene {
     this.chalkLines.forEach((o, i) => { o.visible = i < this.counts.chalk })
     this.decorTiers.forEach((o, i) => { o.visible = i < (this.counts.decor ?? 0) })
     this.showGarden()
+    this.showTerrace()
     if (this.opts.badgeEl) { this.opts.badgeEl.textContent = String(this.counts.inbox); this.opts.badgeEl.style.display = this.counts.inbox > 0 ? 'block' : 'none' }
     this.updateResidentState()
     this.invalidate()
@@ -516,7 +522,7 @@ export class ShopScene {
   }
 
   /** デバッグ用の状態 */
-  debugState() { return { lively: this.lively, softwareGl: this.softwareGl, pixels: this.el.width * this.el.height, resident: this.resident ? this.resident.position.toArray() : null, state: this.residentState, arrived: this.arrivedAt >= 0, path: this.residentNodes, target: this.residentTarget.toArray(), counts: this.counts, mode: this.mode, figure: !!this.figure, outfit: this.residentOutfit, life: lifePart(this.hourNow()), mailSeen: this.mailSeen, forced: this.forcedActivity(), gesture: this.gesture?.pose ?? null, listening: this.listening, radius: this.radius, roomBox: [this.roomBox.min.toArray(), this.roomBox.max.toArray()], friend: this.friend ? { kind: this.friend.kind, phase: this.friend.phase, at: this.friend.at } : null, ballDecor: this.ballDecor?.visible ?? null, season: this.season, decor: this.decorTiers.filter((o) => o.visible).length, garden: this.gardenPlots.map((p) => p.stage), gardenGrew: this.gardenGrew, gardenInView: this.gardenInView(), treasure: this.treasure?.at ? { at: this.treasure.at, going: this.findGoing, gone: this.treasure.goneAt >= 0 } : null, area: this.currentArea(), shell: this.shellK, out: { spot: this.out.spot?.id ?? null, dest: this.out.dest, left: this.out.left, home: this.out.home, then: this.out.then }, weather: { ...this.wx, lamp: this.lampNow, drops: this.fall && (this.fall.rain.visible || this.fall.snow.visible) ? this.fall.n : 0 }, prop: this.figure?.prop() ?? null } }
+  debugState() { return { lively: this.lively, softwareGl: this.softwareGl, pixels: this.el.width * this.el.height, resident: this.resident ? this.resident.position.toArray() : null, state: this.residentState, arrived: this.arrivedAt >= 0, path: this.residentNodes, target: this.residentTarget.toArray(), counts: this.counts, mode: this.mode, figure: !!this.figure, outfit: this.residentOutfit, life: lifePart(this.hourNow()), mailSeen: this.mailSeen, forced: this.forcedActivity(), gesture: this.gesture?.pose ?? null, listening: this.listening, radius: this.radius, roomBox: [this.roomBox.min.toArray(), this.roomBox.max.toArray()], friend: this.friend ? { kind: this.friend.kind, phase: this.friend.phase, at: this.friend.at } : null, ballDecor: this.ballDecor?.visible ?? null, season: this.season, decor: this.decorTiers.filter((o) => o.visible).length, garden: this.gardenPlots.map((p) => p.stage), gardenGrew: this.gardenGrew, gardenInView: this.gardenInView(), terrace: this.terraceShown, treasure: this.treasure?.at ? { at: this.treasure.at, going: this.findGoing, gone: this.treasure.goneAt >= 0 } : null, area: this.currentArea(), shell: this.shellK, out: { spot: this.out.spot?.id ?? null, dest: this.out.dest, left: this.out.left, home: this.out.home, then: this.out.then }, weather: { ...this.wx, lamp: this.lampNow, drops: this.fall && (this.fall.rain.visible || this.fall.snow.visible) ? this.fall.n : 0 }, prop: this.figure?.prop() ?? null } }
   /** 確認用（見せる画像を撮るとき）: CPU で描いている環境でも、画面のままの細かさで描く */
   debugSharp(on = true) { this.sharp = on; this.fit() }
   /** デバッグ用: 時刻を固定する（null で今の時刻に戻す） */
@@ -722,6 +728,34 @@ export class ShopScene {
     if (!next || !this.shown(next.plot)) return false
     next.plot.getWorldPosition(this.tmp).project(this.camera)
     return Math.abs(this.tmp.x) < 0.9 && Math.abs(this.tmp.y) < 0.88 && this.tmp.z < 1
+  }
+
+  /**
+   * テラスの家具を今の数（counts.terrace）だけ見せる。あとから届いたものは、足元からぽんと大きくなって、きらっと音がする
+   * （お店を作ってはじめに数を受け取ったときは、もう届いているものとして、そのまま置く）
+   */
+  private showTerrace() {
+    if (this.counts.terrace === undefined) return
+    const n = Math.max(0, Math.min(this.terracePieces.length, Math.floor(this.counts.terrace) || 0))
+    const pop = this.terraceSet && !this.opts.reducedMotion
+    this.terraceSet = true
+    if (n === this.terraceShown) return
+    let came = 0
+    this.terracePieces.forEach((g, i) => {
+      const on = i < n
+      if (on && !g.visible && pop) { this.bounces.push({ g, t: -came * 0.3, grow: true }); g.scale.setScalar(GROW_FROM); came++ }
+      g.visible = on
+    })
+    if (came) this.opts.onSound?.({ kind: 'emote', ch: '☆' })
+    this.terraceShown = n
+    this.shadowDirty = true
+  }
+  /** テラスの i 番目の家具の場所が、画面の真ん中あたりに見えているか（届いた家具を見せるのは、見えているときだけ） */
+  terraceInView(i: number): boolean {
+    const g = this.terracePieces[Math.max(0, Math.min(this.terracePieces.length - 1, Math.floor(i) || 0))]
+    if (!g || !this.shown(g.parent)) return false
+    g.getWorldPosition(this.tmp).add(g.userData.view as THREE.Vector3).project(this.camera)
+    return Math.abs(this.tmp.x) < 0.8 && this.tmp.y > -0.6 && this.tmp.y < 0.72 && this.tmp.z < 1
   }
 
   residentScreenPos(): { x: number; y: number } | null {
@@ -1169,6 +1203,93 @@ export class ShopScene {
     for (const o of this.decorTiers) o.visible = false
   }
 
+  /**
+   * テラスに増えていく家具（features/home/terrace.ts の順。setCounts の terrace の数だけ見せる。置き場所は outside.ts）:
+   * 0 ランタン 2 つ（夕方から、ガーランドと一緒に灯る）/ 1 大きな鉢植え / 2 ベンチ / 3 2 つ目のテーブルと腰かけ / 4 ハンモック。
+   * どれも足元を原点にした 1 つのまとまりにして、届いたときに足元から「ぽん」と大きくなる
+   */
+  private buildTerrace(out: THREE.Group) {
+    const { box, cyl, sph } = { box: this.box.bind(this), cyl: this.cyl.bind(this), sph: this.sph.bind(this) }
+    /** view = 「見えているか」を確かめる点（足元からのずれ） */
+    const piece = (x: number, y: number, z: number, view: [number, number, number] = [0, 0.4, 0]) => {
+      const g = new THREE.Group(); out.add(g); g.position.set(x, y, z); g.visible = false; g.userData.view = new THREE.Vector3(...view)
+      this.terracePieces.push(g)
+      return g
+    }
+    const dark = this.M(C.woodDD)
+
+    // 0 ランタン: 濃い木の枠の中に、あかり（ガーランドの電球と同じ素材なので、同じ時間に灯る）
+    const [lx, lz] = LANTERNS[0]
+    const lan = piece(lx, DECK.h, lz)
+    for (const [x, z, h] of LANTERNS) {
+      const dx = x - lx, dz = z - lz, w = h * 0.44
+      box(lan, w + 0.05, 0.03, w + 0.05, C.woodDD, dx, 0.015, dz)
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(lan, 0.024, h, 0.024, C.woodDD, dx + (sx * w) / 2, h / 2 + 0.03, dz + (sz * w) / 2)
+      this.place(lan, new THREE.Mesh(new THREE.BoxGeometry(w - 0.03, h - 0.05, w - 0.03), this.festoonMat), dx, h / 2 + 0.03, dz, {})
+      box(lan, w + 0.07, 0.03, w + 0.07, C.woodDD, dx, h + 0.045, dz)
+      this.place(lan, new THREE.Mesh(new THREE.ConeGeometry(w * 0.66, 0.1, 4), dark), dx, h + 0.11, dz, {}).rotation.y = Math.PI / 4
+      this.place(lan, new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.009, 4, 12), dark), dx, h + 0.2, dz, {}).castShadow = false
+    }
+
+    // 1 大きな鉢植え: テラコッタの鉢にバナナの葉。足元に小さな鉢
+    const pl = piece(TERRACE_PLANT[0], DECK.h, TERRACE_PLANT[1], [0, 0.8, 0])
+    cyl(pl, 0.26, 0.19, 0.4, C.terracotta, 0, 0.2, 0, { seg: 14 })
+    cyl(pl, 0.28, 0.28, 0.05, C.terracotta, 0, 0.41, 0, { seg: 14 })
+    cyl(pl, 0.23, 0.23, 0.02, C.soil, 0, 0.44, 0, { seg: 14 })
+    const stem = new THREE.Vector3(0, 0.42, 0)
+    for (const [a, h, len] of [[0.3, 1.2, 0.8], [1.5, 0.95, 0.74], [2.7, 1.32, 0.86], [3.9, 0.85, 0.7], [5.1, 1.08, 0.78]]) this.bananaLeaf(pl, stem, a, h, len)
+    cyl(pl, 0.13, 0.1, 0.2, C.whiteWood, -0.06, 0.1, 0.4, { seg: 14 })
+    sph(pl, 0.15, C.succulent, -0.06, 0.27, 0.4, { seg: 8 })
+
+    // 2 ベンチ: オークの座面と背もたれ、両端にクッション（真ん中は LaRa の席）
+    const { w: bw, d: bd, seat: bs } = BENCH
+    const bn = piece(BENCH.x, DECK.h, BENCH.z)
+    box(bn, bw, 0.06, bd, C.oak, 0, bs - 0.03, 0)
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(bn, 0.07, bs - 0.06, 0.07, C.woodDD, sx * (bw / 2 - 0.1), (bs - 0.06) / 2, sz * (bd / 2 - 0.07))
+    for (const sx of [-1, 1]) box(bn, 0.06, 0.52, 0.05, C.woodDD, sx * (bw / 2 - 0.1), bs + 0.23, -bd / 2 + 0.03)
+    for (const k of [0, 1, 2]) box(bn, bw, 0.11, 0.03, C.oak, 0, bs + 0.14 + k * 0.15, -bd / 2 + 0.06)
+    box(bn, 0.44, 0.1, 0.36, C.mint, -bw / 2 + 0.3, bs + 0.05, 0.02)
+    box(bn, 0.44, 0.1, 0.36, C.mustard, bw / 2 - 0.3, bs + 0.05, 0.02)
+
+    // 3 2 つ目のテーブルと、丸い腰かけ 2 つ。テーブルの上に、小さな花びん
+    const t2 = piece(TABLE2[0], DECK.h, TABLE2[1])
+    cyl(t2, 0.36, 0.36, 0.04, C.whiteWood, 0, 0.62, 0, { seg: 20 })
+    cyl(t2, 0.035, 0.05, 0.6, C.woodDD, 0, 0.3, 0, { seg: 8 })
+    cyl(t2, 0.2, 0.22, 0.03, C.woodDD, 0, 0.015, 0, { seg: 8 })
+    cyl(t2, 0.045, 0.035, 0.1, C.sea, 0.06, 0.69, -0.05, { seg: 8 })
+    cyl(t2, 0.006, 0.006, 0.1, C.leafD, 0.06, 0.78, -0.05, { seg: 8 })
+    this.hibiscus(t2, 0.06, 0.84, -0.05, C.hibiscus, 0.07)
+    for (const [x, z] of STOOLS) this.rattanStool(t2, x - TABLE2[0], z - TABLE2[1])
+
+    // 4 ハンモック: 柱とヤシの木の間に、しま模様の布を吊るす。布は別のまとまりにして、LaRa が寝ている間そっとゆらす
+    const { span, tie, sag } = HAMMOCK
+    const hm = piece(HAMMOCK.post[0], 0, HAMMOCK.post[1], [span / 2, tie - sag + 0.1, 0])
+    cyl(hm, 0.05, 0.06, tie + 0.16, C.woodDD, 0, (tie + 0.16) / 2, 0, { seg: 8 })
+    sph(hm, 0.065, C.woodDD, 0, tie + 0.17, 0, { seg: 8 })
+    const cloth = new THREE.Group(); hm.add(cloth); cloth.position.set(span / 2, tie, 0)
+    const len = span - 0.4, wide = 0.94, bands = 7, nu = 14
+    for (let k = 0; k < bands; k++) {
+      // 布の帯: 長い向き（u）は真ん中が下がり、幅の向き（v）は端が少し持ち上がる。両端へ向かって細くなる
+      const pos: number[] = [], idx: number[] = []
+      for (let i = 0; i <= nu; i++) for (const v of [-1 + (2 * k) / bands, -1 + (2 * (k + 1)) / bands]) {
+        const u = (i / nu) * 2 - 1, open = 1 - 0.82 * u * u
+        pos.push((u * len) / 2, -sag * (1 - u * u) + 0.16 * v * v * open, (v * wide * open) / 2)
+      }
+      for (let i = 0; i < nu; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2) }
+      const geo = new THREE.BufferGeometry()
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals()
+      this.place(cloth, new THREE.Mesh(geo, this.M(k % 2 ? C.mint : C.cream, { double: true })), 0, 0, 0, {})
+    }
+    this.mergeStatic(cloth)
+    // ひも: 柱の上 → 布の端、布の端 → ヤシの幹
+    const rope = (a: THREE.Vector3, b: THREE.Vector3) => { this.place(hm, new THREE.Mesh(new THREE.TubeGeometry(new THREE.LineCurve3(a, b), 1, 0.012, 5, false), this.M(C.cord)), 0, 0, 0, {}).castShadow = false }
+    rope(new THREE.Vector3(0, tie + 0.08, 0), new THREE.Vector3(span / 2 - len / 2, tie, 0))
+    rope(new THREE.Vector3(span / 2 + len / 2, tie, 0), new THREE.Vector3(span - 0.08, tie + 0.1, 0))
+    this.hammockCloth = cloth
+    // 描く回数を減らすため、家具ごとに同じ色の部品をまとめる（ゆらす布は別のまま）
+    for (const g of this.terracePieces) this.mergeStatic(g, (o) => o === cloth)
+  }
+
   private mergeStatic(container: THREE.Object3D, skip: (o: THREE.Object3D) => boolean = () => false) {
     container.updateMatrixWorld(true)
     const inv = container.matrixWorld.clone().invert()
@@ -1444,6 +1565,7 @@ export class ShopScene {
     const sag = new THREE.QuadraticBezierCurve3(p1, new THREE.Vector3((p1.x + p2.x) / 2, 1.8, p1.z), p2)
     this.place(S, new THREE.Mesh(new THREE.TubeGeometry(sag, 20, 0.008, 4, false), this.M(C.ink)), 0, 0, 0, {})
     for (let i = 1; i < 10; i++) { const q = sag.getPoint(i / 10); this.place(out, new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), this.festoonMat), q.x, q.y - 0.06, q.z, {}) }
+    this.buildTerrace(out)
 
     // ---------- 花壇: 木の枠・土・小さな札。タップすると、LaRa が花壇のことを話す ----------
     // 育つ 12 マス（右の列から左へ、列ごとに 手前の花 → 奥の野菜）。マスごとに 芽 → つぼみ / 若い葉 → 花 / 実 の絵を作っておいて、今の段階だけ見せる（showGarden）
@@ -2524,6 +2646,13 @@ export class ShopScene {
     }
     if (this.react && t > this.react.until) this.react = null
     const pose = paused ? this.react?.pose ?? 'lookaround' : arrived ? this.react?.pose ?? this.gesture?.pose ?? spot?.pose ?? 'stand' : undefined
+    // ベンチでウクレレをひいている間は、お店の中と同じ拍で音を鳴らす
+    this.actSound(t, pose)
+    // ハンモックで寝ている間は、布をそっとゆらす（ごろごろする体と同じ拍。降りたら止める）
+    if (this.hammockCloth) {
+      const swing = pose === 'lie' && spot?.id === 'hammock' && !this.opts.reducedMotion ? Math.sin(t * 1.6) * 0.09 : 0
+      this.hammockCloth.rotation.x += (swing - this.hammockCloth.rotation.x) * Math.min(1, dt * 6)
+    }
     fig.update(t, dt, {
       walking, facing, reduced: !!this.opts.reducedMotion, pose, skip: false, sleepSide: this.sleepSide,
       waving: arrived && !!this.react?.waving, brewing: false, sleeping: false, worried: this.residentMood === 'worried',
@@ -2562,13 +2691,20 @@ export class ShopScene {
     const o = this.out
     if (o.left <= 0 || this.forcedActivity()) { this.goInside(); return }
     o.left--
-    const plan = this.umbrellaUp() ? OUT_PLAN_RAIN : this.wx.fall > 0 ? OUT_PLAN_SNOW : OUT_PLAN[lifePart(this.hourNow())]
-    const w = plan.filter(([a]) => a !== o.spot?.id || plan.length < 2)
-    let r = Math.random() * w.reduce((sum, [, n]) => sum + n, 0), pick = w[w.length - 1][0]
-    for (const [a, n] of w) { r -= n; if (r <= 0) { pick = a; break } }
+    const pick = this.pickOutside()
     const spot = OUT_SPOTS[pick]
     this.outWalk(pick === 'stroll' ? STROLL_POINTS[Math.floor(Math.random() * STROLL_POINTS.length)] : spot.at, spot)
   }
+  /** 外で次にすること: 天気と時間帯の予定から選ぶ。テラスの家具を使うこと（ベンチ・ハンモック）は、その家具が届いてから */
+  private pickOutside(): OutActivity {
+    const plan = (this.umbrellaUp() ? OUT_PLAN_RAIN : this.wx.fall > 0 ? OUT_PLAN_SNOW : OUT_PLAN[lifePart(this.hourNow())]).filter(([a]) => this.terraceShown >= (OUT_NEEDS[a] ?? 0))
+    const w = plan.filter(([a]) => a !== this.out.spot?.id || plan.length < 2)
+    let r = Math.random() * w.reduce((sum, [, n]) => sum + n, 0), pick = w[w.length - 1][0]
+    for (const [a, n] of w) { r -= n; if (r <= 0) { pick = a; break } }
+    return pick
+  }
+  /** 確認用: 外で次にすることを n 回選んでみて、出てきた行動の種類を返す（LaRa は動かさない） */
+  debugOutsidePicks(n: number): OutActivity[] { return [...new Set(Array.from({ length: n }, () => this.pickOutside()))] }
   /** 外のある場所へ歩き出す（spot が null なら着いたら立つだけ。座る場所なら、最後に座面へ上がる） */
   private outWalk(to: [number, number], spot: OutSpot | null, find = false) {
     if (!this.resident) return
@@ -2596,6 +2732,17 @@ export class ShopScene {
   treasureWaiting(): boolean {
     const tr = this.treasure
     return !!tr?.at && tr.goneAt < 0 && !this.findGoing
+  }
+  /**
+   * 外にいる LaRa に、ある場所まで歩いてもらう（テラスに届いた家具を見せに行く）。ドアを出るところなら、出てから向かう。
+   * いまは行けない（お店の中・帰る途中・拾いものの途中・話を聞いている）ときは false
+   */
+  leadTo(dest: [number, number]): boolean {
+    if (!this.resident || this.area !== 'outside' || this.out.home || this.findGoing || this.listening) return false
+    if (!this.out.spot && this.out.path.length) { this.out.then = dest; return true }
+    const [x, z] = nearestFree(dest[0], dest[1])
+    this.outWalk([x, z], { id: 'stroll', at: [x, z], face: this.yaw, pose: 'lookaround', emote: '♪', stay: [6, 9] })
+    return true
   }
   /** 拾いに行くときに立つ場所と向き（落ちているものの方を向いてしゃがむ） */
   private findSpot(stand: [number, number], at: [number, number]): OutSpot {

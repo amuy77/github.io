@@ -7,7 +7,7 @@ import { cx } from '@/lib/cx'
 import { useNavigate } from 'react-router'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { ShopScene, skyColor, type FriendEvent, type Hotspot, type ShopArea, type ShopWeather } from './shopScene'
-import { eventLine, findHintLine, gardenGrewLine, gardenTapLine, greetLine, monologue, tapLine, weatherReport, type Say, type VoiceCtx } from './laraVoice'
+import { eventLine, findHintLine, gardenGrewLine, gardenTapLine, greetLine, monologue, tapLine, terraceHintLine, terraceNewLine, weatherReport, type Say, type VoiceCtx } from './laraVoice'
 import { bubbleLines } from './bubbleLines'
 import { paths } from '@/app/routes'
 import { IconHome, IconPalm, IconX } from '@/components/ui/icons'
@@ -16,6 +16,8 @@ import { LOGO_FULL, WORDMARK } from '@/components/mascot/Mascot'
 import { useGardenDays, type HomeCounts } from '../useCounts'
 import { gardenLook, shopGarden } from '@/features/home/garden'
 import { useGardenGrowth } from '@/features/home/useGarden'
+import { shopTerrace } from '@/features/home/terrace'
+import { useTerraceGrowth } from '@/features/home/useTerrace'
 import { useSettings } from '@/features/settings/useSettings'
 import { outfitFor } from './outfit'
 import { TalkBar, TalkBubbleBody, TalkButton } from '@/features/home/chat/LaraTalk'
@@ -139,6 +141,14 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
     busy: () => talkingRef.current || !!pickedRef.current || !!bubbleRef.current || !greetedRef.current,
     onNews: (news, scene) => { const st = scene.residentStatus(); if (!st.sleeping && !st.waking) say(scene, gardenGrewLine(news)) },
   })
+  // テラスの家具: 花壇と同じ「記録した日」がふえると、ひとつずつ届く。届いたら、テラスが見えているときにぽんと出て、LaRa が教えてくれる
+  // （見えていなければ 1 日 1 回「テラスに何か届いたよ」と言って、外に出たときに LaRa が案内する）
+  const terrace = useTerraceGrowth(sceneRef, gardenDays == null ? null : shopTerrace(gardenDays), {
+    seenKey: 'lara.home.terraceSeen', hintKey: 'lara.home.terraceHint', day, still: !!reduced,
+    busy: () => { const st = sceneRef.current?.residentStatus(); return talkingRef.current || !!pickedRef.current || !!bubbleRef.current || !greetedRef.current || !st || st.sleeping || st.waking },
+    onNews: (arrived, scene) => say(scene, terraceNewLine(arrived)),
+    onHint: (scene) => say(scene, terraceHintLine()),
+  })
 
   useEffect(() => {
     const el = ref.current
@@ -200,7 +210,7 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
     scene.setResident(true)
     // 省エネ設定の切り替えで作り直したときも、本・葉っぱ・心配顔は今の値のまま。友達は作り直したシーンにはいないので忘れる
     const d = dataRef.current
-    scene.setCounts({ books: Math.min(24, d.counts.recipes), cards: Math.min(12, d.counts.clips), leaves: d.leaves, decor: d.decor, chalk: Math.min(30, d.counts.menuLogs), inbox: d.counts.inbox, garden: garden() })
+    scene.setCounts({ books: Math.min(24, d.counts.recipes), cards: Math.min(12, d.counts.clips), leaves: d.leaves, decor: d.decor, chalk: Math.min(30, d.counts.menuLogs), inbox: d.counts.inbox, garden: garden(), terrace: terrace.shown() })
     scene.setResidentMood(worriedRef.current ? 'worried' : 'idle')
     friendRef.current = null
     for (const id of friendTimers.current) window.clearTimeout(id)
@@ -210,7 +220,7 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
     w.__lara = scene   // デバッグ用
     ;(window as unknown as { __laraSound?: typeof sound }).__laraSound = sound
     return () => { scene.dispose(); sceneRef.current = null; if (w.__lara === scene) delete w.__lara }
-  }, [reduced, garden])
+  }, [reduced, garden, terrace])
   // 浜辺に 1 日 1 つ落ちているもの: 画面に見えている砂浜のどこかに置く（今日もう拾っていたら置かない）
   useBeachFind(sceneRef, ref, {
     day, waiting: foundOn !== day, remake: reduced, hintKey: 'lara.home.findHint',

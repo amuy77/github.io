@@ -2,13 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { ShopScene, skyColor, type ShopArea, type ShopWeather } from '@/features/home/shop3d/shopScene'
-import { eventLine, findHintLine, gardenGrewLine, gardenTapLine, greetLine, monologue, placeLine, setVoiceGuest, tapLine, weatherReport, type Say, type VoiceCtx } from '@/features/home/shop3d/laraVoice'
+import { eventLine, findHintLine, terraceHintLine, terraceNewLine, gardenGrewLine, gardenTapLine, greetLine, monologue, placeLine, setVoiceGuest, tapLine, weatherReport, type Say, type VoiceCtx } from '@/features/home/shop3d/laraVoice'
 import { bubbleLines } from '@/features/home/shop3d/bubbleLines'
 import { outfitFor } from '@/features/home/shop3d/outfit'
 import { sound } from '@/features/home/sound'
 import { webglAvailable } from '@/features/home/webgl'
 import { clubGarden, gardenLook } from '@/features/home/garden'
 import { useGardenGrowth } from '@/features/home/useGarden'
+import { clubTerrace } from '@/features/home/terrace'
+import { useTerraceGrowth } from '@/features/home/useTerrace'
 import { useWeather } from '@/features/weather/api'
 import { WeatherChip } from '@/features/weather/WeatherChip'
 import { updateSettings, useSettings } from '@/features/settings/useSettings'
@@ -113,6 +115,14 @@ function World({ onContextLost }: { onContextLost: () => void }) {
     busy: () => !!bubbleRef.current || !greetedRef.current,
     onNews: (news, scene) => { const st = scene.residentStatus(); if (!st.sleeping && !st.waking) say(scene, gardenGrewLine(news)) },
   })
+  // テラスの家具: 来店スタンプがふえると、ひとつずつ届く。届いたら、テラスが見えているときにぽんと出て、LaRa が教えてくれる
+  // （見えていなければ 1 日 1 回「テラスに何か届いたよ」と言って、外に出たときに LaRa が案内する）
+  const terrace = useTerraceGrowth(sceneRef, visits ? clubTerrace(total) : null, {
+    seenKey: 'lara.club.terraceSeen', hintKey: 'lara.club.terraceHint', day, still: !!reduced,
+    busy: () => { const st = sceneRef.current?.residentStatus(); return !!bubbleRef.current || !greetedRef.current || !st || st.sleeping || st.waking },
+    onNews: (arrived, scene) => say(scene, terraceNewLine(arrived)),
+    onHint: (scene) => say(scene, terraceHintLine()),
+  })
 
   useEffect(() => {
     const el = ref.current
@@ -160,12 +170,12 @@ function World({ onContextLost }: { onContextLost: () => void }) {
     scene.setWeather(weatherRef.current ? { sky: weatherRef.current.now.sky, fall: weatherRef.current.now.fall } : null)
     scene.setResidentOutfit(outfitRef.current)
     scene.setResident(true)
-    scene.setCounts({ ...worldCounts(totalRef.current), garden: garden() })
+    scene.setCounts({ ...worldCounts(totalRef.current), garden: garden(), terrace: terrace.shown() })
     sceneRef.current = scene
     const w = window as unknown as { __lara?: ShopScene }
     w.__lara = scene   // デバッグ・確認用
     return () => { scene.dispose(); sceneRef.current = null; if (w.__lara === scene) delete w.__lara }
-  }, [reduced, garden])
+  }, [reduced, garden, terrace])
   // 浜辺に 1 日 1 つ落ちているもの: 画面に見えている砂浜のどこかに置く（会員が分かるまで・今日もう拾っていたら置かない）
   useBeachFind(sceneRef, ref, {
     day, waiting: memberNo !== null && (foundOn ?? readFinds(memberNo).pickedOn) !== day, remake: reduced, hintKey: 'lara.club.findHint',

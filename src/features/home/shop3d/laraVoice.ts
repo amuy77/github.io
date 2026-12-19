@@ -4,6 +4,7 @@ import { VOICE_LINES } from './voiceLines'
 import { dayPartOfHour } from '@/lib/dates'
 import type { Weather } from '@/features/weather/jma'
 import type { GardenLook, GardenNews } from '@/features/home/garden'
+import type { TerraceItem } from '@/features/home/terrace'
 
 /**
  * LaRa のしゃべる言葉を選ぶ。セリフそのものは voiceLines.ts（場面ごとの key → 吹き出しの並びの一覧）。
@@ -233,6 +234,18 @@ export function gardenTapLine(look: GardenLook): Say {
 /** 浜辺に何か落ちているのに気づいたとき（まだ拾っていない日に 1 回だけ。お店側もお客さん側も同じ） */
 export function findHintLine(): Say {
   return pickFrom(lines('find.hint')) ?? ['浜辺で、何か光ってるよ']
+}
+/**
+ * テラスに届いた家具を見せたとき（features/home/terrace.ts。arrived は届いた順）。いくつも届いていたら、まとめてひとこと。
+ * お店側では記録の話、LaRa Club ではお客さんが来てくれた話
+ */
+export function terraceNewLine(arrived: TerraceItem[]): Say {
+  const base = guest ? 'guest.terrace.new' : 'terrace.new'
+  return pickFrom(lines(`${base}.${arrived.length === 1 ? arrived[0] : 'many'}`)) ?? ['テラスに、新しい家具がきたよ']
+}
+/** テラスに家具が届いているのに、テラスが画面に見えていないとき（1 日 1 回。お店側もお客さん側も同じ） */
+export function terraceHintLine(): Say {
+  return pickFrom(lines('terrace.hint')) ?? ['テラスに、何か届いたみたい']
 }
 
 const SKY_WORD = { clear: '晴れ', cloudy: 'くもり', rain: '雨', snow: '雪' } as const

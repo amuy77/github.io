@@ -3,6 +3,8 @@ import { createHmac } from 'node:crypto'
 import jsQR from 'jsqr'
 import { VOICE_LINES } from '../src/features/home/shop3d/voiceLines'
 import { clubGarden } from '../src/features/home/garden'
+import { CLUB_TERRACE_AT } from '../src/features/home/terrace'
+import { TERRACE_LOOK } from '../src/features/home/shop3d/outside'
 
 // LaRa Club（お客さん用アプリ・/github.io/club/）のスモーク。
 // 前提: `npm run build && npm run build:club` を、VITE_SUPABASE_URL=https://lara-smoke.supabase.co と VITE_LINE_CHANNEL_ID=1234567890 を付けて済ませてある。
@@ -59,7 +61,7 @@ interface ClubDb {
   token: string
 }
 
-async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[]; name?: string; freshGarden?: boolean; freshFinds?: boolean } = {}): Promise<ClubDb> {
+async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[]; name?: string; freshGarden?: boolean; freshFinds?: boolean; freshTerrace?: boolean } = {}): Promise<ClubDb> {
   const s = session()
   const now = new Date().toISOString()
   const db: ClubDb = {
@@ -69,6 +71,8 @@ async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[];
   if (opts.loggedIn !== false) await page.addInitScript(([value]) => { if (!sessionStorage.getItem('club.smoke.out')) localStorage.setItem('lara-club-auth', value) }, [JSON.stringify(s)])
   // 花壇は、いまのスタンプの数の姿をもう見たことにしておく（見たことが無いと、LaRa が花壇の話を先にする）。花壇のテスト（freshGarden）では、覚えていないところから
   if (!opts.freshGarden) await page.addInitScript((seen: string) => { if (!localStorage.getItem('lara.club.gardenSeen')) localStorage.setItem('lara.club.gardenSeen', seen) }, JSON.stringify(clubGarden(db.days.length)))
+  // テラスの家具も、もう見たことにしておく（届いた家具があると、LaRa が教えに立ち止まったり、外で案内したりする）。そのテスト（freshTerrace）では、覚えていないところから
+  if (!opts.freshTerrace) await page.addInitScript(() => localStorage.setItem('lara.club.terraceSeen', '5'))
   // 浜辺に落ちているものは、今日はもう拾ったことにしておく（地面や家具のタップの邪魔をしないように）。そのテスト（freshFinds）では、まだ拾っていないところから
   if (!opts.freshFinds) await page.addInitScript(() => {
     if (localStorage.getItem('lara.club.finds:1001')) return
@@ -430,6 +434,53 @@ test("club world: the flowerbed blooms with the customer's visits — one flower
   await expect(bubble).toHaveText(oneOf('guest.garden.grew.veg'), { timeout: 15_000 })
   await page.waitForTimeout(1200)
   await page.screenshot({ path: `screenshots/${info.project.name}-club-garden-grew.png` })
+  // お客さんの役割で読めないお店の表は、読もうともしない
+  expect(db.strays).toEqual([])
+})
+
+test("club world: the terrace fills up with the customer's visits — LaRa says so, leads the way once outside, and thanks them by name", async ({ page }, info) => {
+  test.setTimeout(300_000)
+  type S = { terrace: number; area: string; resident: [number, number, number] | null }
+  type L = { debugState(): S; terraceInView(i: number): boolean }
+  const state = () => page.evaluate(() => (window as unknown as { __lara: L }).__lara.debugState())
+  const stored = (key: string) => page.evaluate((k) => localStorage.getItem(k), key)
+  // スタンプが 1 個（ランタンが届くのは 2 個目）
+  const db = await stubClub(page, { days: Array.from({ length: CLUB_TERRACE_AT[0] - 1 }, (_, i) => jstDay(4 + i)), freshTerrace: true })
+  await stubWeather(page)
+  // 花壇は、もう見たことにしておく（このテストでは、テラスの話だけを聞く）
+  await page.addInitScript((seen: string) => localStorage.setItem('lara.club.gardenSeen', seen), JSON.stringify(clubGarden(CLUB_TERRACE_AT[0])))
+  const bubble = page.getByRole('status', { name: 'LaRa のひとこと' }).last()
+  const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const anyOf = (key: string) => new RegExp(`^(${VOICE_LINES[key].flat().map((b) => esc(b.replaceAll('{you}', 'はなさん'))).join('|')})$`)
+
+  await page.goto(`${CLUB}#/world`)
+  await worldReady(page)
+  await expect.poll(() => stored('lara.club.terraceSeen'), { timeout: 20_000 }).toBe('0')
+  expect((await state()).terrace).toBe(0)
+
+  // お店でスタンプをもう 1 個押してもらって、開き直す: まず前に見た姿（まだ無い）で出る
+  db.days.push(jstDay(0))
+  await page.reload()
+  await worldReady(page)
+  expect((await state()).terrace, 'first shown as it was last time').toBe(0)
+  const inView = await page.evaluate(() => (window as unknown as { __lara: L }).__lara.terraceInView(0))
+  if (!inView) {
+    // テラスが画面に見えていない（スマホ）: LaRa が「テラスに何か届いたよ」と教える。「そと」を押すと、LaRa が案内する
+    await expect(bubble).toHaveText(anyOf('terrace.hint'), { timeout: 60_000 })
+    expect((await state()).terrace, 'not shown behind their back').toBe(0)
+    await expect(bubble).toHaveCount(0, { timeout: 20_000 })
+    await page.getByRole('button', { name: 'お店の外へ' }).click()
+  }
+  await expect.poll(async () => (await state()).terrace, { timeout: 120_000 }).toBe(1)
+  // 来てくれたから増えた、と呼び名で（お店の記録の話はしない）
+  await expect(bubble).toHaveText(anyOf('guest.terrace.new.lantern'), { timeout: 15_000 })
+  await expect(bubble).toHaveText(/^はなさんが来(ると、家具がふえるよ|てくれると、ふえるの)$/, { timeout: 20_000 })
+  expect(await stored('lara.club.terraceSeen')).toBe('1')
+  if (!inView) {
+    const s = await state()
+    expect(Math.hypot(s.resident![0] - TERRACE_LOOK[0][0], s.resident![2] - TERRACE_LOOK[0][1]), 'LaRa stands by the new piece').toBeLessThan(1)
+  }
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-terrace-new.png` })
   // お客さんの役割で読めないお店の表は、読もうともしない
   expect(db.strays).toEqual([])
 })

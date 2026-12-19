@@ -35,6 +35,26 @@ export const CHAIR: [number, number] = [6.45, -0.1]
 export const CHAIR2: [number, number] = [7.95, -0.1]
 /** 椅子の座面の高さ（デッキの上） */
 export const SEAT_TOP = DECK.h + 0.44
+/**
+ * テラスに増えていく家具（features/home/terrace.ts の順: ランタン → 鉢植え → ベンチ → 2 つ目のテーブル → ハンモック）の置き場所。
+ * まだ届いていないうちも、LaRa はその場所をよけて歩く（届いた日に道が変わらないように。空いた床をよけても気づかれない）
+ */
+/** ランタン 2 つ（デッキの手前の左の角。x, z, 高さ） */
+export const LANTERNS: [number, number, number][] = [[5.14, 2.08, 0.5], [5.52, 2.2, 0.34]]
+/** 大きな鉢植え（デッキの奥の右の角） */
+export const TERRACE_PLANT: [number, number] = [9.2, -1.95]
+/** ベンチ（デッキの奥、ガーランドの下。x・z は真ん中、w は幅、d は奥行き、seat は座面の高さ＝デッキの上から） */
+export const BENCH = { x: 8.0, z: -1.95, w: 1.7, d: 0.5, seat: 0.42 }
+/** 2 つ目のテーブルと、丸い腰かけ 2 つ（デッキの手前の右） */
+export const TABLE2: [number, number] = [8.6, 1.55]
+export const STOOLS: [number, number][] = [[7.98, 1.55], [9.22, 1.55]]
+/**
+ * ハンモック（デッキの右どなりの草の上。柱と、右のヤシの木の間に吊るす）。
+ * post: 柱の足元、span: 柱からヤシの木までの長さ（x の向き）、tie: 結ぶ高さ、sag: 布の真ん中が下がる深さ
+ */
+export const HAMMOCK = { post: [10.0, 1.6] as [number, number], span: 1.8, tie: 1.02, sag: 0.4 }
+/** 届いた家具を見せるときに、LaRa が立つ場所（TERRACE_ITEMS の順。その家具のすぐそば） */
+export const TERRACE_LOOK: [number, number][] = [[6.2, 1.5], [8.5, -0.95], [BENCH.x, BENCH.z + 0.68], [8.0, 0.62], [HAMMOCK.post[0] + HAMMOCK.span / 2, HAMMOCK.post[1] + 0.7]]
 /** 花壇（お店の正面、飛び石の左どなり。育つのが楽しみな場所なので、スマホでお店の中を見ているときも全体が見える位置に） */
 export const BED = { x0: -1.3, x1: 1.5, z0: 6.8, z1: 8.1, h: 0.28 }
 /** ヤシの木（x, z, 高さ）。お店の裏のものは、壁の上から葉がのぞく */
@@ -55,6 +75,13 @@ export const OBSTACLES: Obstacle[] = [
   { kind: 'circle', x: CHAIR[0], z: CHAIR[1], r: 0.22 },
   { kind: 'circle', x: CHAIR2[0], z: CHAIR2[1], r: 0.22 },
   { kind: 'circle', x: UMBRELLA[0], z: UMBRELLA[1], r: 0.12 },
+  // テラスに増えていく家具（届く前から、よけて歩く）
+  { kind: 'circle', x: (LANTERNS[0][0] + LANTERNS[1][0]) / 2, z: (LANTERNS[0][1] + LANTERNS[1][1]) / 2, r: 0.28 },
+  { kind: 'circle', x: TERRACE_PLANT[0], z: TERRACE_PLANT[1], r: 0.26 },
+  { kind: 'rect', x0: BENCH.x - BENCH.w / 2, x1: BENCH.x + BENCH.w / 2, z0: BENCH.z - BENCH.d / 2, z1: BENCH.z + BENCH.d / 2 },
+  { kind: 'circle', x: TABLE2[0], z: TABLE2[1], r: 0.36 },
+  ...STOOLS.map(([x, z]) => ({ kind: 'circle' as const, x, z, r: 0.2 })),
+  { kind: 'rect', x0: HAMMOCK.post[0] - 0.1, x1: HAMMOCK.post[0] + HAMMOCK.span, z0: HAMMOCK.post[1] - 0.22, z1: HAMMOCK.post[1] + 0.22 },
   ...PALMS.map(([x, z]) => ({ kind: 'circle' as const, x, z, r: 0.3 })),
   ...ROCKS.map(([x, z, r]) => ({ kind: 'circle' as const, x, z, r })),
 ]
@@ -184,7 +211,7 @@ export function findOutsidePath(from: [number, number], to: [number, number]): [
 }
 
 // ---------- 外ですること ----------
-export type OutActivity = 'garden' | 'flowers' | 'shells' | 'sea' | 'terrace' | 'sunbathe' | 'dance' | 'stretch' | 'stroll'
+export type OutActivity = 'garden' | 'flowers' | 'shells' | 'sea' | 'terrace' | 'sunbathe' | 'dance' | 'stretch' | 'stroll' | 'bench' | 'hammock'
 export interface OutSpot {
   id: OutActivity
   /** 立つ場所（座るときは座る前に立つ場所） */
@@ -210,13 +237,19 @@ export const OUT_SPOTS: Record<OutActivity, OutSpot> = {
   dance: { id: 'dance', at: [-3.9, 9.6], face: 0, pose: 'dance', emote: '♪', stay: [8, 11] },
   stretch: { id: 'stretch', at: [1.4, 9.3], face: 0, pose: 'stretch', stay: [4, 6] },
   stroll: { id: 'stroll', at: [0, 0], face: 0, pose: 'lookaround', stay: [3, 6] },
+  // テラスに届いた家具で: ベンチでウクレレ / ハンモックで昼寝（届くまでは、しない。OUT_NEEDS）
+  bench: { id: 'bench', at: TERRACE_LOOK[2], face: 0, pose: 'strum', prop: 'ukulele', emote: '♪', stay: [14, 22], seat: [BENCH.x, DECK.h + BENCH.seat - 0.14, BENCH.z + 0.04] },
+  // （寝ころぶと、体は足元から頭の方へ後ろに伸びる。布の真ん中に体が来るよう、足元はヤシの木の側へ寄せる）
+  hammock: { id: 'hammock', at: TERRACE_LOOK[4], face: Math.PI / 2, pose: 'lie', emote: '♪', stay: [16, 26], seat: [HAMMOCK.post[0] + HAMMOCK.span / 2 + 0.45, HAMMOCK.tie - HAMMOCK.sag + 0.03, HAMMOCK.post[1]] },
 }
+/** テラスの家具がいくつ届いていると、できるようになるか（features/home/terrace.ts の数。書いていない行動は、はじめからできる） */
+export const OUT_NEEDS: Partial<Record<OutActivity, number>> = { bench: 3, hammock: 5 }
 /** 外にいるときの、時間帯ごとの選ばれやすさ（朝は花壇、夕方は海） */
 export const OUT_PLAN: Record<LifePart, [OutActivity, number][]> = {
   morning: [['garden', 3], ['flowers', 2], ['stretch', 2], ['sea', 1], ['stroll', 1]],
-  day: [['sea', 2], ['shells', 2], ['terrace', 2], ['sunbathe', 1], ['dance', 1], ['garden', 1], ['flowers', 1], ['stroll', 2]],
-  evening: [['sea', 3], ['terrace', 2], ['shells', 1], ['stroll', 1]],
-  late: [['sea', 2], ['terrace', 1], ['stroll', 1]],
+  day: [['sea', 2], ['shells', 2], ['terrace', 2], ['sunbathe', 1], ['dance', 1], ['garden', 1], ['flowers', 1], ['stroll', 2], ['hammock', 2], ['bench', 1]],
+  evening: [['sea', 3], ['terrace', 2], ['shells', 1], ['stroll', 1], ['bench', 2], ['hammock', 1]],
+  late: [['sea', 2], ['terrace', 1], ['stroll', 1], ['bench', 1]],
   sleep: [['stroll', 1]],
 }
 /** 雨の日に外ですること（傘をさしたまま立っていられることだけ）: 海を眺める・ふらふら散歩 */

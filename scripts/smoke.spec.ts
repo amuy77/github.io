@@ -2,6 +2,8 @@ import { test, expect, type Locator, type Page, type Route } from '@playwright/t
 import { readFileSync } from 'node:fs'
 import qrcode from 'qrcode-generator'
 import { GARDEN_PLANTED, shopGarden } from '../src/features/home/garden'
+import { SHOP_TERRACE_AT } from '../src/features/home/terrace'
+import { TERRACE_LOOK } from '../src/features/home/shop3d/outside'
 import { VOICE_LINES } from '../src/features/home/shop3d/voiceLines'
 
 // ビルド時に VITE_SUPABASE_URL=https://lara-smoke.supabase.co を渡している前提
@@ -144,7 +146,7 @@ type StubWeather = keyof typeof JMA_NOW
 const CHARACTER_IDS = [...(readFileSync(new URL('../src/characters/types.ts', import.meta.url), 'utf8').match(/export type CharacterId = ([^\n]+)/)?.[1] ?? '').matchAll(/'([\w-]+)'/g)].map((m) => m[1])
 if (!CHARACTER_IDS.includes('luru')) throw new Error('smoke: could not read the character ids from src/characters/types.ts')
 
-async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean; agenda?: (date: string) => object; weather?: StubWeather; rpc?: Record<string, (args: unknown) => unknown>; freshGarden?: boolean } = {}) {
+async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean; agenda?: (date: string) => object; weather?: StubWeather; rpc?: Record<string, (args: unknown) => unknown>; freshGarden?: boolean; freshTerrace?: boolean } = {}) {
   const s = session()
   // 天気（気象庁）は外に取りに行かず、決まった空を返す（ふだんは晴れ）
   await page.route('https://www.jma.go.jp/bosai/**', (route) => {
@@ -174,6 +176,9 @@ async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean
   // 花壇は、もう見たことにしておく（テストのデータの「記録した日」は 3 日 → その姿）。見たことが無いと、LaRa が花壇の話をしに立ち止まって、
   // 関係のないテストの歩く時間がずれる。花壇のテスト（freshGarden）では、覚えていないところから始める
   if (!opts.freshGarden) await page.addInitScript((seen: string) => { if (!localStorage.getItem('lara.home.gardenSeen')) localStorage.setItem('lara.home.gardenSeen', seen) }, JSON.stringify(shopGarden(3)))
+  // テラスの家具も、もう見たことにしておく（届いた家具があると、LaRa が教えに立ち止まったり、外で案内したりする）。
+  // テラスのテスト（freshTerrace）では、覚えていないところから始める
+  if (!opts.freshTerrace) await page.addInitScript(() => localStorage.setItem('lara.home.terraceSeen', '5'))
   // 今日のたからものは拾ったことにしておく（家具のタップの邪魔をしないように。たからもののテストでは消す）
   await page.addInitScript(() => {
     if (sessionStorage.getItem('lara.smoke.keepTreasure') || localStorage.getItem('lara.album')) return
@@ -456,6 +461,90 @@ test('garden: the flowerbed grows with the days you record — LaRa says how at 
   await page.waitForTimeout(9000)
   expect((await state()).gardenGrew).toBe(0)
   expect((await state()).garden).toEqual(shopGarden(2))
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
+test('terrace: furniture arrives as the recorded days add up — LaRa says so, leads the way once outside, and it pops in before your eyes', async ({ page }, info) => {
+  test.setTimeout(300_000)
+  type S = { figure: boolean; terrace: number; area: string; arrived: boolean; resident: [number, number, number] | null }
+  type W = { __lara?: { debugState(): S; debugSetHour(h: number | null): void; debugGoto(a: string | null): void; terraceInView(i: number): boolean; setCounts(c: { terrace: number }): void; debugOutsidePicks(n: number): string[] } }
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  // 花壇を植えた日からの「記録した日」の数。テストの中で増やす
+  let recorded = SHOP_TERRACE_AT[0] - 1
+  await stubSupabase(page, { freshTerrace: true, rpc: { activity_days: (args) => ((args as { since: string }).since === GARDEN_PLANTED ? Array.from({ length: recorded }, (_, i) => iso(daysAgo(i))) : [iso(daysAgo(2)), iso(daysAgo(1)), iso(daysAgo(0))]) } })
+  // 花壇は、もう見たことにしておく（このテストでは、テラスの話だけを聞く）
+  await page.addInitScript((seen: string) => localStorage.setItem('lara.home.gardenSeen', seen), JSON.stringify(shopGarden(SHOP_TERRACE_AT[0])))
+  const ready = async () => {
+    await page.waitForFunction(() => !!(window as unknown as W).__lara, null, { timeout: 20_000 })
+    // 昼にして（GitHub の機械は UTC）、届いている郵便を先に見せておく（見ていないと、外へ出てもすぐ郵便受けへ呼び戻される）
+    await page.evaluate(() => (window as unknown as W).__lara!.debugSetHour(14))
+    await page.waitForFunction(() => (window as unknown as W).__lara?.debugState().figure, null, { timeout: 20_000 })
+    await page.evaluate(() => (window as unknown as W).__lara!.debugGoto('mailbox'))
+  }
+  const state = () => page.evaluate(() => (window as unknown as W).__lara!.debugState())
+  const stored = (key: string) => page.evaluate((k) => localStorage.getItem(k), key)
+  const picks = () => page.evaluate(() => (window as unknown as W).__lara!.debugOutsidePicks(400))
+  const bubble = page.getByRole('status', { name: 'LaRa のひとこと' }).last()
+  const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const oneOf = (key: string) => new RegExp(`^(${VOICE_LINES[key].flat().map(esc).join('|')})$`)
+
+  // 記録した日が 4 日: テラスは今までどおり（テーブルと椅子だけ）。LaRa もテラスの話はしない
+  await page.goto('#/')
+  await ready()
+  await expect.poll(() => stored('lara.home.terraceSeen'), { timeout: 20_000 }).toBe('0')
+  expect((await state()).terrace).toBe(0)
+
+  // 5 日目を記録して、開き直す: まず前に見た姿（まだ無い）で出る
+  recorded = SHOP_TERRACE_AT[0]
+  await page.addInitScript(() => localStorage.removeItem('lara.query-cache'))
+  await page.reload()
+  await ready()
+  expect((await state()).terrace, 'first shown as it was last time').toBe(0)
+  const inView = await page.evaluate(() => (window as unknown as W).__lara!.terraceInView(0))
+  if (!inView) {
+    // テラスが画面に見えていない（スマホ）: あいさつのあとで、LaRa が「テラスに何か届いたよ」と教える（1 日 1 回）。まだ出さない
+    await expect(bubble).toHaveText(oneOf('terrace.hint'), { timeout: 60_000 })
+    expect(await stored('lara.home.terraceHint')).toBe(iso(daysAgo(0)))
+    await page.screenshot({ path: `screenshots/${info.project.name}-terrace-hint.png` })
+    expect((await state()).terrace, 'not shown behind your back').toBe(0)
+    await expect(bubble).toHaveCount(0, { timeout: 20_000 })
+    // 「そと」を押すと、LaRa が外へ出て、届いた家具のそばまで歩いていく（カメラがついていくので、テラスが見える）
+    await page.getByRole('button', { name: 'お店の外へ' }).click()
+  }
+  // 見えているところで、ぽんと出て、LaRa がひとこと（はじめのひとつなので、どうすると増えるかも）
+  await expect.poll(async () => (await state()).terrace, { timeout: 120_000 }).toBe(1)
+  await expect(bubble).toHaveText(oneOf('terrace.new.lantern'), { timeout: 15_000 })
+  await expect(bubble).toHaveText(/^記録(をつづけると、家具がふえるよ|した日がふえると、また届くの)$/, { timeout: 20_000 })
+  expect(await stored('lara.home.terraceSeen')).toBe('1')
+  expect(await page.evaluate(() => (window as unknown as W).__lara!.terraceInView(0)), 'the new piece is on screen').toBe(true)
+  if (!inView) {
+    const s = await state()
+    expect(s.area).toBe('outside')
+    expect(Math.hypot(s.resident![0] - TERRACE_LOOK[0][0], s.resident![2] - TERRACE_LOOK[0][1]), 'LaRa stands by the new piece').toBeLessThan(1)
+  }
+  await page.screenshot({ path: `screenshots/${info.project.name}-terrace-new.png` })
+
+  // もう一度開いても、同じ家具のことは言わない（はじめから置いてある）
+  await page.reload()
+  await ready()
+  expect((await state()).terrace).toBe(1)
+  await page.waitForTimeout(12_000)
+  expect((await state()).terrace).toBe(1)
+  const said = (await bubble.count()) ? await bubble.textContent() : ''
+  expect(said ?? '', 'no terrace talk the second time').not.toMatch(/テラス|ランタン/)
+
+  // ベンチでウクレレ・ハンモックで昼寝は、その家具が届いてから
+  expect((await picks()).filter((x) => x === 'bench' || x === 'hammock')).toEqual([])
+  await page.evaluate(() => (window as unknown as W).__lara!.setCounts({ terrace: 3 }))
+  const three = await picks()
+  expect(three).toContain('bench')
+  expect(three).not.toContain('hammock')
+  await page.evaluate(() => (window as unknown as W).__lara!.setCounts({ terrace: 5 }))
+  const five = await picks()
+  expect(five).toContain('bench')
+  expect(five).toContain('hammock')
+  expect((await state()).terrace).toBe(5)
   expect(errors, errors.join('\n')).toEqual([])
 })
 

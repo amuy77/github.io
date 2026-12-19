@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { CHAT_LINES, chatLine } from './chat/chatVoice'
 import { VOICE_LINES } from './shop3d/voiceLines'
-import { eventLine, findHintLine, gardenGrewLine, gardenTapLine, greetLine, monologue, placeLine, setVoiceGuest, tapLine, weatherReport, youName, type VoiceCtx } from './shop3d/laraVoice'
+import { eventLine, findHintLine, gardenGrewLine, gardenTapLine, greetLine, monologue, placeLine, setVoiceGuest, tapLine, terraceHintLine, terraceNewLine, weatherReport, youName, type VoiceCtx } from './shop3d/laraVoice'
+import { TERRACE_ITEMS } from './terrace'
 import { SHOP_PLACE, buildWeather } from '@/features/weather/jma'
 import forecast from '@/features/weather/fixtures/forecast-450000.json'
 import point from '@/features/weather/fixtures/point-87376.json'
@@ -47,6 +48,8 @@ describe('LaRa のセリフ', () => {
       ...['garden', 'guest.garden'].flatMap((g) => [`${g}.intro`, ...['grow', 'flower', 'veg', 'full'].map((n) => `${g}.grew.${n}`), `${g}.tap.growing`, `${g}.tap.full`]), 'guest.garden.tap.bare',
       // 浜辺に落ちているものに気づいたとき（お店側もお客さん側も同じ言葉）
       'find.hint',
+      // テラスに家具が届いたとき（お店側と、お客さん向け）と、届いているのに見えていないとき（どちらも同じ言葉）
+      'terrace.hint', ...['terrace', 'guest.terrace'].flatMap((g) => [...TERRACE_ITEMS, 'many'].map((n) => `${g}.new.${n}`)),
     ]
     expect(need.filter((k) => !VOICE_LINES[k]?.length), 'scenes without lines').toEqual([])
     const withN = new Set(['data.inbox', 'data.recipes', 'data.clips', 'data.streak', 'guest.stamps', 'guest.left'])
@@ -125,6 +128,8 @@ describe('LaRa のセリフ', () => {
         said.push(...gardenGrewLine((['intro', 'grow', 'flower', 'veg', 'full'] as const)[i % 5]), ...gardenTapLine((['bare', 'growing', 'full'] as const)[i % 3]))
         // 浜辺に落ちているものに気づいたとき
         said.push(...findHintLine())
+        // テラスに家具が届いたとき（ひとつ / いくつも）と、届いているのに見えていないとき
+        said.push(...terraceNewLine(i % 6 === 5 ? [...TERRACE_ITEMS] : [TERRACE_ITEMS[i % 5]]), ...terraceHintLine())
       }
       for (const b of said) {
         expect(b, `「${b}」 is shop talk`).not.toMatch(staffTalk)
@@ -141,6 +146,7 @@ describe('LaRa のセリフ', () => {
       expect(said.some((b) => b.includes('あと3こ'))).toBe(true)
       expect(said.some((b) => b.includes('ゆうまさんのお花'))).toBe(true)
       expect(said.some((b) => /来た日に、ひとつ咲く|来てくれた日に、ひとつ咲く/.test(b))).toBe(true)
+      expect(said.some((b) => /^ゆうまさんが来(ると、家具がふえるよ|てくれると、ふえるの)$/.test(b))).toBe(true)
       // 開いたときのあいさつは、いつも呼び名で（寝ているときは寝言）
       for (let i = 0; i < 200; i++) expect(greetLine(guest(), 'normal').join('')).toContain('ゆうまさん')
       const greets = VOICE_LINES['guest.greet'].map((l) => l.join('').replaceAll('{you}', 'ゆうまさん'))
@@ -178,5 +184,34 @@ describe('LaRa のセリフ', () => {
     // お客さん向けは、記録の話をしない。育ち方（来てくれた日に咲く）は、はじめのひとことで言う
     for (const key of Object.keys(VOICE_LINES).filter((k) => k.startsWith('guest.garden.'))) for (const b of VOICE_LINES[key].flat()) expect(b, `${key}: 「${b}」`).not.toMatch(/記録|店主/)
     for (const l of VOICE_LINES['guest.garden.intro']) expect(l.join('')).toMatch(/来た日に、ひとつ咲く/)
+  })
+
+  it('LaRa voice: the terrace — each piece has its own words, several at once are told together, and the first one says how more will come', () => {
+    const of = (key: string) => VOICE_LINES[key].map((l) => l.join('/'))
+    for (let i = 0; i < 60; i++) {
+      for (const item of TERRACE_ITEMS) expect(of(`terrace.new.${item}`)).toContain(terraceNewLine([item]).join('/'))
+      expect(of('terrace.new.many')).toContain(terraceNewLine(['lantern', 'plant']).join('/'))
+      expect(of('terrace.new.many')).toContain(terraceNewLine([...TERRACE_ITEMS]).join('/'))
+      expect(of('terrace.hint')).toContain(terraceHintLine().join('/'))
+    }
+    // はじめのひとつ（ランタン）のときに、どうすると増えるかを言う: お店側は「記録」、お客さんには「来てくれると」
+    for (const l of VOICE_LINES['terrace.new.lantern']) expect(l.join('')).toMatch(/記録(をつづけると|した日がふえると)/)
+    for (const l of VOICE_LINES['guest.terrace.new.lantern']) expect(l.join('')).toMatch(/\{you\}が来(ると|てくれると)/)
+    // 見えていないときのひとことは、どこから見にいくかも言う（下の「そと」のボタン）
+    for (const l of VOICE_LINES['terrace.hint']) expect(l.join('')).toMatch(/テラス.*「そと」/)
+    // お店側のセリフは、お客さんの話をしない。お客さん向けは、記録の話をしない
+    for (const key of Object.keys(VOICE_LINES).filter((k) => k.startsWith('terrace.'))) for (const b of VOICE_LINES[key].flat()) expect(b, `${key}: 「${b}」`).not.toMatch(/スタンプ|会員証|来てくれた/)
+    for (const key of Object.keys(VOICE_LINES).filter((k) => k.startsWith('guest.terrace.'))) for (const b of VOICE_LINES[key].flat()) expect(b, `${key}: 「${b}」`).not.toMatch(/記録|店主|お客さん/)
+    // ごほうびを約束しない（何がもらえるかは、まだ決まっていない）
+    for (const key of Object.keys(VOICE_LINES).filter((k) => /(^|\.)terrace\./.test(k))) for (const b of VOICE_LINES[key].flat()) expect(b, `${key}: 「${b}」`).not.toMatch(/もらえる|プレゼント|無料|割引|特典/)
+    // お客さんのときは、お客さん向けのセリフから（呼び名を入れて）
+    setVoiceGuest('はな')
+    try {
+      const fill = (key: string) => VOICE_LINES[key].map((l) => l.join('/').replaceAll('{you}', 'はなさん'))
+      for (let i = 0; i < 60; i++) {
+        for (const item of TERRACE_ITEMS) expect(fill(`guest.terrace.new.${item}`)).toContain(terraceNewLine([item]).join('/'))
+        expect(fill('guest.terrace.new.many')).toContain(terraceNewLine(['bench', 'table', 'hammock']).join('/'))
+      }
+    } finally { setVoiceGuest(null) }
   })
 })
