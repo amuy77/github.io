@@ -750,6 +750,11 @@ export class ShopScene {
     this.terraceShown = n
     this.shadowDirty = true
   }
+  /** LaRa が、ある場所のすぐそばにいるか（外で案内した先に着いたかを見る） */
+  residentNear(x: number, z: number, r = 1.2): boolean {
+    const p = this.resident?.position
+    return !!p && Math.hypot(p.x - x, p.z - z) < r
+  }
   /** テラスの i 番目の家具の場所が、画面の真ん中あたりに見えているか（届いた家具を見せるのは、見えているときだけ） */
   terraceInView(i: number): boolean {
     const g = this.terracePieces[Math.max(0, Math.min(this.terracePieces.length - 1, Math.floor(i) || 0))]

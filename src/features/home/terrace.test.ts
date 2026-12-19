@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest'
-import { CLUB_TERRACE_AT, SHOP_TERRACE_AT, TERRACE_ITEMS, clubTerrace, readTerraceSeen, shopTerrace, terraceNews, writeTerraceSeen } from './terrace'
+import { CLUB_TERRACE_AT, SHOP_TERRACE_AT, TERRACE_ITEMS, clubTerrace, readTerraceSeen, shopTerrace, terraceNews, terraceStep, writeTerraceSeen, type TerraceMoment } from './terrace'
 import { GARDEN_PLOTS, clubGarden, shopGarden } from './garden'
 import { WORLD_DECOR_AT } from '@/club/world'
 
@@ -60,5 +60,29 @@ describe('テラスの家具が増える', () => {
     expect(readTerraceSeen('t.seen')).toBe(5)
     localStorage.setItem('t.seen', 'こわれた')
     expect(readTerraceSeen('t.seen')).toBeNull()
+  })
+
+  it('shows a new piece where it can be seen: at once inside if it is on screen, a hint if not, and outside only after LaRa has walked there', () => {
+    const at = (over: Partial<TerraceMoment>): TerraceMoment => ({ area: 'inside', inView: false, quiet: true, led: false, arrived: true, near: false, canHint: true, ...over })
+    // お店の中: 見えていれば見せる。見えていなければ、1 日 1 回だけ教える（出さない）
+    expect(terraceStep(at({ inView: true }))).toBe('show')
+    expect(terraceStep(at({}))).toBe('hint')
+    expect(terraceStep(at({ canHint: false }))).toBe('wait')
+    // LaRa の手があいていない間（吹き出し・話している・寝ている）は、見せも教えもしない
+    expect(terraceStep(at({ inView: true, quiet: false }))).toBe('wait')
+    expect(terraceStep(at({ quiet: false }))).toBe('wait')
+    // 出入りの途中は待つ（カメラが動いていて、たまたま画面に入っても出さない）
+    for (const area of ['going-out', 'going-in'] as const) for (const inView of [true, false]) expect(terraceStep(at({ area, inView }))).toBe('wait')
+    // 外: たまたま画面に入っていても、先に LaRa に歩いてもらう。吹き出しが出ていても、歩きはじめる
+    for (const inView of [true, false]) for (const quiet of [true, false]) expect(terraceStep(at({ area: 'outside', inView, quiet }))).toBe('lead')
+    // 歩いている間は待つ。着いたら（家具のそばにいる）見せる
+    expect(terraceStep(at({ area: 'outside', led: true, arrived: false, inView: true }))).toBe('wait')
+    expect(terraceStep(at({ area: 'outside', led: true, near: true }))).toBe('show')
+    expect(terraceStep(at({ area: 'outside', led: true, near: true, quiet: false }))).toBe('wait')
+    // 途中で別の場所へ呼ばれた: 着いた所から家具が見えていれば見せる。見えなければ、もう一度歩いてもらう
+    expect(terraceStep(at({ area: 'outside', led: true, inView: true }))).toBe('show')
+    expect(terraceStep(at({ area: 'outside', led: true }))).toBe('again')
+    // 外では「届いたよ」は言わない（案内するので）
+    for (const led of [true, false]) for (const arrived of [true, false]) expect(terraceStep(at({ area: 'outside', led, arrived }))).not.toBe('hint')
   })
 })

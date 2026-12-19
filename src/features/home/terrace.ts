@@ -41,3 +41,36 @@ export function readTerraceSeen(key: string): number | null {
 export function writeTerraceSeen(key: string, n: number) {
   try { localStorage.setItem(key, String(Math.min(TERRACE_ITEMS.length, whole(n)))) } catch { /* 覚えられなくても、テラスは出せる */ }
 }
+
+/** 届いた家具を見せるまでの、いまの状況（useTerrace.ts が 1 秒ごとに見る） */
+export interface TerraceMoment {
+  /** LaRa とカメラがいるところ（お店の中 / 出入りの途中 / 外） */
+  area: 'inside' | 'going-out' | 'outside' | 'going-in'
+  /** 届いた家具の置き場所が、画面の真ん中あたりに見えている */
+  inView: boolean
+  /** LaRa の手があいている（吹き出しが出ていない・話しかけられていない・寝ていない） */
+  quiet: boolean
+  /** 外で、家具のそばまで歩いてもらっているところ（もう頼んだ） */
+  led: boolean
+  /** LaRa が、歩き終えて立ち止まっている */
+  arrived: boolean
+  /** LaRa が、家具のそば（案内した先）にいる */
+  near: boolean
+  /** 「テラスに何か届いたよ」を言っていい（今日まだ言っていない・開いてから少したった） */
+  canHint: boolean
+}
+/**
+ * 届いた家具を、いつ・どう見せるか（決まりだけ。動かすのは useTerrace.ts）:
+ * - お店の中: 見えていれば見せる（パソコンの横長の画面）。見えていなければ、1 日 1 回「届いたよ」と教える
+ * - 外: たまたま画面に入っていても、先に LaRa に家具のそばまで歩いてもらう（'lead'）。着いたら見せる。
+ *   途中で別の場所へ呼ばれて、家具が見えない所に着いたら、もう一度歩いてもらう（'again'）
+ * - 出入りの途中と、LaRa の手があいていない間は、待つ（見せるときは、LaRa のひとことと一緒に）
+ */
+export function terraceStep(m: TerraceMoment): 'show' | 'hint' | 'lead' | 'again' | 'wait' {
+  if (m.area === 'inside') return m.inView ? (m.quiet ? 'show' : 'wait') : m.quiet && m.canHint ? 'hint' : 'wait'
+  if (m.area !== 'outside') return 'wait'
+  if (!m.led) return 'lead'
+  if (!m.arrived) return 'wait'
+  if (m.near || m.inView) return m.quiet ? 'show' : 'wait'
+  return 'again'
+}
