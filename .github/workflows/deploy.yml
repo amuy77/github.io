@@ -40,7 +40,9 @@ jobs:
 
   # 画面のスモークテスト（Supabase はスタブ。build と並行して走り、落ちたら公開しない）
   smoke:
-    runs-on: ubuntu-latest
+    # ubuntu-latest が 26.04 になってから、いまの Playwright（1.56）はそこにブラウザを入れられない（"does not support chromium on ubuntu26.04"）。
+    # Playwright を 26.04 に対応した版へ上げるまで、24.04 に固定する
+    runs-on: ubuntu-24.04
     env:
       CI: 'true'
     steps:
