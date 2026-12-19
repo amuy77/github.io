@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { DayPart } from '@/lib/dates'
+import type { SoundEvent, Surface } from '@/features/home/sound/engine'
 import { BALL_R, buildBalanceBall, buildLaraFigure, type FigureKind, type LaraFigure, type LaraOutfit, type LaraPose, type LaraProp } from './laraFigure'
 
 export type Hotspot = 'clips' | 'recipes' | 'menu' | 'inbox' | 'add' | 'resident' | 'friend' | 'door'
@@ -23,6 +24,8 @@ export interface ShopSceneOptions {
   assets?: { wordmark?: string; poster?: string }
   /** LaRa がお店の外へ出た・中へ戻った（出入りの途中も知らせる）。「そと / おみせ」のボタンの表示に使う */
   onArea?: (a: ShopArea) => void
+  /** 音のきっかけ（足音・家具のぽん・気持ちマーク・ウクレレ など）。鳴らすのは呼び出し側（sound/engine） */
+  onSound?: (e: SoundEvent) => void
 }
 export type ResidentMood = 'idle' | 'worried'
 /** 友達の出来事。arrive: 来た / prank: LaRa を驚かせた（LaRa も驚く） / oops: 自分がころんだ / idle: 遊んでいる合間 / leave: 帰りはじめた / gone: いなくなった */
@@ -254,6 +257,9 @@ export class ShopScene {
   private camGoal = new THREE.Vector3()
   /** 季節の飾りのグループ（玄関の角。壁がかぶさっている間は隠す） */
   private seasonGroup: THREE.Group | null = null
+  /** 音のきっかけ用: 足音・くり返す仕草（ウクレレ・ボール・ほうき）の、最後に鳴らした拍 */
+  private beat = { step: -1, friend: -1, act: -1, strum: 0 }
+  private shellGoal = 0
 
   constructor(private container: HTMLElement, private opts: ShopSceneOptions) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'default' })
@@ -581,6 +587,7 @@ export class ShopScene {
       if (t > f.leaveAt) this.friendLeave()
       else this.friendPlay()
     }
+    if (walking && !this.opts.reducedMotion) { const n = Math.floor((t * 9) / Math.PI); if (n !== this.beat.friend) { this.beat.friend = n; this.opts.onSound?.({ kind: 'step', surface: 'wood', soft: true }) } }
     if (!walking) {
       const face = f.face
       if (face === 'lara') facing = this.resident ? Math.atan2(this.resident.position.x - p.x, this.resident.position.z - p.z) : this.yaw
@@ -1726,6 +1733,7 @@ export class ShopScene {
     g.fillText(ch === 'z' ? 'Zz' : ch, 64, 58)
     this.emoteTex.needsUpdate = true
     this.emoteT = 0; this.emote.visible = true
+    this.opts.onSound?.({ kind: 'emote', ch })
   }
   private updateEmote(dt: number) {
     if (!this.emote || !this.figure) return
@@ -1826,7 +1834,7 @@ export class ShopScene {
   private tap(g: THREE.Group) {
     if (g === this.resident) this.reactTap()
     else if (this.friend && g === this.friend.group) this.reactFriendTap()
-    else this.bounces.push({ g, t: 0 })
+    else { this.bounces.push({ g, t: 0 }); this.opts.onSound?.({ kind: 'tap' }) }
     this.invalidate()
     try { navigator.vibrate?.(10) } catch { /* noop */ }
     this.opts.onTap(g.userData.hot as Hotspot)
@@ -1866,7 +1874,7 @@ export class ShopScene {
         s.scale.setScalar(0.6 + k * 1.4)
       }
       // 窓の外: 1 秒に 8 回ほど描き直して、雲・波・光を動かす。ときどきカモメ（夜は流れ星）
-      if (t > this.nextFly) { this.flyAt = t; this.flyWaved = false; this.nextFly = t + 20 + Math.random() * 30 }
+      if (t > this.nextFly) { this.flyAt = t; this.flyWaved = false; this.nextFly = t + 20 + Math.random() * 30; this.opts.onSound?.({ kind: this.mode === 'night' ? 'star' : 'gull' }) }
       if (this.shellK < 1 && t - this.seaDrawnAt > (this.lively ? 0.12 : 0.25)) { this.seaDrawnAt = t; this.drawSea(this.mode, t) }
       this.animateOutside(t, dt)
       this.needsRender = true
@@ -1912,6 +1920,7 @@ export class ShopScene {
           else if (r < 0.22) this.pauseUntil = t + 1.2 + Math.random() * 0.8
         }
       }
+      this.stepSound(t, walking, 'wood')
       const spot = SPOTS[this.residentState]
       const arrived = !walking && !paused
       if (arrived && this.arrivedAt < 0) { this.residentAt = this.targetNode; this.arrive(t) }
@@ -1953,6 +1962,7 @@ export class ShopScene {
       const waking = this.react?.pose === 'wake'
       const spotPose = this.phase2 && spot.then ? spot.then.pose : spot.pose
       const pose = paused ? this.react?.pose ?? 'lookaround' : arrived ? this.react?.pose ?? this.gesture?.pose ?? spotPose : undefined
+      this.actSound(t, pose)
       this.figure.update(t, dt, {
         walking, facing, reduced: !!this.opts.reducedMotion, pose, skip: walking && this.skip, sleepSide: this.sleepSide,
         waving: arrived && (!!spot.waving || !!this.react?.waving), brewing: arrived && !!spot.brewing && !this.react, sleeping: arrived && !!spot.sleeping && !waking,
@@ -2069,6 +2079,7 @@ export class ShopScene {
   /** 壁と屋根の出し入れを進める: 壁は地面から立ち上がり、屋根は少し遅れてぽんと乗る（外すときは逆） */
   private stepShell(dt: number) {
     const want = this.shellWant()
+    if (want !== this.shellGoal) { this.shellGoal = want; if (dt < 1) this.opts.onSound?.({ kind: 'shell', up: want === 1 }) }
     if (this.shellK === want) return
     this.shellK = THREE.MathUtils.clamp(this.shellK + (want > this.shellK ? 1 : -1) * dt / 0.6, 0, 1)
     this.applyShell()
@@ -2158,6 +2169,7 @@ export class ShopScene {
       if (dist > 0.02) { p.add(d.normalize().multiplyScalar(Math.min(dist, dt * 1.2))); walking = true }
       else { p.copy(o.seat); o.seat = null }
     }
+    this.stepSound(t, walking, groundY(p.x, p.z) > 0 ? 'wood' : p.z > SAND_Z ? 'sand' : 'grass')
     let arrived = !walking && !paused
     // 着いたときの処理で、そのまま次の場所へ歩き出すことがある（ドアを出て、呼ばれた場所へ）。そのときは「着いた」の続きはしない
     if (arrived && this.arrivedAt < 0) { this.arriveOutside(t); if (this.arrivedAt < 0) arrived = false }
@@ -2250,6 +2262,7 @@ export class ShopScene {
     if (this.area === 'inside') { if (lifePart(this.hourNow()) === 'sleep') { this.showEmote('z'); return } this.goOutside([x, z]) }
     else this.outWalk([x, z], { id: 'stroll', at: [x, z], face: this.yaw, pose: 'lookaround', emote: '♪', stay: [6, 9] })
     if (this.tapMarker) { this.tapMarker.position.set(x, groundY(x, z) + 0.02, z); this.tapMarker.visible = true; this.tapMarkerT = 0 }
+    this.opts.onSound?.({ kind: 'mark' })
     if (this.area === 'outside') this.showEmote('!')
     try { navigator.vibrate?.(8) } catch { /* noop */ }
   }
@@ -2266,6 +2279,25 @@ export class ShopScene {
       this.tapMarker.material.opacity = 0.9 * (1 - k); this.tapMarker.scale.setScalar(1 + k * 0.8)
       if (k >= 1) this.tapMarker.visible = false
     }
+  }
+  /** 足音のきっかけ: 歩いている間、足が地面に着くたびに 1 回（歩く動きと同じ拍） */
+  private stepSound(t: number, walking: boolean, surface: Surface) {
+    const n = Math.floor((t * 9) / Math.PI)
+    if (walking && n !== this.beat.step) this.opts.onSound?.({ kind: 'step', surface })
+    this.beat.step = n
+  }
+  /** くり返す仕草の音のきっかけ: ウクレレ（下ろす・上げる）、ボールでぽよん、ほうきでさっさっ。仕草の動きと同じ拍で */
+  private actSound(t: number, pose: LaraPose | undefined) {
+    if (this.opts.reducedMotion) return
+    const every = pose === 'strum' ? Math.PI / 9 : pose === 'ballBounce' ? Math.PI / 4.4 : pose === 'sweep' ? Math.PI / 4 : 0
+    if (!every) { this.beat.act = -1; this.beat.strum = 0; return }
+    const n = Math.floor(t / every)
+    if (n === this.beat.act) return
+    const first = this.beat.act < 0
+    this.beat.act = n
+    // ウクレレは拍がそろっていてほしいので、「次の拍」を時刻つきで先に頼んでおく（静かなときは画面を 24fps に間引いていて、その場で鳴らすと拍がよれる）
+    if (pose === 'strum') this.opts.onSound?.({ kind: 'strum', n: this.beat.strum++, in: (n + 1) * every - t })
+    else if (!first) this.opts.onSound?.({ kind: pose === 'sweep' ? 'sweep' : 'boing' })   // 始めた瞬間は鳴らさず、次の拍から
   }
   /** 見えているか（親までさかのぼって確かめる） */
   private shown(o: THREE.Object3D | null): boolean {

@@ -10,9 +10,11 @@ export interface Settings {
   friends: Partial<Record<CharacterId, VisitFreq>>
   /** ★をくわしく（ネタ・お店は 5 段階、レシピは 3 段階の言葉）。オフなら全部「いまいち／ふつう／また食べたい」 */
   ratingDetail: boolean
+  /** 音（波・足音・LaRa の声・ウクレレ）。iPhone は消音スイッチにも従う */
+  sound: boolean
 }
 const KEY = 'lara.settings'
-const DEFAULTS: Settings = { home3d: true, outfit: 'auto', friends: {}, ratingDetail: false }
+const DEFAULTS: Settings = { home3d: true, outfit: 'auto', friends: {}, ratingDetail: false, sound: true }
 const listeners = new Set<() => void>()
 let cache: Settings | null = null
 
@@ -29,6 +31,9 @@ export function updateSettings(patch: Partial<Settings>) {
 }
 
 function subscribe(cb: () => void) { listeners.add(cb); return () => { listeners.delete(cb) } }
+/** React の外（音のエンジンなど）から、今の設定を読む・変わったら知らせてもらう */
+export const getSettings = read
+export const subscribeSettings = subscribe
 
 export function useSettings(): Settings {
   return useSyncExternalStore(subscribe, read, read)

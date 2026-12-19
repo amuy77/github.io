@@ -23,9 +23,12 @@ import { useAgendaLine } from '@/features/planner/api'
 import { recordedLine, takeJustRecorded } from '@/features/game/justRecorded'
 import { noteOutfit, noteSaying } from '@/features/home/album'
 import { TreasureSpot } from '@/features/home/TreasureSpot'
+import { sound } from '@/features/home/sound'
 import { FRIENDS, VISIT_CHANCE, getCharacter, markVisited, planVisit, takeFriendCall, type CharacterDef, type CharacterId } from '@/characters'
 
 type Place = Exclude<Hotspot, 'resident' | 'friend' | 'door'>
+/** 友達の声の高さ（LaRa より低め） */
+const FRIEND_VOICE = 380
 const HOT: Record<Place, { em: string; name: string; sub: string; to: string }> = {
   clips: { em: '📌', name: 'ネタ帳', sub: '気になったお店・SNS・ワインやビールのメモ', to: paths.clips },
   recipes: { em: '📖', name: 'レシピ', sub: 'ジャンル別のレシピカード', to: paths.recipes },
@@ -136,6 +139,7 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
         setPicked(h)
       },
       onArea: (a) => { setArea(a); if (a === 'outside' || a === 'going-out') setPicked(null) },
+      onSound: (e) => sound.play(e),
       onFriend: (e) => friendRefs.current.onEvent(scene, e),
       onContextLost: () => onContextLostRef.current?.(),
       // くしゃみ・つまずく・寝落ちから起きる・本を見つけた・カモメ・流れ星 などの直後に、ときどきひとこと
@@ -159,6 +163,7 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
     sceneRef.current = scene
     const w = window as unknown as { __lara?: ShopScene }
     w.__lara = scene   // デバッグ用
+    ;(window as unknown as { __laraSound?: typeof sound }).__laraSound = sound
     return () => { scene.dispose(); sceneRef.current = null; if (w.__lara === scene) delete w.__lara }
   }, [reduced])
 
@@ -182,6 +187,7 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
       const pos = scene.residentScreenPos(), box = ref.current?.getBoundingClientRect()
       if (!pos || !box) return
       noteSaying(text)
+      sound.voice(text)
       const half = Math.min(BUBBLE_MAX / 2 + 16, box.width / 2)
       setBubble({ text, x: Math.min(Math.max(pos.x - box.left, half), box.width - half), y: pos.y - box.top })
     }
@@ -210,8 +216,8 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
     for (const part of parts) for (const text of part.say) {
       const who = part.who
       friendTimers.current.push(window.setTimeout(() => {
-        if (who === 'friend') setFriendBubble(bubbleAt(scene.friendScreenPos(), text))
-        else if (!talkingRef.current) { window.clearTimeout(hideRef.current); setBubble(bubbleAt(scene.residentScreenPos(), text)) }
+        if (who === 'friend') { setFriendBubble(bubbleAt(scene.friendScreenPos(), text)); sound.voice(text, FRIEND_VOICE) }
+        else if (!talkingRef.current) { window.clearTimeout(hideRef.current); setBubble(bubbleAt(scene.residentScreenPos(), text)); sound.voice(text) }
       }, at))
       at += bubbleMs(text)
       if (who === 'lara') laraUntil = at
@@ -260,6 +266,11 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
   // 返事が変わるたびに小さな仕草
   const mood = talk.line?.mood, lineText = talk.line?.text
   useEffect(() => { if (talking && mood) sceneRef.current?.residentReply(mood) }, [talking, mood, lineText])
+  // おしゃべりの返事にも声を
+  useEffect(() => { if (talking && lineText) sound.voice(lineText) }, [talking, lineText])
+  // まわりの音: ホームにいる間だけ。お店の中では波が遠くにかすかに、外では近くに。夜は虫の声
+  useEffect(() => { sound.activate(true); return () => sound.activate(false) }, [])
+  useEffect(() => { sound.ambient({ outside: area === 'outside' || area === 'going-in' ? 1 : 0, night: part === 'night' }) }, [area, part])
   // 吹き出しは LaRa の頭の上に。回したときにもついていくよう、話している間はときどき位置を見直す
   useEffect(() => {
     if (!talking) return
@@ -366,7 +377,7 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
   // 「そと」を出すのは、お店の中にいるときと、外から帰ってくる途中（押すと引き返す）
   const toOutside = area === 'inside' || area === 'going-in'
   /** 家具のページを開く: その家具へカメラが寄ってから、ページへ */
-  const openPlace = (h: Place) => { const sc = sceneRef.current; if (!sc) { nav(HOT[h].to); return } void sc.focusOn(h).then(() => nav(HOT[h].to)) }
+  const openPlace = (h: Place) => { sound.play({ kind: 'click' }); const sc = sceneRef.current; if (!sc) { nav(HOT[h].to); return } void sc.focusOn(h).then(() => nav(HOT[h].to)) }
 
   return (
     <div className="fixed inset-x-0 top-0 bottom-[calc(var(--tabbar-h)+var(--safe-bottom))] md:bottom-0 md:left-[88px]">
@@ -453,9 +464,9 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
               {/* お店の外へ / お店にもどる（LaRa が玄関まで歩いて、ドアからそのまま出入りする）。
                   向かっている途中に押すと、やめて引き返す。庭や浜辺をタップしても、LaRa がそこへ出かける */}
               {toOutside ? (
-                <button type="button" aria-label="お店の外へ" className={AREA_BTN} onClick={() => sceneRef.current?.goOutside()}><IconPalm size={20} /> そと</button>
+                <button type="button" aria-label="お店の外へ" className={AREA_BTN} onClick={() => { sound.play({ kind: 'click' }); sceneRef.current?.goOutside() }}><IconPalm size={20} /> そと</button>
               ) : (
-                <button type="button" aria-label="お店にもどる" className={AREA_BTN} onClick={() => sceneRef.current?.goInside()}><IconHome size={20} /> おみせ</button>
+                <button type="button" aria-label="お店にもどる" className={AREA_BTN} onClick={() => { sound.play({ kind: 'click' }); sceneRef.current?.goInside() }}><IconHome size={20} /> おみせ</button>
               )}
             </div>
             <button type="button" className="h-11 shrink-0 rounded-chip bg-green-600 px-4 text-[14px] font-bold text-white shadow-card" onClick={() => nav(paths.menuDay(today()))}>今日を記録</button>

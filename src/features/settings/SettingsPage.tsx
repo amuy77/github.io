@@ -27,7 +27,7 @@ import { BackupRow } from './BackupCard'
 export function SettingsPage() {
   const { user, signOut } = useAuth()
   const { userId } = useSession()
-  const { home3d, outfit, friends, ratingDetail } = useSettings()
+  const { home3d, outfit, friends, ratingDetail, sound } = useSettings()
   const nav = useNavigate()
   const members = useShopMembers().data
   const me = members?.find((m) => m.user_id === userId)
@@ -58,6 +58,8 @@ export function SettingsPage() {
         <SettingsGroup title="LaRa">
           <SettingsRow icon="🧊" title="3D のお店ホーム" sub={home3d ? 'LaRa のお店が 3D で動きます' : 'オフ: ボタンが並ぶ画面になります'}
             trailing={<Toggle checked={home3d} onChange={(v) => updateSettings({ home3d: v })} label="3D のお店ホーム" />} />
+          <SettingsRow icon="🔊" title="音" sub={sound ? '波の音や足音、LaRa の声がします' : 'オフ: 音は出ません'}
+            trailing={<Toggle checked={sound} onChange={(v) => updateSettings({ sound: v })} label="音" />} />
           <SettingsRow icon="👗" title="LaRa の服" value={outfit === 'auto' ? `おまかせ（今日: ${today.label}）` : today.label} to={paths.settingsOutfit} />
           <SettingsRow icon="🐾" title="LaRa の友達" value={friendValue} to={paths.settingsFriends} />
           <SettingsRow icon="💡" title="LaRa が覚えたこと" value={rules ? `${rules.length} 件` : undefined} to={paths.settingsRules} />

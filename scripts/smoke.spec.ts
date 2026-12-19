@@ -320,6 +320,58 @@ test('3D home: LaRa walks out the door into the garden, goes where you tap, and 
   expect(errors, errors.join('\n')).toEqual([])
 })
 
+test('3D home: sound wakes on the first tap (waves, footsteps, ukulele), follows LaRa outside, and the 音 switch turns it off', async ({ page }) => {
+  test.setTimeout(180_000)
+  type D = { enabled: boolean; active: boolean; state: string; ambient: boolean; want: { outside: number; night: boolean } | null; counts: Record<string, number> }
+  type W = { __lara: { debugState(): { figure: boolean; area: string; shell: number }; debugSetHour(h: number | null): void; debugGoto(a: string | null): void; debugHotspotScreenPos(h: string): { x: number; y: number } | null }; __laraSound: { debug(): D } }
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const snd = () => page.evaluate(() => (window as unknown as W).__laraSound.debug())
+  await stubSupabase(page)
+  await page.goto('#/')
+  await page.waitForFunction(() => (window as unknown as Partial<W>).__lara?.debugState().figure, null, { timeout: 20_000 })
+  await page.evaluate(() => { const l = (window as unknown as W).__lara; l.debugSetHour(14); l.debugGoto('mailbox') })
+  // 画面に触れるまでは、音の出口を作らない（ブラウザの決まり。電池も使わない）
+  expect(await snd()).toMatchObject({ enabled: true, active: true, state: 'none', ambient: false, want: { outside: 0, night: false } })
+  // 最初のタップ（家具）で目を覚まし、そのタップの音から鳴る。お店の中では、波が遠くにかすかに
+  const clips = await page.evaluate(() => (window as unknown as W).__lara.debugHotspotScreenPos('clips'))
+  await page.mouse.click(clips!.x, clips!.y)
+  await expect.poll(async () => { const d = await snd(); return d.state === 'running' && d.ambient }, { timeout: 5_000 }).toBe(true)
+  expect((await snd()).counts.tap, 'the very first tap already makes its sound').toBe(1)
+  // LaRa がウクレレを弾いている間は、手の動きに合わせてじゃらんと鳴る
+  await page.evaluate(() => (window as unknown as W).__lara.debugGoto('ukulele'))
+  await expect.poll(async () => (await snd()).counts.strum ?? 0, { timeout: 10_000 }).toBeGreaterThanOrEqual(4)
+  await page.evaluate(() => (window as unknown as W).__lara.debugGoto('mailbox'))
+  await page.getByRole('button', { name: 'お店の外へ' }).click()
+  await expect.poll(async () => (await snd()).counts.click ?? 0, { timeout: 3_000 }).toBe(1)
+  // 歩けば足音、外へ出ればお店に壁と屋根がかぶさる音、波は近くに
+  await page.waitForFunction(() => { const s = (window as unknown as W).__lara.debugState(); return s.area === 'outside' && s.shell === 1 }, null, { timeout: 45_000 })
+  const out = await snd()
+  expect(out.counts.step, 'footsteps on the way to the door').toBeGreaterThan(3)
+  expect(out.counts.shell, 'the walls and roof pop up once').toBe(1)
+  expect(out.want).toEqual({ outside: 1, night: false })
+  // 設定へ移ると（ホームを離れると）、波は止まり、音の出口も休む
+  await page.getByRole('link', { name: '設定', exact: true }).click()
+  await expect(page).toHaveURL(/#\/settings$/)
+  await expect.poll(async () => { const d = await snd(); return !d.active && !d.ambient && d.state === 'suspended' }, { timeout: 5_000 }).toBe(true)
+  // 「音」をオフにすると、ホームへ戻って触っても鳴らない
+  const sw = page.getByRole('switch', { name: '音', exact: true })
+  await expect(sw).toBeChecked()
+  await sw.uncheck({ force: true })   // 見えているのは上にかぶせたつまみ。ほかのスイッチのテストと同じ押し方
+  await expect(sw).not.toBeChecked()
+  await expect(page.getByText('オフ: 音は出ません')).toBeVisible()
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('lara.settings') ?? '{}').sound)).toBe(false)
+  await page.goBack()
+  await page.waitForFunction(() => (window as unknown as Partial<W>).__lara?.debugState().figure, null, { timeout: 20_000 })
+  const before = (await snd()).counts
+  await page.getByRole('button', { name: /お店の外へ|お店にもどる/ }).click()
+  await page.waitForTimeout(1500)
+  const off = await snd()
+  expect(off).toMatchObject({ enabled: false, active: true, state: 'suspended', ambient: false })
+  expect(off.counts, 'nothing new was played').toEqual(before)
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
 test('3D home: LaRa wears each princess dress when it is fixed in settings', async ({ page }, info) => {
   test.setTimeout(120_000)
   const errors: string[] = []
