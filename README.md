@@ -35,12 +35,14 @@ npm run preview    # http://127.0.0.1:4173/github.io/ を別ターミナルで
 npm run smoke      # phone / desktop の 2 プロジェクトで全部走る（10 分弱）。-g '<テスト名>' で絞れる
 ```
 
+スモークテストのブラウザは GPU を使わず CPU で 3D を描く（SwiftShader）。そのままの細かさだと 1 コマに 0.3 秒以上かかるので、CPU 描画のときだけ 3D の画素の数を約 22 万に抑えている（`src/features/home/shop3d/renderBudget.ts`。GPU のある実機は画面のままの細かさ）。人に見せる画像を撮るときは、撮る前に `window.__lara.debugSharp()` を呼ぶと画面のままの細かさになる。
+
 CI（`.github/workflows/deploy.yml`）は push のたびに typecheck・lint・単体テスト・ビルド、スモークテスト、データベースの権限の確認（`db:check`）を並行して走らせ、全部通ったときだけ `main` を公開する。
 
 ## 構成
 
 - `src/` — Vite + React 19 + TypeScript + Tailwind v4。`features/` に機能ごと、`components/ui/` に共通部品
-- `src/features/home/shop3d/` — three.js のお店ジオラマ（`shopScene.ts` が絵と動き、`shopLayout.ts` が通り道・行動・時間割のデータ、`laraFigure.ts` が LaRa / LuRu の体）
+- `src/features/home/shop3d/` — three.js のお店ジオラマ（`shopScene.ts` が絵と動き、`shopLayout.ts` が通り道・行動・時間割のデータ、`laraFigure.ts` が LaRa / LuRu の体、`outside.ts` がお店の外、`renderBudget.ts` が描く細かさと 1 コマの時間の決めごと）
 - `src/club/` — お客さん用アプリ LaRa Club（入口 `main.tsx`・ようこそ・会員証・設定）。`src/features/club/` — お店側の「会員証を読む」。`supabase/functions/club-auth` — LINE ログインの受け口。`supabase/tests/` — データベースの権限のテスト
 - `supabase/migrations/` — DB スキーマ（RLS 込み）。`supabase/functions/link-preview` — URL プレビュー取得
 - `src/features/planner/` — 兄弟アプリ Planner（予定・ToDo、https://planner-mu-lovat.vercel.app）との連携。ログイン中のアクセストークンで Planner の `GET /api/v1/agenda?date=` を読み、ホームのひとこと・案内カードと「今日の予定は？」の返事に使う（同じ Supabase・同じアカウントなので本人の分だけ読める。Planner 側は CORS で `https://amuy77.github.io` だけ許可）。届かないときは何も出さない

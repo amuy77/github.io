@@ -6,7 +6,7 @@ export default defineConfig({
   testDir: './scripts',
   testMatch: /smoke\.spec\.ts/,
   timeout: 60_000,
-  // CI（GitHub Actions）では 1 回だけやり直す（ソフトウェア描画の 3D は、たまに時間切れになる）
+  // CI（GitHub Actions）では 1 回だけやり直す（CPU で描く 3D は、機械が混んでいるとたまに時間切れになる）
   retries: process.env.CI ? 1 : 0,
   workers: process.env.CI ? 2 : undefined,
   reporter: [['list']],

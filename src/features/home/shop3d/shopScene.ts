@@ -87,6 +87,18 @@ const WX: Record<ShopWeather['sky'], { sat: number; dim: number; sun: number; he
   snow: { sat: 0.2, dim: 1, sun: 0.45, hemi: 1.08, lamp: 1 },
 }
 const toneHSL = { h: 0, s: 0, l: 0 }, toneColor = new THREE.Color()
+/**
+ * WebGL が描いている装置の名前（隠しているブラウザでは空か、決まり文句）。CPU 描画かどうかの見分けに使う。
+ * まずふつうの名前を見て、ブラウザの名前しか返らないとき（Chrome・Safari）だけ、くわしい名前を聞く
+ */
+function glRendererName(gl: WebGLRenderingContext | WebGL2RenderingContext): string {
+  try {
+    const plain = String(gl.getParameter(gl.RENDERER) ?? '')
+    if (plain && !/^(webkit|mozilla)/i.test(plain)) return plain
+    const ext = gl.getExtension('WEBGL_debug_renderer_info')
+    return ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) ?? '') : plain
+  } catch { return '' }
+}
 /** 色を天気に合わせてくすませる（晴れはそのまま。くもり・雨・雪は灰色がかる） */
 function weatherTone(hex: number, sky: ShopWeather['sky']): number {
   const w = WX[sky]
@@ -108,6 +120,7 @@ function makeRand(seed: number) {
 }
 
 import { ROOM, GRASS, SAND, SAND_Z, SHORE_Z, DOOR_X, DOOR_SPOT, DOOR_POTS, MAILBOX, SIGNBOARD, DECK, TABLE, CHAIR, CHAIR2, SEAT_TOP, BED, PALMS, UMBRELLA, TOWEL, ROCKS, OUT_SPOTS, OUT_PLAN, OUT_PLAN_RAIN, OUT_PLAN_SNOW, STROLL_POINTS, findOutsidePath, groundY, inRoom, nearestFree, type OutSpot } from './outside'
+import { isSoftwareRenderer, MAX_FRAME_DT, renderPixelRatio } from './renderBudget'
 import { lifePart, NODES, SPOTS, SEATED_POSES, WANDER, PLAN, shortestPath, pathLength, BALL_X, BALL_Z, BALL_FACE, type ResidentActivity, type ResidentEvent, type LifePart, type Spot } from './shopLayout'
 // 住人の行動・通り道・時間割は shopLayout.ts。セリフ側（laraVoice）はここから型を取るので再エクスポート
 export type { ResidentActivity, ResidentEvent, LifePart }
@@ -290,10 +303,14 @@ export class ShopScene {
   /** 音のきっかけ用: 足音・くり返す仕草（ウクレレ・ボール・ほうき）の、最後に鳴らした拍 */
   private beat = { step: -1, friend: -1, act: -1, strum: 0 }
   private shellGoal = 0
+  /** GPU を使えず CPU で描いている（SwiftShader など）。このときだけ描く画素の数を抑える */
+  private softwareGl = false
+  /** 確認用: CPU 描画でも画面のままの細かさで描く（debugSharp） */
+  private sharp = false
 
   constructor(private container: HTMLElement, private opts: ShopSceneOptions) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'default' })
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75))
+    this.softwareGl = isSoftwareRenderer(glRendererName(this.renderer.getContext()))
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = THREE.PCFShadowMap   // r186 で PCFSoft は無くなった（指定すると警告を出して PCF にされる）
     this.renderer.shadowMap.autoUpdate = false
@@ -480,7 +497,9 @@ export class ShopScene {
   }
 
   /** デバッグ用の状態 */
-  debugState() { return { lively: this.lively, resident: this.resident ? this.resident.position.toArray() : null, state: this.residentState, arrived: this.arrivedAt >= 0, path: this.residentNodes, target: this.residentTarget.toArray(), counts: this.counts, mode: this.mode, figure: !!this.figure, outfit: this.residentOutfit, life: lifePart(this.hourNow()), mailSeen: this.mailSeen, forced: this.forcedActivity(), gesture: this.gesture?.pose ?? null, listening: this.listening, radius: this.radius, roomBox: [this.roomBox.min.toArray(), this.roomBox.max.toArray()], friend: this.friend ? { kind: this.friend.kind, phase: this.friend.phase, at: this.friend.at } : null, ballDecor: this.ballDecor?.visible ?? null, season: this.season, decor: this.decorTiers.filter((o) => o.visible).length, area: this.currentArea(), shell: this.shellK, out: { spot: this.out.spot?.id ?? null, dest: this.out.dest, left: this.out.left, home: this.out.home, then: this.out.then }, weather: { ...this.wx, lamp: this.lampNow, drops: this.fall && (this.fall.rain.visible || this.fall.snow.visible) ? this.fall.n : 0 }, prop: this.figure?.prop() ?? null } }
+  debugState() { return { lively: this.lively, softwareGl: this.softwareGl, pixels: this.el.width * this.el.height, resident: this.resident ? this.resident.position.toArray() : null, state: this.residentState, arrived: this.arrivedAt >= 0, path: this.residentNodes, target: this.residentTarget.toArray(), counts: this.counts, mode: this.mode, figure: !!this.figure, outfit: this.residentOutfit, life: lifePart(this.hourNow()), mailSeen: this.mailSeen, forced: this.forcedActivity(), gesture: this.gesture?.pose ?? null, listening: this.listening, radius: this.radius, roomBox: [this.roomBox.min.toArray(), this.roomBox.max.toArray()], friend: this.friend ? { kind: this.friend.kind, phase: this.friend.phase, at: this.friend.at } : null, ballDecor: this.ballDecor?.visible ?? null, season: this.season, decor: this.decorTiers.filter((o) => o.visible).length, area: this.currentArea(), shell: this.shellK, out: { spot: this.out.spot?.id ?? null, dest: this.out.dest, left: this.out.left, home: this.out.home, then: this.out.then }, weather: { ...this.wx, lamp: this.lampNow, drops: this.fall && (this.fall.rain.visible || this.fall.snow.visible) ? this.fall.n : 0 }, prop: this.figure?.prop() ?? null } }
+  /** 確認用（見せる画像を撮るとき）: CPU で描いている環境でも、画面のままの細かさで描く */
+  debugSharp(on = true) { this.sharp = on; this.fit() }
   /** デバッグ用: 時刻を固定する（null で今の時刻に戻す） */
   debugSetHour(h: number | null) { this.hourOverride = h; this.updateResidentState(); this.drawSea(this.mode, this.lastT) }
   /** デバッグ用: 今の場所での時間を飛ばして、次の行動を選ばせる（優先の行動があるときは何もしない） */
@@ -1884,6 +1903,8 @@ export class ShopScene {
         this.target.addScaledVector(right, ((maxX + minX) / 2) * this.radius * tanF * aspect).addScaledVector(up, ((maxY + minY) / 2 - (yMax + yMin) / 2) * this.radius * tanF)
       }
     }
+    // 描く細かさ: ふつうは画面のまま。CPU で描いている環境だけ、画素の数を抑える（renderBudget.ts）
+    this.renderer.setPixelRatio(renderPixelRatio(window.devicePixelRatio || 1, w, h, this.softwareGl && !this.sharp))
     this.renderer.setSize(w, h, false)
     // ここで決めたのは「お店の中を見るカメラ」。外にいる間・家具へ寄っている間は、そちらの位置へすぐ合わせる
     this.roomCam.target.copy(this.target); this.roomCam.radius = this.radius; this.roomCam.pitch = this.pitch
@@ -1959,7 +1980,7 @@ export class ShopScene {
     const fps = this.opts.reducedMotion ? 10 : this.lively ? 60 : 24
     if (now - this.lastFrameAt < 1000 / fps - 2) return
     this.lastFrameAt = now
-    const dt = Math.min(this.clock.getDelta(), 0.05)
+    const dt = Math.min(this.clock.getDelta(), MAX_FRAME_DT)
     const t = this.clock.elapsedTime
     // お店の壁と屋根の出し入れ、カメラ（お店の中 ⇄ 外の LaRa ⇄ 家具へ寄る）
     this.stepShell(dt)
@@ -2526,6 +2547,32 @@ export class ShopScene {
     this.tmp.set(x, groundY(x, z), z).project(this.camera)
     const r = this.el.getBoundingClientRect()
     return { x: r.left + ((this.tmp.x + 1) / 2) * r.width, y: r.top + ((1 - this.tmp.y) / 2) * r.height }
+  }
+  /**
+   * テスト用: いま画面に見えていて、タップすれば LaRa が歩いていける地面を、LaRa のまわりから探す。
+   * 画面の位置（x, y）と、歩いていく先（dest）を返す。LaRa は外を気ままに歩き、カメラもついていくので、
+   * 決め打ちの場所は木や家具・お店の陰に入ることがある
+   */
+  debugFreeGround(): { x: number; y: number; dest: [number, number] } | null {
+    if (!this.resident) return null
+    const p = this.resident.position, r = this.el.getBoundingClientRect()
+    const blockers = this.shellK > 0.5 ? [this.shellWalls!, this.shellRoof!] : [this.roomGroup!]
+    for (const d of [2.4, 3.2, 1.7]) for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2, x = p.x + Math.sin(a) * d, z = p.z + Math.cos(a) * d
+      if (inRoom(x, z)) continue
+      // 物のそば・海の中は避ける（行き先が、空いている所へずらされる）
+      const [fx, fz] = nearestFree(x, z)
+      if (Math.hypot(fx - x, fz - z) > 0.05) continue
+      this.tmp.set(x, groundY(x, z), z).project(this.camera)
+      // 画面の端は避ける（見出しやボタンが重なっている）
+      if (Math.abs(this.tmp.x) > 0.7 || this.tmp.y > 0.5 || this.tmp.y < -0.4) continue
+      this.ndc.set(this.tmp.x, this.tmp.y); this.ray.setFromCamera(this.ndc, this.camera)
+      if (this.ray.intersectObjects(this.pickList(), true).length) continue
+      const hit = this.ray.intersectObjects([...this.outGround, ...blockers], true)[0]
+      if (!hit || !this.outGround.includes(hit.object) || inRoom(hit.point.x, hit.point.z)) continue
+      return { x: r.left + ((this.tmp.x + 1) / 2) * r.width, y: r.top + ((1 - this.tmp.y) / 2) * r.height, dest: nearestFree(hit.point.x, hit.point.z) }
+    }
+    return null
   }
   /** デバッグ用: 歩かずに、すぐ外（ドアの前）/ 中（玄関マット）へ */
   debugArea(a: 'inside' | 'outside') {

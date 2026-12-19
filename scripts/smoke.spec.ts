@@ -138,6 +138,10 @@ const JMA_NOW = {
   rain: { maxTemp: [13.4, 0], minTemp: [9.6, 0], precipitation24h: [12.5, 0], temp: [12.8, 0], wind: [3.6, 0], precipitation10m: [1, 0], precipitation1h: [5.5, 0], sun10m: [0, 0], sun1h: [0, 0], weather: [7, 0] },
 }
 type StubWeather = keyof typeof JMA_NOW
+// キャラの id の一覧（src/characters/types.ts の CharacterId から。キャラの定義は画像を読み込むので、ここでは import しない）
+const CHARACTER_IDS = [...(readFileSync(new URL('../src/characters/types.ts', import.meta.url), 'utf8').match(/export type CharacterId = ([^\n]+)/)?.[1] ?? '').matchAll(/'([\w-]+)'/g)].map((m) => m[1])
+if (!CHARACTER_IDS.includes('luru')) throw new Error('smoke: could not read the character ids from src/characters/types.ts')
+
 async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean; agenda?: (date: string) => object; weather?: StubWeather; rpc?: Record<string, (args: unknown) => unknown> } = {}) {
   const s = session()
   // 天気（気象庁）は外に取りに行かず、決まった空を返す（ふだんは晴れ）
@@ -158,6 +162,13 @@ async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean
   await page.addInitScript(([key, value]) => { localStorage.setItem(key, value) }, [`sb-${REF}-auth-token`, JSON.stringify(s)])
   // はじめての案内は見たことにしておく（案内そのもののテストでは消す）
   await page.addInitScript(() => { if (!sessionStorage.getItem('lara.smoke.keepOnboarding')) localStorage.setItem('lara.onboarded', '1') })
+  // 友達（LuRu）は、テストが呼んだときだけ来る。ふだんは昼の 10〜20 時に 4 回に 1 回の抽選で遊びに来て、
+  // 外にいる LaRa を呼び戻したり、先に話しはじめたりする（関係のないテストが、走る時刻しだいでたまに落ちる）
+  await page.addInitScript((ids: string[]) => {
+    if (localStorage.getItem('lara.visits')) return
+    const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    localStorage.setItem('lara.visits', JSON.stringify({ date: day, rolled: Object.fromEntries(ids.map((id) => [id, false])), done: {} }))
+  }, CHARACTER_IDS)
   // 今日のたからものは拾ったことにしておく（家具のタップの邪魔をしないように。たからもののテストでは消す）
   await page.addInitScript(() => {
     if (sessionStorage.getItem('lara.smoke.keepTreasure') || localStorage.getItem('lara.album')) return
@@ -289,6 +300,25 @@ test('3D home: LaRa keeps her daily schedule and never gets stuck', async ({ pag
   expect(again).toMatchObject({ forced: 'mailbox', state: 'mailbox' })
 })
 
+test('3D home: drawn on the CPU (no GPU, like this test machine) it keeps to a pixel budget, so the shop stays quick', async ({ page }) => {
+  type S = { figure: boolean; softwareGl: boolean; pixels: number }
+  type W = { __lara: { debugState(): S; debugSharp(on?: boolean): void } }
+  const state = () => page.evaluate(() => (window as unknown as W).__lara.debugState())
+  await stubSupabase(page)
+  await page.goto('#/')
+  await page.waitForFunction(() => (window as unknown as Partial<W>).__lara?.debugState().figure, null, { timeout: 20_000 })
+  // このテストは SwiftShader（CPU 描画）で走る。全画面の細かさで描くと 1 コマに 0.3 秒以上かかり、ほかの 3D のテストが時間切れになる
+  const s = await state()
+  expect(s.softwareGl, 'the test browser draws on the CPU').toBe(true)
+  expect(s.pixels, 'drawn pixels').toBeLessThanOrEqual(220_000 * 1.02)
+  expect(s.pixels, 'still fine enough to read').toBeGreaterThan(150_000)
+  // 見せる画像を撮るとき用: 画面のままの細かさに戻せる
+  await page.evaluate(() => (window as unknown as W).__lara.debugSharp())
+  const box = (await page.locator('canvas').first().boundingBox())!
+  const dpr = await page.evaluate(() => Math.min(window.devicePixelRatio, 1.75))
+  expect((await state()).pixels).toBeGreaterThan(box.width * box.height * dpr * dpr * 0.95)
+})
+
 test('3D home: LaRa plays with the balance ball (bounce, belly, balance, roll)', async ({ page }, info) => {
   type S = { figure: boolean; state: string; arrived: boolean; resident: [number, number, number] | null; ballDecor: boolean | null }
   type W = { __lara: { debugState(): S; debugSetHour(h: number | null): void; debugGoto(a: string | null): void } }
@@ -319,7 +349,7 @@ test('3D home: LaRa plays with the balance ball (bounce, belly, balance, roll)',
 test('3D home: LaRa walks out the door into the garden, goes where you tap, and comes back', async ({ page }, info) => {
   test.setTimeout(180_000)
   type S = { figure: boolean; area: string; shell: number; resident: [number, number, number] | null; out: { dest: [number, number] | null; spot: string | null } }
-  type W = { __lara: { debugState(): S; debugSetHour(h: number | null): void; debugGoto(a: string | null): void; debugOutsideScreenPos(x: number, z: number): { x: number; y: number }; debugHotspotScreenPos(h: string): { x: number; y: number } | null } }
+  type W = { __lara: { debugState(): S; debugSetHour(h: number | null): void; debugGoto(a: string | null): void; debugOutsideScreenPos(x: number, z: number): { x: number; y: number }; debugFreeGround(): { x: number; y: number; dest: [number, number] } | null; debugHotspotScreenPos(h: string): { x: number; y: number } | null } }
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   const state = () => page.evaluate(() => (window as unknown as W).__lara.debugState())
@@ -337,9 +367,11 @@ test('3D home: LaRa walks out the door into the garden, goes where you tap, and 
   await page.waitForTimeout(1500)
   await page.screenshot({ path: `screenshots/${info.project.name}-outside.png` })
   // 地面をタップすると、そこへ歩いていく
-  const pos = await page.evaluate(() => (window as unknown as W).__lara.debugOutsideScreenPos(1.2, 9.6))
-  await page.mouse.click(pos.x, pos.y)
-  await expect.poll(async () => { const d = (await state()).out.dest; return d ? Math.hypot(d[0] - 1.2, d[1] - 9.6) : 99 }, { timeout: 5_000 }).toBeLessThan(0.6)
+  // （LaRa は外を気ままに歩き、カメラもついていく。決め打ちの場所は物陰に入ることがあるので、いま見えている空いた地面を選ぶ）
+  const spot = await page.evaluate(() => (window as unknown as W).__lara.debugFreeGround())
+  expect(spot, 'some clear ground near LaRa is on screen').not.toBeNull()
+  await page.mouse.click(spot!.x, spot!.y)
+  await expect.poll(async () => { const d = (await state()).out.dest; return d ? Math.hypot(d[0] - spot!.dest[0], d[1] - spot!.dest[1]) : 99 }, { timeout: 5_000 }).toBeLessThan(0.6)
   await page.waitForTimeout(3000)
   await page.screenshot({ path: `screenshots/${info.project.name}-outside-walk.png` })
   // 外から見たお店のドアをタップすると、歩いて中へ戻る（壁と屋根が外れて、また中が見える）
@@ -378,7 +410,8 @@ test('3D home: sound wakes on the first tap (waves, footsteps, ukulele), follows
   // LaRa がウクレレを弾いている間は、手の動きに合わせてじゃらんと鳴る
   await page.evaluate(() => (window as unknown as W).__lara.debugGoto('ukulele'))
   await expect.poll(async () => (await snd()).counts.strum ?? 0, { timeout: 10_000 }).toBeGreaterThanOrEqual(4)
-  await page.evaluate(() => (window as unknown as W).__lara.debugGoto('mailbox'))
+  // カウンターからドアまで歩かせる（数メートル。足が着くたびに 1 回 = 約 0.35 秒に 1 回鳴る）
+  await page.evaluate(() => (window as unknown as W).__lara.debugGoto('counter'))
   await page.getByRole('button', { name: 'お店の外へ' }).click()
   await expect.poll(async () => (await snd()).counts.click ?? 0, { timeout: 3_000 }).toBe(1)
   // 歩けば足音、外へ出ればお店に壁と屋根がかぶさる音、波は近くに
@@ -1184,7 +1217,7 @@ type FriendW = { __lara?: { debugState(): { figure: boolean; friend: { kind: str
 const friendState = (page: Page) => page.evaluate(() => (window as unknown as FriendW).__lara?.debugState().friend ?? null)
 
 test('friends: LuRu visits, surprises LaRa, talks in 宮崎弁 and goes home', async ({ page }, info) => {
-  // 描画の遅いテスト環境では歩くのもゆっくりになる（1 フレームの進みに上限がある）ので、長めに待つ
+  // LuRu が玄関から LaRa のそばまで歩いて、遊んで、帰るまでを見る。描画の遅いテスト環境でも足りるよう、長めに待つ
   test.setTimeout(240_000)
   await stubSupabase(page)
   await page.goto('#/')
