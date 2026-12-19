@@ -86,6 +86,9 @@ const fixtures: Record<string, object[]> = {
     return { id: `f${i}000000-0000-4000-8000-00000000000a`, user_id: USER_ID, log_date: iso(d), note: i === 0 ? '雨。BLT 早めに売り切れ' : '', created_at: ts(i), updated_at: ts(i), menu_log_items: items }
   }),
   menu_log_items: [],
+  // 日ごとの天気（きのうから。雨: 1・2・4 日前、晴れ: 3・8・9 日前、くもり: 7・10 日前）
+  day_weather: ([[1, 'rain', 11.2, 7.9, 23.5, 0], [2, 'rain', 12.4, 9.1, 6, 0.2], [3, 'clear', 17.3, 5.1, 0, 8.2], [4, 'rain', 10.8, 8.3, 41, 0], [7, 'cloudy', 14, 8, 0, 1.5], [8, 'clear', 16.9, 4.4, 0, 8.6], [9, 'clear', 18.1, 6, 0, 7.9], [10, 'cloudy', 13.2, 9.4, 0.5, 0.8]] as const)
+    .map(([n, sky, tmax, tmin, rain_mm, sun_hours]) => ({ user_id: USER_ID, day: iso(daysAgo(n)), place: '宮崎', sky, summary: '', tmax, tmin, rain_mm, sun_hours, final: true, created_at: ts(n), updated_at: ts(n) })),
   ingredient_prices: [
     { ...base, id: 'p1000000-0000-4000-8000-000000000001', name: 'ベーコン', buy_amount: 1, buy_unit: 'kg', buy_price: 1800 },
     { ...base, id: 'p1000000-0000-4000-8000-000000000002', name: '食パン', buy_amount: 8, buy_unit: '枚', buy_price: 400 },
@@ -447,6 +450,55 @@ test('3D home: real weather — on a rainy day the lamps are on, rain falls, LaR
   await page.waitForFunction(() => (window as unknown as Partial<W>).__lara?.debugState().figure, null, { timeout: 20_000 })
   expect((await state()).weather).toMatchObject({ sky: 'clear', fall: 0, drops: 0 })
   await expect(page.getByTestId('weather-chip')).toHaveCount(0)
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
+test('records + weather: a day shows its sky, the calendar marks it, analysis compares rainy days, and today is saved', async ({ page }, info) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const saved: Record<string, unknown>[] = []
+  page.on('request', (r) => { if (r.method() === 'POST' && r.url().includes('/rest/v1/day_weather')) saved.push(r.postDataJSON() as Record<string, unknown>) })
+  await stubSupabase(page, { weather: 'rain' })
+  const t = iso(daysAgo(0)), y = iso(daysAgo(1))
+  const shot = (name: string) => page.screenshot({ path: `screenshots/${info.project.name}-weather-${name}.png`, fullPage: true })
+
+  // 今日: いまの空（降っているので雨）と、予報のことば
+  await page.goto(`#/menu/${t}`)
+  const line = page.getByTestId('day-weather')
+  await expect(line).toHaveAttribute('data-sky', 'rain')
+  await expect(line).toContainText('くもり 夜 雨')
+  await expect(line).toContainText('最高 13℃ ・ 最低 10℃ ・ 雨 13 mm')
+  await shot('day')
+  // 今日の天気は、記録に付けるために残す（まだ途中の値として）
+  await expect.poll(() => saved.length).toBeGreaterThan(0)
+  expect(saved[0]).toMatchObject({ day: t, place: '宮崎', sky: 'rain', summary: 'くもり 夜 雨', final: false })
+
+  // きのう: 残してある天気
+  await page.goto(`#/menu/${y}`)
+  await expect(line).toHaveText(/雨.*最高 11℃ ・ 最低 8℃ ・ 雨 24 mm/)
+  // 天気を残していない日は、何も出さない
+  await page.goto(`#/menu/${iso(daysAgo(5))}`)
+  await expect(page.getByLabel('メモ（任意）')).toBeVisible()
+  await expect(line).toHaveCount(0)
+
+  // カレンダー: その日の空が、日付の右上に小さく付く
+  await page.goto(`#/menu?m=${y.slice(0, 7)}`)
+  await expect(page.getByRole('img', { name: '雨' }).first()).toBeVisible()
+  await shot('calendar')
+
+  // 分析: 天気ごとの売れ方と、あしたの予報
+  await page.goto('#/menu/stats')
+  const card = page.getByTestId('weather-sales')
+  await expect(card.getByRole('listitem').filter({ hasText: '晴れ' })).toContainText(/36 個\s*3 日/)
+  await expect(card.getByRole('listitem').filter({ hasText: 'くもり' })).toContainText(/35 個\s*2 日/)
+  await expect(card.getByRole('listitem').filter({ hasText: '雨' })).toContainText(/30 個\s*3 日/)
+  await expect(page.getByTestId('rain-effect')).toContainText('雨の日は、降らない日の 9 割くらい')
+  await expect(card).toContainText('出典: 気象庁ホームページ')
+  const prep = page.getByTestId('prep-forecast')
+  await expect(prep).toContainText('あしたは「雨 夕方から くもり」の予報')
+  await expect(prep).toContainText('雨の日は、降らない日の 9 割くらい売れてるよ。少なめでもよさそう')
+  await prep.screenshot({ path: `screenshots/${info.project.name}-weather-prep.png` })
+  await card.screenshot({ path: `screenshots/${info.project.name}-weather-stats.png` })
   expect(errors, errors.join('\n')).toEqual([])
 })
 

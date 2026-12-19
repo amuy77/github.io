@@ -9,12 +9,16 @@ import { paths } from '@/app/routes'
 import { useRecipes } from '@/features/recipes/hooks'
 import { useGenres } from '@/features/genres/hooks'
 import { useInsights, useMenuLogs } from './hooks'
-import { genreShares, grossProfit, lastWeekCompare, notServedRecently, prepForecast, recipeFrequency, salesSummary, weekdayAverages } from './aggregate'
+import { genreShares, grossProfit, lastWeekCompare, notServedRecently, prepForecast, rainEffect, recipeFrequency, salesSummary, weatherAverages, weekdayAverages } from './aggregate'
 import { useIngredientPrices } from '@/features/recipes/priceHooks'
 import { recipeCost } from '@/features/recipes/cost'
 import { familyKey, representativeOf } from '@/features/recipes/family'
 import { PrepSheet } from './PrepSheet'
 import { FrequencyRanking, GenreDonut } from './charts'
+import { useWeather } from '@/features/weather/api'
+import { useDayWeather } from '@/features/weather/dayWeather'
+import { SkyIcon } from '@/features/weather/DayWeather'
+import { SKY_COLOR, SKY_WORD } from '@/features/weather/sky'
 import { cx } from '@/lib/cx'
 
 type Period = 'week' | 'month' | '4w'
@@ -47,6 +51,14 @@ export function MenuStatsPage() {
   const tomorrow = addDays(t, 1)
   const prep = useMemo(() => prepForecast(allLogs.data ?? [], recipes.data ?? [], tomorrow), [allLogs.data, recipes.data, tomorrow])
   const maxDay = Math.max(1, ...weekdays.map((w) => w.avgSold ?? 0))
+  // 天気と売れ方（直近 90 日。天気を残してある日だけ）
+  const skies = useDayWeather(addDays(t, -90), t).data
+  const bySky = useMemo(() => weatherAverages(allLogs.data ?? [], (d) => skies?.get(d)?.sky), [allLogs.data, skies])
+  const rain = useMemo(() => rainEffect(bySky), [bySky])
+  const maxSky = Math.max(1, ...bySky.map((w) => w.avgSold))
+  // あしたの予報（いまの天気が読めていて、ちゃんと「あした」のぶんのときだけ）
+  const live = useWeather()
+  const forecast = live?.tomorrow && live.tomorrow.date === tomorrow ? live.tomorrow : null
   // お店のメニュー（同じ料理の版は代表だけ）。仕込み表で品を足すときの候補
   const shopMenu = useMemo(() => {
     const pub = (recipes.data ?? []).filter((r) => r.status === 'published')
@@ -65,6 +77,17 @@ export function MenuStatsPage() {
         {shopMenu.length > 0 && (
           <Card className="flex flex-col gap-2">
             <SectionTitle className="mt-0" count={`${formatMD(tomorrow)}`}>明日の仕込み</SectionTitle>
+            {forecast && (
+              <div className="flex items-start gap-2 rounded-[10px] bg-oat-100 px-3 py-2 text-[14px]" data-testid="prep-forecast">
+                <SkyIcon sky={forecast.sky} size={20} className="mt-0.5" />
+                <p className="min-w-0 flex-1 leading-snug">
+                  あしたは「<b>{forecast.text || SKY_WORD[forecast.sky]}</b>」の予報{forecast.pop !== null && forecast.pop >= 20 ? `（雨 ${forecast.pop}%）` : ''}
+                  {rain && (forecast.sky === 'rain' || forecast.sky === 'snow') && Math.abs(1 - rain.ratio) >= 0.05 && (
+                    <span className="mt-0.5 block text-[13px] text-espresso-700">雨の日は、降らない日の <b className="tabular-nums">{Math.round(rain.ratio * 10)} 割</b>くらい売れてるよ。{rain.ratio < 1 ? '少なめでもよさそう' : '多めでもよさそう'}</span>
+                  )}
+                </p>
+              </div>
+            )}
             {prep.length > 0 ? (
               <>
                 <p className="text-xs text-muted">同じ曜日の、これまでの売れた数の平均だよ（{prep[0].samples} 回分）</p>
@@ -149,6 +172,30 @@ export function MenuStatsPage() {
               ))}
             </div>
             <p className="text-xs text-muted">1 日あたりの売れた数（売れた数を記録した日だけ）</p>
+          </Card>
+        )}
+
+        {bySky.length > 0 && (
+          <Card className="flex flex-col gap-2" data-testid="weather-sales">
+            <SectionTitle className="mt-0" count="直近 90 日">天気と売れ方</SectionTitle>
+            <ul className="flex flex-col gap-2" aria-label="天気ごとの 1 日あたりの売れた数">
+              {bySky.map((w) => (
+                <li key={w.sky} className="flex items-center gap-2 text-[14px]">
+                  <span className="flex w-[72px] shrink-0 items-center gap-1.5 font-bold"><SkyIcon sky={w.sky} size={18} />{SKY_WORD[w.sky]}</span>
+                  <span className="flex h-5 min-w-0 flex-1 items-center rounded-[6px] bg-oat-100">
+                    <span className="h-full rounded-[6px]" style={{ width: `${Math.max(4, (w.avgSold / maxSky) * 100)}%`, background: SKY_COLOR[w.sky] }} />
+                  </span>
+                  <span className="w-[92px] shrink-0 text-right tabular-nums"><b>{Math.round(w.avgSold)}</b> 個<span className="ml-1 text-xs text-muted">{w.days} 日</span></span>
+                </li>
+              ))}
+            </ul>
+            {rain ? (
+              <p className="text-[13px] text-espresso-700" data-testid="rain-effect">
+                {Math.abs(1 - rain.ratio) < 0.05 ? <>雨の日も、降らない日とほとんど同じだけ売れてるよ</> : <>雨の日は、降らない日の <b className="tabular-nums">{Math.round(rain.ratio * 10)} 割</b>くらい</>}
+                <span className="block text-xs text-muted">雨 {rain.wetDays} 日 ・ 降らない日 {rain.dryDays} 日をくらべたよ</span>
+              </p>
+            ) : <p className="text-xs text-muted">雨の日と降らない日が 3 日ずつたまると、ちがいを言えるようになるよ</p>}
+            <p className="text-xs text-muted">1 日あたりの売れた数（売れた数を記録した日だけ）<span className="block">天気の出典: 気象庁ホームページ</span></p>
           </Card>
         )}
 

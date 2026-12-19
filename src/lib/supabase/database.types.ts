@@ -94,6 +94,24 @@ export type PlaceRow = Timestamps & {
   visited_on: string | null
 }
 
+/** 日ごとの天気（記録に付ける。気象庁の観測から。sky は昼間の主な空） */
+export type DayWeatherRow = Timestamps & {
+  user_id: string
+  /** YYYY-MM-DD（日本時間） */
+  day: string
+  place: string
+  sky: 'clear' | 'cloudy' | 'rain' | 'snow'
+  /** 予報のことば（例: くもり 夜 雨）。その日のうちに見たときだけ */
+  summary: string
+  tmax: number | null; tmin: number | null
+  /** その日に降った雨（mm） */
+  rain_mm: number | null
+  /** 昼間の日照（時間） */
+  sun_hours: number | null
+  /** その日の終わりまでの観測で決めた値か */
+  final: boolean
+}
+
 type GeneratedKeys = 'id' | 'user_id' | 'created_at' | 'updated_at'
 type Table<Row extends object, Required extends keyof Row> = {
   Row: Row
@@ -118,6 +136,7 @@ export type Database = {
       ingredient_prices: Table<IngredientPriceRow, 'name' | 'buy_amount' | 'buy_unit' | 'buy_price'>
       shop_members: Table<ShopMemberRow, 'shop_id'>
       places: Table<PlaceRow, 'name'>
+      day_weather: Table<DayWeatherRow, 'day' | 'sky'>
     }
     Views: { [_ in never]: never }
     Functions: {

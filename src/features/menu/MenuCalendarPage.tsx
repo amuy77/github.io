@@ -11,6 +11,9 @@ import { useRecipes } from '@/features/recipes/hooks'
 import { useGenres } from '@/features/genres/hooks'
 import { useMenuLogs } from './hooks'
 import { dominantColor, soldOn } from './aggregate'
+import { skyOfToday, useDayWeather } from '@/features/weather/dayWeather'
+import { useWeather } from '@/features/weather/api'
+import { SkyIcon } from '@/features/weather/DayWeather'
 import { cx } from '@/lib/cx'
 
 const WD = ['月', '火', '水', '木', '金', '土', '日']
@@ -30,6 +33,11 @@ export function MenuCalendarPage() {
   const logs = useMenuLogs(from, to)
   const recipes = useRecipes()
   const genres = useGenres()
+  // 日ごとの天気（残してある日だけ、右上に小さく）
+  const skies = useDayWeather(from, to).data
+  // 今日は、いまの空（まだ残していなくても出る）
+  const live = useWeather()
+  const liveDay = live?.now.at.slice(0, 10)
 
   const cells = useMemo(() => {
     const first = parseIso(from)
@@ -71,9 +79,11 @@ export function MenuCalendarPage() {
                 const future = d > t
                 const n = log?.menu_log_items.length ?? 0
                 const color = log ? dominantColor(log, recipes.data ?? [], genres.data ?? []) : undefined
+                const sky = future ? undefined : live && d === liveDay ? skyOfToday(live) : skies?.get(d)?.sky
                 return (
                   <button key={d} type="button" disabled={future} onClick={() => nav(paths.menuDay(d))}
-                    className={cx('flex aspect-square flex-col items-center justify-center gap-0.5 rounded-[10px] text-[13px] tabular-nums', d === t && 'ring-2 ring-green-600', future ? 'text-line' : log ? 'bg-oat-50 font-bold' : 'text-espresso-700 hover:bg-oat-50')}>
+                    className={cx('relative flex aspect-square flex-col items-center justify-center gap-0.5 rounded-[10px] text-[13px] tabular-nums', d === t && 'ring-2 ring-green-600', future ? 'text-line' : log ? 'bg-oat-50 font-bold' : 'text-espresso-700 hover:bg-oat-50')}>
+                    {sky && <SkyIcon sky={sky} size={12} className="absolute right-0.5 top-0.5" />}
                     <span>{parseIso(d).getDate()}</span>
                     {log ? <span className="flex items-center gap-0.5"><span className="size-2 rounded-full" style={{ background: color }} /><span className="text-[10px] text-muted">{n}</span></span> : <span className="h-2" />}
                   </button>
