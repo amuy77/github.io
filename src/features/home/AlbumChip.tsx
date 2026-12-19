@@ -39,9 +39,10 @@ function useAlbum(): Album {
 
 /**
  * ホーム右上の 📔 LaRa のアルバム: 手紙・服の図鑑・語録・たからもの。
- * 未読の手紙があれば赤い点。どれも減らない・取り逃しても損がない
+ * 未読の手紙があれば赤い点。どれも減らない・取り逃しても損がない。
+ * `where` は、今日のたからものが落ちている場所の呼び名（3D のホームでは「浜辺」）
  */
-export function AlbumChip({ className }: { className?: string }) {
+export function AlbumChip({ className, where = 'ホーム' }: { className?: string; where?: string }) {
   const { letters, unread, markRead } = useWeeklyLetter()
   const album = useAlbum()
   const [open, setOpen] = useState(false)
@@ -119,7 +120,7 @@ export function AlbumChip({ className }: { className?: string }) {
 
           {tab === 'treasures' && (
             <section aria-label="たからもの" className="flex flex-col gap-2">
-              <p className="text-xs text-muted">ホームに 1 日 1 つ、何かが落ちてるよ（{found} / {TREASURES.length} しゅるい）。拾い忘れても大丈夫</p>
+              <p className="text-xs text-muted">{where}に 1 日 1 つ、何かが落ちてるよ（{found} / {TREASURES.length} しゅるい）。拾い忘れても大丈夫</p>
               <div className="grid grid-cols-4 gap-2">
                 {TREASURES.map((t) => {
                   const n = album.treasures[t.id] ?? 0

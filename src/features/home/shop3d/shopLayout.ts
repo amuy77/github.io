@@ -10,9 +10,9 @@ import { BALL_R, BALL_ROLL_CYCLE } from './laraFigure'
 export type ResidentActivity = 'counter' | 'machine' | 'mailbox' | 'sleep' | 'window' | 'water' | 'waterBanana' | 'read' | 'rest' | 'sweep'
   | 'wipe' | 'chalkboard' | 'shelf' | 'dance' | 'nap'
   | 'daze' | 'snack' | 'roll' | 'ukulele' | 'plantTalk' | 'chase' | 'peek' | 'perch' | 'wander'
-  | 'ballBounce' | 'ballBelly' | 'ballBalance' | 'ballRoll'
-/** 吹き出しでひとこと言うきっかけになる出来事 */
-export type ResidentEvent = 'sneeze' | 'trip' | 'doze' | 'foundBook' | 'gull' | 'star' | 'yawn'
+  | 'ballBounce' | 'ballBelly' | 'ballBalance' | 'ballRoll' | 'outside'
+/** 吹き出しでひとこと言うきっかけになる出来事（goOut: 外へ出かける / comeHome: 外から帰ってきた） */
+export type ResidentEvent = 'sneeze' | 'trip' | 'doze' | 'foundBook' | 'gull' | 'star' | 'yawn' | 'goOut' | 'comeHome'
 /**
  * LaRa の 1 日。照明の時間帯（DayPart: 夜 8 時から暗い）とは別に時刻で決める。
  * 夜ふかし（late: 夜 8〜11 時）は照明は夜でも起きていて、閉店の片付けや月を眺めて過ごす
@@ -45,8 +45,8 @@ export const NODES: Record<string, [number, number, number]> = {
   counter: [-0.2, 0.6, -0.35], machine: [-1.3, 0.6, -0.35], PR: [0.72, 0.6, -0.35], PL: [-2.12, 0.6, -0.35],
   A: [1.15, 0, -0.35], C: [-2.7, 0, -0.2], FL: [-2.0, 0, 1.1], FM: [-0.6, 0, 1.4], B: [2.0, 0, 2.6], W: [3.0, 0, -1.65],
   sleep: [3.0, 0.36, -2.2], window: [3.3, 0, -1.72], mailbox: [3.25, 0, 4.5],
-  // E は玄関（郵便受けと客席 2 の間の床）。B から郵便受けへは客席 2 を避けて E を通る
-  E: [1.9, 0, 4.2],
+  // E は玄関（郵便受けと客席 2 の間の床）。B から郵便受けへは客席 2 を避けて E を通る。door は玄関マットの上（ここから外へ出る）
+  E: [1.9, 0, 4.2], door: [3.0, 0, 5.1],
   water: [-1.85, 0, 2.6], waterBanana: [1.3, 0, -1.8], read: [-0.32, 0.37, 2.42], rest: [0.6, 0.37, 2.92], sweep: [1.3, 0, 1.4],
   K: [1.25, 0, -1.35], chalkboard: [0.2, 0.4, -2.12], shelf: [-2.66, 0, -0.35], dance: [-1.0, 0, 2.1], roll: [-0.9, 0, 3.4],
   ballSeat: [BALL_X, 2 * BALL_R - 0.14, BALL_Z], BP: [BALL_X - Math.sin(BALL_FACE) * 0.45, 0, BALL_Z - Math.cos(BALL_FACE) * 0.45],
@@ -57,7 +57,7 @@ export const EDGES: [string, string][] = [
   ['A', 'B'], ['A', 'W'], ['A', 'waterBanana'], ['W', 'waterBanana'], ['W', 'window'], ['W', 'sleep'], ['A', 'sweep'], ['FM', 'sweep'],
   ['B', 'E'], ['E', 'mailbox'], ['B', 'sweep'], ['B', 'rest'], ['B', 'FM'], ['FM', 'FL'], ['FM', 'read'], ['C', 'FL'], ['FL', 'water'],
   ['A', 'K'], ['K', 'chalkboard'], ['C', 'shelf'], ['FM', 'dance'], ['FL', 'dance'], ['FM', 'roll'], ['dance', 'roll'],
-  ['W', 'BP'], ['BP', 'ballSeat'],
+  ['W', 'BP'], ['BP', 'ballSeat'], ['E', 'door'], ['mailbox', 'door'],
 ]
 /** 行動ごとの場所・向き・仕草・小物・気持ちマーク・いる時間・合間の仕草 */
 export const SPOTS: Record<ResidentActivity, Spot> = {
@@ -95,6 +95,8 @@ export const SPOTS: Record<ResidentActivity, Spot> = {
   ballBelly: { node: 'ballSeat', face: -1.07, pose: 'ballBelly', prop: 'ball', emote: '♪', stay: [10, 14] },
   ballBalance: { node: 'ballSeat', face: 'camera', pose: 'ballBalance', prop: 'ball', emote: '!', stay: [10, 15] },
   ballRoll: { node: 'BP', face: BALL_FACE, pose: 'ballRoll', prop: 'ball', emote: '!', stay: [BALL_ROLL_CYCLE * 2, BALL_ROLL_CYCLE * 2] },
+  // 外へお出かけ: 玄関マットまで歩いたら、ドアを出て外のエリアへ（外での過ごし方は outside.ts。帰ってきたら次の行動を選び直す）
+  outside: { node: 'door', face: 0, pose: 'stand', stay: [99, 99] },
 }
 /**
  * 座っている・寝ころんでいる姿勢（この上に立ち姿の仕草は重ねない）。
@@ -106,12 +108,12 @@ export const WANDER = ['FM', 'B', 'A', 'FL', 'W', 'dance', 'K', 'sweep', 'C', 'E
 /** 1 日の区分ごとの行動の選ばれやすさ（寝る時間は寝るだけ） */
 export const PLAN: Record<LifePart, [ResidentActivity, number][]> = {
   morning: [['machine', 4], ['counter', 2], ['wipe', 2], ['water', 2], ['waterBanana', 1], ['sweep', 2], ['window', 1], ['chalkboard', 2], ['dance', 1],
-    ['daze', 1], ['snack', 1], ['plantTalk', 1], ['perch', 1], ['wander', 1], ['ballBounce', 1]],
+    ['daze', 1], ['snack', 1], ['plantTalk', 1], ['perch', 1], ['wander', 1], ['ballBounce', 1], ['outside', 1]],
   day: [['counter', 3], ['wipe', 1], ['machine', 1], ['window', 2], ['water', 1], ['waterBanana', 1], ['read', 2], ['rest', 2], ['sweep', 1], ['shelf', 2], ['dance', 2], ['nap', 1], ['chalkboard', 1],
     ['daze', 2], ['snack', 2], ['roll', 1], ['ukulele', 2], ['plantTalk', 1], ['chase', 1], ['peek', 1], ['perch', 2], ['wander', 2],
-    ['ballBounce', 1], ['ballBelly', 1], ['ballBalance', 1], ['ballRoll', 1]],
+    ['ballBounce', 1], ['ballBelly', 1], ['ballBalance', 1], ['ballRoll', 1], ['outside', 2]],
   evening: [['counter', 2], ['wipe', 2], ['window', 3], ['read', 2], ['rest', 2], ['machine', 1], ['shelf', 1], ['dance', 1], ['chalkboard', 1],
-    ['daze', 1], ['snack', 2], ['ukulele', 2], ['perch', 1], ['wander', 1], ['chase', 1], ['ballBounce', 1], ['ballBelly', 1], ['ballBalance', 1]],
+    ['daze', 1], ['snack', 2], ['ukulele', 2], ['perch', 1], ['wander', 1], ['chase', 1], ['ballBounce', 1], ['ballBelly', 1], ['ballBalance', 1], ['outside', 2]],
   // 夜ふかし: 閉店の片付け、明日のメニュー、月を眺める、読書、ホットミルク、ウクレレ、ぼーっと
   late: [['wipe', 3], ['sweep', 2], ['chalkboard', 2], ['window', 3], ['read', 2], ['rest', 2], ['shelf', 1], ['daze', 2], ['ukulele', 2], ['snack', 1], ['perch', 1]],
   sleep: [['sleep', 1]],

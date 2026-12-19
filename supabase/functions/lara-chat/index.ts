@@ -4,7 +4,7 @@
 // 秘密: ANTHROPIC_API_KEY（Supabase の Edge Function Secrets）。無ければ 503 NO_API_KEY を返し、アプリは定期処理に回す。
 import Anthropic from 'npm:@anthropic-ai/sdk@0.128.0'
 import { cors, json, jsonError } from '../_shared/cors.ts'
-import { requireUser } from '../_shared/auth.ts'
+import { requireStaff } from '../_shared/auth.ts'
 import { fetchAll } from '../_shared/fetchAll.ts'
 
 const MODEL = 'claude-opus-5'
@@ -62,7 +62,7 @@ function compact(recipes: Recipe[], clips: Clip[], genres: Map<string, string>, 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors(req) })
   if (req.method !== 'POST') return jsonError(req, 405, 'METHOD_NOT_ALLOWED', 'POST only')
-  const user = await requireUser(req)
+  const user = await requireStaff(req)
   if (!user) return jsonError(req, 401, 'UNAUTHORIZED', 'ログインが必要です')
   const apiKey = Deno.env.get('ANTHROPIC_API_KEY')
   if (!apiKey) return jsonError(req, 503, 'NO_API_KEY', 'Claude API キーが未設定です')

@@ -1,0 +1,177 @@
+import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router'
+import { motion, useReducedMotion } from 'motion/react'
+import { useAuth } from '@/features/auth/AuthProvider'
+import { Button } from '@/components/ui/Button'
+import { IconChevronRight, IconHome, IconMoon, IconSettings } from '@/components/ui/icons'
+import { LoadError, Skeleton } from '@/components/ui/Page'
+import { MascotSays } from '@/components/mascot/Mascot'
+import { celebrateFrom } from '@/features/game/celebrate'
+import { webglAvailable } from '@/features/home/webgl'
+import { cx } from '@/lib/cx'
+import { useClubMember, useClubSecret, useClubVisits } from './api'
+import { CLUB_STEP_SEC, clubCode, clubQrText, clubSecondsLeft, clubStep, memberNoLabel } from './code'
+import { foundList, readFinds } from './finds'
+import { CARD_SIZE, cardLine, jstDay, stampCard } from './stamps'
+import { QrCode } from './QrCode'
+
+/** 行を変えるのは「、」「。」のあとでだけ（「カー / ド」のように、ことばの途中で折れないように、ひと区切りずつまとめる） */
+const phrases = (text: string) => (text.match(/[^、。]*[、。]?/g) ?? []).filter(Boolean).map((p, i) => <span key={i} className="inline-block">{p}</span>)
+
+/** 1 秒ごとの「いま」 */
+function useNow(): number {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(t) }, [])
+  return now
+}
+
+/** いまの 6 けた（30 秒ごとに変わる）。合言葉のもとが無い間は null */
+function useCode(secret: string | null | undefined, step: number): string | null {
+  const [made, setMade] = useState<{ key: string; code: string } | null>(null)
+  const key = `${secret ?? ''}:${step}`
+  useEffect(() => {
+    if (!secret) return
+    let alive = true
+    void clubCode(secret, step).then((code) => { if (alive) setMade({ key: `${secret}:${step}`, code }) })
+    return () => { alive = false }
+  }, [secret, step])
+  return made && made.key === key ? made.code : null
+}
+
+/** 会員証（ログインしたあとの最初の画面）: QR と 6 けた、「LaRa のお店」への入口、スタンプカード */
+export function CardPage() {
+  const { signOut } = useAuth()
+  const reduced = useReducedMotion()
+  const now = useNow()
+  const member = useClubMember()
+  const secret = useClubSecret()
+  const visits = useClubVisits(true, true)
+  const code = useCode(secret.data, clubStep(now))
+
+  const total = visits.data?.length ?? 0
+  const today = jstDay(now)
+  const stampedToday = Boolean(visits.data?.some((v) => v.day === today))
+  const { cardNo, filled } = stampCard(total)
+
+  // 開いている間に押してもらったら、すぐ分かるように: スタンプカードまで画面を動かして、新しい 1 個をぽんと出す。
+  // 「開いたときの数」より増えていたら、いま押してもらったところ（その数は、最初に読めたときに 1 回だけ控える）
+  const [opened, setOpened] = useState<number | null>(null)
+  if (opened === null && visits.data) setOpened(total)
+  const fresh = opened !== null && total > opened
+  const stampsRef = useRef<HTMLElement | null>(null)
+  const newestRef = useRef<HTMLLIElement | null>(null)
+  const seen = useRef<number | null>(null)
+  useEffect(() => {
+    if (!visits.data) return
+    if (seen.current !== null && total > seen.current) {
+      stampsRef.current?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'center' })
+      // 画面が動き終わってから、新しいスタンプのところで紙ふぶき
+      const kind = filled === CARD_SIZE ? 'big' : 'small'
+      window.setTimeout(() => celebrateFrom(newestRef.current, kind), reduced ? 0 : 450)
+    }
+    seen.current = total
+  }, [visits.data, total, filled, reduced])
+
+  if (member.isLoading || secret.isLoading) return <div className="flex flex-col gap-3 pt-[calc(24px+var(--safe-top))]"><Skeleton className="h-8 w-40" /><Skeleton className="h-96" /></div>
+  if (member.isError && !member.data) return <div className="pt-[calc(24px+var(--safe-top))]"><LoadError onRetry={() => { void member.refetch(); void secret.refetch() }} /></div>
+  if (!member.data || !secret.data) {
+    // ログインはできているのに会員の行が無い（ふつうは起きない）。出口を必ず用意する
+    return (
+      <div className="flex flex-col gap-4 pt-[calc(32px+var(--safe-top))]">
+        <MascotSays mood="worried">会員証が見つからないみたい。いちどログアウトして、もう一度ためしてね。</MascotSays>
+        <Button variant="secondary" full onClick={() => void signOut()}>ログアウト</Button>
+      </div>
+    )
+  }
+  const m = member.data
+  const left = clubSecondsLeft(now)
+  const found = foundList(readFinds(m.member_no))
+
+  return (
+    <div className="flex flex-col gap-5 pt-[calc(14px+var(--safe-top))]">
+      <header className="flex items-center gap-2">
+        <h1 className="font-display flex-1 text-[22px] font-extrabold leading-tight">LaRa Club</h1>
+        <Link to="/settings" aria-label="設定" className="grid size-11 place-items-center rounded-full text-espresso-700 hover:bg-oat-100"><IconSettings /></Link>
+      </header>
+
+      <MascotSays mood={stampedToday ? 'happy' : 'idle'} size={56}><span data-testid="club-line">{phrases(cardLine({ total, stampedToday }))}</span></MascotSays>
+
+      <section aria-label="会員証" className="flex flex-col items-center gap-3 rounded-card border border-line bg-paper px-4 py-5 shadow-card">
+        <div className="flex w-full items-baseline justify-between gap-3">
+          <p className="min-w-0 truncate text-[20px] font-bold" data-testid="club-name">{m.display_name ? `${m.display_name} さん` : '会員さん'}</p>
+          <p className="shrink-0 font-display text-[16px] font-bold text-muted" data-testid="club-no">{memberNoLabel(m.member_no)}</p>
+        </div>
+        {code ? <QrCode text={clubQrText(m.member_no, code)} size={220} label="会員証の QR コード" /> : <Skeleton className="size-[220px]" />}
+        <p className="text-[14px] text-muted">お店で、この画面を見せてね</p>
+        <div className="w-full border-t border-dashed border-line pt-3 text-center">
+          <p className="text-[14px] text-muted">読めないときは、この番号を伝えてね</p>
+          <p className="font-display text-[24px] font-extrabold tracking-wider tabular-nums" data-testid="club-code">{code ? `${m.member_no}-${code.slice(0, 3)} ${code.slice(3)}` : '…'}</p>
+          {/* 残り時間（30 秒で新しい番号に変わる） */}
+          <div className="mx-auto mt-2 h-1.5 w-40 overflow-hidden rounded-full bg-oat-100" role="img" aria-label={`あと ${left} 秒で新しい番号に変わります`}>
+            <div className="h-full rounded-full bg-green-600 transition-[width] duration-1000 ease-linear" style={{ width: `${(left / CLUB_STEP_SEC) * 100}%` }} />
+          </div>
+        </div>
+      </section>
+
+      {/* LaRa のお店（3D の世界）への入口。会員証のすぐ下。3D を出せない端末では、押せる形で見せない */}
+      {webglAvailable() && (
+        <Link to="/world" data-testid="club-world-link" className="flex min-h-14 items-center gap-3 rounded-card border border-line bg-paper px-4 py-3 shadow-card">
+          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-green-600/10 text-green-700"><IconHome size={22} /></span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[16px] font-bold">LaRa のお店をのぞく</span>
+            <span className="block text-[14px] text-muted">スタンプで、にぎやかになるよ</span>
+          </span>
+          <IconChevronRight className="shrink-0 text-muted" />
+        </Link>
+      )}
+
+      <section ref={stampsRef} aria-label="スタンプ" className="flex flex-col gap-3 rounded-card border border-line bg-paper px-4 py-5 shadow-card">
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 className="font-display text-[20px] font-extrabold">スタンプ</h2>
+          <p className="text-[14px] font-bold text-muted" data-testid="club-total">{total} 個{cardNo > 1 ? `（${cardNo} 枚目）` : ''}</p>
+        </div>
+        {fresh && <p role="status" className="text-[16px] font-bold text-green-700" data-testid="club-fresh">スタンプを押してもらったよ</p>}
+        <ol className="grid grid-cols-5 gap-2.5" data-testid="club-stamps">
+          {Array.from({ length: CARD_SIZE }, (_, i) => {
+            const on = i < filled
+            const newest = fresh && i === filled - 1
+            return (
+              <motion.li key={newest ? `new-${total}` : i} ref={newest ? newestRef : undefined} data-on={on} aria-label={on ? `${i + 1} 個目: 押してある` : `${i + 1} 個目: まだ`}
+                initial={newest && !reduced ? { scale: 0.2, rotate: -30 } : false} animate={{ scale: 1, rotate: 0 }} transition={{ type: 'spring', stiffness: 360, damping: 13 }}
+                className={cx('grid aspect-square place-items-center rounded-full text-[16px] font-bold', on ? 'bg-mustard-400 text-espresso-900 shadow-card' : 'border-2 border-dashed border-line text-muted')}>
+                {on ? <IconMoon size={24} /> : i + 1}
+              </motion.li>
+            )
+          })}
+        </ol>
+        {visits.data?.[0] && <p className="text-[14px] text-muted">さいごに来た日: {Number(visits.data[0].day.slice(5, 7))} 月 {Number(visits.data[0].day.slice(8, 10))} 日</p>}
+      </section>
+
+      {/* 浜辺でひろったもの（LaRa のお店の砂浜に、1 日 1 つ落ちている）。3D を出せない端末では拾えないので、何も無ければ出さない */}
+      {(found.length > 0 || webglAvailable()) && (
+        <section aria-label="浜辺でひろったもの" className="flex flex-col gap-3 rounded-card border border-line bg-paper px-4 py-5 shadow-card">
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 className="font-display text-[20px] font-extrabold">浜辺でひろったもの</h2>
+            {found.length > 0 && <p className="text-[14px] font-bold text-muted" data-testid="club-finds-count">{found.length} しゅるい</p>}
+          </div>
+          {found.length === 0 ? (
+            <p className="text-[14px] text-muted" data-testid="club-finds-empty">LaRa のお店の浜辺に、1 日 1 つ、何かが落ちてるよ。見つけたら、ここに並ぶよ。</p>
+          ) : (
+            <>
+              <ul className="grid grid-cols-3 gap-2" data-testid="club-finds">
+                {found.map((t) => (
+                  <li key={t.id} className="flex flex-col items-center gap-0.5 rounded-card border border-line px-1 py-2 text-center">
+                    <span className="text-[28px] leading-none" aria-hidden>{t.emoji}</span>
+                    <span className="text-[14px] font-bold leading-tight">{t.name}</span>
+                    {t.n > 1 && <span className="text-[14px] tabular-nums text-muted">× {t.n}</span>}
+                  </li>
+                ))}
+              </ul>
+              <p className="text-[14px] text-muted">このスマホに覚えているよ</p>
+            </>
+          )}
+        </section>
+      )}
+    </div>
+  )
+}

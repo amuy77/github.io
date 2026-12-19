@@ -1,0 +1,84 @@
+// LaRa の音の大きさを数字で確かめる: `node scripts/sound-levels.cjs`
+// 本物の音のエンジン（src/features/home/sound/engine.ts）を、音を出さずに計算だけさせて、波形を測る。
+// 音を足したり大きさを変えたりしたら、これで「波は後ろ、足音は少し前、ぽん・声・ウクレレがいちばん前」のままかを見る。
+//   loud = いちばん大きい 0.05 秒の平均（dB。0 がいっぱい、-6 で半分。耳で感じる大きさに近い）
+//   peak = 山のてっぺん（-3 より上なら割れそう）
+//   low  = 300Hz より下の割合（%）。スマホのスピーカーではほぼ聞こえないので、ここが大半の音はスマホで鳴らない
+// 入っている Chromium を使うときは CHROMIUM=/path/to/chromium を付ける
+const { chromium } = require('@playwright/test')
+const ts = require('typescript')
+const { readFileSync } = require('node:fs')
+const { join } = require('node:path')
+
+const src = readFileSync(join(__dirname, '../src/features/home/sound/engine.ts'), 'utf8')
+const code = ts.transpileModule(src, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
+
+;(async () => {
+  const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {})
+  const page = await browser.newPage()
+  await page.goto('about:blank')
+  const rows = await page.evaluate(async (code) => {
+    const SR = 48000
+    /** エンジンを新しく 1 つ作り、fn で鳴らして、dur 秒ぶんの波形を計算する */
+    const run = async (dur, fn) => {
+      class Offline extends OfflineAudioContext {
+        constructor() { super(1, SR * dur, SR) }
+        get state() { return 'running' }
+        resume() { return Promise.resolve() }
+        suspend() { return Promise.resolve() }
+      }
+      window.AudioContext = Offline
+      const exports = {}
+      new Function('exports', code)(exports)
+      const s = exports.sound
+      s.activate(true); s.unlock()
+      fn(s)
+      return (await s.ctx.startRendering()).getChannelData(0)
+    }
+    const db = (x) => (x > 0 ? Math.round(200 * Math.log10(x)) / 10 : -Infinity)
+    const rms = (d, a, b) => { let q = 0; for (let i = a; i < b; i++) q += d[i] * d[i]; return Math.sqrt(q / (b - a)) }
+    /** 300Hz より下の割合（%）: 低い音だけ残して比べる */
+    const lowShare = (d, a, b) => {
+      const k = Math.exp((-2 * Math.PI * 300) / SR); let y1 = 0, y2 = 0, lo = 0, all = 0
+      for (let i = a; i < b; i++) { y1 = (1 - k) * d[i] + k * y1; y2 = (1 - k) * y1 + k * y2; lo += y2 * y2; all += d[i] * d[i] }
+      return all ? Math.round((100 * lo) / all) : 0
+    }
+    const stats = (d, from = 0, to = d.length / SR) => {
+      const a = Math.floor(from * SR), b = Math.floor(to * SR), win = SR * 0.05
+      let peak = 0, loud = 0
+      for (let i = a; i < b; i++) peak = Math.max(peak, Math.abs(d[i]))
+      for (let i = a; i + win <= b; i += win / 2) loud = Math.max(loud, rms(d, i, i + win))
+      return { loud: db(loud), peak: db(peak), low: lowShare(d, a, b) }
+    }
+    const R = []
+    const one = async (name, fn, dur = 2) => R.push({ name, ...stats(await run(dur, fn)) })
+    for (const surface of ['wood', 'grass', 'sand']) await one(`足音 ${surface}`, (s) => s.play({ kind: 'step', surface }))
+    await one('足音 友達', (s) => s.play({ kind: 'step', surface: 'wood', soft: true }))
+    for (const kind of ['tap', 'mark', 'click']) await one(kind, (s) => s.play({ kind }))
+    for (const ch of ['♪', '♡', '!', '☆']) await one(`気持ち ${ch}`, (s) => s.play({ kind: 'emote', ch }))
+    await one('壁と屋根がかぶさる', (s) => s.play({ kind: 'shell', up: true }))
+    await one('壁と屋根が外れる', (s) => s.play({ kind: 'shell', up: false }))
+    await one('ウクレレ 下ろす', (s) => s.play({ kind: 'strum', n: 0 }))
+    await one('ウクレレ 上げる', (s) => s.play({ kind: 'strum', n: 1 }))
+    for (const kind of ['boing', 'sweep', 'gull', 'star']) await one(kind, (s) => s.play({ kind }))
+    await one('声 LaRa', (s) => s.voice('おはよう、きょうもいいてんき！'))
+    await one('声 友達', (s) => s.voice('おはよう、きょうもいいてんき！', 380))
+    // 波は、立ち上がったあとの 24 秒の平均と、寄せたとき・引いたとき（1 秒ごとの平均の最大と最小）
+    for (const [name, outside] of [['波 お店の中', 0], ['波 外', 1]]) {
+      const d = await run(30, (s) => s.ambient({ outside, night: false }))
+      const secs = []
+      for (let t = 6; t < 30; t++) secs.push(db(rms(d, t * SR, (t + 1) * SR)))
+      R.push({ name, ...stats(d, 6, 30), avg: db(rms(d, 6 * SR, 30 * SR)), swell: `${Math.min(...secs)} 〜 ${Math.max(...secs)}` })
+    }
+    // 雨の日（波 + 雨）: お店の中と外、小雨と本降り
+    for (const [name, outside, rain] of [['雨 お店の中 小雨', 0, 0.3], ['雨 お店の中 本降り', 0, 1], ['雨 外 小雨', 1, 0.3], ['雨 外 本降り', 1, 1]]) {
+      const d = await run(20, (s) => s.ambient({ outside, night: false, rain }))
+      R.push({ name, ...stats(d, 6, 20), avg: db(rms(d, 6 * SR, 20 * SR)) })
+    }
+    // 全部が重なっても割れないか
+    await one('全部いっぺんに', (s) => { s.ambient({ outside: 1, night: false }); s.play({ kind: 'strum', n: 0 }); s.play({ kind: 'step', surface: 'sand' }); s.play({ kind: 'tap' }); s.play({ kind: 'emote', ch: '☆' }); s.voice('わあ、きれい！') }, 8)
+    return R
+  }, code)
+  console.table(Object.fromEntries(rows.map(({ name, ...r }) => [name, r])))
+  await browser.close()
+})().catch((e) => { console.error(e); process.exit(1) })

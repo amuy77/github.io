@@ -1,11 +1,42 @@
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { fileURLToPath, URL } from 'node:url'
+import { rmSync } from 'node:fs'
 
 // GitHub Pages のプロジェクトサイト: https://amuy77.github.io/github.io/
-const BASE = '/github.io/'
+// 同じリポジトリから 2 つのアプリを作る。VITE_APP_ROLE=club のときは、お客さん用の「LaRa Club」（/github.io/club/）。
+// 部品は共通、入口（src/club/main.tsx）・名前・アイコン・サービスワーカーは別。先にお店側（dist）、あとから Club（dist/club）を作る
+const CLUB = process.env.VITE_APP_ROLE === 'club'
+const BASE = CLUB ? '/github.io/club/' : '/github.io/'
+
+/** public にあるが、Club では使わないもの */
+const CLUB_UNUSED = [
+  'tabs', 'push-sw.js',
+  'brand/luru-lara.png', 'brand/luru-comic.jpg', 'brand/luru-source.jpg', 'brand/luru.png',
+  'icons/pwa-192.png', 'icons/pwa-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon-180.png', 'icons/favicon.svg',
+]
+
+/** Club のとき: index.html の入口・名前・アイコンを差し替え、使わないものを出力から外す */
+const clubHtml = (): Plugin => ({
+  name: 'lara-club-html',
+  transformIndexHtml: {
+    order: 'pre',
+    handler: (html) => html
+      .replace('/src/main.tsx', '/src/club/main.tsx')
+      .replace(/<title>[^<]*<\/title>/, '<title>LaRa Club</title>')
+      .replace(/(<meta name="apple-mobile-web-app-title" content=")[^"]*/, '$1LaRa Club')
+      .replace(/(<meta name="description" content=")[^"]*/, '$1サンドイッチ&amp;ドリンクカフェ LaRa の会員証。来店でスタンプがたまります。')
+      .replace('/icons/apple-touch-icon-180.png', '/icons/club-apple-touch-icon-180.png')
+      .replace('/icons/favicon.svg', '/icons/club-favicon.svg'),
+  },
+  // Club が使わないもの（別アプリ・お店側のお知らせ・お店側のアイコン・ほかのキャラクターの絵）は配らない。お客さんの通信量を減らす
+  writeBundle(options) {
+    if (!options.dir) return
+    for (const f of CLUB_UNUSED) rmSync(`${options.dir}/${f}`, { recursive: true, force: true })
+  },
+})
 
 export default defineConfig({
   base: BASE,
@@ -13,31 +44,41 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
+    ...(CLUB ? [clubHtml()] : []),
     VitePWA({
       registerType: 'prompt',
-      includeAssets: ['icons/*.png', 'icons/*.svg', 'brand/lara*.png', 'brand/wordmark.png', 'brand/logo-full.png'],
+      // それぞれのアプリが使うアイコンだけを、オフライン用にしまう
+      includeAssets: [...(CLUB ? ['icons/club-*'] : ['icons/pwa-*.png', 'icons/maskable-*.png', 'icons/apple-touch-icon-*.png', 'icons/favicon.svg']), 'brand/lara*.png', 'brand/wordmark.png', 'brand/logo-full.png'],
       manifest: {
         id: BASE,
-        name: 'LaRa 店主ノート',
-        short_name: 'LaRa',
+        name: CLUB ? 'LaRa Club' : 'LaRa 店主ノート',
+        short_name: CLUB ? 'LaRa Club' : 'LaRa',
         lang: 'ja',
-        description: 'サンドイッチ&ドリンクカフェ LaRa の、ネタ帳・レシピ図鑑・メニュー記録',
+        description: CLUB ? 'サンドイッチ&ドリンクカフェ LaRa の会員証。来店でスタンプがたまります' : 'サンドイッチ&ドリンクカフェ LaRa の、ネタ帳・レシピ図鑑・メニュー記録',
         display: 'standalone',
         orientation: 'portrait',
         background_color: '#F5F0E8',
         theme_color: '#F5F0E8',
-        icons: [
-          { src: 'icons/pwa-192.png', sizes: '192x192', type: 'image/png' },
-          { src: 'icons/pwa-512.png', sizes: '512x512', type: 'image/png' },
-          { src: 'icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
-        ],
+        icons: CLUB
+          ? [
+              { src: 'icons/club-192.png', sizes: '192x192', type: 'image/png' },
+              { src: 'icons/club-512.png', sizes: '512x512', type: 'image/png' },
+              { src: 'icons/club-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+            ]
+          : [
+              { src: 'icons/pwa-192.png', sizes: '192x192', type: 'image/png' },
+              { src: 'icons/pwa-512.png', sizes: '512x512', type: 'image/png' },
+              { src: 'icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+            ],
       },
       workbox: {
+        // LaRa からのお知らせ（プッシュ通知）を受け取る部分（public/push-sw.js）を、サービスワーカーに足す（お店側だけ）
+        importScripts: CLUB ? [] : ['push-sw.js'],
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
-        // public/tabs/ は別アプリ「タブ置き場」。LaRa の SW でキャッシュも横取りもしない
-        globIgnores: ['tabs/**'],
+        // public/tabs/ は別アプリ「タブ置き場」、club/ はお客さん用アプリ（自分のサービスワーカーを持つ）。お店側の SW でキャッシュも横取りもしない
+        globIgnores: ['tabs/**', 'club/**', ...(CLUB ? [] : ['icons/club-*'])],
         navigateFallback: 'index.html',
-        navigateFallbackDenylist: [/\/tabs\//],
+        navigateFallbackDenylist: [/\/tabs\//, /\/club\//],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         runtimeCaching: [
           {
@@ -64,5 +105,6 @@ export default defineConfig({
   ],
   build: {
     target: 'es2022',
+    outDir: CLUB ? 'dist/club' : 'dist',
   },
 })

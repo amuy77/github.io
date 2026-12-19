@@ -1,0 +1,365 @@
+/**
+ * LaRa の世界の音。素材のファイルは使わず、Web Audio でその場で作る（波・足音・ぽん・LaRa の声・ウクレレ など）。
+ * どの音も小さく、やわらかく（サイン波・三角波と、フィルターを通した雑音だけ）。iPhone は消音スイッチに従う。
+ * ブラウザは、画面に触れるまで音を出させてくれないので、最初のタップで目を覚ます（unlock）。
+ * お店側のデータには寄りかからない（お客さん用アプリでも同じものを使えるように）
+ */
+export type Surface = 'wood' | 'grass' | 'sand'
+export type SoundEvent =
+  /** 足音（soft: 友達の小さな足音） */
+  | { kind: 'step'; surface: Surface; soft?: boolean }
+  /** 家具をタップ / 地面をタップ / ボタン */
+  | { kind: 'tap' } | { kind: 'mark' } | { kind: 'click' }
+  /** 気持ちマーク（♪ ♡ ! ☆ …） */
+  | { kind: 'emote'; ch: string }
+  /** お店の壁と屋根がかぶさる（up）・外れる */
+  | { kind: 'shell'; up: boolean }
+  /** ウクレレをじゃらん（n = 何回目か。8 回ごとに和音が変わる。in = 何秒後に鳴らすか）/ ボールでぽよん / ほうきでさっさっ */
+  | { kind: 'strum'; n: number; in?: number } | { kind: 'boing' } | { kind: 'sweep' }
+  /** カモメ / 流れ星 */
+  | { kind: 'gull' } | { kind: 'star' }
+
+/** まわりの音（波）の聞こえ方: outside = 外にいる度合い（0 = お店の中でかすかに 〜 1 = 浜辺ではっきり）、night = 夜（虫の声が混ざる） */
+/** まわりの音: outside = 外にいる度合い 0..1、night = 夜（虫の声）、rain = 雨の強さ 0..1（0 か無しは降っていない） */
+export interface Ambience { outside: number; night: boolean; rain?: number }
+
+/** ウクレレの和音（G C E A の 4 本。C → Am → F → G7 の順にくり返す） */
+export const UKE_CHORDS: number[][] = [
+  [392.0, 261.63, 329.63, 523.25],   // C
+  [440.0, 261.63, 329.63, 440.0],    // Am
+  [440.0, 261.63, 349.23, 440.0],    // F
+  [392.0, 293.66, 349.23, 493.88],   // G7
+]
+/** しゃべり声の 1 音ずつの高さ（文字から決める。同じセリフはいつも同じ節回し）。句読点や記号は間（null） */
+export function voiceNotes(text: string, base: number, max = 12): (number | null)[] {
+  const out: (number | null)[] = []
+  for (const ch of text) {
+    if (out.length >= max) break
+    if (/[\s、。．，,.!！?？…・ー〜~♪♡☆「」（）()]/.test(ch)) { if (out.length && out[out.length - 1] !== null) out.push(null); continue }
+    const step = [0, 2, 4, 7, 9, 12, 5][ch.codePointAt(0)! % 7]   // 明るい音階の中から
+    out.push(base * 2 ** ((step - 5) / 12))
+  }
+  while (out.length && out[out.length - 1] === null) out.pop()
+  return out
+}
+
+type Ctx = AudioContext
+
+/** 全体の音量 */
+const MASTER = 1.6
+/**
+ * それぞれの音の大きさ（1 = いっぱい）。計算で出した波形を測って合わせてある（測り直すときは `node scripts/sound-levels.cjs`）:
+ * 波は BGM のように後ろで小さく、足音は波より少し前、ぽん・声・ウクレレがいちばん前。
+ * スマホのスピーカーは 300Hz より下がほぼ鳴らないので、どの音も主役はそれより上に置く
+ */
+const V = {
+  stepWood: 0.62, stepGrass: 0.36, stepSand: 0.36,
+  tap: 0.28, mark: 0.24, click: 0.3, emote: 0.12, bang: 0.26,
+  whoosh: 0.1, whooshDown: 0.2, pon: 0.16, strum: 0.08, boing: 0.16, sweep: 0.11, gull: 0.06, star: 0.07,
+  voice: 0.155,
+  wavesIn: 0.042, wavesOut: 0.13, cricketIn: 0.01, cricketOut: 0.024,
+  // 雨: お店の中は屋根ごしのこもった音、外は傘に当たるぱらぱら
+  rainIn: 0.095, rainOut: 0.125,
+}
+/** 波の音色（こもり具合）: お店の中 / 外 */
+const TONE_IN = 700, TONE_OUT = 2600
+
+class SoundEngine {
+  private ctx: Ctx | null = null
+  private master: GainNode | null = null
+  /** 雑音: 白（足音・ほうき・風）と、低い音が多めのやわらかい雑音（波） */
+  private noise: AudioBuffer | null = null
+  private surf: AudioBuffer | null = null
+  private enabled = true
+  /** 音のいる画面（ホーム）にいる間だけ true。いない間は、音の出口を休ませて電池を使わない */
+  private active = false
+  private bound = false
+  private restTimer = 0
+  /** 最初のタップで目を覚ましている途中（この時刻まで）。その間に頼まれた音は、目が覚めたらすぐ鳴るように予約しておく */
+  private wakingUntil = 0
+  /** 鳴らしている波の音（止めるときに使う）と、今ほしい聞こえ方 */
+  private amb: { stop: () => void; level: GainNode; tone: BiquadFilterNode; brights: [GainNode, number][]; rain: GainNode; rainLow: BiquadFilterNode; rainHigh: BiquadFilterNode } | null = null
+  private ambWant: Ambience | null = null
+  private cricketTimer = 0
+  /** 確認用: 鳴らした回数 */
+  private counts: Record<string, number> = {}
+  private lastStep = -1
+
+  /** 音を出すか（設定の「音」）。オフにしたら、鳴っている波の音も止める */
+  setEnabled(on: boolean) {
+    if (this.enabled === on) return
+    this.enabled = on
+    if (on) this.wake(false)
+    else this.rest()
+  }
+  /** 音のいる画面に入った（true）・出た（false）。出たら少しして休む（すぐ戻ってきたら休まない） */
+  activate(on: boolean) {
+    this.active = on
+    window.clearTimeout(this.restTimer)
+    if (on) this.wake(false)
+    else { this.ambient(null); this.restTimer = window.setTimeout(() => { if (!this.active) this.rest() }, 900) }
+  }
+  /** 画面に触れたときに呼ぶ: 音の出口を用意して、目を覚ます。何度呼んでもよい */
+  unlock() { this.wake(true) }
+  /** 目を覚ます。音の出口を新しく作るのは、画面に触れたとき（gesture）だけ。ブラウザがそれより前の音を許さないため */
+  private wake(gesture: boolean) {
+    if (!this.enabled || !this.active) return
+    const c = gesture ? this.ensure() : this.ctx
+    if (!c) return
+    if (c.state !== 'running') {
+      if (gesture) this.wakingUntil = performance.now() + 400
+      void c.resume().then(() => this.syncAmbient()).catch(() => {})
+    } else this.syncAmbient()
+  }
+  /** 休む: 波の音を止めて、音の出口も止める */
+  private rest() {
+    this.stopAmbient()
+    if (this.ctx && this.ctx.state === 'running') void this.ctx.suspend().catch(() => {})
+  }
+  /** 最初のタップで unlock する見張りを付ける（1 回だけ）。画面が隠れたら休み、戻ったら再開 */
+  bind() {
+    if (this.bound || typeof window === 'undefined') return
+    this.bound = true
+    const wake = () => this.unlock()
+    window.addEventListener('pointerdown', wake, { capture: true, passive: true })
+    window.addEventListener('keydown', wake, { capture: true, passive: true })
+    document.addEventListener('visibilitychange', () => {
+      if (!this.ctx) return
+      if (document.hidden) void this.ctx.suspend().catch(() => {})
+      else this.wake(false)
+    })
+  }
+  private ensure(): Ctx | null {
+    if (this.ctx) return this.ctx
+    const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+    if (!AC) return null
+    const c = new AC()
+    // 出口: 全体の音量 → 音が重なっても割れないように頭を押さえる → スピーカー
+    const master = c.createGain(); master.gain.value = MASTER
+    const comp = c.createDynamicsCompressor(); comp.threshold.value = -9; comp.knee.value = 6; comp.ratio.value = 8; comp.attack.value = 0.003; comp.release.value = 0.15
+    master.connect(comp); comp.connect(c.destination)
+    // 白い雑音 2 秒ぶん
+    const sr = c.sampleRate
+    const buf = c.createBuffer(1, sr * 2, sr), d = buf.getChannelData(0)
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1
+    // 波のための雑音 7 秒ぶん（低い音ほど多い。くり返しの継ぎ目で「ぷつ」と鳴らないよう、終わりを始まりへなじませる）
+    const len = sr * 7, fade = Math.floor(sr * 0.08), raw = new Float32Array(len + fade)
+    let b0 = 0, b1 = 0, b2 = 0
+    for (let i = 0; i < raw.length; i++) {
+      const w = Math.random() * 2 - 1
+      b0 = 0.99765 * b0 + w * 0.099046; b1 = 0.963 * b1 + w * 0.2965164; b2 = 0.57 * b2 + w * 1.0526913
+      raw[i] = (b0 + b1 + b2 + w * 0.1848) * 0.22
+    }
+    const surf = c.createBuffer(1, len, sr), sd = surf.getChannelData(0)
+    for (let i = 0; i < len; i++) sd[i] = i < fade ? raw[i] * (i / fade) + raw[len + i] * (1 - i / fade) : raw[i]
+    this.surf = surf
+    this.ctx = c; this.master = master; this.noise = buf
+    return c
+  }
+  /** 今すぐ鳴らせるか（設定がオンで、目が覚めている。最初のタップの音は、目を覚ましている途中でも予約する） */
+  private live(): Ctx | null {
+    if (!this.enabled || !this.active || !this.ctx) return null
+    return this.ctx.state === 'running' || performance.now() < this.wakingUntil ? this.ctx : null
+  }
+  private count(k: string) { this.counts[k] = (this.counts[k] ?? 0) + 1 }
+
+  // ---------- 音の部品 ----------
+  /** 音の大きさの形: すっと立ち上がり（attack）、dur までにほぼ消えて、最後は 0 へ（ぷつっと切れない） */
+  private env(g: GainNode, at: number, dur: number, peak: number, attack: number) {
+    const p = g.gain
+    p.setValueAtTime(0, at)
+    p.linearRampToValueAtTime(peak, at + Math.min(attack, dur * 0.5))
+    p.exponentialRampToValueAtTime(peak * 0.03, at + dur)
+    p.linearRampToValueAtTime(0, at + dur + 0.02)
+  }
+  /** 音程のある短い音: f0 から f1 へすべる */
+  private tone(c: Ctx, type: OscillatorType, f0: number, f1: number, at: number, dur: number, peak: number, attack = 0.006) {
+    const o = c.createOscillator(), g = c.createGain()
+    o.type = type
+    o.frequency.setValueAtTime(f0, at); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, at + dur)
+    this.env(g, at, dur, peak, attack)
+    o.connect(g); g.connect(this.master!)
+    o.start(at); o.stop(at + dur + 0.04)
+  }
+  /** フィルターを通した雑音の短い音（足音・ほうき・風）。f1 があれば、音色がすべる */
+  private hiss(c: Ctx, kind: BiquadFilterType, f0: number, q: number, at: number, dur: number, peak: number, f1?: number, attack = 0.008) {
+    const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain()
+    s.buffer = this.noise; s.loop = true
+    f.type = kind; f.Q.value = q
+    f.frequency.setValueAtTime(f0, at); if (f1) f.frequency.exponentialRampToValueAtTime(f1, at + dur)
+    this.env(g, at, dur, peak, attack)
+    s.connect(f); f.connect(g); g.connect(this.master!)
+    s.start(at, Math.random() * 1.5); s.stop(at + dur + 0.04)
+  }
+  /** 鈴のような澄んだ音（気持ちマーク・流れ星）: 三角波に 1 オクターブ上を少し */
+  private chime(c: Ctx, f: number, at: number, dur: number, peak: number) {
+    this.tone(c, 'triangle', f, f, at, dur, peak, 0.004)
+    this.tone(c, 'sine', f * 2, f * 2, at, dur * 0.6, peak * 0.3, 0.004)
+  }
+  /** 弦をはじいた音（ウクレレ）: はじいた瞬間は明るく、すぐ丸くなって、長めに消えていく */
+  private pluck(c: Ctx, f: number, at: number, dur: number, peak: number) {
+    const o = c.createOscillator(), lp = c.createBiquadFilter(), g = c.createGain()
+    o.type = 'sawtooth'; o.frequency.value = f
+    lp.type = 'lowpass'; lp.Q.value = 0.8
+    lp.frequency.setValueAtTime(Math.min(f * 7, 6500), at); lp.frequency.exponentialRampToValueAtTime(f * 1.6, at + 0.16)
+    this.env(g, at, dur, peak, 0.003)
+    o.connect(lp); lp.connect(g); g.connect(this.master!)
+    o.start(at); o.stop(at + dur + 0.04)
+  }
+  /** 虫の声: りりり */
+  private chirp(c: Ctx, at: number, peak: number) {
+    for (let i = 0; i < 3; i++) this.tone(c, 'sine', 4300, 4300, at + i * 0.075, 0.045, peak, 0.008)
+  }
+
+  // ---------- 鳴らす ----------
+  play(e: SoundEvent) {
+    const c = this.live()
+    if (!c) return
+    const t = c.currentTime + 0.01
+    switch (e.kind) {
+      case 'step': {
+        if (!e.soft) { if (t - this.lastStep < 0.12) return; this.lastStep = t }
+        const v = e.soft ? 0.45 : 1
+        // 木の床: こつ。草: さく。砂: しゃり（やわらかく長め）
+        if (e.surface === 'wood') { this.hiss(c, 'bandpass', 760 + Math.random() * 280, 0.9, t, 0.065, V.stepWood * v, undefined, 0.003); this.tone(c, 'sine', 420, 300, t, 0.05, V.stepWood * 0.06 * v, 0.004) }
+        else if (e.surface === 'grass') { this.hiss(c, 'bandpass', 1500 + Math.random() * 400, 0.7, t, 0.09, V.stepGrass * v, 900); this.hiss(c, 'highpass', 3600, 0.5, t + 0.012, 0.05, V.stepGrass * 0.3 * v) }
+        else this.hiss(c, 'bandpass', 900 + Math.random() * 200, 0.6, t, 0.14, V.stepSand * v, 600, 0.03)
+        break
+      }
+      case 'tap': this.tone(c, 'sine', 440, 880, t, 0.13, V.tap); this.tone(c, 'triangle', 880, 1320, t + 0.025, 0.09, V.tap * 0.3); break
+      case 'mark': this.tone(c, 'sine', 660, 990, t, 0.11, V.mark); break
+      case 'click': this.tone(c, 'triangle', 700, 940, t, 0.07, V.click); break
+      case 'emote': {
+        if (e.ch === '♪') { this.chime(c, 1318.5, t, 0.3, V.emote); this.chime(c, 1568, t + 0.11, 0.38, V.emote) }
+        else if (e.ch === '♡') { this.chime(c, 1046.5, t, 0.55, V.emote * 0.85); this.chime(c, 1318.5, t + 0.04, 0.55, V.emote * 0.7) }
+        else if (e.ch === '!') this.tone(c, 'triangle', 880, 1320, t, 0.12, V.bang)
+        else if (e.ch === '☆') [1568, 2093, 2637].forEach((f, i) => this.chime(c, f, t + i * 0.075, 0.42, V.emote * 0.75))
+        else return
+        break
+      }
+      case 'shell': {
+        if (e.up) {
+          // 壁がすっと立ち上がり、屋根がぽんと乗る
+          this.hiss(c, 'bandpass', 380, 0.9, t, 0.5, V.whoosh, 1700, 0.22)
+          this.tone(c, 'sine', 470, 310, t + 0.52, 0.16, V.pon); this.chime(c, 880, t + 0.55, 0.5, V.pon * 0.4); this.chime(c, 1318.5, t + 0.6, 0.5, V.pon * 0.32)
+        } else this.hiss(c, 'bandpass', 1500, 0.9, t, 0.45, V.whooshDown, 380, 0.1)
+        break
+      }
+      case 'strum': {
+        // 下ろす（4 本、低い方から）と、上げる（3 本、高い方から小さく）を交互に
+        const chord = UKE_CHORDS[Math.floor(e.n / 8) % UKE_CHORDS.length], down = e.n % 2 === 0
+        const notes = down ? chord : [...chord].reverse().slice(0, 3)
+        const t0 = t + Math.max(0, e.in ?? 0)
+        notes.forEach((f, i) => this.pluck(c, f, t0 + i * (down ? 0.02 : 0.015), down ? 0.9 : 0.5, down ? V.strum : V.strum * 0.65))
+        break
+      }
+      case 'boing': this.tone(c, 'sine', 310, 590, t, 0.2, V.boing, 0.012); this.tone(c, 'triangle', 620, 1180, t, 0.14, V.boing * 0.3, 0.012); break
+      case 'sweep': this.hiss(c, 'bandpass', 3000, 0.6, t, 0.26, V.sweep, 1800, 0.07); break
+      case 'gull': [0, 0.34, 0.62].forEach((d, i) => { this.tone(c, 'triangle', 1500 - i * 60, 980 - i * 40, t + d, 0.26, V.gull, 0.035); this.tone(c, 'sine', 2250 - i * 90, 1470 - i * 60, t + d, 0.22, V.gull * 0.4, 0.035) }); break
+      case 'star': [2637, 2349, 2093, 1760, 1568].forEach((f, i) => this.chime(c, f, t + i * 0.055, 0.38, V.star)); break
+    }
+    this.count(e.kind)
+  }
+  /**
+   * しゃべり声: セリフの文字数ぶん、短い「ぽ」を続けて鳴らす（意味のある言葉にはしない）。
+   * base = 声の高さ（LaRa は高め、友達は低め）
+   */
+  voice(text: string, base = 560) {
+    const c = this.live()
+    if (!c) return
+    const notes = voiceNotes(text, base), t = c.currentTime + 0.02
+    notes.forEach((f, i) => {
+      if (f === null) return
+      const at = t + i * 0.07, dur = 0.058
+      // 芯になる丸い音
+      const o = c.createOscillator(), g = c.createGain()
+      o.type = 'triangle'
+      o.frequency.setValueAtTime(f * 1.04, at); o.frequency.exponentialRampToValueAtTime(f * 0.95, at + dur)
+      this.env(g, at, dur, V.voice, 0.008)
+      o.connect(g); g.connect(this.master!)
+      o.start(at); o.stop(at + dur + 0.04)
+      // 口の形ごとの響き（あ・え・お のように、1 音ずつ色を変える）
+      const o2 = c.createOscillator(), bp = c.createBiquadFilter(), g2 = c.createGain()
+      o2.type = 'sawtooth'
+      o2.frequency.setValueAtTime(f * 1.04, at); o2.frequency.exponentialRampToValueAtTime(f * 0.95, at + dur)
+      bp.type = 'bandpass'; bp.frequency.value = f * [2.1, 3.2, 1.6][i % 3]; bp.Q.value = 2.2
+      this.env(g2, at, dur, V.voice * 0.9, 0.008)
+      o2.connect(bp); bp.connect(g2); g2.connect(this.master!)
+      o2.start(at); o2.stop(at + dur + 0.04)
+    })
+    if (notes.length) this.count('voice')
+  }
+
+  // ---------- まわりの音（波） ----------
+  /** まわりの音の聞こえ方を決める。null で止める（ホームを離れたとき） */
+  ambient(a: Ambience | null) {
+    this.ambWant = a
+    this.syncAmbient()
+  }
+  private syncAmbient() {
+    const want = this.ambWant, c = this.ctx?.state === 'running' ? this.live() : null
+    if (!c || !want) { if (!want) this.stopAmbient(); return }
+    if (!this.amb) this.startAmbient(c)
+    const now = c.currentTime, k = Math.min(1, Math.max(0, want.outside)), a = this.amb!
+    // お店の中: 遠くでこもった波。外: 近くてはっきり（波が寄せるたびに、音色も明るくなる）
+    a.level.gain.setTargetAtTime(V.wavesIn + (V.wavesOut - V.wavesIn) * k, now, 0.7)
+    a.tone.frequency.setTargetAtTime(TONE_IN + (TONE_OUT - TONE_IN) * k, now, 0.7)
+    for (const [g, depth] of a.brights) g.gain.setTargetAtTime(depth * (300 + 2200 * k), now, 0.7)
+    // 雨: 強いほど大きく。お店の中は屋根ごしにこもって（低い方だけ）、外は高い音まではっきり
+    const rain = Math.min(1, Math.max(0, want.rain ?? 0))
+    a.rain.gain.setTargetAtTime(rain > 0 ? (V.rainIn + (V.rainOut - V.rainIn) * k) * (0.55 + 0.45 * rain) : 0, now, 0.9)
+    a.rainLow.frequency.setTargetAtTime(350 + 550 * k, now, 0.7)
+    a.rainHigh.frequency.setTargetAtTime(1500 + 5000 * k, now, 0.7)
+    window.clearTimeout(this.cricketTimer)
+    if (want.night && !rain) this.cricket()   // 雨の夜は、虫は鳴かない
+  }
+  private startAmbient(c: Ctx) {
+    // 雑音 → 低い音を切る → こもらせる（tone）→ 寄せては返す大きさ（swell）→ 全体の大きさ（level）
+    const src = c.createBufferSource(), hp = c.createBiquadFilter(), tone = c.createBiquadFilter(), swell = c.createGain(), level = c.createGain()
+    src.buffer = this.surf; src.loop = true
+    hp.type = 'highpass'; hp.frequency.value = 200
+    tone.type = 'lowpass'; tone.frequency.value = TONE_IN; tone.Q.value = 0.3
+    swell.gain.value = 0.55; level.gain.value = 0
+    // 波のうねり: ゆっくりした 2 つの揺れを重ねて、大きさと音色を一緒に動かす（周期をずらして、毎回少し違う波に）。引いたときも、かすかに残る
+    const stops: (() => void)[] = [() => src.stop()], brights: [GainNode, number][] = []
+    for (const [hz, depth] of [[0.085, 0.26], [0.137, 0.16]] as const) {
+      const lfo = c.createOscillator(), amt = c.createGain(), bright = c.createGain()
+      lfo.frequency.value = hz; amt.gain.value = depth; bright.gain.value = depth * 300
+      lfo.connect(amt); amt.connect(swell.gain); lfo.connect(bright); bright.connect(tone.frequency)
+      lfo.start(); stops.push(() => lfo.stop()); brights.push([bright, depth])
+    }
+    src.connect(hp); hp.connect(tone); tone.connect(swell); swell.connect(level); level.connect(this.master!)
+    src.start(0, Math.random() * 5)
+    // 雨: 白い雑音 → 低い音を切る（rainLow）→ 高い音を切る（rainHigh）→ 大きさ（rain）。ゆっくり強くなったり弱くなったりする（風で雨足が変わる）
+    const rsrc = c.createBufferSource(), rainLow = c.createBiquadFilter(), rainHigh = c.createBiquadFilter(), gust = c.createGain(), rain = c.createGain()
+    rsrc.buffer = this.noise; rsrc.loop = true
+    rainLow.type = 'highpass'; rainLow.frequency.value = 350; rainHigh.type = 'lowpass'; rainHigh.frequency.value = 1500; rainHigh.Q.value = 0.3
+    gust.gain.value = 0.8; rain.gain.value = 0
+    const rl = c.createOscillator(), ra = c.createGain()
+    rl.frequency.value = 0.19; ra.gain.value = 0.2; rl.connect(ra); ra.connect(gust.gain); rl.start()
+    rsrc.connect(rainLow); rainLow.connect(rainHigh); rainHigh.connect(gust); gust.connect(rain); rain.connect(this.master!)
+    rsrc.start(0, Math.random())
+    stops.push(() => rsrc.stop(), () => rl.stop())
+    this.amb = { level, tone, brights, rain, rainLow, rainHigh, stop: () => { const now = c.currentTime; level.gain.setTargetAtTime(0, now, 0.15); rain.gain.setTargetAtTime(0, now, 0.15); window.setTimeout(() => { for (const s of stops) { try { s() } catch { /* もう止まっている */ } } level.disconnect(); rain.disconnect() }, 700) } }
+    this.count('ambient')
+  }
+  private stopAmbient() {
+    window.clearTimeout(this.cricketTimer)
+    this.amb?.stop(); this.amb = null
+  }
+  /** 夜の虫の声: 数秒おきに、りりり（外ではっきり、お店の中ではかすかに） */
+  private cricket() {
+    this.cricketTimer = window.setTimeout(() => {
+      const c = this.live(), want = this.ambWant
+      if (!c || !want?.night) return
+      this.chirp(c, c.currentTime + 0.01, V.cricketIn + (V.cricketOut - V.cricketIn) * want.outside)
+      this.cricket()
+    }, 1500 + Math.random() * 2600)
+  }
+
+  /** 確認用: 今の様子と、鳴らした回数 */
+  debug() { return { enabled: this.enabled, active: this.active, state: this.ctx?.state ?? 'none', ambient: !!this.amb, want: this.ambWant, counts: { ...this.counts } } }
+}
+
+/** アプリ全体で 1 つ */
+export const sound = new SoundEngine()

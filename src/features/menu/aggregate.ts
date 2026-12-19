@@ -132,6 +132,9 @@ export function weekdayAverages(logs: MenuLogWithItems[]): WeekdayAvg[] {
   return acc.map((a, i) => ({ day: WEEKDAYS[i], days: a.days, avgSold: a.days ? Math.round((a.sold / a.days) * 10) / 10 : null }))
 }
 
+// 天気ごとの売れ方は、朝のお知らせ（サーバー）と同じ計算を使う
+export { rainEffect, rainTenths, weatherAverages, type RainEffect, type SkyAvg, type SkyKind } from '../../../supabase/functions/_shared/weatherSales.ts'
+
 export interface PrepRow { recipe: RecipeRow; avg: number; samples: number }
 /**
  * 仕込みの目安: その日と同じ曜日の過去の記録（売数があるもの）から、品ごとの平均売数。

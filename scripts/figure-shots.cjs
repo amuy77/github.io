@@ -1,5 +1,5 @@
 // LaRa フィギュアの見た目確認: `npm run dev` を起動した状態で `node scripts/figure-shots.cjs`
-// screenshots/figure-*.png に 4 面（正面・俯瞰・斜め・横）を書き出す。一部だけ撮るなら FIGURE_ONLY=rose,glass-lie（名前の頭で絞る）、FIGURE_ZOOM=1 で寄って撮る
+// screenshots/figure-*.png に 4 面（正面・俯瞰・斜め・横）を書き出す。一部だけ撮るなら FIGURE_ONLY=rose,glass-lie（名前の頭で絞る）、FIGURE_ZOOM=1 で寄って撮る。CHROMIUM=/path/to/chrome でブラウザを指定できる
 const { chromium } = require('@playwright/test')
 const { mkdirSync } = require('node:fs')
 
@@ -63,11 +63,17 @@ const VARIANTS = [
   ['pose-dance', 'pose=dance'],
   ['pose-wake', 'pose=wake'],
   ['pose-yawn', 'pose=yawn'],
+  // 雨の日の傘（立つ・歩く・着せ替えの日でも頭に当たらないか）
+  ['umbrella-idle', 'prop=umbrella&still=1&r=5.4&ty=0.9'],
+  ['umbrella-walk', 'prop=umbrella&motion=walk&r=5.4&ty=0.9'],
+  ['umbrella-gaze', 'pose=gaze&prop=umbrella&r=5.4&ty=0.9'],
+  ['umbrella-hoodie', 'outfit=hoodie&prop=umbrella&still=1&r=5.4&ty=0.9'],
+  ['umbrella-glass', 'outfit=glass&prop=umbrella&still=1&r=5.4&ty=0.9'],
 ]
 
 ;(async () => {
   mkdirSync('screenshots', { recursive: true })
-  const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || undefined, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
   const page = await browser.newPage({ viewport: { width: 1420, height: 470 }, deviceScaleFactor: 1 })
   page.on('pageerror', (e) => console.log('PAGEERROR', e.message))
   page.on('console', (m) => { if (m.type() === 'error') console.log('CONSOLE', m.text()) })

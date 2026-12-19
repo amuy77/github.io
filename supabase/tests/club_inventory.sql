@@ -1,0 +1,35 @@
+-- お客さんの役割（club_member）が「さわれるもの」の一覧を出す。読むだけ（何も変えない）。
+-- 本番に LaRa Club のマイグレーションを当てたあと、SQL エディタで流して、下の「こうなっているはず」と見くらべる。
+--
+-- こうなっているはず（2026-12-19 に本番の「だれでも使えるもの」を調べた結果から）:
+--   schema   public                … 入ってよい（中の表は、下の 3 つしか読めない）
+--   schema   net                   … Supabase の pg_net がだれにでも開けているもの。API からは届かない（API に出しているスキーマではない）
+--   table    public.club_members        select, update（update は display_name の列だけ）
+--   table    public.club_member_secrets select
+--   table    public.club_visits         select
+--   table    net.*                 … 上と同じ理由で出る。API からは届かない
+--   function public.club_uid            … 自分の id を読むだけ（public の関数は、これ 1 つ）
+--   function net.*                 … 上と同じ。API からは届かない
+-- これ以外の行（とくに public の表、SECURITY DEFINER の関数、planner / storage / auth / vault のもの）が出たら、公開を止めて調べる。
+with sch as (
+  select n.oid, n.nspname from pg_namespace n
+  where n.nspname not in ('pg_catalog', 'information_schema') and n.nspname !~ '^pg_' and has_schema_privilege('club_member', n.oid, 'usage')
+)
+select 'schema' as kind, s.nspname as schema, '' as name, '' as detail from sch s
+union all
+select 'table', s.nspname, c.relname,
+  concat_ws(', ',
+    case when has_table_privilege('club_member', c.oid, 'select') then 'select' end,
+    case when has_table_privilege('club_member', c.oid, 'insert') then 'insert' end,
+    case when has_any_column_privilege('club_member', c.oid, 'update') then 'update' end,
+    case when has_table_privilege('club_member', c.oid, 'delete') then 'delete' end,
+    case when has_table_privilege('club_member', c.oid, 'truncate') then 'truncate' end)
+from pg_class c join sch s on s.oid = c.relnamespace
+where c.relkind in ('r', 'v', 'm', 'p', 'S')
+  and (has_table_privilege('club_member', c.oid, 'select') or has_table_privilege('club_member', c.oid, 'insert') or has_any_column_privilege('club_member', c.oid, 'update')
+    or has_table_privilege('club_member', c.oid, 'delete') or has_table_privilege('club_member', c.oid, 'truncate'))
+union all
+select 'function', s.nspname, p.proname, case when p.prosecdef then 'SECURITY DEFINER' else 'invoker' end
+from pg_proc p join sch s on s.oid = p.pronamespace
+where has_function_privilege('club_member', p.oid, 'execute')
+order by 1, 2, 3;

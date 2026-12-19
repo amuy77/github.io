@@ -36,4 +36,15 @@ export const IconSun = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><cir
 export const IconMoon = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" /></svg>)
 export const IconCube = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z" /><path d="M12 12l8-4.5M12 12v9M12 12 4 7.5" /></svg>)
 export const IconHeart = ({ size = 22, filled = false, ...p }: P & { filled?: boolean }) => (<svg {...base(size, p)} fill={filled ? 'currentColor' : 'none'}><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 8 3.3 4.5 6.8 4.5c2 0 3.6 1.1 5.2 3 1.6-1.9 3.2-3 5.2-3 3.5 0 5.4 3.5 4.1 6.8-1.8 4.6-9.3 9.2-9.3 9.2z" /></svg>)
+/** ヤシの木（お店の外へ） */
+export const IconPalm = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M12 21c0-5 .6-8 2-11" /><path d="M14 10c-1.6-2.4-4.6-3.3-7.2-1.8M14 10c1-2.4 3.9-3.6 6.6-2.6M14 10c-.6-2.5-2.6-4.4-5.2-4.8M14 10c1.4-1.5 2-3.6 1.4-5.6" /><path d="M7.5 21h9" /></svg>)
 export const IconGrid = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><rect x="4" y="4" width="7" height="7" rx="1.5" /><rect x="13" y="4" width="7" height="7" rx="1.5" /><rect x="4" y="13" width="7" height="7" rx="1.5" /><rect x="13" y="13" width="7" height="7" rx="1.5" /></svg>)
+// 天気（ホームの上の天気ボタン）: くもり・雨・雪（晴れは IconSun、夜の晴れは IconMoon）
+export const IconCloud = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M7 18.5h10a4 4 0 0 0 .7-7.94A6 6 0 0 0 6.2 11.6 3.5 3.5 0 0 0 7 18.5z" /></svg>)
+export const IconRain = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M7 14.5h10a4 4 0 0 0 .7-7.94A6 6 0 0 0 6.2 7.6 3.5 3.5 0 0 0 7 14.5z" /><path d="M8.5 18l-1 3M12.5 18l-1 3M16.5 18l-1 3" /></svg>)
+export const IconSnow = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M7 14.5h10a4 4 0 0 0 .7-7.94A6 6 0 0 0 6.2 7.6 3.5 3.5 0 0 0 7 14.5z" /><path d="M8 18.5h.01M12 18.5h.01M16 18.5h.01M10 21.5h.01M14 21.5h.01" /></svg>)
+export const IconBell = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" /><path d="M10 20.5a2.2 2.2 0 0 0 4 0" /></svg>)
+export const IconQr = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><rect x="4" y="4" width="6" height="6" rx="1" /><rect x="14" y="4" width="6" height="6" rx="1" /><rect x="4" y="14" width="6" height="6" rx="1" /><path d="M14 14h2v2h-2zM18 14h2M14 18v2M18 18h2v2h-2z" /></svg>)
+/** 音が出ている / 消してある（スピーカー） */
+export const IconSound = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M4 9.5h3l5-4v13l-5-4H4z" /><path d="M15.5 9a4.2 4.2 0 0 1 0 6" /><path d="M18 6.5a7.8 7.8 0 0 1 0 11" /></svg>)
+export const IconSoundOff = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M4 9.5h3l5-4v13l-5-4H4z" /><path d="m16 9.5 5 5M21 9.5l-5 5" /></svg>)

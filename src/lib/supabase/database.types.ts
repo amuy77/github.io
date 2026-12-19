@@ -94,7 +94,50 @@ export type PlaceRow = Timestamps & {
   visited_on: string | null
 }
 
+/** 日ごとの天気（記録に付ける。気象庁の観測から。sky は昼間の主な空） */
+export type DayWeatherRow = Timestamps & {
+  user_id: string
+  /** YYYY-MM-DD（日本時間） */
+  day: string
+  place: string
+  sky: 'clear' | 'cloudy' | 'rain' | 'snow'
+  /** 予報のことば（例: くもり 夜 雨）。その日のうちに見たときだけ */
+  summary: string
+  tmax: number | null; tmin: number | null
+  /** その日に降った雨（mm） */
+  rain_mm: number | null
+  /** 昼間の日照（時間） */
+  sun_hours: number | null
+  /** その日の終わりまでの観測で決めた値か */
+  final: boolean
+}
+
+/** お知らせ（プッシュ通知）を受け取る端末と、その端末の設定 */
+export type PushSubscriptionRow = Timestamps & {
+  id: string
+  user_id: string
+  endpoint: string
+  p256dh: string
+  auth: string
+  device: string
+  morning: boolean
+  /** 朝のお知らせの時刻（日本時間 HH:MM） */
+  morning_time: string
+  weekly: boolean
+  fail_count: number
+  last_ok_at: string | null
+}
+
 type GeneratedKeys = 'id' | 'user_id' | 'created_at' | 'updated_at'
+/** LaRa Club の会員（お客さん 1 人 1 行）。本人は自分の行、スタッフは自分のお店の会員が読める */
+export type ClubMemberRow = Timestamps & { user_id: string; shop_id: string; member_no: number; display_name: string }
+/** 会員のひみつ（本人だけが読める）。qr_secret から、会員証の 30 秒ごとに変わる 6 けたを作る */
+export type ClubMemberSecretRow = { user_id: string; line_sub: string; qr_secret: string }
+/** 来店（スタンプ 1 個 = 1 行。1 人 1 日 1 個まで） */
+export type ClubVisitRow = { id: string; user_id: string; shop_id: string; day: string; staff_id: string | null; created_at: string }
+/** スタンプを押した結果（club_checkin） */
+export type ClubCheckinResult = { ok: true; already: boolean; member_no: number; name: string; stamps: number } | { ok: false; reason: 'bad_code' | 'no_member' | 'expired' }
+
 type Table<Row extends object, Required extends keyof Row> = {
   Row: Row
   Insert: Partial<Omit<Row, Extract<GeneratedKeys, keyof Row>>> & Pick<Row, Required> & Partial<Pick<Row, Extract<GeneratedKeys, keyof Row>>>
@@ -118,10 +161,16 @@ export type Database = {
       ingredient_prices: Table<IngredientPriceRow, 'name' | 'buy_amount' | 'buy_unit' | 'buy_price'>
       shop_members: Table<ShopMemberRow, 'shop_id'>
       places: Table<PlaceRow, 'name'>
+      day_weather: Table<DayWeatherRow, 'day' | 'sky'>
+      push_subscriptions: Table<PushSubscriptionRow, 'endpoint' | 'p256dh' | 'auth'>
+      club_members: Table<ClubMemberRow, 'user_id' | 'shop_id'>
+      club_member_secrets: Table<ClubMemberSecretRow, 'user_id' | 'line_sub' | 'qr_secret'>
+      club_visits: Table<ClubVisitRow, 'user_id' | 'shop_id' | 'day'>
     }
     Views: { [_ in never]: never }
     Functions: {
       activity_days: { Args: { since: string }; Returns: string[] }
+      club_checkin: { Args: { p_member_no: number; p_code: string }; Returns: ClubCheckinResult }
       save_menu_log: { Args: { p_date: string; p_note: string; p_items: { recipe_id: string; sold_count: number | null }[] }; Returns: string }
       set_main_recipe: { Args: { p_ids: string[]; p_main: string | null }; Returns: null }
       delete_recipe: { Args: { p_id: string }; Returns: null }

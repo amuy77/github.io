@@ -5,13 +5,16 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:club": "VITE_APP_ROLE=club vite build",
+    "dev:club": "VITE_APP_ROLE=club vite",
     "preview": "vite preview --port 4173 --strictPort",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
     "test:watch": "vitest",
     "smoke": "playwright test -c playwright.config.ts",
-    "gen:icons": "node scripts/gen-icons.mjs"
+    "gen:icons": "node scripts/gen-icons.mjs",
+    "db:check": "scripts/db-check.sh"
   },
   "repository": {
     "type": "git",
@@ -33,8 +36,10 @@
     "@tanstack/react-query-persist-client": "^5.104.1",
     "browser-image-compression": "^2.0.2",
     "canvas-confetti": "^1.9.4",
+    "jsqr": "^1.4.0",
     "leaflet": "^1.9.4",
     "motion": "^13.4.4",
+    "qrcode-generator": "^2.0.4",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "react-router": "^8.4.0",

@@ -16,7 +16,8 @@ export function getSupabase(): Db {
   if (!client) {
     if (!isSupabaseConfigured) throw new Error('Supabase が未設定です（.env の VITE_SUPABASE_URL / VITE_SUPABASE_PUBLISHABLE_KEY）')
     client = createClient<Database>(url, key, {
-      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+      // お客さん用アプリ（LaRa Club）は、ログインの置き場所を別にする（同じブラウザでお店側と両方使っても、互いのログインを上書きしない）
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, ...(import.meta.env.VITE_APP_ROLE === 'club' ? { storageKey: 'lara-club-auth' } : {}) },
     })
   }
   return client

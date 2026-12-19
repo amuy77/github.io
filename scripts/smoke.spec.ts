@@ -1,4 +1,10 @@
 import { test, expect, type Locator, type Page, type Route } from '@playwright/test'
+import { readFileSync } from 'node:fs'
+import qrcode from 'qrcode-generator'
+import { GARDEN_PLANTED, shopGarden } from '../src/features/home/garden'
+import { SHOP_TERRACE_AT } from '../src/features/home/terrace'
+import { TERRACE_LOOK } from '../src/features/home/shop3d/outside'
+import { VOICE_LINES } from '../src/features/home/shop3d/voiceLines'
 
 // ビルド時に VITE_SUPABASE_URL=https://lara-smoke.supabase.co を渡している前提
 const REF = 'lara-smoke'
@@ -40,7 +46,13 @@ function session() {
 
 const G = { coffee: 'aaaaaaaa-0000-4000-8000-000000000001', american: 'aaaaaaaa-0000-4000-8000-000000000002', croissant: 'aaaaaaaa-0000-4000-8000-000000000003', bev: 'aaaaaaaa-0000-4000-8000-000000000004' }
 const base = { user_id: USER_ID, created_at: ts(3), updated_at: ts(3) }
+/** 日本時間の今日（スタンプは日本時間で数える） */
+const jstToday = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10)
 const fixtures: Record<string, object[]> = {
+  club_visits: [
+    { id: 'e1000000-0000-4000-8000-000000000001', user_id: '22222222-2222-4222-8222-222222222222', shop_id: 's1', day: jstToday, staff_id: USER_ID, created_at: ts(0) },
+    { id: 'e1000000-0000-4000-8000-000000000002', user_id: '22222222-2222-4222-8222-222222222223', shop_id: 's1', day: jstToday, staff_id: USER_ID, created_at: ts(0) },
+  ],
   genres: [
     { ...base, id: G.coffee, name: 'コーヒー', color: 'wood', emoji: '', sort_order: 1 },
     { ...base, id: G.american, name: 'アメリカンサンド', color: 'brick', emoji: '', sort_order: 2 },
@@ -85,6 +97,9 @@ const fixtures: Record<string, object[]> = {
     return { id: `f${i}000000-0000-4000-8000-00000000000a`, user_id: USER_ID, log_date: iso(d), note: i === 0 ? '雨。BLT 早めに売り切れ' : '', created_at: ts(i), updated_at: ts(i), menu_log_items: items }
   }),
   menu_log_items: [],
+  // 日ごとの天気（きのうから。雨: 1・2・4 日前、晴れ: 3・8・9 日前、くもり: 7・10 日前）
+  day_weather: ([[1, 'rain', 11.2, 7.9, 23.5, 0], [2, 'rain', 12.4, 9.1, 6, 0.2], [3, 'clear', 17.3, 5.1, 0, 8.2], [4, 'rain', 10.8, 8.3, 41, 0], [7, 'cloudy', 14, 8, 0, 1.5], [8, 'clear', 16.9, 4.4, 0, 8.6], [9, 'clear', 18.1, 6, 0, 7.9], [10, 'cloudy', 13.2, 9.4, 0.5, 0.8]] as const)
+    .map(([n, sky, tmax, tmin, rain_mm, sun_hours]) => ({ user_id: USER_ID, day: iso(daysAgo(n)), place: '宮崎', sky, summary: '', tmax, tmin, rain_mm, sun_hours, final: true, created_at: ts(n), updated_at: ts(n) })),
   ingredient_prices: [
     { ...base, id: 'p1000000-0000-4000-8000-000000000001', name: 'ベーコン', buy_amount: 1, buy_unit: 'kg', buy_price: 1800 },
     { ...base, id: 'p1000000-0000-4000-8000-000000000002', name: '食パン', buy_amount: 8, buy_unit: '枚', buy_price: 400 },
@@ -117,8 +132,31 @@ const fixtures: Record<string, object[]> = {
 const emptyAgenda = (date: string) => ({ date, today: iso(daysAgo(0)), events: [], tasks: [], url: 'https://planner-mu-lovat.vercel.app/' })
 
 const BLANK_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64')
-async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean; agenda?: (date: string) => object } = {}) {
+/** 気象庁の代わりに返す天気（宮崎）。予報は本物を写したもの（2026-12-19: くもり 夜 雨）、いまの空だけ差し替える */
+// 気象庁の予報（宮崎）の見本。日付は「今日」に合わせてずらす（見本は 2026-12-19 のもの）
+const JMA_FORECAST = readFileSync(new URL('../src/features/weather/fixtures/forecast-450000.json', import.meta.url), 'utf8')
+  .replace(/2026-12-(\d{2})/g, (_, dd: string) => iso(daysAgo(19 - Number(dd))))
+const JMA_NOW = {
+  clear: { maxTemp: [16.8, 0], minTemp: [5.2, 0], precipitation24h: [0, 0], temp: [15.2, 0], wind: [2.1, 0], precipitation10m: [0, 0], precipitation1h: [0, 0], sun10m: [10, 0], sun1h: [1, 0], weather: [0, 0] },
+  cloudy: { maxTemp: [15.1, 0], minTemp: [8.4, 0], precipitation24h: [0, 0], temp: [14.5, 0], wind: [2.4, 0], precipitation10m: [0, 0], precipitation1h: [0, 0], sun10m: [0, 0], sun1h: [0, 0], weather: [1, 0] },
+  rain: { maxTemp: [13.4, 0], minTemp: [9.6, 0], precipitation24h: [12.5, 0], temp: [12.8, 0], wind: [3.6, 0], precipitation10m: [1, 0], precipitation1h: [5.5, 0], sun10m: [0, 0], sun1h: [0, 0], weather: [7, 0] },
+}
+type StubWeather = keyof typeof JMA_NOW
+// キャラの id の一覧（src/characters/types.ts の CharacterId から。キャラの定義は画像を読み込むので、ここでは import しない）
+const CHARACTER_IDS = [...(readFileSync(new URL('../src/characters/types.ts', import.meta.url), 'utf8').match(/export type CharacterId = ([^\n]+)/)?.[1] ?? '').matchAll(/'([\w-]+)'/g)].map((m) => m[1])
+if (!CHARACTER_IDS.includes('luru')) throw new Error('smoke: could not read the character ids from src/characters/types.ts')
+
+async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean; agenda?: (date: string) => object; weather?: StubWeather; rpc?: Record<string, (args: unknown) => unknown>; freshGarden?: boolean; freshTerrace?: boolean } = {}) {
   const s = session()
+  // 天気（気象庁）は外に取りに行かず、決まった空を返す（ふだんは晴れ）
+  await page.route('https://www.jma.go.jp/bosai/**', (route) => {
+    const p = new URL(route.request().url()).pathname
+    const headers = { 'access-control-allow-origin': '*' }
+    if (p.endsWith('/latest_time.txt')) return route.fulfill({ status: 200, contentType: 'text/plain', headers, body: `${iso(daysAgo(0))}T12:00:00+09:00` })
+    if (p.includes('/amedas/data/point/')) return route.fulfill({ status: 200, contentType: 'application/json', headers, body: JSON.stringify({ [`${iso(daysAgo(0)).replace(/-/g, '')}120000`]: JMA_NOW[opts.weather ?? 'clear'] }) })
+    if (p.includes('/forecast/data/forecast/')) return route.fulfill({ status: 200, contentType: 'application/json', headers, body: JMA_FORECAST })
+    return route.fulfill({ status: 404, headers, body: '' })
+  })
   await page.route('https://planner-mu-lovat.vercel.app/api/v1/agenda**', (route) => {
     const date = new URL(route.request().url()).searchParams.get('date') ?? ''
     return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization' }, body: JSON.stringify((opts.agenda ?? emptyAgenda)(date)) })
@@ -128,6 +166,19 @@ async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean
   await page.addInitScript(([key, value]) => { localStorage.setItem(key, value) }, [`sb-${REF}-auth-token`, JSON.stringify(s)])
   // はじめての案内は見たことにしておく（案内そのもののテストでは消す）
   await page.addInitScript(() => { if (!sessionStorage.getItem('lara.smoke.keepOnboarding')) localStorage.setItem('lara.onboarded', '1') })
+  // 友達（LuRu）は、テストが呼んだときだけ来る。ふだんは昼の 10〜20 時に 4 回に 1 回の抽選で遊びに来て、
+  // 外にいる LaRa を呼び戻したり、先に話しはじめたりする（関係のないテストが、走る時刻しだいでたまに落ちる）
+  await page.addInitScript((ids: string[]) => {
+    if (localStorage.getItem('lara.visits')) return
+    const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    localStorage.setItem('lara.visits', JSON.stringify({ date: day, rolled: Object.fromEntries(ids.map((id) => [id, false])), done: {} }))
+  }, CHARACTER_IDS)
+  // 花壇は、もう見たことにしておく（テストのデータの「記録した日」は 3 日 → その姿）。見たことが無いと、LaRa が花壇の話をしに立ち止まって、
+  // 関係のないテストの歩く時間がずれる。花壇のテスト（freshGarden）では、覚えていないところから始める
+  if (!opts.freshGarden) await page.addInitScript((seen: string) => { if (!localStorage.getItem('lara.home.gardenSeen')) localStorage.setItem('lara.home.gardenSeen', seen) }, JSON.stringify(shopGarden(3)))
+  // テラスの家具も、もう見たことにしておく（届いた家具があると、LaRa が教えに立ち止まったり、外で案内したりする）。
+  // テラスのテスト（freshTerrace）では、覚えていないところから始める
+  if (!opts.freshTerrace) await page.addInitScript(() => localStorage.setItem('lara.home.terraceSeen', '5'))
   // 今日のたからものは拾ったことにしておく（家具のタップの邪魔をしないように。たからもののテストでは消す）
   await page.addInitScript(() => {
     if (sessionStorage.getItem('lara.smoke.keepTreasure') || localStorage.getItem('lara.album')) return
@@ -155,11 +206,13 @@ async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean
       if (target.includes('maps.app.goo.gl')) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ final_url: 'https://www.google.com/maps/place/%E3%83%91%E3%83%B3%E5%B1%8B+A/@35.66,139.70,17z/data=!3d35.6612!4d139.7012', title: 'パン屋 A · 〒150-0001 東京都渋谷区神宮前4-5-6' }) })
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ title: '' }) })
     }
-    if (p.includes('/rest/v1/rpc/activity_days')) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([iso(daysAgo(2)), iso(daysAgo(1)), iso(daysAgo(0))]) })
+    if (p.includes('/rest/v1/rpc/activity_days')) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(opts.rpc?.activity_days ? opts.rpc.activity_days(req.postDataJSON()) : [iso(daysAgo(2)), iso(daysAgo(1)), iso(daysAgo(0))]) })
     // DB 関数（RPC）: save_menu_log はその日の記録の id（無ければ新しい id）、それ以外は null
     const rpc = p.match(/\/rest\/v1\/rpc\/([a-z_]+)/)
     if (rpc) {
       if (opts.noRpc) return route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ code: 'PGRST202', message: `Could not find the function public.${rpc[1]}`, details: null, hint: null }) })
+      const own = opts.rpc?.[rpc[1]]
+      if (own) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(own(req.postDataJSON())) })
       if (rpc[1] === 'save_menu_log') {
         const date = (req.postDataJSON() as { p_date: string }).p_date
         const log = (fixtures.menu_logs as { id: string; log_date: string }[]).find((l) => l.log_date === date)
@@ -177,6 +230,11 @@ async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean
       if (id?.startsWith('eq.')) rows = rows.filter((r) => (r as { id: string }).id === id.slice(3))
       const logDate = url.searchParams.get('log_date')
       if (logDate?.startsWith('eq.')) rows = rows.filter((r) => (r as { log_date: string }).log_date === logDate.slice(3))
+      // 日ごとの天気: day=eq. / gte. / lte.
+      for (const f of url.searchParams.getAll('day')) {
+        const [op, v] = [f.slice(0, f.indexOf('.')), f.slice(f.indexOf('.') + 1)]
+        rows = rows.filter((r) => { const d = (r as { day: string }).day; return op === 'eq' ? d === v : op === 'gte' ? d >= v : op === 'lte' ? d <= v : true })
+      }
       const head = req.method() === 'HEAD'
       if (req.method() === 'POST' || req.method() === 'PATCH') {
         const body = req.postDataJSON() as object
@@ -189,7 +247,7 @@ async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean
   })
 }
 
-const routes = ['/', '/clips', '/clips/c1000000-0000-4000-8000-000000000001', '/add', '/recipes', '/shop-menu', '/recipes/d1000000-0000-4000-8000-000000000001', '/recipes/new', '/menu', `/menu/${iso(daysAgo(0))}`, '/menu/stats', '/inbox', '/settings', '/ask', '/recipes/d1000000-0000-4000-8000-000000000005/compare']
+const routes = ['/', '/clips', '/clips/c1000000-0000-4000-8000-000000000001', '/add', '/recipes', '/shop-menu', '/recipes/d1000000-0000-4000-8000-000000000001', '/recipes/new', '/menu', `/menu/${iso(daysAgo(0))}`, '/menu/stats', '/inbox', '/settings', '/settings/club', '/ask', '/recipes/d1000000-0000-4000-8000-000000000005/compare']
 
 for (const r of routes) {
   test(`renders ${r}`, async ({ page }, info) => {
@@ -252,6 +310,25 @@ test('3D home: LaRa keeps her daily schedule and never gets stuck', async ({ pag
   expect(again).toMatchObject({ forced: 'mailbox', state: 'mailbox' })
 })
 
+test('3D home: drawn on the CPU (no GPU, like this test machine) it keeps to a pixel budget, so the shop stays quick', async ({ page }) => {
+  type S = { figure: boolean; softwareGl: boolean; pixels: number }
+  type W = { __lara: { debugState(): S; debugSharp(on?: boolean): void } }
+  const state = () => page.evaluate(() => (window as unknown as W).__lara.debugState())
+  await stubSupabase(page)
+  await page.goto('#/')
+  await page.waitForFunction(() => (window as unknown as Partial<W>).__lara?.debugState().figure, null, { timeout: 20_000 })
+  // このテストは SwiftShader（CPU 描画）で走る。全画面の細かさで描くと 1 コマに 0.3 秒以上かかり、ほかの 3D のテストが時間切れになる
+  const s = await state()
+  expect(s.softwareGl, 'the test browser draws on the CPU').toBe(true)
+  expect(s.pixels, 'drawn pixels').toBeLessThanOrEqual(220_000 * 1.02)
+  expect(s.pixels, 'still fine enough to read').toBeGreaterThan(150_000)
+  // 見せる画像を撮るとき用: 画面のままの細かさに戻せる
+  await page.evaluate(() => (window as unknown as W).__lara.debugSharp())
+  const box = (await page.locator('canvas').first().boundingBox())!
+  const dpr = await page.evaluate(() => Math.min(window.devicePixelRatio, 1.75))
+  expect((await state()).pixels).toBeGreaterThan(box.width * box.height * dpr * dpr * 0.95)
+})
+
 test('3D home: LaRa plays with the balance ball (bounce, belly, balance, roll)', async ({ page }, info) => {
   type S = { figure: boolean; state: string; arrived: boolean; resident: [number, number, number] | null; ballDecor: boolean | null }
   type W = { __lara: { debugState(): S; debugSetHour(h: number | null): void; debugGoto(a: string | null): void } }
@@ -277,6 +354,571 @@ test('3D home: LaRa plays with the balance ball (bounce, belly, balance, roll)',
   await page.evaluate(() => (window as unknown as W).__lara.debugGoto('counter'))
   expect((await state()).ballDecor).toBe(true)
   expect(errors, errors.join('\n')).toEqual([])
+})
+
+test('3D home: LaRa walks out the door into the garden, goes where you tap, and comes back', async ({ page }, info) => {
+  test.setTimeout(180_000)
+  type S = { figure: boolean; area: string; shell: number; resident: [number, number, number] | null; out: { dest: [number, number] | null; spot: string | null } }
+  type W = { __lara: { debugState(): S; debugSetHour(h: number | null): void; debugGoto(a: string | null): void; debugOutsideScreenPos(x: number, z: number): { x: number; y: number }; debugFreeGround(): { x: number; y: number; dest: [number, number] } | null; debugHotspotScreenPos(h: string): { x: number; y: number } | null } }
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const state = () => page.evaluate(() => (window as unknown as W).__lara.debugState())
+  await stubSupabase(page)
+  await page.goto('#/')
+  await page.waitForFunction(() => (window as unknown as Partial<W>).__lara?.debugState().figure, null, { timeout: 20_000 })
+  // 昼にして、届いている郵便を先に見せておく（見ていないと、外へ出てもすぐ郵便受けへ呼び戻される）
+  await page.evaluate(() => { const l = (window as unknown as W).__lara; l.debugSetHour(14); l.debugGoto('mailbox') })
+  expect((await state()).shell, 'inside: the shop is open (no front wall, no roof)').toBe(0)
+  await page.getByRole('button', { name: 'お店の外へ' }).click()
+  // 玄関マットまで歩いて、そのままドアから庭へ。外へ出ると、お店に壁と屋根がかぶさる
+  await page.waitForFunction(() => { const s = (window as unknown as W).__lara.debugState(); return s.area === 'outside' && s.shell === 1 }, null, { timeout: 45_000 })
+  expect((await state()).resident![2], 'LaRa is in front of the shop').toBeGreaterThan(5.5)
+  await expect(page.getByRole('button', { name: 'お店にもどる' })).toBeVisible()
+  await page.waitForTimeout(1500)
+  await page.screenshot({ path: `screenshots/${info.project.name}-outside.png` })
+  // 地面をタップすると、そこへ歩いていく
+  // （LaRa は外を気ままに歩き、カメラもついていく。決め打ちの場所は物陰に入ることがあるので、いま見えている空いた地面を選ぶ）
+  const spot = await page.evaluate(() => (window as unknown as W).__lara.debugFreeGround())
+  expect(spot, 'some clear ground near LaRa is on screen').not.toBeNull()
+  await page.mouse.click(spot!.x, spot!.y)
+  await expect.poll(async () => { const d = (await state()).out.dest; return d ? Math.hypot(d[0] - spot!.dest[0], d[1] - spot!.dest[1]) : 99 }, { timeout: 5_000 }).toBeLessThan(0.6)
+  await page.waitForTimeout(3000)
+  await page.screenshot({ path: `screenshots/${info.project.name}-outside-walk.png` })
+  // 外から見たお店のドアをタップすると、歩いて中へ戻る（壁と屋根が外れて、また中が見える）
+  const door = await page.evaluate(() => (window as unknown as W).__lara.debugHotspotScreenPos('door'))
+  if (door) await page.mouse.click(door.x, door.y)
+  else await page.getByRole('button', { name: 'お店にもどる' }).click()
+  await page.waitForFunction(() => { const s = (window as unknown as W).__lara.debugState(); return s.area === 'inside' && s.shell === 0 }, null, { timeout: 45_000 })
+  await expect(page.getByRole('button', { name: 'お店の外へ' })).toBeVisible()
+  // お店の中から庭をタップしても、LaRa がそこへ出かける
+  await page.evaluate(() => (window as unknown as W).__lara.debugGoto('mailbox'))
+  // （花壇の手前の、空いている地面。花壇そのものをタップすると、LaRa は花壇の話をする）
+  const yard = await page.evaluate(() => (window as unknown as W).__lara.debugOutsideScreenPos(0.6, 9.0))
+  await page.mouse.click(yard.x, yard.y)
+  await expect.poll(async () => (await state()).area, { timeout: 5_000 }).toMatch(/going-out|outside/)
+  await page.waitForFunction(() => { const s = (window as unknown as W).__lara.debugState(); return s.area === 'outside' && !!s.out.dest && Math.hypot(s.out.dest[0] - 0.6, s.out.dest[1] - 9.0) < 0.6 }, null, { timeout: 45_000 })
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
+test('garden: the flowerbed grows with the days you record — LaRa says how at first, shows what grew next time, and talks about it when tapped', async ({ page }, info) => {
+  test.setTimeout(180_000)
+  type G = { figure: boolean; garden: number[]; gardenGrew: number; gardenInView: boolean }
+  type W = { __lara?: { debugState(): G; debugSetHour(h: number | null): void; debugHotspotScreenPos(h: string): { x: number; y: number } | null } }
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  // 花壇を植えた日からの「記録した日」の数。テストの中で増やす（連続記録の方の問い合わせは、いつもの 3 日のまま）
+  let recorded = 0
+  await stubSupabase(page, { freshGarden: true, rpc: { activity_days: (args) => ((args as { since: string }).since === GARDEN_PLANTED ? Array.from({ length: recorded }, (_, i) => iso(daysAgo(i))) : [iso(daysAgo(2)), iso(daysAgo(1)), iso(daysAgo(0))]) } })
+  const ready = async () => {
+    await page.waitForFunction(() => !!(window as unknown as W).__lara, null, { timeout: 20_000 })
+    // 昼にする（GitHub の機械は UTC なので、日本の昼は「夜」。寝ていると LaRa は話さない）
+    await page.evaluate(() => (window as unknown as W).__lara!.debugSetHour(12))
+    await page.waitForFunction(() => (window as unknown as W).__lara?.debugState().figure, null, { timeout: 20_000 })
+  }
+  const state = () => page.evaluate(() => (window as unknown as W).__lara!.debugState())
+  const bubble = page.getByRole('status', { name: 'LaRa のひとこと' }).last()
+  const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const oneOf = (key: string) => new RegExp(`^(${VOICE_LINES[key].flat().map(esc).join('|')})$`)
+
+  // はじめて: 植えたばかりの花壇（右の列に、花がひとつ咲いていて、奥に芽）。スマホの画面でも花壇が見えている
+  await page.goto('#/')
+  await ready()
+  expect((await state()).garden).toEqual(shopGarden(0))
+  expect(shopGarden(0)).toEqual([3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+  expect((await state()).gardenInView, 'the flowerbed is on screen').toBe(true)
+  // あいさつのあとで、どうすると育つかを LaRa が教えてくれる（1 回だけ。見た姿は端末に覚える）
+  await expect(bubble).toHaveText(oneOf('garden.intro'), { timeout: 40_000 })
+  await expect(bubble).toHaveText(/記録した日に、ひとつ(ずつ)?育つ/, { timeout: 15_000 })
+  expect(await page.evaluate(() => localStorage.getItem('lara.home.gardenSeen'))).toBe(JSON.stringify(shopGarden(0)))
+  await page.screenshot({ path: `screenshots/${info.project.name}-garden-intro.png` })
+
+  // 2 日記録して、開き直す: 前に見た姿でまず出て、あいさつのあとに、ぽんと育つ（奥の野菜が育ちきって、となりの列に次の芽）
+  // （端末に残した問い合わせの結果は 30 秒は新しい扱いなので、ここでは「日をあらためて開いた」ことにして捨てる。
+  //   アプリの中で記録したときは、記録の保存が数え直しを呼ぶ）
+  recorded = 2
+  await page.addInitScript(() => localStorage.removeItem('lara.query-cache'))
+  await page.reload()
+  await ready()
+  await expect.poll(async () => (await state()).gardenGrew, { timeout: 40_000 }).toBe(2)
+  expect((await state()).garden).toEqual([3, 3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+  await expect(bubble).toHaveText(oneOf('garden.grew.veg'), { timeout: 15_000 })
+  expect(await page.evaluate(() => localStorage.getItem('lara.home.gardenSeen'))).toBe(JSON.stringify(shopGarden(2)))
+  await page.waitForTimeout(1200)
+  await page.screenshot({ path: `screenshots/${info.project.name}-garden-grew.png` })
+
+  // 花壇をタップ: 開くページは無い。LaRa が花壇のことをひとこと
+  await expect(bubble).toHaveCount(0, { timeout: 15_000 })
+  const at = await page.evaluate(() => (window as unknown as W).__lara!.debugHotspotScreenPos('garden'))
+  expect(at, 'the flowerbed can be tapped').not.toBeNull()
+  await page.mouse.click(at!.x, at!.y)
+  await expect(bubble).toHaveText(oneOf('garden.tap.growing'))
+  await expect(page.getByRole('button', { name: '開く →' })).toHaveCount(0)
+  await expect(page).toHaveURL(/#\/$/)
+
+  // もう一度開いても、同じ育ち方は言わない（育っていないので、そのままの姿）
+  await page.reload()
+  await ready()
+  await page.waitForTimeout(9000)
+  expect((await state()).gardenGrew).toBe(0)
+  expect((await state()).garden).toEqual(shopGarden(2))
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
+test('terrace: furniture arrives as the recorded days add up — LaRa says so, leads the way once outside, and it pops in before your eyes', async ({ page }, info) => {
+  test.setTimeout(300_000)
+  type S = { figure: boolean; terrace: number; area: string; arrived: boolean; resident: [number, number, number] | null }
+  type W = { __lara?: { debugState(): S; debugSetHour(h: number | null): void; debugGoto(a: string | null): void; terraceInView(i: number): boolean; setCounts(c: { terrace: number }): void; debugOutsidePicks(n: number): string[] } }
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  // 花壇を植えた日からの「記録した日」の数。テストの中で増やす
+  let recorded = SHOP_TERRACE_AT[0] - 1
+  await stubSupabase(page, { freshTerrace: true, rpc: { activity_days: (args) => ((args as { since: string }).since === GARDEN_PLANTED ? Array.from({ length: recorded }, (_, i) => iso(daysAgo(i))) : [iso(daysAgo(2)), iso(daysAgo(1)), iso(daysAgo(0))]) } })
+  // 花壇は、もう見たことにしておく（このテストでは、テラスの話だけを聞く）
+  await page.addInitScript((seen: string) => localStorage.setItem('lara.home.gardenSeen', seen), JSON.stringify(shopGarden(SHOP_TERRACE_AT[0])))
+  const ready = async () => {
+    await page.waitForFunction(() => !!(window as unknown as W).__lara, null, { timeout: 20_000 })
+    // 昼にして（GitHub の機械は UTC）、届いている郵便を先に見せておく（見ていないと、外へ出てもすぐ郵便受けへ呼び戻される）
+    await page.evaluate(() => (window as unknown as W).__lara!.debugSetHour(14))
+    await page.waitForFunction(() => (window as unknown as W).__lara?.debugState().figure, null, { timeout: 20_000 })
+    await page.evaluate(() => (window as unknown as W).__lara!.debugGoto('mailbox'))
+  }
+  const state = () => page.evaluate(() => (window as unknown as W).__lara!.debugState())
+  const stored = (key: string) => page.evaluate((k) => localStorage.getItem(k), key)
+  const picks = () => page.evaluate(() => (window as unknown as W).__lara!.debugOutsidePicks(400))
+  const bubble = page.getByRole('status', { name: 'LaRa のひとこと' }).last()
+  const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const oneOf = (key: string) => new RegExp(`^(${VOICE_LINES[key].flat().map(esc).join('|')})$`)
+
+  // 記録した日が 4 日: テラスは今までどおり（テーブルと椅子だけ）。LaRa もテラスの話はしない
+  await page.goto('#/')
+  await ready()
+  await expect.poll(() => stored('lara.home.terraceSeen'), { timeout: 20_000 }).toBe('0')
+  expect((await state()).terrace).toBe(0)
+
+  // 5 日目を記録して、開き直す: まず前に見た姿（まだ無い）で出る
+  recorded = SHOP_TERRACE_AT[0]
+  await page.addInitScript(() => localStorage.removeItem('lara.query-cache'))
+  await page.reload()
+  await ready()
+  expect((await state()).terrace, 'first shown as it was last time').toBe(0)
+  const inView = await page.evaluate(() => (window as unknown as W).__lara!.terraceInView(0))
+  if (!inView) {
+    // テラスが画面に見えていない（スマホ）: あいさつのあとで、LaRa が「テラスに何か届いたよ」と教える（1 日 1 回）。まだ出さない
+    await expect(bubble).toHaveText(oneOf('terrace.hint'), { timeout: 60_000 })
+    expect(await stored('lara.home.terraceHint')).toBe(iso(daysAgo(0)))
+    await page.screenshot({ path: `screenshots/${info.project.name}-terrace-hint.png` })
+    expect((await state()).terrace, 'not shown behind your back').toBe(0)
+    await expect(bubble).toHaveCount(0, { timeout: 20_000 })
+    // 「そと」を押すと、LaRa が外へ出て、届いた家具のそばまで歩いていく（カメラがついていくので、テラスが見える）
+    await page.getByRole('button', { name: 'お店の外へ' }).click()
+  }
+  // 見えているところで、ぽんと出て、LaRa がひとこと（はじめのひとつなので、どうすると増えるかも）
+  await expect.poll(async () => (await state()).terrace, { timeout: 120_000 }).toBe(1)
+  await expect(bubble).toHaveText(oneOf('terrace.new.lantern'), { timeout: 15_000 })
+  await expect(bubble).toHaveText(/^記録(をつづけると、家具がふえるよ|した日がふえると、また届くの)$/, { timeout: 20_000 })
+  expect(await stored('lara.home.terraceSeen')).toBe('1')
+  expect(await page.evaluate(() => (window as unknown as W).__lara!.terraceInView(0)), 'the new piece is on screen').toBe(true)
+  if (!inView) {
+    const s = await state()
+    expect(s.area).toBe('outside')
+    expect(Math.hypot(s.resident![0] - TERRACE_LOOK[0][0], s.resident![2] - TERRACE_LOOK[0][1]), 'LaRa stands by the new piece').toBeLessThan(1)
+  }
+  await page.screenshot({ path: `screenshots/${info.project.name}-terrace-new.png` })
+
+  // もう一度開いても、同じ家具のことは言わない（はじめから置いてある）
+  await page.reload()
+  await ready()
+  expect((await state()).terrace).toBe(1)
+  await page.waitForTimeout(12_000)
+  expect((await state()).terrace).toBe(1)
+  const said = (await bubble.count()) ? await bubble.textContent() : ''
+  expect(said ?? '', 'no terrace talk the second time').not.toMatch(/テラス|ランタン/)
+
+  // ベンチでウクレレ・ハンモックで昼寝は、その家具が届いてから
+  expect((await picks()).filter((x) => x === 'bench' || x === 'hammock')).toEqual([])
+  await page.evaluate(() => (window as unknown as W).__lara!.setCounts({ terrace: 3 }))
+  const three = await picks()
+  expect(three).toContain('bench')
+  expect(three).not.toContain('hammock')
+  await page.evaluate(() => (window as unknown as W).__lara!.setCounts({ terrace: 5 }))
+  const five = await picks()
+  expect(five).toContain('bench')
+  expect(five).toContain('hammock')
+  expect((await state()).terrace).toBe(5)
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
+test("beach find: today's treasure lies on the sand — tap it and LaRa walks out, picks it up, and it goes in the album; one a day", async ({ page }, info) => {
+  test.setTimeout(240_000)
+  type T = { at: [number, number]; going: boolean; gone: boolean } | null
+  type W = { __lara?: { debugState(): { figure: boolean; treasure: T; area: string }; debugSetHour(h: number | null): void; debugHotspotScreenPos(h: string): { x: number; y: number } | null } }
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await stubSupabase(page)
+  // 今日のたからものは、まだ拾っていない（スタブは「拾ったこと」にしているので、最初の 1 回だけ消す。開き直したときは残す）
+  await page.addInitScript(() => { if (!sessionStorage.getItem('lara.smoke.keepTreasure')) { sessionStorage.setItem('lara.smoke.keepTreasure', '1'); localStorage.removeItem('lara.album') } })
+  const ready = async () => {
+    await page.waitForFunction(() => !!(window as unknown as W).__lara, null, { timeout: 20_000 })
+    await page.evaluate(() => (window as unknown as W).__lara!.debugSetHour(12))
+    await page.waitForFunction(() => (window as unknown as W).__lara?.debugState().figure, null, { timeout: 20_000 })
+  }
+  const state = () => page.evaluate(() => (window as unknown as W).__lara!.debugState())
+  const bubble = page.getByRole('status', { name: 'LaRa のひとこと' }).last()
+
+  await page.goto('#/')
+  await ready()
+  // 砂浜のどこかに置かれる。お店の中を見ている画面のままで見えていて、ボタンの下になっていない（指で押せる）
+  await expect.poll(async () => (await state()).treasure?.at ?? null, { timeout: 15_000 }).not.toBeNull()
+  const at = await page.evaluate(() => (window as unknown as W).__lara!.debugHotspotScreenPos('treasure'))
+  expect(at, 'the find can be tapped').not.toBeNull()
+  const vp = page.viewportSize()!
+  expect(at!.x > 22 && at!.x < vp.width - 22 && at!.y > 22 && at!.y < vp.height - 22, `on screen: ${JSON.stringify(at)}`).toBe(true)
+  expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName, [at!.x, at!.y])).toBe('CANVAS')
+  // 前の「画面に浮かぶボタン」は、3D のホームにはもう無い
+  await expect(page.getByRole('button', { name: '何か落ちてる' })).toHaveCount(0)
+  await page.screenshot({ path: `screenshots/${info.project.name}-beach-find.png` })
+  // 小さな光だけでは気づきにくいので、あいさつのあとで LaRa が 1 回だけ教えてくれる（その日はもう言わない）
+  const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  await expect(bubble).toHaveText(new RegExp(`^(${VOICE_LINES['find.hint'].flat().map(esc).join('|')})$`), { timeout: 45_000 })
+  expect(await page.evaluate(() => localStorage.getItem('lara.home.findHint'))).toBe(iso(daysAgo(0)))
+  await expect(bubble).toHaveCount(0, { timeout: 15_000 })
+
+  // タップ: LaRa がドアから出て、拾いに行く
+  await page.mouse.click(at!.x, at!.y)
+  await expect.poll(async () => (await state()).treasure?.going ?? null, { timeout: 5_000 }).toBe(true)
+  await expect.poll(async () => (await state()).area, { timeout: 15_000 }).toMatch(/going-out|outside/)
+  // 着いて、しゃがんで、拾う: アルバムに入って、LaRa がひとこと。砂浜からは消える
+  await expect(page.getByText(/を拾った！アルバムに入れたよ/)).toBeVisible({ timeout: 90_000 })
+  await expect(bubble).toBeVisible({ timeout: 5_000 })
+  await page.screenshot({ path: `screenshots/${info.project.name}-beach-found.png` })
+  const album = await page.evaluate(() => JSON.parse(localStorage.getItem('lara.album') ?? '{}') as { pickedOn?: string; treasures?: Record<string, number> })
+  expect(album.pickedOn).toBe(iso(daysAgo(0)))
+  expect(Object.values(album.treasures ?? {})).toEqual([1])
+  await expect.poll(async () => (await state()).treasure, { timeout: 5_000 }).toBeNull()
+
+  // 1 日 1 つ: 開き直しても、もう落ちていない
+  await page.reload()
+  await ready()
+  await page.waitForTimeout(2500)
+  expect((await state()).treasure).toBeNull()
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
+test('beach find: while LaRa sleeps, a tap picks it up on the spot (she is not woken)', async ({ page }) => {
+  test.setTimeout(120_000)
+  type T = { at: [number, number]; going: boolean; gone: boolean } | null
+  type W = { __lara?: { debugState(): { figure: boolean; treasure: T; area: string }; debugSetHour(h: number | null): void; debugHotspotScreenPos(h: string): { x: number; y: number } | null } }
+  await stubSupabase(page)
+  await page.addInitScript(() => { if (!sessionStorage.getItem('lara.smoke.keepTreasure')) { sessionStorage.setItem('lara.smoke.keepTreasure', '1'); localStorage.removeItem('lara.album') } })
+  await page.goto('#/')
+  await page.waitForFunction(() => !!(window as unknown as W).__lara, null, { timeout: 20_000 })
+  // 夜中の 2 時: LaRa は寝ている
+  await page.evaluate(() => (window as unknown as W).__lara!.debugSetHour(2))
+  await page.waitForFunction(() => (window as unknown as W).__lara?.debugState().figure, null, { timeout: 20_000 })
+  const state = () => page.evaluate(() => (window as unknown as W).__lara!.debugState())
+  await expect.poll(async () => (await state()).treasure?.at ?? null, { timeout: 15_000 }).not.toBeNull()
+  const at = await page.evaluate(() => (window as unknown as W).__lara!.debugHotspotScreenPos('treasure'))
+  expect(at).not.toBeNull()
+  await page.mouse.click(at!.x, at!.y)
+  await expect(page.getByText(/を拾った！アルバムに入れたよ/)).toBeVisible({ timeout: 5_000 })
+  expect((await state()).area).toBe('inside')
+  // 寝ているので、LaRa は何も言わない
+  await page.waitForTimeout(1500)
+  await expect(page.getByRole('status', { name: 'LaRa のひとこと' })).toHaveCount(0)
+  await expect.poll(async () => (await state()).treasure, { timeout: 5_000 }).toBeNull()
+})
+
+test('3D home: sound wakes on the first tap (waves, footsteps, ukulele), follows LaRa outside, and the 音 switch turns it off', async ({ page }) => {
+  test.setTimeout(180_000)
+  type D = { enabled: boolean; active: boolean; state: string; ambient: boolean; want: { outside: number; night: boolean } | null; counts: Record<string, number> }
+  type W = { __lara: { debugState(): { figure: boolean; area: string; shell: number }; debugSetHour(h: number | null): void; debugGoto(a: string | null): void; debugHotspotScreenPos(h: string): { x: number; y: number } | null }; __laraSound: { debug(): D } }
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const snd = () => page.evaluate(() => (window as unknown as W).__laraSound.debug())
+  await stubSupabase(page)
+  await page.goto('#/')
+  await page.waitForFunction(() => (window as unknown as Partial<W>).__lara?.debugState().figure, null, { timeout: 20_000 })
+  await page.evaluate(() => { const l = (window as unknown as W).__lara; l.debugSetHour(14); l.debugGoto('mailbox') })
+  // 画面に触れるまでは、音の出口を作らない（ブラウザの決まり。電池も使わない）
+  expect(await snd()).toMatchObject({ enabled: true, active: true, state: 'none', ambient: false, want: { outside: 0, night: false } })
+  // 最初のタップ（家具）で目を覚まし、そのタップの音から鳴る。お店の中では、波が遠くにかすかに
+  const clips = await page.evaluate(() => (window as unknown as W).__lara.debugHotspotScreenPos('clips'))
+  await page.mouse.click(clips!.x, clips!.y)
+  await expect.poll(async () => { const d = await snd(); return d.state === 'running' && d.ambient }, { timeout: 5_000 }).toBe(true)
+  expect((await snd()).counts.tap, 'the very first tap already makes its sound').toBe(1)
+  // LaRa がウクレレを弾いている間は、手の動きに合わせてじゃらんと鳴る
+  await page.evaluate(() => (window as unknown as W).__lara.debugGoto('ukulele'))
+  await expect.poll(async () => (await snd()).counts.strum ?? 0, { timeout: 10_000 }).toBeGreaterThanOrEqual(4)
+  // カウンターからドアまで歩かせる（数メートル。足が着くたびに 1 回 = 約 0.35 秒に 1 回鳴る）
+  await page.evaluate(() => (window as unknown as W).__lara.debugGoto('counter'))
+  await page.getByRole('button', { name: 'お店の外へ' }).click()
+  await expect.poll(async () => (await snd()).counts.click ?? 0, { timeout: 3_000 }).toBe(1)
+  // 歩けば足音、外へ出ればお店に壁と屋根がかぶさる音、波は近くに
+  await page.waitForFunction(() => { const s = (window as unknown as W).__lara.debugState(); return s.area === 'outside' && s.shell === 1 }, null, { timeout: 45_000 })
+  const out = await snd()
+  expect(out.counts.step, 'footsteps on the way to the door').toBeGreaterThan(3)
+  expect(out.counts.shell, 'the walls and roof pop up once').toBe(1)
+  expect(out.want).toEqual({ outside: 1, night: false, rain: 0 })
+  // 設定へ移ると（ホームを離れると）、波は止まり、音の出口も休む
+  await page.getByRole('link', { name: '設定', exact: true }).click()
+  await expect(page).toHaveURL(/#\/settings$/)
+  await expect.poll(async () => { const d = await snd(); return !d.active && !d.ambient && d.state === 'suspended' }, { timeout: 5_000 }).toBe(true)
+  // 「音」をオフにすると、ホームへ戻って触っても鳴らない
+  const sw = page.getByRole('switch', { name: '音', exact: true })
+  await expect(sw).toBeChecked()
+  await sw.uncheck({ force: true })   // 見えているのは上にかぶせたつまみ。ほかのスイッチのテストと同じ押し方
+  await expect(sw).not.toBeChecked()
+  await expect(page.getByText('オフ: 音は出ません')).toBeVisible()
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('lara.settings') ?? '{}').sound)).toBe(false)
+  await page.goBack()
+  await page.waitForFunction(() => (window as unknown as Partial<W>).__lara?.debugState().figure, null, { timeout: 20_000 })
+  const before = (await snd()).counts
+  await page.getByRole('button', { name: /お店の外へ|お店にもどる/ }).click()
+  await page.waitForTimeout(1500)
+  const off = await snd()
+  expect(off).toMatchObject({ enabled: false, active: true, state: 'suspended', ambient: false })
+  expect(off.counts, 'nothing new was played').toEqual(before)
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
+test('3D home: real weather — on a rainy day the lamps are on, rain falls, LaRa goes out under an umbrella, and the 天気 switch turns it off', async ({ page }, info) => {
+  test.setTimeout(180_000)
+  type S = { figure: boolean; area: string; shell: number; prop: string | null; out: { spot: string | null }; weather: { sky: string; fall: number; lamp: number; drops: number } }
+  type W = { __lara: { debugState(): S; debugSetHour(h: number | null): void; debugGoto(a: string | null): void }; __laraSound: { debug(): { want: { outside: number; night: boolean; rain?: number } | null } } }
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const state = () => page.evaluate(() => (window as unknown as W).__lara.debugState())
+  await stubSupabase(page, { weather: 'rain' })
+  await page.goto('#/')
+  await page.waitForFunction(() => (window as unknown as Partial<W>).__lara?.debugState().figure, null, { timeout: 20_000 })
+  await page.evaluate(() => { const l = (window as unknown as W).__lara; l.debugSetHour(14); l.debugGoto('mailbox') })
+  // 気象庁の「いま雨」が、お店に映る: 空がくもり、昼でも灯りがつき、雨つぶが降る。波の音に雨の音が重なる
+  await expect.poll(async () => (await state()).weather.sky, { timeout: 10_000 }).toBe('rain')
+  const wet = (await state()).weather
+  expect(wet.fall, 'how hard it rains follows the observed rainfall').toBeGreaterThan(0.5)
+  expect(wet.lamp, 'lamps are lit on a rainy day').toBeGreaterThan(0)
+  if (!(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches))) expect(wet.drops, 'rain is falling').toBeGreaterThan(300)
+  expect((await page.evaluate(() => (window as unknown as W).__laraSound.debug())).want).toMatchObject({ outside: 0, rain: wet.fall })
+  // 左上に、いまの空と気温。押すと LaRa が、いまの天気とこのあとの予報を教えてくれる
+  const chip = page.getByTestId('weather-chip')
+  await expect(chip).toHaveAttribute('data-sky', 'rain')
+  await expect(chip).toHaveText('13°')
+  await page.waitForTimeout(1200)
+  await page.screenshot({ path: `screenshots/${info.project.name}-rain-inside.png` })
+  await chip.click()
+  await expect(page.getByText('いまの宮崎は 雨、12.8℃だよ')).toBeVisible()
+  await expect(page.getByText('このあとは「くもり 夜 雨」')).toBeVisible({ timeout: 10_000 })
+  await expect(page.getByText('雨は 70% くらい。傘、あるといいよ')).toBeVisible({ timeout: 10_000 })
+  // 外へ出るときは、傘をさしていく（外では、立っていられる場所にだけ行く）
+  await page.getByRole('button', { name: 'お店の外へ' }).click()
+  await page.waitForFunction(() => { const s = (window as unknown as W).__lara.debugState(); return s.area === 'outside' && s.shell === 1 }, null, { timeout: 45_000 })
+  expect((await state()).prop, 'LaRa holds an umbrella outside').toBe('umbrella')
+  await page.waitForTimeout(2500)
+  expect(['sea', 'stroll', null]).toContain((await state()).out.spot)
+  await page.screenshot({ path: `screenshots/${info.project.name}-rain-outside.png` })
+  // 帰ってきたら、傘はたたむ
+  await page.getByRole('button', { name: 'お店にもどる' }).click()
+  await page.waitForFunction(() => { const s = (window as unknown as W).__lara.debugState(); return s.area === 'inside' && s.shell === 0 }, null, { timeout: 60_000 })
+  expect((await state()).prop).not.toBe('umbrella')
+  // 設定の「天気」をオフにすると、お店はいつもの晴れに戻る（天気のボタンも出ない）
+  await page.getByRole('link', { name: '設定', exact: true }).click()
+  const sw = page.getByRole('switch', { name: '天気', exact: true })
+  await expect(sw).toBeChecked()
+  await expect(page.getByText('出典: 気象庁ホームページ')).toBeVisible()
+  await sw.uncheck({ force: true })
+  await expect(page.getByText('オフ: お店はいつも晴れ')).toBeVisible()
+  await page.goBack()
+  await page.waitForFunction(() => (window as unknown as Partial<W>).__lara?.debugState().figure, null, { timeout: 20_000 })
+  expect((await state()).weather).toMatchObject({ sky: 'clear', fall: 0, drops: 0 })
+  await expect(page.getByTestId('weather-chip')).toHaveCount(0)
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
+test('records + weather: a day shows its sky, the calendar marks it, analysis compares rainy days, and today is saved', async ({ page }, info) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const saved: Record<string, unknown>[] = []
+  page.on('request', (r) => { if (r.method() === 'POST' && r.url().includes('/rest/v1/day_weather')) saved.push(r.postDataJSON() as Record<string, unknown>) })
+  await stubSupabase(page, { weather: 'rain' })
+  const t = iso(daysAgo(0)), y = iso(daysAgo(1))
+  const shot = (name: string) => page.screenshot({ path: `screenshots/${info.project.name}-weather-${name}.png`, fullPage: true })
+
+  // 今日: いまの空（降っているので雨）と、予報のことば
+  await page.goto(`#/menu/${t}`)
+  const line = page.getByTestId('day-weather')
+  await expect(line).toHaveAttribute('data-sky', 'rain')
+  await expect(line).toContainText('くもり 夜 雨')
+  await expect(line).toContainText('最高 13℃ ・ 最低 10℃ ・ 雨 13 mm')
+  await shot('day')
+  // 今日の天気は、記録に付けるために残す（まだ途中の値として）
+  await expect.poll(() => saved.length).toBeGreaterThan(0)
+  expect(saved[0]).toMatchObject({ day: t, place: '宮崎', sky: 'rain', summary: 'くもり 夜 雨', final: false })
+
+  // きのう: 残してある天気
+  await page.goto(`#/menu/${y}`)
+  await expect(line).toHaveText(/雨.*最高 11℃ ・ 最低 8℃ ・ 雨 24 mm/)
+  // 天気を残していない日は、何も出さない
+  await page.goto(`#/menu/${iso(daysAgo(5))}`)
+  await expect(page.getByLabel('メモ（任意）')).toBeVisible()
+  await expect(line).toHaveCount(0)
+
+  // カレンダー: その日の空が、日付の右上に小さく付く
+  await page.goto(`#/menu?m=${y.slice(0, 7)}`)
+  await expect(page.getByRole('img', { name: '雨' }).first()).toBeVisible()
+  await shot('calendar')
+
+  // 分析: 天気ごとの売れ方と、あしたの予報
+  await page.goto('#/menu/stats')
+  const card = page.getByTestId('weather-sales')
+  await expect(card.getByRole('listitem').filter({ hasText: '晴れ' })).toContainText(/36 個\s*3 日/)
+  await expect(card.getByRole('listitem').filter({ hasText: 'くもり' })).toContainText(/35 個\s*2 日/)
+  await expect(card.getByRole('listitem').filter({ hasText: '雨' })).toContainText(/30 個\s*3 日/)
+  await expect(page.getByTestId('rain-effect')).toContainText('雨の日は、降らない日の 9 割くらい')
+  await expect(card).toContainText('出典: 気象庁ホームページ')
+  const prep = page.getByTestId('prep-forecast')
+  await expect(prep).toContainText('あしたは「雨 夕方から くもり」の予報')
+  await expect(prep).toContainText('雨の日は、降らない日の 9 割くらい売れてるよ。少なめでもよさそう')
+  await prep.screenshot({ path: `screenshots/${info.project.name}-weather-prep.png` })
+  await card.screenshot({ path: `screenshots/${info.project.name}-weather-stats.png` })
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
+// ---- お知らせ（プッシュ通知）----
+/** ブラウザのお知らせのしくみを、にせものに差し替える（テストでは本物の許可も宛先も取れないので） */
+async function fakePush(page: Page, permission: 'default' | 'denied' = 'default') {
+  await page.addInitScript((perm) => {
+    const w = window as unknown as Record<string, unknown>
+    let state: string = perm
+    w.Notification = class { static get permission() { return state } static async requestPermission() { if (state === 'default') state = 'granted'; return state } }
+    w.PushManager = class {}
+    let sub: unknown = null
+    const made = {
+      endpoint: 'https://fcm.googleapis.com/fcm/send/smoke-device', options: { applicationServerKey: null as ArrayBufferLike | null },
+      toJSON: () => ({ endpoint: 'https://fcm.googleapis.com/fcm/send/smoke-device', keys: { p256dh: `B${'A'.repeat(86)}`, auth: 'A'.repeat(22) } }),
+      unsubscribe: async () => { sub = null; return true },
+    }
+    const reg = { active: {}, pushManager: { getSubscription: async () => sub, subscribe: async (o: { userVisibleOnly: boolean; applicationServerKey: Uint8Array }) => { made.options.applicationServerKey = o.applicationServerKey.buffer; w.__pushAsked = { userVisibleOnly: o.userVisibleOnly, keyBytes: o.applicationServerKey.length }; sub = made; return made } } }
+    Object.defineProperty(navigator.serviceWorker, 'getRegistration', { value: async () => reg })
+  }, permission)
+}
+/** push_subscriptions の 1 行を覚えておく、にせものの表。送られた書き込みも残す */
+async function stubPushTable(page: Page) {
+  const state: { row: Record<string, unknown> | null; writes: { method: string; body: Record<string, unknown> | null }[]; tests: unknown[] } = { row: null, writes: [], tests: [] }
+  await page.route(`https://${REF}.supabase.co/rest/v1/push_subscriptions**`, (route) => {
+    const req = route.request(), m = req.method()
+    const one = (req.headers()['accept'] ?? '').includes('object')
+    const send = (status: number, rows: unknown[]) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(one ? rows[0] ?? null : rows) })
+    if (m === 'GET') return send(200, state.row ? [state.row] : [])
+    const body = m === 'DELETE' ? null : req.postDataJSON() as Record<string, unknown>
+    state.writes.push({ method: m, body })
+    if (m === 'POST') state.row = { id: 'h1000000-0000-4000-8000-000000000001', user_id: USER_ID, morning: true, morning_time: '07:30', weekly: true, fail_count: 0, last_ok_at: null, created_at: ts(0), updated_at: ts(0), ...state.row, ...body }
+    else if (m === 'PATCH') state.row = { ...state.row, ...body }
+    else if (m === 'DELETE') { state.row = null; return route.fulfill({ status: 204, body: '' }) }
+    return send(m === 'POST' ? 201 : 200, [state.row])
+  })
+  await page.route(`https://${REF}.supabase.co/functions/v1/lara-push`, (route) => {
+    state.tests.push(route.request().postDataJSON())
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ sent: 1, failed: 0 }) })
+  })
+  return state
+}
+
+test('notify: お知らせ can be turned on for this device, tuned, tried, and turned off', async ({ page }, info) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await fakePush(page)
+  await stubSupabase(page)
+  const db = await stubPushTable(page)
+  await page.goto('#/settings')
+  const entry = page.getByRole('link', { name: /お知らせ/ })
+  await expect(entry).toContainText('オフ')
+  await entry.click()
+  await expect(page.getByRole('heading', { name: 'お知らせ' })).toBeVisible()
+  const main = page.getByRole('switch', { name: 'お知らせを受け取る' })
+  await expect(main).not.toBeChecked()
+  await expect(page.getByRole('region', { name: '知らせること' })).toHaveCount(0)
+
+  // オンにする: 許可をもらい、宛先を作り、行に残す（設定は書かない = 表の初期値）
+  await main.click({ force: true })
+  await expect(page.getByText('お知らせをオンにしたよ')).toBeVisible()
+  expect(await page.evaluate(() => (window as unknown as { __pushAsked: unknown }).__pushAsked)).toEqual({ userVisibleOnly: true, keyBytes: 65 })
+  expect(db.writes[0].method).toBe('POST')
+  expect(db.writes[0].body).toEqual({ endpoint: 'https://fcm.googleapis.com/fcm/send/smoke-device', p256dh: `B${'A'.repeat(86)}`, auth: 'A'.repeat(22), device: expect.any(String), fail_count: 0 })
+  await expect(main).toBeChecked()
+  const morning = page.getByRole('switch', { name: '朝の天気と仕込みのヒント' }), weekly = page.getByRole('switch', { name: '週のはじめの手紙' })
+  const time = page.getByRole('combobox', { name: '届く時刻' })
+  await expect(morning).toBeChecked()
+  await expect(weekly).toBeChecked()
+  await expect(time).toHaveValue('07:30')
+  await page.screenshot({ path: `screenshots/${info.project.name}-notify.png`, fullPage: true })
+
+  // 時刻と中身を変える
+  await time.selectOption('06:00')
+  await expect.poll(() => db.writes.at(-1)).toEqual({ method: 'PATCH', body: { morning_time: '06:00' } })
+  await morning.click({ force: true })
+  await expect.poll(() => db.writes.at(-1)).toEqual({ method: 'PATCH', body: { morning: false } })
+  await expect(time, 'the letter still needs a time').toBeVisible()
+  await weekly.click({ force: true })
+  await expect(time).toHaveCount(0)
+  await weekly.click({ force: true })
+
+  // ためしに送ってみる
+  await page.getByRole('button', { name: 'ためしに送ってみる' }).click()
+  await expect(page.getByText('送ったよ。すぐ届くはず')).toBeVisible()
+  expect(db.tests).toEqual([{ action: 'test', endpoint: 'https://fcm.googleapis.com/fcm/send/smoke-device' }])
+
+  // 設定の一覧にも「オン」と出る
+  await page.getByRole('button', { name: '戻る' }).click()
+  await expect(page.getByRole('link', { name: /お知らせ/ })).toContainText('オン')
+  await page.getByRole('link', { name: /お知らせ/ }).click()
+
+  // オフにする: 行を消して、宛先も手放す
+  await page.getByRole('switch', { name: 'お知らせを受け取る' }).click({ force: true })
+  await expect(page.getByText('お知らせをオフにしたよ')).toBeVisible()
+  expect(db.writes.at(-1)).toEqual({ method: 'DELETE', body: null })
+  await expect(page.getByRole('region', { name: '知らせること' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'ためしに送ってみる' })).toHaveCount(0)
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
+test('notify: logging out turns お知らせ off on this device, so the next person here does not get them', async ({ page }) => {
+  await fakePush(page)
+  await stubSupabase(page)
+  const db = await stubPushTable(page)
+  await page.goto('#/settings/notify')
+  await page.getByRole('switch', { name: 'お知らせを受け取る' }).click({ force: true })
+  await expect(page.getByText('お知らせをオンにしたよ')).toBeVisible()
+  await page.getByRole('button', { name: '戻る' }).click()
+  await page.getByRole('button', { name: 'ログアウト' }).click()
+  await page.getByRole('alertdialog', { name: 'ログアウトしますか？' }).getByRole('button', { name: 'ログアウト' }).click()
+  await expect.poll(() => db.writes.at(-1)).toEqual({ method: 'DELETE', body: null })
+  expect(db.row).toBeNull()
+})
+
+test('notify: when the phone says no, or cannot take notifications, LaRa explains instead of showing a dead switch', async ({ page }) => {
+  // 「許可しない」になっている
+  await fakePush(page, 'denied')
+  await stubSupabase(page)
+  const db = await stubPushTable(page)
+  await page.goto('#/settings/notify')
+  await expect(page.getByTestId('push-denied')).toContainText('「設定」→「通知」→「LaRa」')
+  await page.getByRole('switch', { name: 'お知らせを受け取る' }).click({ force: true })
+  await expect(page.getByText('お知らせが「許可しない」になってるみたい')).toBeVisible()
+  expect(db.writes).toEqual([])
+  await expect(page.getByRole('switch', { name: 'お知らせを受け取る' })).not.toBeChecked()
+})
+
+test('notify: on an iPhone that has not added LaRa to the home screen, it says how', async ({ page }) => {
+  await page.addInitScript(() => {
+    delete (window as unknown as Record<string, unknown>).PushManager
+    Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1' })
+  })
+  await stubSupabase(page)
+  await page.goto('#/settings/notify')
+  await expect(page.getByTestId('push-needs-install')).toContainText('ホーム画面に追加した LaRa にだけ届くよ')
+  await expect(page.getByRole('switch')).toHaveCount(0)
+  await page.getByRole('link', { name: 'ホーム画面に追加するには' }).click()
+  await expect(page.getByRole('heading', { name: 'ホーム画面に追加するには' })).toBeVisible()
 })
 
 test('3D home: LaRa wears each princess dress when it is fixed in settings', async ({ page }, info) => {
@@ -814,7 +1456,7 @@ type FriendW = { __lara?: { debugState(): { figure: boolean; friend: { kind: str
 const friendState = (page: Page) => page.evaluate(() => (window as unknown as FriendW).__lara?.debugState().friend ?? null)
 
 test('friends: LuRu visits, surprises LaRa, talks in 宮崎弁 and goes home', async ({ page }, info) => {
-  // 描画の遅いテスト環境では歩くのもゆっくりになる（1 フレームの進みに上限がある）ので、長めに待つ
+  // LuRu が玄関から LaRa のそばまで歩いて、遊んで、帰るまでを見る。描画の遅いテスト環境でも足りるよう、長めに待つ
   test.setTimeout(240_000)
   await stubSupabase(page)
   await page.goto('#/')
@@ -1207,7 +1849,8 @@ test('atomic: setting the main version is one RPC call, and a reorder sends the 
 test('atomic: when the DB functions are not there yet, saving falls back to the old writes', async ({ page }) => {
   await stubSupabase(page, { noRpc: true })
   const posts: string[] = []
-  page.on('request', (r) => { if (r.method() === 'POST' && r.url().includes('/rest/v1/')) posts.push(r.url().replace(/^.*\/rest\/v1\//, '').replace(/\?.*$/, '')) })
+  // 天気の書き込み（day_weather）は記録の保存とは別なので、数えない
+  page.on('request', (r) => { if (r.method() === 'POST' && r.url().includes('/rest/v1/') && !r.url().includes('/rest/v1/day_weather')) posts.push(r.url().replace(/^.*\/rest\/v1\//, '').replace(/\?.*$/, '')) })
   await page.goto(`#/menu/${iso(daysAgo(0))}`)
   await page.getByRole('button', { name: 'エッグサラダ' }).click()
   await page.getByRole('button', { name: '記録する' }).click()
@@ -1427,6 +2070,8 @@ test('stage1: a menu dish has a price, and analysis shows sales, weekdays and to
   await page.getByRole('button', { name: '保存する' }).click()
   await expect.poll(() => patches.length).toBe(1)
   expect(patches[0]).toMatchObject({ price: 650 })
+  // 保存すると、そのレシピのページへ移る。移り終わるのを待ってから次へ（遅い環境で、あとの移動を追い越して戻されないように）
+  await expect(page).toHaveURL(/#\/recipes\/[0-9a-f-]+$/)
   // 「お手本」では価格の欄は出ない
   await page.goto('#/recipes/d1000000-0000-4000-8000-000000000003/edit')
   await expect(page.getByLabel('価格（税込・円）')).toHaveCount(0)
@@ -2176,6 +2821,162 @@ test('genres: まとめて動かす works for recipes too, and やめる leaves 
   await expect.poll(() => patches.length).toBe(1)
   expect(patches[0].body).toEqual({ genre_id: G.coffee })
   await expect(page.getByText('1 品を ☕ コーヒー に入れたよ')).toBeVisible()
+})
+
+// ---- LaRa Club（お店側）: 会員証を読んで、来店のスタンプを押す ----
+/** QR のマス目（1 行 = '0101…'）。会員証と同じ作り方（誤り訂正 M） */
+function qrRows(text: string): string[] {
+  const qr = qrcode(0, 'M')
+  qr.addData(text)
+  qr.make()
+  const n = qr.getModuleCount()
+  return Array.from({ length: n }, (_, r) => Array.from({ length: n }, (_, c) => (qr.isDark(r, c) ? '1' : '0')).join(''))
+}
+/** カメラのかわり: QR を描いたキャンバスを、カメラの映像として渡す。window.__showQr で映すものを変えられる */
+async function fakeCamera(page: Page, text: string) {
+  await page.addInitScript((rows: string[]) => {
+    let current = rows
+    const canvas = document.createElement('canvas')
+    canvas.width = 640; canvas.height = 480
+    const ctx = canvas.getContext('2d')!
+    let tick = 0
+    const draw = () => {
+      ctx.fillStyle = '#f4f4f4'; ctx.fillRect(0, 0, 640, 480)
+      const n = current.length, px = Math.floor(300 / (n + 8)), side = (n + 8) * px, x0 = (640 - side) / 2, y0 = (480 - side) / 2
+      ctx.fillStyle = '#fff'; ctx.fillRect(x0, y0, side, side)
+      ctx.fillStyle = '#000'
+      current.forEach((row, r) => [...row].forEach((ch, c) => { if (ch === '1') ctx.fillRect(x0 + (c + 4) * px, y0 + (r + 4) * px, px, px) }))
+      // 1 こまごとにどこか 1 点を変える（映像が止まっているとみなされないように）
+      ctx.fillStyle = tick++ % 2 ? '#f4f4f4' : '#f0f0f0'; ctx.fillRect(0, 0, 2, 2)
+    }
+    draw()
+    setInterval(draw, 100)
+    ;(window as unknown as { __showQr: (r: string[]) => void }).__showQr = (r) => { current = r }
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => canvas.captureStream(10) } })
+  }, qrRows(text))
+}
+const showQr = (page: Page, text: string) => page.evaluate((rows) => (window as unknown as { __showQr: (r: string[]) => void }).__showQr(rows), qrRows(text))
+
+test('club scan: typing the numbers from a member card stamps it, once a day', async ({ page }, info) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const calls: unknown[] = []
+  const stamped = new Set<number>()
+  let stamps = 2
+  await stubSupabase(page, { rpc: { club_checkin: (a) => {
+    calls.push(a)
+    const { p_member_no: no, p_code: code } = a as { p_member_no: number; p_code: string }
+    if (no !== 1001) return { ok: false, reason: 'no_member' }
+    if (code !== '123456') return { ok: false, reason: 'expired' }
+    const already = stamped.has(no)
+    if (!already) { stamped.add(no); stamps++ }
+    return { ok: true, already, member_no: no, name: 'はな', stamps }
+  } } })
+  await page.goto('#/settings')
+  await page.getByRole('link', { name: '会員証を読む' }).click()
+  await expect(page.getByRole('heading', { name: '会員証を読む' })).toBeVisible()
+  // カメラが無い端末（このテストの環境）: わけを話して、数字でも押せると言う
+  await expect(page.getByTestId('scan-camera-note')).toHaveText('この端末では、カメラが見つからなかったよ。')
+  await expect(page.getByTestId('scan-says')).toHaveText('カメラが使えないみたい。下に数字を入れても押せるよ。')
+  await expect(page.getByTestId('scan-today')).toHaveText('今日スタンプを押した人: 2 人')
+  const result = page.getByTestId('scan-result')
+  const press = page.getByRole('button', { name: 'スタンプを押す' })
+
+  // 何も入れずに押す: データベースには聞かず、何を入れるかを言う
+  await press.click()
+  await expect(result).toHaveAttribute('data-kind', 'bad_code')
+  await expect(result).toContainText('会員番号と 6 けたの数字を入れてね')
+  expect(calls).toEqual([])
+  await result.getByRole('button', { name: 'もう一度読む' }).click()
+  await expect(result).toHaveCount(0)
+
+  // 会員証の数字（1001-123 456）を入れて押す
+  await page.getByLabel('会員番号').fill('1001')
+  await page.getByLabel('6 けたの数字').fill('123 456')
+  await press.click()
+  await expect(result).toHaveAttribute('data-kind', 'stamped')
+  await expect(result).toContainText('はな さんに、スタンプを押したよ')
+  await expect(result).toContainText('これで 3 個だよ。')
+  expect(calls).toEqual([{ p_member_no: 1001, p_code: '123456' }])
+  await expect(page.getByLabel('会員番号')).toHaveValue('')
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-scan-stamped.png`, fullPage: true })
+  await result.getByRole('button', { name: 'つぎの人を読む' }).click()
+  await expect(result).toHaveCount(0)
+
+  // 同じ日にもう一度: 押さずに、もう押してあると言う
+  await page.getByLabel('会員番号').fill('1001')
+  await page.getByLabel('6 けたの数字').fill('123456')
+  await press.click()
+  await expect(result).toHaveAttribute('data-kind', 'already')
+  await expect(result).toContainText('はな さんは、今日はもう押してあるよ')
+  await expect(result).toContainText('いま 3 個だよ。')
+  await result.getByRole('button', { name: 'つぎの人を読む' }).click()
+
+  // 古い数字・知らない会員番号
+  await page.getByLabel('6 けたの数字').fill('000000')
+  await press.click()
+  await expect(result).toHaveAttribute('data-kind', 'expired')
+  await expect(result).toContainText('30 秒ごとに変わるよ')
+  await result.getByRole('button', { name: 'もう一度読む' }).click()
+  await page.getByLabel('会員番号').fill('9999')
+  await press.click()
+  await expect(result).toHaveAttribute('data-kind', 'no_member')
+  await expect(result).toContainText('この会員番号は見つからなかったよ')
+  expect(calls).toHaveLength(4)
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
+test('club scan: before the database is ready, it says so instead of pretending to stamp', async ({ page }) => {
+  await stubSupabase(page, { noRpc: true })
+  await page.goto('#/settings/club')
+  await page.getByLabel('会員番号').fill('1001')
+  await page.getByLabel('6 けたの数字').fill('123456')
+  await page.getByRole('button', { name: 'スタンプを押す' }).click()
+  await expect(page.getByTestId('scan-result')).toHaveAttribute('data-kind', 'not_ready')
+  await expect(page.getByTestId('scan-result')).toContainText('まだ準備中だよ')
+})
+
+test('club scan: the camera reads a member card, and does not stamp the same card twice', async ({ page }, info) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const calls: { p_member_no: number; p_code: string }[] = []
+  await fakeCamera(page, 'LARACLUB:1001:654321')
+  await stubSupabase(page, { rpc: { club_checkin: (a) => {
+    const args = a as { p_member_no: number; p_code: string }
+    calls.push(args)
+    return { ok: true, already: false, member_no: args.p_member_no, name: args.p_member_no === 1001 ? 'はな' : '', stamps: args.p_member_no === 1001 ? 10 : 1 }
+  } } })
+  await page.goto('#/settings/club')
+  const result = page.getByTestId('scan-result')
+  // 映った会員証を読んで、そのまま押す（何も押さなくていい）
+  await expect(result).toHaveAttribute('data-kind', 'stamped', { timeout: 20_000 })
+  await expect(result).toContainText('はな さんに、スタンプを押したよ')
+  await expect(result).toContainText('これで 10 個。カードがいっぱいになったよ！')
+  expect(calls).toEqual([{ p_member_no: 1001, p_code: '654321' }])
+  await expect(page.getByTestId('scan-stage')).toHaveAttribute('data-camera', 'on')
+
+  // 同じ会員証が映ったまま「つぎの人を読む」: もう一度は押さない
+  await result.getByRole('button', { name: 'つぎの人を読む' }).click()
+  await expect(page.getByTestId('scan-says')).toHaveText('お客さんの会員証の QR を、カメラに映してね。')
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-scan-camera.png` })
+  await page.waitForTimeout(1500)
+  await expect(result).toHaveCount(0)
+  expect(calls).toHaveLength(1)
+
+  // 会員証ではない QR（お店のメニューの QR など）: 押さずに、ちがうと言う
+  await showQr(page, 'https://example.com/menu')
+  await expect(result).toHaveAttribute('data-kind', 'not_card', { timeout: 20_000 })
+  expect(calls).toHaveLength(1)
+
+  // つぎのお客さん（呼び名を入れていない人は、会員番号で呼ぶ）
+  await showQr(page, 'LARACLUB:1002:111111')
+  // 映像が入れ替わるのを待ってから（前の QR のこまが残っている間に押すと、また「ちがう」になる）
+  await page.waitForTimeout(800)
+  await result.getByRole('button', { name: 'もう一度読む' }).click()
+  await expect(result).toHaveAttribute('data-kind', 'stamped', { timeout: 20_000 })
+  await expect(result).toContainText('No. 1002 の会員さんに、スタンプを押したよ')
+  expect(calls).toEqual([{ p_member_no: 1001, p_code: '654321' }, { p_member_no: 1002, p_code: '111111' }])
+  expect(errors, errors.join('\n')).toEqual([])
 })
 
 test('back: ← goes to the parent page, not the previous one, even after hopping between a recipe and its clip', async ({ page }) => {

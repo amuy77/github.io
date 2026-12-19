@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { getSupabase, isSupabaseConfigured } from '@/lib/supabase/client'
 import { qk } from '@/lib/supabase/queryKeys'
 import { addDays, today } from '@/lib/dates'
+import { GARDEN_PLANTED } from './garden'
 
 export interface HomeCounts { clips: number; recipes: number; menuLogs: number; inbox: number; drafts: number; pendingJobs: number }
 
@@ -33,6 +34,20 @@ export function computeStreak(days: string[], base = today()): number {
   let n = 0
   while (d && set.has(d)) { n++; d = addDays(d, -1) }
   return n
+}
+
+/** 花壇を植えた日からの、記録した日の数（この数で花壇が育つ。garden.ts）。まだ読めていない間は undefined */
+export function useGardenDays() {
+  return useQuery({
+    queryKey: qk.activityDays(GARDEN_PLANTED),
+    queryFn: async () => {
+      const { data, error } = await getSupabase().rpc('activity_days', { since: GARDEN_PLANTED })
+      if (error) throw error
+      return (data ?? []) as string[]
+    },
+    enabled: isSupabaseConfigured,
+    select: (days) => days.length,
+  })
 }
 
 export function useStreak() {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { genreShares, grossProfit, lastWeekCompare, notServedRecently, prepForecast, recipeFrequency, salesSummary, soldOn, weekdayAverages } from './aggregate'
+import { genreShares, grossProfit, lastWeekCompare, notServedRecently, prepForecast, recipeFrequency, salesSummary, soldOn, rainEffect, weatherAverages, weekdayAverages } from './aggregate'
 import type { MenuLogWithItems } from './api'
 import type { GenreRow, RecipeRow } from '@/lib/supabase/database.types'
 import { addDays, today } from '@/lib/dates'
@@ -90,6 +90,20 @@ describe('sales and forecasts', () => {
     const w = weekdayAverages([log('2026-09-28', [['a', 4], ['b', 2]]), log('2026-10-05', [['a', 2]]), log('2026-09-29', [['a', null]])])
     expect(w[0]).toEqual({ day: '月', days: 2, avgSold: 4 })
     expect(w[1].avgSold).toBeNull()
+  })
+  it('weatherAverages averages sold per day by sky, only for days with both a sold count and weather', () => {
+    const sky: Record<string, 'clear' | 'cloudy' | 'rain' | 'snow'> = { '2026-09-28': 'clear', '2026-09-29': 'rain', '2026-09-30': 'clear', '2026-10-01': 'rain' }
+    const logs = [log('2026-09-28', [['a', 10]]), log('2026-09-29', [['a', 4], ['b', 2]]), log('2026-09-30', [['a', 20]]), log('2026-10-01', [['a', null]]), log('2026-10-02', [['a', 9]])]
+    // 10-01 は売数なし、10-02 は天気なし → どちらも数えない
+    expect(weatherAverages(logs, (d) => sky[d])).toEqual([{ sky: 'clear', days: 2, avgSold: 15 }, { sky: 'rain', days: 1, avgSold: 6 }])
+    expect(weatherAverages([], () => 'clear')).toEqual([])
+  })
+  it('rainEffect compares wet days with dry days only once both have enough days', () => {
+    expect(rainEffect([{ sky: 'clear', days: 5, avgSold: 20 }, { sky: 'rain', days: 2, avgSold: 10 }])).toBeNull()
+    const e = rainEffect([{ sky: 'clear', days: 4, avgSold: 22 }, { sky: 'cloudy', days: 2, avgSold: 16 }, { sky: 'rain', days: 2, avgSold: 12 }, { sky: 'snow', days: 1, avgSold: 6 }])
+    // 降らない日: (22×4 + 16×2) / 6 = 20、降る日: (12×2 + 6) / 3 = 10
+    expect(e).toEqual({ ratio: 0.5, wetDays: 3, dryDays: 6 })
+    expect(rainEffect([{ sky: 'clear', days: 3, avgSold: 0 }, { sky: 'rain', days: 3, avgSold: 0 }])).toBeNull()
   })
   it('prepForecast uses the same weekday and puts versions of a dish together', () => {
     const rs = [priced('v1', 900), priced('v2', 900, { family_id: 'v1', is_main: true, title: 'BLT' } as Partial<RecipeRow>), priced('egg', 500)]

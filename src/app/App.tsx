@@ -32,6 +32,8 @@ const SettingsRulesPage = page(subPages, 'SettingsRulesPage')
 const SettingsGenresPage = page(subPages, 'SettingsGenresPage')
 const SettingsPricesPage = page(subPages, 'SettingsPricesPage')
 const SettingsInstallPage = page(subPages, 'SettingsInstallPage')
+const SettingsNotifyPage = page(() => import('@/features/push/NotifyPage'), 'SettingsNotifyPage')
+const ClubScanPage = page(() => import('@/features/club/ScanPage'), 'ClubScanPage')
 const DevUiPage = page(() => import('@/features/dev/DevUiPage'), 'DevUiPage')
 
 function Loading() {
@@ -70,6 +72,8 @@ export function App() {
             <Route path={paths.settingsGenres} element={<SettingsGenresPage />} />
             <Route path={paths.settingsPrices} element={<SettingsPricesPage />} />
             <Route path={paths.settingsInstall} element={<SettingsInstallPage />} />
+            <Route path={paths.settingsNotify} element={<SettingsNotifyPage />} />
+            <Route path={paths.settingsClub} element={<ClubScanPage />} />
             {import.meta.env.DEV && <Route path={paths.devUi} element={<DevUiPage />} />}
             <Route path="*" element={<Navigate to={paths.home} replace />} />
           </Route>

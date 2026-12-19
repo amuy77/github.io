@@ -21,6 +21,7 @@ import { celebrate } from '@/features/game/celebrate'
 import { markRecorded } from '@/features/game/justRecorded'
 import { useDeleteMenuLog, useMenuLog, useMenuLogs, useSaveMenuLog } from './hooks'
 import { familyKey, representativeOf, versionName } from '@/features/recipes/family'
+import { DayWeatherLine } from '@/features/weather/DayWeather'
 import { cx } from '@/lib/cx'
 
 export function MenuDayPage() {
@@ -118,6 +119,7 @@ function DayEditor({ date, initial }: { date: string; initial: ReturnType<typeof
         </>} />
       {discardDialog}
       <div className="flex flex-col gap-4">
+        <DayWeatherLine date={date} />
         {!initial && prevLog && items.size === 0 && (
           <Button variant="secondary" full icon={<IconCheck size={18} />} onClick={copyPrev}>{formatMD(prevLog.log_date)} と同じにする（{prevLog.menu_log_items.length} 品）</Button>
         )}
