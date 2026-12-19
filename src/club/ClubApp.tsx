@@ -7,8 +7,12 @@ import { UpdateToast } from '@/app/UpdateToast'
 import { finishLineLogin, type LineReturn } from './line'
 import { WelcomePage } from './WelcomePage'
 import { CardPage } from './CardPage'
+import { WorldUnavailable } from './WorldNote'
+import { ErrorBoundary } from '@/app/ErrorBoundary'
 
 const ClubSettingsPage = lazy(() => import('./ClubSettingsPage').then((m) => ({ default: m.ClubSettingsPage })))
+// 3D のお店は大きいので、開いたときに読み込む（会員証を先に出す）
+const WorldPage = lazy(() => import('./WorldPage'))
 
 /** LINE のログイン画面から戻ってきたところか（URL に code か error が付いている） */
 const cameBack = () => /[?&](code|error)=/.test(window.location.search)
@@ -18,7 +22,7 @@ function Loading() {
 }
 
 /**
- * LaRa Club（お客さん用アプリ）。ログイン前は「ようこそ」、ログイン後は会員証。
+ * LaRa Club（お客さん用アプリ）。ログイン前は「ようこそ」、ログイン後は会員証。会員証から「LaRa のお店」（3D の世界）へ行ける。
  * お店側のアプリとは入口もログインの置き場所も別（src/lib/supabase/client.ts）。データベースでは別の役割（club_member）で入る
  */
 export function ClubApp() {
@@ -50,6 +54,8 @@ export function ClubApp() {
           <Routes>
             <Route index element={<CardPage />} />
             <Route path="/settings" element={<ClubSettingsPage />} />
+            {/* 読み込めなかったとき（圏外など）は、わけと会員証への出口を出す */}
+            <Route path="/world" element={<ErrorBoundary fallback={<WorldUnavailable />}><WorldPage /></ErrorBoundary>} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>

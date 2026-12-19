@@ -8,6 +8,7 @@ import { useNavigate } from 'react-router'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { ShopScene, skyColor, type FriendEvent, type Hotspot, type ShopArea, type ShopWeather } from './shopScene'
 import { eventLine, greetLine, monologue, tapLine, weatherReport, type Say, type VoiceCtx } from './laraVoice'
+import { bubbleLines } from './bubbleLines'
 import { paths } from '@/app/routes'
 import { IconHome, IconPalm, IconX } from '@/components/ui/icons'
 import { dayPart, formatMD, today } from '@/lib/dates'
@@ -434,7 +435,8 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
           <motion.div key={bubble.text + bubble.x} initial={{ opacity: 0, y: 6, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0 }}
             className="pointer-events-none absolute w-max -translate-x-1/2 -translate-y-full rounded-card border border-line bg-paper px-3 py-2 text-[13px] font-bold shadow-card"
             style={{ left: bubble.x, top: bubble.y - 8, maxWidth: BUBBLE_MAX }}>
-            {bubble.text}
+            {/* 長いセリフは、句読点のところで 2 行に分ける（1 文字だけが 2 行目に落ちないように） */}
+            {bubbleLines(bubble.text).map((line, i) => <span key={i} className="block">{line}</span>)}
           </motion.div>
         )}
       </AnimatePresence>

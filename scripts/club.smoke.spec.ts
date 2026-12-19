@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { createHmac } from 'node:crypto'
 import jsQR from 'jsqr'
+import { VOICE_LINES } from '../src/features/home/shop3d/voiceLines'
 
 // LaRa Club（お客さん用アプリ・/github.io/club/）のスモーク。
 // 前提: `npm run build && npm run build:club` を、VITE_SUPABASE_URL=https://lara-smoke.supabase.co と VITE_LINE_CHANNEL_ID=1234567890 を付けて済ませてある。
@@ -95,6 +96,33 @@ async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[];
   })
   return db
 }
+
+/** 天気（気象庁）は外に取りに行かず、決まった空を返す（晴れ・15.2℃。予報は無し） */
+async function stubWeather(page: Page) {
+  const day = jstDay(0)
+  await page.route('https://www.jma.go.jp/bosai/**', (route) => {
+    const p = new URL(route.request().url()).pathname
+    const headers = { 'access-control-allow-origin': '*' }
+    if (p.endsWith('/latest_time.txt')) return route.fulfill({ status: 200, contentType: 'text/plain', headers, body: `${day}T12:00:00+09:00` })
+    if (p.includes('/amedas/data/point/')) return route.fulfill({ status: 200, contentType: 'application/json', headers, body: JSON.stringify({ [`${day.replace(/-/g, '')}120000`]: { maxTemp: [16.8, 0], minTemp: [5.2, 0], precipitation24h: [0, 0], temp: [15.2, 0], wind: [2.1, 0], precipitation10m: [0, 0], precipitation1h: [0, 0], sun10m: [10, 0], sun1h: [1, 0], weather: [0, 0] } }) })
+    return route.fulfill({ status: 404, headers, body: '' })
+  })
+}
+
+/** 「LaRa のお店」（3D の世界）の、確認用の窓口 */
+type World = { __lara?: {
+  debugState(): { figure: boolean; counts: { books: number; cards: number; leaves: number; decor: number; chalk: number; inbox: number }; decor: number; area: string; shell: number }
+  debugSetHour(h: number | null): void
+  debugHotspotScreenPos(h: string): { x: number; y: number } | null
+  debugLoseContext(): void
+} }
+/** 3D のお店が出るまで待つ。夜に走ると LaRa は寝ているので、昼の 12 時にしておく（あいさつの前に） */
+async function worldReady(page: Page) {
+  await page.waitForFunction(() => !!(window as unknown as World).__lara, null, { timeout: 20_000 })
+  await page.evaluate(() => (window as unknown as World).__lara!.debugSetHour(12))
+  await page.waitForFunction(() => (window as unknown as World).__lara?.debugState().figure, null, { timeout: 20_000 })
+}
+const oneOf = (key: string) => new RegExp(`^(${VOICE_LINES[key].map((l) => l.join('')).join('|')})$`)
 
 /** LINE のログイン画面（作りもの）。行き先の URL を見るだけ */
 async function stubLine(page: Page) {
@@ -281,6 +309,129 @@ test('club: leaving asks first, deletes the account on the server, and goes back
   expect(db.member).toBeNull()
   expect(await page.evaluate(() => localStorage.getItem('lara-club-auth'))).toBeNull()
   expect(db.strays).toEqual([])
+})
+
+test("club world: LaRa's shop is one tap below the card; she greets the customer by name, and furniture never opens the shop's pages", async ({ page }, info) => {
+  const db = await stubClub(page, { days: [jstDay(9), jstDay(5), jstDay(2)] })
+  await stubWeather(page)
+  await page.goto(CLUB)
+  // 会員証が先（QR は開いたままの位置で全部見える）。お店への入口は、会員証とスタンプの間
+  await expect(page.getByRole('img', { name: '会員証の QR コード' })).toBeInViewport({ ratio: 1 })
+  const link = page.getByTestId('club-world-link')
+  await expect(link).toContainText('LaRa のお店をのぞく')
+  const [card, entry, stamps] = await Promise.all([page.getByRole('region', { name: '会員証' }).boundingBox(), link.boundingBox(), page.getByRole('region', { name: 'スタンプ' }).boundingBox()])
+  expect(card!.y + card!.height).toBeLessThanOrEqual(entry!.y)
+  expect(entry!.y + entry!.height).toBeLessThanOrEqual(stamps!.y)
+  expect(entry!.height).toBeGreaterThanOrEqual(44)
+  await link.click()
+  await worldReady(page)
+  await expect(page).toHaveURL(/#\/world$/)
+  // スタンプ 3 個ぶんのにぎやかさ: 葉は 6 枚、飾りは 1 つ。郵便受けのしるし（お店の人向け）は出さない
+  const st = await page.evaluate(() => (window as unknown as World).__lara!.debugState())
+  expect(st.counts).toMatchObject({ leaves: 6, decor: 1, inbox: 0 })
+  expect(st.decor).toBe(1)
+  // 開いたときのあいさつは、呼び名で
+  const bubble = page.getByRole('status', { name: 'LaRa のひとこと' })
+  await expect(bubble).toContainText('はなさん', { timeout: 15_000 })
+  await expect(bubble).toHaveText(new RegExp(`^(${VOICE_LINES['guest.greet'].map((l) => l.join('').replaceAll('{you}', 'はなさん')).join('|')})$`))
+  await expect(bubble).toHaveCount(0, { timeout: 15_000 })
+  // 押すところは 44px 以上。いまの宮崎の空を押すと、LaRa が天気を教えてくれる
+  for (const b of [page.getByRole('link', { name: '会員証にもどる' }), page.getByTestId('world-sound'), page.getByRole('button', { name: 'お店の外へ' }), page.getByTestId('weather-chip')]) {
+    const box = await b.boundingBox()
+    expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(44)
+  }
+  await page.getByTestId('weather-chip').click()
+  await expect(bubble).toHaveText('いまの宮崎は 晴れ、15.2℃だよ')
+  await expect(bubble).toHaveCount(0, { timeout: 15_000 })
+  // 家具をタップ: ページは開かない。LaRa がその家具のことをひとこと言う
+  for (const place of ['recipes', 'inbox'] as const) {
+    const pos = await page.evaluate((h) => (window as unknown as World).__lara!.debugHotspotScreenPos(h), place)
+    await page.mouse.click(pos!.x, pos!.y)
+    // 前の吹き出しが消えきる前に次のが出るので、いちばん新しいのを見る
+    await expect(bubble.last()).toHaveText(oneOf(`guest.tap.${place}`))
+    await expect(page).toHaveURL(/#\/world$/)
+  }
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-world.png` })
+  // 会員証へ戻る。3D は片づける
+  await page.getByRole('link', { name: '会員証にもどる' }).click()
+  await expect(page.getByTestId('club-name')).toHaveText('はな さん')
+  expect(await page.evaluate(() => '__lara' in window)).toBe(false)
+  expect(db.strays).toEqual([])
+  // お店の画面は、圏外でも開けるようにしまってある
+  expect(await (await page.request.get(`${CLUB}sw.js`)).text()).toMatch(/assets\/WorldPage-[\w-]+\.js/)
+})
+
+test('club world: she walks outside on the button, and the sound can be switched off right there', async ({ page }, info) => {
+  const db = await stubClub(page)
+  await stubWeather(page)
+  // 「LaRa のお店」を直接開いても出る（ログインしていれば）
+  await page.goto(`${CLUB}#/world`)
+  await worldReady(page)
+  // 音: その場で消せて、また出せる（設定として覚える）
+  const snd = page.getByTestId('world-sound')
+  await expect(snd).toHaveAccessibleName('音を消す')
+  await snd.click()
+  await expect(snd).toHaveAccessibleName('音を出す')
+  await expect(snd).toHaveAttribute('aria-pressed', 'false')
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('lara.settings') ?? '{}').sound)).toBe(false)
+  await snd.click()
+  await expect(snd).toHaveAccessibleName('音を消す')
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('lara.settings') ?? '{}').sound)).toBe(true)
+  // お店の外へ: LaRa が玄関から出て、壁と屋根が消える。ボタンは「おみせ」に変わる
+  await page.getByRole('button', { name: 'お店の外へ' }).click()
+  await page.waitForFunction(() => { const s = (window as unknown as World).__lara!.debugState(); return s.area === 'outside' && s.shell === 1 }, null, { timeout: 45_000 })
+  await expect(page.getByRole('button', { name: 'お店にもどる' })).toBeVisible()
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-world-outside.png` })
+  expect(db.strays).toEqual([])
+})
+
+test('club world: when the picture stops, LaRa says so, and it can be opened again or left for the card', async ({ page }) => {
+  await stubClub(page)
+  await stubWeather(page)
+  await page.goto(`${CLUB}#/world`)
+  await worldReady(page)
+  await page.evaluate(() => (window as unknown as World).__lara!.debugLoseContext())
+  const note = page.getByTestId('world-note')
+  await expect(note).toContainText('お店の絵が止まっちゃった。もう一度ひらいてみてね。', { timeout: 15_000 })
+  await expect(page.getByRole('button', { name: '会員証にもどる' })).toBeVisible()
+  await page.getByRole('button', { name: 'もう一度ひらく' }).click()
+  await worldReady(page)
+  await expect(note).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'お店の外へ' })).toBeVisible()
+})
+
+test('club world: on a phone that cannot draw 3D, the card shows no way in, and the address says why', async ({ page }) => {
+  await stubClub(page)
+  // 3D（WebGL）だけ使えない端末のふり。紙ふぶきなどの 2D の絵は使える
+  await page.addInitScript(() => {
+    const real = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...rest: unknown[]) {
+      return /webgl/.test(kind) ? null : (real as (...a: unknown[]) => unknown).call(this, kind, ...rest)
+    } as typeof real
+  })
+  await page.goto(CLUB)
+  await expect(page.getByTestId('club-name')).toHaveText('はな さん')
+  await expect(page.getByTestId('club-world-link')).toHaveCount(0)
+  await page.goto(`${CLUB}#/world`)
+  await expect(page.getByTestId('world-note')).toContainText('この端末では、お店の絵を出せないみたい。ごめんね。')
+  await page.getByRole('button', { name: '会員証にもどる' }).click()
+  await expect(page.getByTestId('club-name')).toHaveText('はな さん')
+})
+
+test.describe('club world, before it has been saved for offline', () => {
+  // サービスワーカーがしまう前（はじめて開いてすぐ・プライベートブラウズ）に、圏外でお店を開こうとしたとき
+  test.use({ serviceWorkers: 'block' })
+  test('club world: if the shop cannot be loaded, LaRa says why and the card is one tap away', async ({ page }) => {
+    await stubClub(page)
+    await page.route('**/assets/WorldPage-*.js', (route) => route.abort())
+    await page.goto(CLUB)
+    await page.getByTestId('club-world-link').click()
+    await expect(page.getByTestId('world-note')).toContainText('いまは、お店をひらけないみたい。電波のいいところで、もう一度ためしてね。')
+    await expect(page.getByRole('button', { name: 'もう一度ためす' })).toBeVisible()
+    await page.getByRole('button', { name: '会員証にもどる' }).click()
+    await expect(page.getByTestId('club-name')).toHaveText('はな さん')
+    await expect(page.getByRole('img', { name: '会員証の QR コード' })).toBeVisible()
+  })
 })
 
 test('club: the shop app and the customer app keep to their own pages', async ({ page }) => {

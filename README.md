@@ -9,7 +9,7 @@
 
 公開 URL: https://amuy77.github.io/github.io/
 
-お客さん用の会員証アプリ **LaRa Club**（同じリポジトリから別アプリとして作る。LINE でログイン・来店スタンプ）: https://amuy77.github.io/github.io/club/ — 本番の準備が済むまでは「もうすぐ」とだけ出る（`docs/customer-app-plan.md`）
+お客さん用の会員証アプリ **LaRa Club**（同じリポジトリから別アプリとして作る。LINE でログイン・来店スタンプ・LaRa のいる 3D のお店）: https://amuy77.github.io/github.io/club/ — 本番の準備が済むまでは「もうすぐ」とだけ出る（`docs/customer-app-plan.md`）
 
 ## 開発
 
@@ -43,7 +43,7 @@ CI（`.github/workflows/deploy.yml`）は push のたびに typecheck・lint・�
 
 - `src/` — Vite + React 19 + TypeScript + Tailwind v4。`features/` に機能ごと、`components/ui/` に共通部品
 - `src/features/home/shop3d/` — three.js のお店ジオラマ（`shopScene.ts` が絵と動き、`shopLayout.ts` が通り道・行動・時間割のデータ、`laraFigure.ts` が LaRa / LuRu の体、`outside.ts` がお店の外、`renderBudget.ts` が描く細かさと 1 コマの時間の決めごと）
-- `src/club/` — お客さん用アプリ LaRa Club（入口 `main.tsx`・ようこそ・会員証・設定）。`src/features/club/` — お店側の「会員証を読む」。`supabase/functions/club-auth` — LINE ログインの受け口。`supabase/tests/` — データベースの権限のテスト
+- `src/club/` — お客さん用アプリ LaRa Club（入口 `main.tsx`・ようこそ・会員証・設定・「LaRa のお店」= お店側と共通の 3D の世界 `WorldPage.tsx`）。`src/features/club/` — お店側の「会員証を読む」。`supabase/functions/club-auth` — LINE ログインの受け口。`supabase/tests/` — データベースの権限のテスト
 - `supabase/migrations/` — DB スキーマ（RLS 込み）。`supabase/functions/link-preview` — URL プレビュー取得
 - `src/features/planner/` — 兄弟アプリ Planner（予定・ToDo、https://planner-mu-lovat.vercel.app）との連携。ログイン中のアクセストークンで Planner の `GET /api/v1/agenda?date=` を読み、ホームのひとこと・案内カードと「今日の予定は？」の返事に使う（同じ Supabase・同じアカウントなので本人の分だけ読める。Planner 側は CORS で `https://amuy77.github.io` だけ許可）。届かないときは何も出さない
 - `src/characters/` — キャラの名簿（LaRa と、幼なじみの LuRu）。友達は `role: 'friend'` で、設定の「LaRa の友達」に並び、昼間（10〜20 時）にホームの 3D のお店へ遊びに来る（LaRa を「わっ！」と驚かせて、しばらく遊んで帰る。セリフは `luru/lines.ts`、宮崎弁）。3D の体は `laraFigure.ts` の `FigureKind`（体・仕草は共通で、頭・顔・しっぽだけ変える）。LuRu の透過画像は `node scripts/luru-cutout.mjs` で `public/brand/luru-source.jpg` から作る。新しい友達の足し方は `src/characters/index.ts` の先頭

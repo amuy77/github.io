@@ -2,12 +2,14 @@ import { Component, type ErrorInfo, type ReactNode } from 'react'
 
 interface State { error: Error | null }
 
-export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
+/** fallback を渡すと、エラーのときにそれを出す（渡さなければ、いつもの「読み込み直す」の画面） */
+export class ErrorBoundary extends Component<{ children: ReactNode; fallback?: ReactNode }, State> {
   state: State = { error: null }
   static getDerivedStateFromError(error: Error): State { return { error } }
   componentDidCatch(error: Error, info: ErrorInfo) { console.error('LaRa crashed', error, info) }
   render() {
     if (!this.state.error) return this.props.children
+    if (this.props.fallback !== undefined) return this.props.fallback
     return (
       <div className="flex min-h-full flex-col items-center justify-center gap-4 p-8 text-center">
         <span className="text-5xl" aria-hidden>🥐</span>

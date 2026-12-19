@@ -3,15 +3,19 @@ import { Link } from 'react-router'
 import { motion, useReducedMotion } from 'motion/react'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { Button } from '@/components/ui/Button'
-import { IconMoon, IconSettings } from '@/components/ui/icons'
+import { IconChevronRight, IconHome, IconMoon, IconSettings } from '@/components/ui/icons'
 import { LoadError, Skeleton } from '@/components/ui/Page'
 import { MascotSays } from '@/components/mascot/Mascot'
 import { celebrateFrom } from '@/features/game/celebrate'
+import { webglAvailable } from '@/features/home/webgl'
 import { cx } from '@/lib/cx'
 import { useClubMember, useClubSecret, useClubVisits } from './api'
 import { CLUB_STEP_SEC, clubCode, clubQrText, clubSecondsLeft, clubStep, memberNoLabel } from './code'
 import { CARD_SIZE, cardLine, jstDay, stampCard } from './stamps'
 import { QrCode } from './QrCode'
+
+/** 行を変えるのは「、」「。」のあとでだけ（「カー / ド」のように、ことばの途中で折れないように、ひと区切りずつまとめる） */
+const phrases = (text: string) => (text.match(/[^、。]*[、。]?/g) ?? []).filter(Boolean).map((p, i) => <span key={i} className="inline-block">{p}</span>)
 
 /** 1 秒ごとの「いま」 */
 function useNow(): number {
@@ -33,7 +37,7 @@ function useCode(secret: string | null | undefined, step: number): string | null
   return made && made.key === key ? made.code : null
 }
 
-/** 会員証（ログインしたあとの最初の画面）: QR と 6 けた、スタンプカード */
+/** 会員証（ログインしたあとの最初の画面）: QR と 6 けた、「LaRa のお店」への入口、スタンプカード */
 export function CardPage() {
   const { signOut } = useAuth()
   const reduced = useReducedMotion()
@@ -88,7 +92,7 @@ export function CardPage() {
         <Link to="/settings" aria-label="設定" className="grid size-11 place-items-center rounded-full text-espresso-700 hover:bg-oat-100"><IconSettings /></Link>
       </header>
 
-      <MascotSays mood={stampedToday ? 'happy' : 'idle'} size={56}><span data-testid="club-line">{cardLine({ total, stampedToday })}</span></MascotSays>
+      <MascotSays mood={stampedToday ? 'happy' : 'idle'} size={56}><span data-testid="club-line">{phrases(cardLine({ total, stampedToday }))}</span></MascotSays>
 
       <section aria-label="会員証" className="flex flex-col items-center gap-3 rounded-card border border-line bg-paper px-4 py-5 shadow-card">
         <div className="flex w-full items-baseline justify-between gap-3">
@@ -106,6 +110,18 @@ export function CardPage() {
           </div>
         </div>
       </section>
+
+      {/* LaRa のお店（3D の世界）への入口。会員証のすぐ下。3D を出せない端末では、押せる形で見せない */}
+      {webglAvailable() && (
+        <Link to="/world" data-testid="club-world-link" className="flex min-h-14 items-center gap-3 rounded-card border border-line bg-paper px-4 py-3 shadow-card">
+          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-green-600/10 text-green-700"><IconHome size={22} /></span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[16px] font-bold">LaRa のお店をのぞく</span>
+            <span className="block text-[14px] text-muted">スタンプで、にぎやかになるよ</span>
+          </span>
+          <IconChevronRight className="shrink-0 text-muted" />
+        </Link>
+      )}
 
       <section ref={stampsRef} aria-label="スタンプ" className="flex flex-col gap-3 rounded-card border border-line bg-paper px-4 py-5 shadow-card">
         <div className="flex items-baseline justify-between gap-3">

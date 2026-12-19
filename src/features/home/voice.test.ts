@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { CHAT_LINES, chatLine } from './chat/chatVoice'
 import { VOICE_LINES } from './shop3d/voiceLines'
-import { eventLine, monologue, tapLine, weatherReport, type VoiceCtx } from './shop3d/laraVoice'
+import { eventLine, greetLine, monologue, placeLine, setVoiceGuest, tapLine, weatherReport, youName, type VoiceCtx } from './shop3d/laraVoice'
 import { SHOP_PLACE, buildWeather } from '@/features/weather/jma'
 import forecast from '@/features/weather/fixtures/forecast-450000.json'
 import point from '@/features/weather/fixtures/point-87376.json'
@@ -42,15 +42,19 @@ describe('LaRa のセリフ', () => {
       'outfit.moon', 'outfit.hoodie', 'outfit.pumpkin', 'outfit.baymax', 'outfit.rose', 'outfit.mermaid', 'outfit.blossom', 'outfit.apple', 'outfit.glass',
       'events.sneeze', 'events.trip', 'events.doze', 'events.foundBook', 'events.gull', 'events.star', 'events.yawn', 'events.goOut', 'events.comeHome',
       'weather.rain', 'weather.rain.window', 'weather.rain.outside', 'weather.cloudy', 'weather.snow', 'weather.hot', 'weather.cold', 'events.goOutRain', 'events.comeHomeRain',
+      'guest.greet', 'guest.musing', 'guest.stamps', 'guest.left', 'guest.today', 'guest.noStamps', ...['recipes', 'clips', 'menu', 'inbox', 'add'].map((h) => `guest.tap.${h}`),
     ]
     expect(need.filter((k) => !VOICE_LINES[k]?.length), 'scenes without lines').toEqual([])
-    const withN = new Set(['data.inbox', 'data.recipes', 'data.clips', 'data.streak'])
+    const withN = new Set(['data.inbox', 'data.recipes', 'data.clips', 'data.streak', 'guest.stamps', 'guest.left'])
     for (const [key, list] of Object.entries(VOICE_LINES)) for (const seq of list) {
       expect(seq.length, `${key}: 1〜3 bubbles`).toBeGreaterThan(0)
       expect(seq.length, `${key}: 1〜3 bubbles`).toBeLessThanOrEqual(3)
       for (const b of seq) {
         expect([...b.replaceAll('{n}', 'NN')].length, `${key}: 「${b}」 is too long`).toBeLessThanOrEqual(22)
         if (!withN.has(key)) expect(b.includes('{n}'), `${key}: {n} only where a number goes`).toBe(false)
+        // {you}（お客さんの呼び方）は、お客さん向けのセリフにだけ
+        if (!key.startsWith('guest.')) expect(b.includes('{you}'), `${key}: {you} only in guest lines`).toBe(false)
+        expect(b.replaceAll('{n}', '').replaceAll('{you}', ''), `${key}: 「${b}」 has an unknown {var}`).not.toMatch(/[{}]/)
       }
       if (withN.has(key)) expect(seq.some((b) => b.includes('{n}')), `${key}: needs {n}`).toBe(true)
     }
@@ -95,5 +99,44 @@ describe('LaRa のセリフ', () => {
     // 予報が読めなかったときは、いまの空だけ
     expect(weatherReport({ ...w, today: null, tomorrow: null })).toEqual(['いまの宮崎は くもり、14.5℃だよ'])
     expect(weatherReport({ ...w, now: { ...w.now, sky: 'clear', temp: null }, today: { ...w.today!, pop: 10 }, tomorrow: null })).toEqual(['いまの宮崎は 晴れだよ', 'このあとは「くもり 夜 雨」', '雨の心配は、なさそう'])
+  })
+  it('LaRa voice (LaRa Club): to a customer she uses their name, and never talks shop', () => {
+    expect(youName('ゆうま')).toBe('ゆうまさん')
+    expect(youName(' あやちゃん ')).toBe('あやちゃん')
+    expect(youName('')).toBe('お客さん')
+    const staffTalk = /トレイ|「聞く」|ネタ帳|相談|何出した|今日のメニュー|店主|件ある|品になった|記録/
+    const guest = (over: Partial<VoiceCtx> = {}) => ctx({ inbox: 0, answers: 0, recipes: 0, clips: 0, streak: 0, menuToday: false, stamps: { total: 7, left: 3, today: true }, ...over })
+    setVoiceGuest('ゆうま')
+    try {
+      const said: string[] = []
+      for (let i = 0; i < 1500; i++) {
+        const c = guest({ activity: (['window', 'mailbox', 'read', 'machine', 'outside'] as const)[i % 5], life: (['morning', 'day', 'evening', 'late'] as const)[i % 4] })
+        said.push(...monologue(c), ...tapLine(c, 1 + (i % 5), i % 2 === 0), ...greetLine(c, (['normal', 'long', 'soon'] as const)[i % 3]))
+        said.push(...(eventLine((['sneeze', 'trip', 'gull', 'goOut', 'comeHome'] as const)[i % 5]) ?? []))
+        said.push(...placeLine((['clips', 'recipes', 'menu', 'inbox', 'add'] as const)[i % 5]))
+      }
+      for (const b of said) {
+        expect(b, `「${b}」 is shop talk`).not.toMatch(staffTalk)
+        expect(b, `「${b}」 still has a {var}`).not.toMatch(/[{}]/)
+      }
+      // 呼び名で呼ぶ（お客さん向けのあいさつと、「店主さん」を言いかえたセリフ）。スタンプの数も言う
+      expect(said.some((b) => b.includes('ゆうまさん、いらっしゃい'))).toBe(true)
+      expect(said.some((b) => b.includes('ゆうまさんの手、あったかいね'))).toBe(true)
+      expect(said.some((b) => /スタンプ、?7こ|7かいも/.test(b))).toBe(true)
+      expect(said.some((b) => b.includes('あと3こ'))).toBe(true)
+      // 開いたときのあいさつは、いつも呼び名で（寝ているときは寝言）
+      for (let i = 0; i < 200; i++) expect(greetLine(guest(), 'normal').join('')).toContain('ゆうまさん')
+      expect(greetLine(guest({ sleeping: true }), 'normal').join('')).not.toContain('ゆうまさん')
+      // スタンプがまだ無い人には、数の話をしない（押し方を言う）
+      const none: string[] = []
+      for (let i = 0; i < 600; i++) none.push(...monologue(guest({ stamps: { total: 0, left: 10, today: false } })))
+      expect(none.some((b) => /お店でぽんって押す|会員証を見せたら/.test(b))).toBe(true)
+      for (const b of none) expect(b, `「${b}」`).not.toMatch(/スタンプ、?0こ|0かい|あと10こ|ぽんってしたね/)
+    } finally { setVoiceGuest(null) }
+    // お店側（店主）に戻したら、いつものまま: 「店主さん」と呼び、お客さん向けのセリフは言わない
+    const back: string[] = []
+    for (let i = 0; i < 1500; i++) back.push(...monologue(ctx({ recipes: 3, clips: 2, streak: 4 })), ...tapLine(ctx(), 1, false), ...greetLine(ctx(), 'normal'))
+    expect(back.some((b) => b.includes('店主さん'))).toBe(true)
+    for (const b of back) expect(b, `「${b}」`).not.toMatch(/\{you\}|ゆうまさん|スタンプ|会員証/)
   })
 })

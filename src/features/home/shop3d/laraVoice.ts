@@ -34,7 +34,22 @@ export interface VoiceCtx {
   menuToday: boolean
   /** いまの宮崎の空と気温（天気を映していないときは無し） */
   weather?: { sky: 'clear' | 'cloudy' | 'rain' | 'snow'; temp: number | null } | null
+  /** お客さん（LaRa Club）のスタンプ: 全部の数、いまのカードがいっぱいになるまでの残り、今日もう押したか */
+  stamps?: { total: number; left: number; today: boolean } | null
 }
+
+/**
+ * 話す相手。お店側のアプリでは店主（null）。LaRa Club ではお客さんで、呼び名で呼ぶ:
+ * - お店の人に向けた話（トレイ・相談と「聞く」・ネタ帳・今日出したメニュー）は言わない。記録や数の話（data.*）もしない
+ * - 「店主さん」と呼ぶセリフは、お客さんの呼び方（「〇〇さん」）に言いかえる
+ * - お客さん向けのセリフ（guest.*。{you} に呼び方が入る）を混ぜる
+ */
+let guest: string | null = null
+const STAFF_TALK = /トレイ|「聞く」|ネタ帳|相談|何出した|今日のメニュー/
+/** 呼び方: 呼び名に「さん」を付ける（もう敬称が付いていればそのまま。呼び名が空なら「お客さん」） */
+export const youName = (name: string) => { const n = name.trim(); return !n ? 'お客さん' : /(さん|ちゃん|くん|君|様|さま)$/.test(n) ? n : `${n}さん` }
+/** 話す相手を決める（LaRa Club が、3D のお店を開くときに呼び名を渡す。null で店主に戻す） */
+export function setVoiceGuest(name: string | null) { guest = name == null ? null : youName(name) }
 
 /** くもり・雨・雪の日には言わないセリフ（ひなた・お日さま・きらきら・お月さま・星の話） */
 const SUNNY = /ひなた|日なた|お日さま|まぶし|きらきら|キラキラ|青空|お月さま|月が|星/
@@ -43,7 +58,9 @@ let dull = false
 const noteSky = (ctx: VoiceCtx) => { dull = !!ctx.weather && ctx.weather.sky !== 'clear' }
 /** 場面のセリフの一覧。くもり・雨・雪の日は、晴れた空の話を外す（天気のセリフ自身は外さない。全部外れるときはそのまま） */
 const lines = (key: string): Say[] => {
-  const pool = VOICE_LINES[key] ?? []
+  const all = VOICE_LINES[key] ?? []
+  // お客さんには、お店の人向けの話をしない（その場面のセリフが全部そうなら、その場面は言わない）
+  const pool = guest ? all.filter((s) => !STAFF_TALK.test(s.join(''))) : all
   if (!dull || key.startsWith('weather.')) return pool
   const ok = pool.filter((s) => !SUNNY.test(s.join('')))
   return ok.length ? ok : pool
@@ -67,7 +84,11 @@ function pickFrom(pool: Say[], n?: number): Say | null {
   const src = fresh.length ? fresh : pool.length > 1 ? byAge().slice(0, Math.ceil(pool.length / 2)) : pool
   const say = src[Math.floor(Math.random() * src.length)]
   remember(say)
-  return n == null ? say : say.map((x) => x.replaceAll('{n}', String(n)))
+  const you = guest
+  return say.map((x) => {
+    const withN = n == null ? x : x.replaceAll('{n}', String(n))
+    return you ? withN.replaceAll('{you}', you).replaceAll('店主さん', you) : withN
+  })
 }
 
 /** 重み付きで候補（key と数）を選び、そこから 1 つ */
@@ -106,6 +127,19 @@ const dataCands = (ctx: VoiceCtx) => [
   { key: 'data.menuDone', w: ctx.menuToday ? 0.5 : 0 },
 ]
 
+/** お客さんに言うこと: お店やこの画面の話と、スタンプの話（数が入る） */
+const guestCands = (ctx: VoiceCtx) => {
+  const st = ctx.stamps
+  return [
+    { key: 'guest.musing', w: 2 },
+    ...(st ? [
+      { key: st.total > 0 ? 'guest.stamps' : 'guest.noStamps', w: 1, n: st.total },
+      { key: 'guest.left', w: st.total > 0 && st.left > 0 ? 1 : 0, n: st.left },
+      { key: 'guest.today', w: st.today ? 1.2 : 0 },
+    ] : []),
+  ]
+}
+
 /** 起こされたとき: 昼寝なら昼寝の寝起き（夜の言葉を言わない）、夜なら夜の寝起き */
 const wakeKey = (ctx: VoiceCtx) => (ctx.activity === 'nap' ? 'nap.wake' : 'sleep.wake')
 
@@ -114,9 +148,11 @@ export function monologue(ctx: VoiceCtx): Say {
   noteSky(ctx)
   if (ctx.waking) return pickFrom(lines(wakeKey(ctx))) ?? ['ん…']
   if (ctx.sleeping) return pickFrom(lines(ctx.activity === 'nap' ? 'activity.nap' : 'sleep.talk')) ?? ['むにゃ…']
-  if (ctx.worried && Math.random() < 0.3) return pickFrom(lines('worried')) ?? []
-  if (ctx.answers > 0 && Math.random() < 0.3) return pickFrom(lines('data.answers')) ?? []
-  if (ctx.inbox > 0 && ctx.activity !== 'mailbox' && Math.random() < 0.2) return pickFrom(lines('data.inbox'), ctx.inbox) ?? []
+  if (!guest) {
+    if (ctx.worried && Math.random() < 0.3) return pickFrom(lines('worried')) ?? []
+    if (ctx.answers > 0 && Math.random() < 0.3) return pickFrom(lines('data.answers')) ?? []
+    if (ctx.inbox > 0 && ctx.activity !== 'mailbox' && Math.random() < 0.2) return pickFrom(lines('data.inbox'), ctx.inbox) ?? []
+  }
   return pickWeighted([
     { key: activityKey(ctx), w: 5 },
     { key: 'musing.any', w: 3 },
@@ -125,7 +161,7 @@ export function monologue(ctx: VoiceCtx): Say {
     { key: `weekday.${ctx.weekday}`, w: 0.6 },
     { key: `outfit.${ctx.outfit}`, w: 0.6 },
     ...weatherCands(ctx),
-    ...dataCands(ctx).map((c) => ({ ...c, w: c.w * 0.4 })),
+    ...(guest ? guestCands(ctx) : dataCands(ctx).map((c) => ({ ...c, w: c.w * 0.4 }))),
   ]) ?? ['…']
 }
 
@@ -136,7 +172,7 @@ export function tapLine(ctx: VoiceCtx, taps: number, walking: boolean): Say {
   if (taps >= 4) return pickFrom(lines('tap.many')) ?? []
   if (taps >= 2) return pickFrom(lines('tap.again')) ?? []
   if (walking) return pickFrom(lines('tap.walking')) ?? []
-  if (ctx.worried && Math.random() < 0.5) return pickFrom(lines('worried')) ?? []
+  if (!guest && ctx.worried && Math.random() < 0.5) return pickFrom(lines('worried')) ?? []
   return pickWeighted([
     { key: 'tap.first', w: 3 },
     { key: activityKey(ctx), w: 3 },
@@ -150,6 +186,8 @@ export function tapLine(ctx: VoiceCtx, taps: number, walking: boolean): Say {
 export function greetLine(ctx: VoiceCtx, away: 'long' | 'soon' | 'normal'): Say {
   noteSky(ctx)
   if (ctx.sleeping) return pickFrom(lines('sleep.talk')) ?? ['むにゃ…']
+  // お客さんは、呼び名で迎える（久しぶり・さっきも来た、のときはそっちを言う）
+  if (guest && away === 'normal') return pickFrom(lines('guest.greet')) ?? ['いらっしゃい']
   const key = away === 'long' ? 'greet.longAway' : away === 'soon' ? 'greet.soon' : `greet.${ctx.life}`
   return pickFrom(lines(key)) ?? pickFrom(lines(`counter.${ctx.life}`)) ?? ['やあ']
 }
@@ -169,6 +207,11 @@ export function tileLine(kind: 'answers' | 'worried' | 'greet', hour: number): s
 /** 出来事（くしゃみ・つまずく など）の直後のひとこと。雨の日の出入りは、傘の話 */
 export function eventLine(e: ResidentEvent, rain = false): Say | null {
   return pickFrom(lines(rain && (e === 'goOut' || e === 'comeHome') ? `events.${e}Rain` : `events.${e}`))
+}
+
+/** LaRa Club で家具をタップされたとき: その家具のことを、ひとこと（お店側ではページが開くので使わない） */
+export function placeLine(place: 'clips' | 'recipes' | 'menu' | 'inbox' | 'add'): Say {
+  return pickFrom(lines(`guest.tap.${place}`)) ?? ['それはね、ないしょ']
 }
 
 const SKY_WORD = { clear: '晴れ', cloudy: 'くもり', rain: '雨', snow: '雪' } as const
