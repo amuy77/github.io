@@ -111,11 +111,12 @@ Dashboard で確認したい場合: <https://supabase.com/dashboard/project/bzww
 - 15 分ごとの呼び出し: `pg_cron` → `pg_net`（マイグレーション `20261220000100_push_cron.sql`）。合言葉は Vault の `lara_push_cron` から読む
 - 送り方は Web Push の決まり（RFC 8291 / 8292）そのまま。`supabase/functions/_shared/webpush.ts`（決まりの見本と 1 バイトも違わないことをテストで確かめてある）
 - 送り先は通知の窓口だけ（Google・Apple・Mozilla・Microsoft）。それ以外の宛先には送らない
+- 同じプロジェクトで Planner も自分の通知を動かしている（cron の `planner-reminders`、Vault の `planner_*`）。LaRa のものは名前を分けてある（cron `lara-push`、Vault `lara_push_cron`、Secrets `LARA_*`）ので、互いに触らない
 
 本番に入れる手順（**まだ入れていない**。入れるまで、設定の「お知らせ」の行は出ない）:
 
 1. マイグレーション `20261220000000_push.sql`（表 2 つ）を当てる
-2. `SUPABASE_ACCESS_TOKEN=… node scripts/push-setup.mjs` … 鍵の組と合言葉をその場で作って、Edge Function Secrets（`VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `LARA_PUSH_CRON_SECRET`）と Vault（`lara_push_cron`）に入れる。秘密の値は画面にもファイルにも出ない。表示されるのは公開鍵だけ
+2. `SUPABASE_ACCESS_TOKEN=… node scripts/push-setup.mjs` … 鍵の組と合言葉をその場で作って、Edge Function Secrets（`LARA_VAPID_PUBLIC_KEY` / `LARA_VAPID_PRIVATE_KEY` / `LARA_PUSH_CRON_SECRET`）と Vault（`lara_push_cron`）に入れる。秘密の値は画面にもファイルにも出ない。表示されるのは公開鍵だけ
 3. 表示された公開鍵を `.env` の `VITE_VAPID_PUBLIC_KEY` に書く（公開してよい値。これが入るとアプリに「お知らせ」の行が出る）
 4. `npx supabase functions deploy lara-push --use-api`
 5. マイグレーション `20261220000100_push_cron.sql`（15 分ごとの呼び出し）を当てる

@@ -2,7 +2,7 @@
 //  - 定期（15 分ごと。pg_cron → pg_net が x-lara-cron 付きで呼ぶ）: 朝の時刻になった端末に、今日の宮崎の天気とひとことを送る。
 //    月曜は「手紙が届いたよ」も。同じ日に 2 回は送らない（push_log）。
 //  - アプリから（ログインした人が呼ぶ）: { action: 'test' } でその人の端末にためしの 1 通を送る。
-// 秘密（Edge Function Secrets）: VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY / LARA_PUSH_CRON_SECRET。任意で VAPID_SUBJECT。
+// 秘密（Edge Function Secrets）: LARA_VAPID_PUBLIC_KEY / LARA_VAPID_PRIVATE_KEY / LARA_PUSH_CRON_SECRET。任意で LARA_VAPID_SUBJECT。
 // 定期の呼び出しはユーザーの JWT を持たないので、この関数は verify_jwt = false。入口で自分で確かめる。
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.117.2'
 import { cors, json, jsonError } from '../_shared/cors.ts'
@@ -18,9 +18,9 @@ const SUB_COLS = 'id,user_id,endpoint,p256dh,auth,morning,morning_time,weekly,fa
 const MAX_FAILS = 5
 
 function vapid(): Vapid | null {
-  const publicKey = Deno.env.get('VAPID_PUBLIC_KEY'), privateKey = Deno.env.get('VAPID_PRIVATE_KEY')
+  const publicKey = Deno.env.get('LARA_VAPID_PUBLIC_KEY'), privateKey = Deno.env.get('LARA_VAPID_PRIVATE_KEY')
   if (!publicKey || !privateKey) return null
-  return { publicKey, privateKey, subject: Deno.env.get('VAPID_SUBJECT') || 'https://amuy77.github.io/github.io/' }
+  return { publicKey, privateKey, subject: Deno.env.get('LARA_VAPID_SUBJECT') || 'https://amuy77.github.io/github.io/' }
 }
 
 /** RLS を越えて読むクライアント（全員の端末を見るのは定期の実行だけ） */

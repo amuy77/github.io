@@ -2,7 +2,7 @@
 //   使い方: SUPABASE_ACCESS_TOKEN=… node scripts/push-setup.mjs
 // やること:
 //   1. 鍵の組（VAPID）と、定期実行の合言葉を、その場で新しく作る
-//   2. 秘密の値（VAPID_PRIVATE_KEY・LARA_PUSH_CRON_SECRET）は Edge Function Secrets と Vault にだけ入れる。画面にもファイルにも出さない
+//   2. 秘密の値（LARA_VAPID_PRIVATE_KEY・LARA_PUSH_CRON_SECRET）は Edge Function Secrets と Vault にだけ入れる。画面にもファイルにも出さない
 //   3. 公開してよい鍵（VAPID の公開鍵）だけを表示する → .env の VITE_VAPID_PUBLIC_KEY に書く
 // 鍵を作り直すと、前の鍵でオンにした端末には届かなくなる（アプリでもう一度オンにすれば直る）。
 import { webcrypto as crypto } from 'node:crypto'
@@ -25,8 +25,8 @@ const privateKey = (await crypto.subtle.exportKey('jwk', pair.privateKey)).d
 const cronSecret = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex')
 
 await api('/secrets', [
-  { name: 'VAPID_PUBLIC_KEY', value: publicKey },
-  { name: 'VAPID_PRIVATE_KEY', value: privateKey },
+  { name: 'LARA_VAPID_PUBLIC_KEY', value: publicKey },
+  { name: 'LARA_VAPID_PRIVATE_KEY', value: privateKey },
   { name: 'LARA_PUSH_CRON_SECRET', value: cronSecret },
 ])
 // 合言葉は 16 進の文字だけなので、そのまま SQL の文字として書ける
@@ -37,6 +37,6 @@ await api('/database/query', { query: `
     else perform vault.update_secret(sid, '${cronSecret}'); end if;
   end $$;` })
 
-console.log('入れたよ: Edge Function Secrets（VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY / LARA_PUSH_CRON_SECRET）と Vault（lara_push_cron）')
+console.log('入れたよ: Edge Function Secrets（LARA_VAPID_PUBLIC_KEY / LARA_VAPID_PRIVATE_KEY / LARA_PUSH_CRON_SECRET）と Vault（lara_push_cron）')
 console.log('公開鍵（.env の VITE_VAPID_PUBLIC_KEY に書く。公開してよい値）:')
 console.log(publicKey)
