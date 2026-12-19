@@ -98,7 +98,7 @@ Performance Advisor は INFO のみ（FK の未インデックス 3 件、未使
 
 Dashboard で確認したい場合: <https://supabase.com/dashboard/project/bzwwprtctvwinkesdfks>
 
-## 追加（2026-12-20）: LaRa からのお知らせ（プッシュ通知）
+## 追加（2026-12-19）: LaRa からのお知らせ（プッシュ通知）
 
 朝、決めた時刻に「今日の宮崎の天気と仕込みのひとこと」がスマホに届く。月曜は「手紙が届いたよ」も。設定 › お知らせ で端末ごとにオン・オフと時刻を決める。
 
@@ -113,14 +113,21 @@ Dashboard で確認したい場合: <https://supabase.com/dashboard/project/bzww
 - 送り先は通知の窓口だけ（Google・Apple・Mozilla・Microsoft）。それ以外の宛先には送らない
 - 同じプロジェクトで Planner も自分の通知を動かしている（cron の `planner-reminders`、Vault の `planner_*`）。LaRa のものは名前を分けてある（cron `lara-push`、Vault `lara_push_cron`、Secrets `LARA_*`）ので、互いに触らない
 
-本番に入れる手順（**まだ入れていない**。入れるまで、設定の「お知らせ」の行は出ない）:
+本番に入れた手順（**2026-12-19 に全部済み**。もう一度やるのは、鍵を作り直したいときだけ）:
 
 1. マイグレーション `20261220000000_push.sql`（表 2 つ）を当てる
 2. `SUPABASE_ACCESS_TOKEN=… node scripts/push-setup.mjs` … 鍵の組と合言葉をその場で作って、Edge Function Secrets（`LARA_VAPID_PUBLIC_KEY` / `LARA_VAPID_PRIVATE_KEY` / `LARA_PUSH_CRON_SECRET`）と Vault（`lara_push_cron`）に入れる。秘密の値は画面にもファイルにも出ない。表示されるのは公開鍵だけ
 3. 表示された公開鍵を `.env` の `VITE_VAPID_PUBLIC_KEY` に書く（公開してよい値。これが入るとアプリに「お知らせ」の行が出る）
-4. `npx supabase functions deploy lara-push --use-api`
+4. `npx supabase functions deploy lara-push --use-api --remote=bzwwprtctvwinkesdfks --yes`
 5. マイグレーション `20261220000100_push_cron.sql`（15 分ごとの呼び出し）を当てる
 6. iPhone は Safari で開いて「ホーム画面に追加」→ そのアイコンから開く → 設定 › お知らせ → オン →「ためしに送ってみる」
+
+確かめたこと（2026-12-19）:
+
+- 表: `push_subscriptions` 13 列・RLS あり・ポリシー 4 つ・トリガー 1 つ。`push_log` 4 列・RLS あり・ポリシーなし（ログインした人からは読めない。サーバーの鍵だけが読み書きできる）
+- 関数 `lara-push`: `verify_jwt = false` で動いている。ログインなし → 401、合言葉ちがい → 401、GET → 405
+- 定期: `cron.job` に `lara-push`（`*/15 * * * *`）。同じ呼び方で 1 回呼んで 200 `{"due":0,"sent":0}`（まだ端末が無いので 0）
+- **まだ確かめられていないこと**: 本物のスマホに届くところ。作業場のブラウザは通知を受け取れないので、main に入ったあと iPhone で「ためしに送ってみる」を押して確かめる
 
 メモ:
 
