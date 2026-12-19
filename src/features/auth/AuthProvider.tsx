@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Session, User } from '@supabase/supabase-js'
 import { getSupabase, isSupabaseConfigured } from '@/lib/supabase/client'
+import { disablePush } from '@/features/push/client'
 
 interface AuthState {
   configured: boolean
@@ -56,7 +57,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (data.session) return null
       return 'CONFIRM_EMAIL'
     },
-    async signOut() { await getSupabase().auth.signOut() },
+    async signOut() {
+      // この端末のお知らせも止める（次にここでログインする人に、前の人のお知らせが届かないように）。止められなくてもログアウトはする
+      try { await disablePush() } catch { /* そのまま進む */ }
+      await getSupabase().auth.signOut()
+    },
   }), [configured, loading, session])
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>

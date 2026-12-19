@@ -33,6 +33,8 @@ export default defineConfig({
         ],
       },
       workbox: {
+        // LaRa からのお知らせ（プッシュ通知）を受け取る部分（public/push-sw.js）を、サービスワーカーに足す
+        importScripts: ['push-sw.js'],
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         // public/tabs/ は別アプリ「タブ置き場」。LaRa の SW でキャッシュも横取りもしない
         globIgnores: ['tabs/**'],

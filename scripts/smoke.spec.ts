@@ -502,6 +502,144 @@ test('records + weather: a day shows its sky, the calendar marks it, analysis co
   expect(errors, errors.join('\n')).toEqual([])
 })
 
+// ---- お知らせ（プッシュ通知）----
+/** ブラウザのお知らせのしくみを、にせものに差し替える（テストでは本物の許可も宛先も取れないので） */
+async function fakePush(page: Page, permission: 'default' | 'denied' = 'default') {
+  await page.addInitScript((perm) => {
+    const w = window as unknown as Record<string, unknown>
+    let state: string = perm
+    w.Notification = class { static get permission() { return state } static async requestPermission() { if (state === 'default') state = 'granted'; return state } }
+    w.PushManager = class {}
+    let sub: unknown = null
+    const made = {
+      endpoint: 'https://fcm.googleapis.com/fcm/send/smoke-device', options: { applicationServerKey: null as ArrayBufferLike | null },
+      toJSON: () => ({ endpoint: 'https://fcm.googleapis.com/fcm/send/smoke-device', keys: { p256dh: `B${'A'.repeat(86)}`, auth: 'A'.repeat(22) } }),
+      unsubscribe: async () => { sub = null; return true },
+    }
+    const reg = { active: {}, pushManager: { getSubscription: async () => sub, subscribe: async (o: { userVisibleOnly: boolean; applicationServerKey: Uint8Array }) => { made.options.applicationServerKey = o.applicationServerKey.buffer; w.__pushAsked = { userVisibleOnly: o.userVisibleOnly, keyBytes: o.applicationServerKey.length }; sub = made; return made } } }
+    Object.defineProperty(navigator.serviceWorker, 'getRegistration', { value: async () => reg })
+  }, permission)
+}
+/** push_subscriptions の 1 行を覚えておく、にせものの表。送られた書き込みも残す */
+async function stubPushTable(page: Page) {
+  const state: { row: Record<string, unknown> | null; writes: { method: string; body: Record<string, unknown> | null }[]; tests: unknown[] } = { row: null, writes: [], tests: [] }
+  await page.route(`https://${REF}.supabase.co/rest/v1/push_subscriptions**`, (route) => {
+    const req = route.request(), m = req.method()
+    const one = (req.headers()['accept'] ?? '').includes('object')
+    const send = (status: number, rows: unknown[]) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(one ? rows[0] ?? null : rows) })
+    if (m === 'GET') return send(200, state.row ? [state.row] : [])
+    const body = m === 'DELETE' ? null : req.postDataJSON() as Record<string, unknown>
+    state.writes.push({ method: m, body })
+    if (m === 'POST') state.row = { id: 'h1000000-0000-4000-8000-000000000001', user_id: USER_ID, morning: true, morning_time: '07:30', weekly: true, fail_count: 0, last_ok_at: null, created_at: ts(0), updated_at: ts(0), ...state.row, ...body }
+    else if (m === 'PATCH') state.row = { ...state.row, ...body }
+    else if (m === 'DELETE') { state.row = null; return route.fulfill({ status: 204, body: '' }) }
+    return send(m === 'POST' ? 201 : 200, [state.row])
+  })
+  await page.route(`https://${REF}.supabase.co/functions/v1/lara-push`, (route) => {
+    state.tests.push(route.request().postDataJSON())
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ sent: 1, failed: 0 }) })
+  })
+  return state
+}
+
+test('notify: お知らせ can be turned on for this device, tuned, tried, and turned off', async ({ page }, info) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await fakePush(page)
+  await stubSupabase(page)
+  const db = await stubPushTable(page)
+  await page.goto('#/settings')
+  const entry = page.getByRole('link', { name: /お知らせ/ })
+  await expect(entry).toContainText('オフ')
+  await entry.click()
+  await expect(page.getByRole('heading', { name: 'お知らせ' })).toBeVisible()
+  const main = page.getByRole('switch', { name: 'お知らせを受け取る' })
+  await expect(main).not.toBeChecked()
+  await expect(page.getByRole('region', { name: '知らせること' })).toHaveCount(0)
+
+  // オンにする: 許可をもらい、宛先を作り、行に残す（設定は書かない = 表の初期値）
+  await main.click({ force: true })
+  await expect(page.getByText('お知らせをオンにしたよ')).toBeVisible()
+  expect(await page.evaluate(() => (window as unknown as { __pushAsked: unknown }).__pushAsked)).toEqual({ userVisibleOnly: true, keyBytes: 65 })
+  expect(db.writes[0].method).toBe('POST')
+  expect(db.writes[0].body).toEqual({ endpoint: 'https://fcm.googleapis.com/fcm/send/smoke-device', p256dh: `B${'A'.repeat(86)}`, auth: 'A'.repeat(22), device: expect.any(String), fail_count: 0 })
+  await expect(main).toBeChecked()
+  const morning = page.getByRole('switch', { name: '朝の天気と仕込みのヒント' }), weekly = page.getByRole('switch', { name: '週のはじめの手紙' })
+  const time = page.getByRole('combobox', { name: '届く時刻' })
+  await expect(morning).toBeChecked()
+  await expect(weekly).toBeChecked()
+  await expect(time).toHaveValue('07:30')
+  await page.screenshot({ path: `screenshots/${info.project.name}-notify.png`, fullPage: true })
+
+  // 時刻と中身を変える
+  await time.selectOption('06:00')
+  await expect.poll(() => db.writes.at(-1)).toEqual({ method: 'PATCH', body: { morning_time: '06:00' } })
+  await morning.click({ force: true })
+  await expect.poll(() => db.writes.at(-1)).toEqual({ method: 'PATCH', body: { morning: false } })
+  await expect(time, 'the letter still needs a time').toBeVisible()
+  await weekly.click({ force: true })
+  await expect(time).toHaveCount(0)
+  await weekly.click({ force: true })
+
+  // ためしに送ってみる
+  await page.getByRole('button', { name: 'ためしに送ってみる' }).click()
+  await expect(page.getByText('送ったよ。すぐ届くはず')).toBeVisible()
+  expect(db.tests).toEqual([{ action: 'test', endpoint: 'https://fcm.googleapis.com/fcm/send/smoke-device' }])
+
+  // 設定の一覧にも「オン」と出る
+  await page.getByRole('button', { name: '戻る' }).click()
+  await expect(page.getByRole('link', { name: /お知らせ/ })).toContainText('オン')
+  await page.getByRole('link', { name: /お知らせ/ }).click()
+
+  // オフにする: 行を消して、宛先も手放す
+  await page.getByRole('switch', { name: 'お知らせを受け取る' }).click({ force: true })
+  await expect(page.getByText('お知らせをオフにしたよ')).toBeVisible()
+  expect(db.writes.at(-1)).toEqual({ method: 'DELETE', body: null })
+  await expect(page.getByRole('region', { name: '知らせること' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'ためしに送ってみる' })).toHaveCount(0)
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
+test('notify: logging out turns お知らせ off on this device, so the next person here does not get them', async ({ page }) => {
+  await fakePush(page)
+  await stubSupabase(page)
+  const db = await stubPushTable(page)
+  await page.goto('#/settings/notify')
+  await page.getByRole('switch', { name: 'お知らせを受け取る' }).click({ force: true })
+  await expect(page.getByText('お知らせをオンにしたよ')).toBeVisible()
+  await page.getByRole('button', { name: '戻る' }).click()
+  await page.getByRole('button', { name: 'ログアウト' }).click()
+  await page.getByRole('alertdialog', { name: 'ログアウトしますか？' }).getByRole('button', { name: 'ログアウト' }).click()
+  await expect.poll(() => db.writes.at(-1)).toEqual({ method: 'DELETE', body: null })
+  expect(db.row).toBeNull()
+})
+
+test('notify: when the phone says no, or cannot take notifications, LaRa explains instead of showing a dead switch', async ({ page }) => {
+  // 「許可しない」になっている
+  await fakePush(page, 'denied')
+  await stubSupabase(page)
+  const db = await stubPushTable(page)
+  await page.goto('#/settings/notify')
+  await expect(page.getByTestId('push-denied')).toContainText('「設定」→「通知」→「LaRa」')
+  await page.getByRole('switch', { name: 'お知らせを受け取る' }).click({ force: true })
+  await expect(page.getByText('お知らせが「許可しない」になってるみたい')).toBeVisible()
+  expect(db.writes).toEqual([])
+  await expect(page.getByRole('switch', { name: 'お知らせを受け取る' })).not.toBeChecked()
+})
+
+test('notify: on an iPhone that has not added LaRa to the home screen, it says how', async ({ page }) => {
+  await page.addInitScript(() => {
+    delete (window as unknown as Record<string, unknown>).PushManager
+    Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1' })
+  })
+  await stubSupabase(page)
+  await page.goto('#/settings/notify')
+  await expect(page.getByTestId('push-needs-install')).toContainText('ホーム画面に追加した LaRa にだけ届くよ')
+  await expect(page.getByRole('switch')).toHaveCount(0)
+  await page.getByRole('link', { name: 'ホーム画面に追加するには' }).click()
+  await expect(page.getByRole('heading', { name: 'ホーム画面に追加するには' })).toBeVisible()
+})
+
 test('3D home: LaRa wears each princess dress when it is fixed in settings', async ({ page }, info) => {
   test.setTimeout(120_000)
   const errors: string[] = []

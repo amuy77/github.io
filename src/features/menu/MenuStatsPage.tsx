@@ -9,7 +9,7 @@ import { paths } from '@/app/routes'
 import { useRecipes } from '@/features/recipes/hooks'
 import { useGenres } from '@/features/genres/hooks'
 import { useInsights, useMenuLogs } from './hooks'
-import { genreShares, grossProfit, lastWeekCompare, notServedRecently, prepForecast, rainEffect, recipeFrequency, salesSummary, weatherAverages, weekdayAverages } from './aggregate'
+import { genreShares, grossProfit, lastWeekCompare, notServedRecently, prepForecast, rainEffect, rainTenths, recipeFrequency, salesSummary, weatherAverages, weekdayAverages } from './aggregate'
 import { useIngredientPrices } from '@/features/recipes/priceHooks'
 import { recipeCost } from '@/features/recipes/cost'
 import { familyKey, representativeOf } from '@/features/recipes/family'
@@ -55,6 +55,7 @@ export function MenuStatsPage() {
   const skies = useDayWeather(addDays(t, -90), t).data
   const bySky = useMemo(() => weatherAverages(allLogs.data ?? [], (d) => skies?.get(d)?.sky), [allLogs.data, skies])
   const rain = useMemo(() => rainEffect(bySky), [bySky])
+  const tenths = rainTenths(rain)
   const maxSky = Math.max(1, ...bySky.map((w) => w.avgSold))
   // あしたの予報（いまの天気が読めていて、ちゃんと「あした」のぶんのときだけ）
   const live = useWeather()
@@ -82,8 +83,8 @@ export function MenuStatsPage() {
                 <SkyIcon sky={forecast.sky} size={20} className="mt-0.5" />
                 <p className="min-w-0 flex-1 leading-snug">
                   あしたは「<b>{forecast.text || SKY_WORD[forecast.sky]}</b>」の予報{forecast.pop !== null && forecast.pop >= 20 ? `（雨 ${forecast.pop}%）` : ''}
-                  {rain && (forecast.sky === 'rain' || forecast.sky === 'snow') && Math.abs(1 - rain.ratio) >= 0.05 && (
-                    <span className="mt-0.5 block text-[13px] text-espresso-700">雨の日は、降らない日の <b className="tabular-nums">{Math.round(rain.ratio * 10)} 割</b>くらい売れてるよ。{rain.ratio < 1 ? '少なめでもよさそう' : '多めでもよさそう'}</span>
+                  {rain && tenths !== null && (forecast.sky === 'rain' || forecast.sky === 'snow') && (
+                    <span className="mt-0.5 block text-[13px] text-espresso-700">雨の日は、降らない日の <b className="tabular-nums">{tenths} 割</b>くらい売れてるよ。{rain.ratio < 1 ? '少なめでもよさそう' : '多めでもよさそう'}</span>
                   )}
                 </p>
               </div>
@@ -191,7 +192,7 @@ export function MenuStatsPage() {
             </ul>
             {rain ? (
               <p className="text-[13px] text-espresso-700" data-testid="rain-effect">
-                {Math.abs(1 - rain.ratio) < 0.05 ? <>雨の日も、降らない日とほとんど同じだけ売れてるよ</> : <>雨の日は、降らない日の <b className="tabular-nums">{Math.round(rain.ratio * 10)} 割</b>くらい</>}
+                {tenths === null ? <>雨の日も、降らない日とほとんど同じだけ売れてるよ</> : <>雨の日は、降らない日の <b className="tabular-nums">{tenths} 割</b>くらい</>}
                 <span className="block text-xs text-muted">雨 {rain.wetDays} 日 ・ 降らない日 {rain.dryDays} 日をくらべたよ</span>
               </p>
             ) : <p className="text-xs text-muted">雨の日と降らない日が 3 日ずつたまると、ちがいを言えるようになるよ</p>}

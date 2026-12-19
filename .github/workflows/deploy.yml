@@ -50,7 +50,7 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - name: Build for the smoke tests (stubbed Supabase)
-        run: VITE_SUPABASE_URL=https://lara-smoke.supabase.co VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_smoke npx vite build --outDir dist-smoke
+        run: VITE_SUPABASE_URL=https://lara-smoke.supabase.co VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_smoke VITE_VAPID_PUBLIC_KEY=BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8 npx vite build --outDir dist-smoke
       - name: Serve and run the smoke tests
         # --host 127.0.0.1: 既定の localhost は runner では IPv6（::1）だけに結び付くことがあり、Playwright の 127.0.0.1 に届かない
         run: |

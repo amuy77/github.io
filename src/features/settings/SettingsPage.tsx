@@ -10,6 +10,8 @@ import { Mascot } from '@/components/mascot/Mascot'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { useSession } from '@/features/auth/useSession'
 import { paths } from '@/app/routes'
+import { pushConfigured } from '@/features/push/client'
+import { usePush } from '@/features/push/usePush'
 import { FRIENDS, VISIT_FREQS } from '@/characters'
 import { useGenres } from '@/features/genres/hooks'
 import { useIngredientPrices } from '@/features/recipes/priceHooks'
@@ -28,6 +30,7 @@ export function SettingsPage() {
   const { user, signOut } = useAuth()
   const { userId } = useSession()
   const { home3d, outfit, friends, ratingDetail, sound, weather } = useSettings()
+  const push = usePush()
   const nav = useNavigate()
   const members = useShopMembers().data
   const me = members?.find((m) => m.user_id === userId)
@@ -62,6 +65,7 @@ export function SettingsPage() {
             trailing={<Toggle checked={sound} onChange={(v) => updateSettings({ sound: v })} label="音" />} />
           <SettingsRow icon="🌤️" title="天気" sub={weather ? '宮崎の空を、お店に映します（出典: 気象庁ホームページ）' : 'オフ: お店はいつも晴れ'}
             trailing={<Toggle checked={weather} onChange={(v) => updateSettings({ weather: v })} label="天気" />} />
+          {pushConfigured && <SettingsRow icon="🔔" title="お知らせ" value={push.device.isLoading ? undefined : push.on ? 'オン' : 'オフ'} to={paths.settingsNotify} />}
           <SettingsRow icon="👗" title="LaRa の服" value={outfit === 'auto' ? `おまかせ（今日: ${today.label}）` : today.label} to={paths.settingsOutfit} />
           <SettingsRow icon="🐾" title="LaRa の友達" value={friendValue} to={paths.settingsFriends} />
           <SettingsRow icon="💡" title="LaRa が覚えたこと" value={rules ? `${rules.length} 件` : undefined} to={paths.settingsRules} />

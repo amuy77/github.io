@@ -112,6 +112,22 @@ export type DayWeatherRow = Timestamps & {
   final: boolean
 }
 
+/** お知らせ（プッシュ通知）を受け取る端末と、その端末の設定 */
+export type PushSubscriptionRow = Timestamps & {
+  id: string
+  user_id: string
+  endpoint: string
+  p256dh: string
+  auth: string
+  device: string
+  morning: boolean
+  /** 朝のお知らせの時刻（日本時間 HH:MM） */
+  morning_time: string
+  weekly: boolean
+  fail_count: number
+  last_ok_at: string | null
+}
+
 type GeneratedKeys = 'id' | 'user_id' | 'created_at' | 'updated_at'
 type Table<Row extends object, Required extends keyof Row> = {
   Row: Row
@@ -137,6 +153,7 @@ export type Database = {
       shop_members: Table<ShopMemberRow, 'shop_id'>
       places: Table<PlaceRow, 'name'>
       day_weather: Table<DayWeatherRow, 'day' | 'sky'>
+      push_subscriptions: Table<PushSubscriptionRow, 'endpoint' | 'p256dh' | 'auth'>
     }
     Views: { [_ in never]: never }
     Functions: {

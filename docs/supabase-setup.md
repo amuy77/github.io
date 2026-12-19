@@ -98,6 +98,37 @@ Performance Advisor は INFO のみ（FK の未インデックス 3 件、未使
 
 Dashboard で確認したい場合: <https://supabase.com/dashboard/project/bzwwprtctvwinkesdfks>
 
+## 追加（2026-12-20）: LaRa からのお知らせ（プッシュ通知）
+
+朝、決めた時刻に「今日の宮崎の天気と仕込みのひとこと」がスマホに届く。月曜は「手紙が届いたよ」も。設定 › お知らせ で端末ごとにオン・オフと時刻を決める。
+
+しくみ（外のサービスは使わない。Supabase と、端末の通知の窓口だけ）:
+
+- アプリ: 端末の宛先（endpoint と鍵）を `push_subscriptions` に本人の行として入れる。サービスワーカー（`public/push-sw.js`）が受け取って表示する
+- Edge Function `lara-push`（`verify_jwt = false`。入口で自分で確かめる）
+  - 定期（合言葉 `x-lara-cron` 付き）: 朝の時刻になった端末に送る。同じ日に 2 回は送らない（`push_log`）。届かなくなった宛先は消す
+  - アプリから（ログインした本人）: `{ action: 'test' }` で自分の端末にためしの 1 通
+- 15 分ごとの呼び出し: `pg_cron` → `pg_net`（マイグレーション `20261220000100_push_cron.sql`）。合言葉は Vault の `lara_push_cron` から読む
+- 送り方は Web Push の決まり（RFC 8291 / 8292）そのまま。`supabase/functions/_shared/webpush.ts`（決まりの見本と 1 バイトも違わないことをテストで確かめてある）
+- 送り先は通知の窓口だけ（Google・Apple・Mozilla・Microsoft）。それ以外の宛先には送らない
+
+本番に入れる手順（**まだ入れていない**。入れるまで、設定の「お知らせ」の行は出ない）:
+
+1. マイグレーション `20261220000000_push.sql`（表 2 つ）を当てる
+2. `SUPABASE_ACCESS_TOKEN=… node scripts/push-setup.mjs` … 鍵の組と合言葉をその場で作って、Edge Function Secrets（`VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `LARA_PUSH_CRON_SECRET`）と Vault（`lara_push_cron`）に入れる。秘密の値は画面にもファイルにも出ない。表示されるのは公開鍵だけ
+3. 表示された公開鍵を `.env` の `VITE_VAPID_PUBLIC_KEY` に書く（公開してよい値。これが入るとアプリに「お知らせ」の行が出る）
+4. `npx supabase functions deploy lara-push --use-api`
+5. マイグレーション `20261220000100_push_cron.sql`（15 分ごとの呼び出し）を当てる
+6. iPhone は Safari で開いて「ホーム画面に追加」→ そのアイコンから開く → 設定 › お知らせ → オン →「ためしに送ってみる」
+
+メモ:
+
+- iPhone・iPad は、ホーム画面に追加したアプリでしか通知を受け取れない（iOS 16.4 以降）。Safari のタブのままでは届かない
+- 鍵を作り直す（手順 2 をもう一度）と、前の鍵でオンにした端末には届かなくなる。アプリを開いて、お知らせをもう一度オンにすれば直る
+- ログアウトすると、その端末のお知らせはオフになる（同じ端末で次にログインした人に、前の人のお知らせが届かないように）。もう一度ログインしたら、設定 › お知らせ でオンにし直す
+- 止めたいとき: `select cron.unschedule('lara-push');`（表と関数は残してよい）
+- 5 回つづけて届かなかった端末には送らなくなる（アプリでもう一度オンにすると戻る）。`push_log` は 40 日で片づく
+
 ## 追加（2026-12-19）: 本物の天気（宮崎）と、きろくに付く天気
 
 - 天気は **気象庁ホームページ**（`www.jma.go.jp/bosai/…` の公開データ。無料・キー不要）をアプリが直接読む。Supabase は通らない。

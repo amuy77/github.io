@@ -7,6 +7,7 @@ export const qk = {
   menuLogs: (from: string, to: string) => ['menu-logs', from, to] as const,
   menuLog: (date: string) => ['menu-log', date] as const,
   dayWeather: (from: string, to: string) => ['day-weather', from, to] as const,
+  pushDevice: ['push-device'] as const,
   activityDays: (since: string) => ['activity-days', since] as const,
   aiJobs: ['ai-jobs'] as const,
   aiInsights: ['ai-insights'] as const,

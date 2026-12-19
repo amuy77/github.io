@@ -6,3 +6,7 @@ verify_jwt = true
 
 [functions.lara-chat]
 verify_jwt = true
+
+# 定期の実行（pg_cron）はユーザーの JWT を持たないので、関数の中で確かめる（合言葉か、ログインした人）
+[functions.lara-push]
+verify_jwt = false

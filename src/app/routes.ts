@@ -27,5 +27,6 @@ export const paths = {
   settingsGenres: '/settings/genres',
   settingsPrices: '/settings/prices',
   settingsInstall: '/settings/install',
+  settingsNotify: '/settings/notify',
   devUi: '/dev/ui',
 } as const
