@@ -70,6 +70,11 @@ const code = ts.transpileModule(src, { compilerOptions: { module: ts.ModuleKind.
       for (let t = 6; t < 30; t++) secs.push(db(rms(d, t * SR, (t + 1) * SR)))
       R.push({ name, ...stats(d, 6, 30), avg: db(rms(d, 6 * SR, 30 * SR)), swell: `${Math.min(...secs)} 〜 ${Math.max(...secs)}` })
     }
+    // 雨の日（波 + 雨）: お店の中と外、小雨と本降り
+    for (const [name, outside, rain] of [['雨 お店の中 小雨', 0, 0.3], ['雨 お店の中 本降り', 0, 1], ['雨 外 小雨', 1, 0.3], ['雨 外 本降り', 1, 1]]) {
+      const d = await run(20, (s) => s.ambient({ outside, night: false, rain }))
+      R.push({ name, ...stats(d, 6, 20), avg: db(rms(d, 6 * SR, 20 * SR)) })
+    }
     // 全部が重なっても割れないか
     await one('全部いっぺんに', (s) => { s.ambient({ outside: 1, night: false }); s.play({ kind: 'strum', n: 0 }); s.play({ kind: 'step', surface: 'sand' }); s.play({ kind: 'tap' }); s.play({ kind: 'emote', ch: '☆' }); s.voice('わあ、きれい！') }, 8)
     return R

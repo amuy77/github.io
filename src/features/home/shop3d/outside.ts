@@ -219,5 +219,9 @@ export const OUT_PLAN: Record<LifePart, [OutActivity, number][]> = {
   late: [['sea', 2], ['terrace', 1], ['stroll', 1]],
   sleep: [['stroll', 1]],
 }
+/** 雨の日に外ですること（傘をさしたまま立っていられることだけ）: 海を眺める・ふらふら散歩 */
+export const OUT_PLAN_RAIN: [OutActivity, number][] = [['sea', 2], ['stroll', 3]]
+/** 雪の日に外ですること: 眺める・散歩・うれしくて踊る */
+export const OUT_PLAN_SNOW: [OutActivity, number][] = [['sea', 2], ['stroll', 3], ['dance', 2]]
 /** ふらふら散歩の行き先の候補（庭・浜辺・テラスのまわり） */
 export const STROLL_POINTS: [number, number][] = [[-5.4, 6.9], [-4.4, 9.2], [0.6, 9.9], [4.6, 7.9], [7.8, 7.4], [9.8, 4.6], [6.4, 3.8], [10.6, -0.8], [7.4, -4.2], [8.6, 10.0]]

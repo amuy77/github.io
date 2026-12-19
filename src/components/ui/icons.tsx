@@ -39,3 +39,7 @@ export const IconHeart = ({ size = 22, filled = false, ...p }: P & { filled?: bo
 /** ヤシの木（お店の外へ） */
 export const IconPalm = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M12 21c0-5 .6-8 2-11" /><path d="M14 10c-1.6-2.4-4.6-3.3-7.2-1.8M14 10c1-2.4 3.9-3.6 6.6-2.6M14 10c-.6-2.5-2.6-4.4-5.2-4.8M14 10c1.4-1.5 2-3.6 1.4-5.6" /><path d="M7.5 21h9" /></svg>)
 export const IconGrid = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><rect x="4" y="4" width="7" height="7" rx="1.5" /><rect x="13" y="4" width="7" height="7" rx="1.5" /><rect x="4" y="13" width="7" height="7" rx="1.5" /><rect x="13" y="13" width="7" height="7" rx="1.5" /></svg>)
+// 天気（ホームの上の天気ボタン）: くもり・雨・雪（晴れは IconSun、夜の晴れは IconMoon）
+export const IconCloud = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M7 18.5h10a4 4 0 0 0 .7-7.94A6 6 0 0 0 6.2 11.6 3.5 3.5 0 0 0 7 18.5z" /></svg>)
+export const IconRain = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M7 14.5h10a4 4 0 0 0 .7-7.94A6 6 0 0 0 6.2 7.6 3.5 3.5 0 0 0 7 14.5z" /><path d="M8.5 18l-1 3M12.5 18l-1 3M16.5 18l-1 3" /></svg>)
+export const IconSnow = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M7 14.5h10a4 4 0 0 0 .7-7.94A6 6 0 0 0 6.2 7.6 3.5 3.5 0 0 0 7 14.5z" /><path d="M8 18.5h.01M12 18.5h.01M16 18.5h.01M10 21.5h.01M14 21.5h.01" /></svg>)

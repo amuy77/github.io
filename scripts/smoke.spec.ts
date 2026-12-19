@@ -1,4 +1,5 @@
 import { test, expect, type Locator, type Page, type Route } from '@playwright/test'
+import { readFileSync } from 'node:fs'
 
 // ビルド時に VITE_SUPABASE_URL=https://lara-smoke.supabase.co を渡している前提
 const REF = 'lara-smoke'
@@ -117,8 +118,27 @@ const fixtures: Record<string, object[]> = {
 const emptyAgenda = (date: string) => ({ date, today: iso(daysAgo(0)), events: [], tasks: [], url: 'https://planner-mu-lovat.vercel.app/' })
 
 const BLANK_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64')
-async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean; agenda?: (date: string) => object } = {}) {
+/** 気象庁の代わりに返す天気（宮崎）。予報は本物を写したもの（2026-12-19: くもり 夜 雨）、いまの空だけ差し替える */
+// 気象庁の予報（宮崎）の見本。日付は「今日」に合わせてずらす（見本は 2026-12-19 のもの）
+const JMA_FORECAST = readFileSync(new URL('../src/features/weather/fixtures/forecast-450000.json', import.meta.url), 'utf8')
+  .replace(/2026-12-(\d{2})/g, (_, dd: string) => iso(daysAgo(19 - Number(dd))))
+const JMA_NOW = {
+  clear: { maxTemp: [16.8, 0], minTemp: [5.2, 0], precipitation24h: [0, 0], temp: [15.2, 0], wind: [2.1, 0], precipitation10m: [0, 0], precipitation1h: [0, 0], sun10m: [10, 0], sun1h: [1, 0], weather: [0, 0] },
+  cloudy: { maxTemp: [15.1, 0], minTemp: [8.4, 0], precipitation24h: [0, 0], temp: [14.5, 0], wind: [2.4, 0], precipitation10m: [0, 0], precipitation1h: [0, 0], sun10m: [0, 0], sun1h: [0, 0], weather: [1, 0] },
+  rain: { maxTemp: [13.4, 0], minTemp: [9.6, 0], precipitation24h: [12.5, 0], temp: [12.8, 0], wind: [3.6, 0], precipitation10m: [1, 0], precipitation1h: [5.5, 0], sun10m: [0, 0], sun1h: [0, 0], weather: [7, 0] },
+}
+type StubWeather = keyof typeof JMA_NOW
+async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean; agenda?: (date: string) => object; weather?: StubWeather } = {}) {
   const s = session()
+  // 天気（気象庁）は外に取りに行かず、決まった空を返す（ふだんは晴れ）
+  await page.route('https://www.jma.go.jp/bosai/**', (route) => {
+    const p = new URL(route.request().url()).pathname
+    const headers = { 'access-control-allow-origin': '*' }
+    if (p.endsWith('/latest_time.txt')) return route.fulfill({ status: 200, contentType: 'text/plain', headers, body: `${iso(daysAgo(0))}T12:00:00+09:00` })
+    if (p.includes('/amedas/data/point/')) return route.fulfill({ status: 200, contentType: 'application/json', headers, body: JSON.stringify({ [`${iso(daysAgo(0)).replace(/-/g, '')}120000`]: JMA_NOW[opts.weather ?? 'clear'] }) })
+    if (p.includes('/forecast/data/forecast/')) return route.fulfill({ status: 200, contentType: 'application/json', headers, body: JMA_FORECAST })
+    return route.fulfill({ status: 404, headers, body: '' })
+  })
   await page.route('https://planner-mu-lovat.vercel.app/api/v1/agenda**', (route) => {
     const date = new URL(route.request().url()).searchParams.get('date') ?? ''
     return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization' }, body: JSON.stringify((opts.agenda ?? emptyAgenda)(date)) })
@@ -177,6 +197,11 @@ async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean
       if (id?.startsWith('eq.')) rows = rows.filter((r) => (r as { id: string }).id === id.slice(3))
       const logDate = url.searchParams.get('log_date')
       if (logDate?.startsWith('eq.')) rows = rows.filter((r) => (r as { log_date: string }).log_date === logDate.slice(3))
+      // 日ごとの天気: day=eq. / gte. / lte.
+      for (const f of url.searchParams.getAll('day')) {
+        const [op, v] = [f.slice(0, f.indexOf('.')), f.slice(f.indexOf('.') + 1)]
+        rows = rows.filter((r) => { const d = (r as { day: string }).day; return op === 'eq' ? d === v : op === 'gte' ? d >= v : op === 'lte' ? d <= v : true })
+      }
       const head = req.method() === 'HEAD'
       if (req.method() === 'POST' || req.method() === 'PATCH') {
         const body = req.postDataJSON() as object
@@ -349,7 +374,7 @@ test('3D home: sound wakes on the first tap (waves, footsteps, ukulele), follows
   const out = await snd()
   expect(out.counts.step, 'footsteps on the way to the door').toBeGreaterThan(3)
   expect(out.counts.shell, 'the walls and roof pop up once').toBe(1)
-  expect(out.want).toEqual({ outside: 1, night: false })
+  expect(out.want).toEqual({ outside: 1, night: false, rain: 0 })
   // 設定へ移ると（ホームを離れると）、波は止まり、音の出口も休む
   await page.getByRole('link', { name: '設定', exact: true }).click()
   await expect(page).toHaveURL(/#\/settings$/)
@@ -369,6 +394,59 @@ test('3D home: sound wakes on the first tap (waves, footsteps, ukulele), follows
   const off = await snd()
   expect(off).toMatchObject({ enabled: false, active: true, state: 'suspended', ambient: false })
   expect(off.counts, 'nothing new was played').toEqual(before)
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
+test('3D home: real weather — on a rainy day the lamps are on, rain falls, LaRa goes out under an umbrella, and the 天気 switch turns it off', async ({ page }, info) => {
+  test.setTimeout(180_000)
+  type S = { figure: boolean; area: string; shell: number; prop: string | null; out: { spot: string | null }; weather: { sky: string; fall: number; lamp: number; drops: number } }
+  type W = { __lara: { debugState(): S; debugSetHour(h: number | null): void; debugGoto(a: string | null): void }; __laraSound: { debug(): { want: { outside: number; night: boolean; rain?: number } | null } } }
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const state = () => page.evaluate(() => (window as unknown as W).__lara.debugState())
+  await stubSupabase(page, { weather: 'rain' })
+  await page.goto('#/')
+  await page.waitForFunction(() => (window as unknown as Partial<W>).__lara?.debugState().figure, null, { timeout: 20_000 })
+  await page.evaluate(() => { const l = (window as unknown as W).__lara; l.debugSetHour(14); l.debugGoto('mailbox') })
+  // 気象庁の「いま雨」が、お店に映る: 空がくもり、昼でも灯りがつき、雨つぶが降る。波の音に雨の音が重なる
+  await expect.poll(async () => (await state()).weather.sky, { timeout: 10_000 }).toBe('rain')
+  const wet = (await state()).weather
+  expect(wet.fall, 'how hard it rains follows the observed rainfall').toBeGreaterThan(0.5)
+  expect(wet.lamp, 'lamps are lit on a rainy day').toBeGreaterThan(0)
+  if (!(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches))) expect(wet.drops, 'rain is falling').toBeGreaterThan(300)
+  expect((await page.evaluate(() => (window as unknown as W).__laraSound.debug())).want).toMatchObject({ outside: 0, rain: wet.fall })
+  // 左上に、いまの空と気温。押すと LaRa が、いまの天気とこのあとの予報を教えてくれる
+  const chip = page.getByTestId('weather-chip')
+  await expect(chip).toHaveAttribute('data-sky', 'rain')
+  await expect(chip).toHaveText('13°')
+  await page.waitForTimeout(1200)
+  await page.screenshot({ path: `screenshots/${info.project.name}-rain-inside.png` })
+  await chip.click()
+  await expect(page.getByText('いまの宮崎は 雨、12.8℃だよ')).toBeVisible()
+  await expect(page.getByText('このあとは「くもり 夜 雨」')).toBeVisible({ timeout: 10_000 })
+  await expect(page.getByText('雨は 70% くらい。傘、あるといいよ')).toBeVisible({ timeout: 10_000 })
+  // 外へ出るときは、傘をさしていく（外では、立っていられる場所にだけ行く）
+  await page.getByRole('button', { name: 'お店の外へ' }).click()
+  await page.waitForFunction(() => { const s = (window as unknown as W).__lara.debugState(); return s.area === 'outside' && s.shell === 1 }, null, { timeout: 45_000 })
+  expect((await state()).prop, 'LaRa holds an umbrella outside').toBe('umbrella')
+  await page.waitForTimeout(2500)
+  expect(['sea', 'stroll', null]).toContain((await state()).out.spot)
+  await page.screenshot({ path: `screenshots/${info.project.name}-rain-outside.png` })
+  // 帰ってきたら、傘はたたむ
+  await page.getByRole('button', { name: 'お店にもどる' }).click()
+  await page.waitForFunction(() => { const s = (window as unknown as W).__lara.debugState(); return s.area === 'inside' && s.shell === 0 }, null, { timeout: 60_000 })
+  expect((await state()).prop).not.toBe('umbrella')
+  // 設定の「天気」をオフにすると、お店はいつもの晴れに戻る（天気のボタンも出ない）
+  await page.getByRole('link', { name: '設定', exact: true }).click()
+  const sw = page.getByRole('switch', { name: '天気', exact: true })
+  await expect(sw).toBeChecked()
+  await expect(page.getByText('出典: 気象庁ホームページ')).toBeVisible()
+  await sw.uncheck({ force: true })
+  await expect(page.getByText('オフ: お店はいつも晴れ')).toBeVisible()
+  await page.goBack()
+  await page.waitForFunction(() => (window as unknown as Partial<W>).__lara?.debugState().figure, null, { timeout: 20_000 })
+  expect((await state()).weather).toMatchObject({ sky: 'clear', fall: 0, drops: 0 })
+  await expect(page.getByTestId('weather-chip')).toHaveCount(0)
   expect(errors, errors.join('\n')).toEqual([])
 })
 
@@ -1300,7 +1378,8 @@ test('atomic: setting the main version is one RPC call, and a reorder sends the 
 test('atomic: when the DB functions are not there yet, saving falls back to the old writes', async ({ page }) => {
   await stubSupabase(page, { noRpc: true })
   const posts: string[] = []
-  page.on('request', (r) => { if (r.method() === 'POST' && r.url().includes('/rest/v1/')) posts.push(r.url().replace(/^.*\/rest\/v1\//, '').replace(/\?.*$/, '')) })
+  // 天気の書き込み（day_weather）は記録の保存とは別なので、数えない
+  page.on('request', (r) => { if (r.method() === 'POST' && r.url().includes('/rest/v1/') && !r.url().includes('/rest/v1/day_weather')) posts.push(r.url().replace(/^.*\/rest\/v1\//, '').replace(/\?.*$/, '')) })
   await page.goto(`#/menu/${iso(daysAgo(0))}`)
   await page.getByRole('button', { name: 'エッグサラダ' }).click()
   await page.getByRole('button', { name: '記録する' }).click()

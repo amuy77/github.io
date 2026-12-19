@@ -20,7 +20,8 @@ export type SoundEvent =
   | { kind: 'gull' } | { kind: 'star' }
 
 /** まわりの音（波）の聞こえ方: outside = 外にいる度合い（0 = お店の中でかすかに 〜 1 = 浜辺ではっきり）、night = 夜（虫の声が混ざる） */
-export interface Ambience { outside: number; night: boolean }
+/** まわりの音: outside = 外にいる度合い 0..1、night = 夜（虫の声）、rain = 雨の強さ 0..1（0 か無しは降っていない） */
+export interface Ambience { outside: number; night: boolean; rain?: number }
 
 /** ウクレレの和音（G C E A の 4 本。C → Am → F → G7 の順にくり返す） */
 export const UKE_CHORDS: number[][] = [
@@ -57,6 +58,8 @@ const V = {
   whoosh: 0.1, whooshDown: 0.2, pon: 0.16, strum: 0.08, boing: 0.16, sweep: 0.11, gull: 0.06, star: 0.07,
   voice: 0.155,
   wavesIn: 0.042, wavesOut: 0.13, cricketIn: 0.01, cricketOut: 0.024,
+  // 雨: お店の中は屋根ごしのこもった音、外は傘に当たるぱらぱら
+  rainIn: 0.095, rainOut: 0.125,
 }
 /** 波の音色（こもり具合）: お店の中 / 外 */
 const TONE_IN = 700, TONE_OUT = 2600
@@ -75,7 +78,7 @@ class SoundEngine {
   /** 最初のタップで目を覚ましている途中（この時刻まで）。その間に頼まれた音は、目が覚めたらすぐ鳴るように予約しておく */
   private wakingUntil = 0
   /** 鳴らしている波の音（止めるときに使う）と、今ほしい聞こえ方 */
-  private amb: { stop: () => void; level: GainNode; tone: BiquadFilterNode; brights: [GainNode, number][] } | null = null
+  private amb: { stop: () => void; level: GainNode; tone: BiquadFilterNode; brights: [GainNode, number][]; rain: GainNode; rainLow: BiquadFilterNode; rainHigh: BiquadFilterNode } | null = null
   private ambWant: Ambience | null = null
   private cricketTimer = 0
   /** 確認用: 鳴らした回数 */
@@ -302,8 +305,13 @@ class SoundEngine {
     a.level.gain.setTargetAtTime(V.wavesIn + (V.wavesOut - V.wavesIn) * k, now, 0.7)
     a.tone.frequency.setTargetAtTime(TONE_IN + (TONE_OUT - TONE_IN) * k, now, 0.7)
     for (const [g, depth] of a.brights) g.gain.setTargetAtTime(depth * (300 + 2200 * k), now, 0.7)
+    // 雨: 強いほど大きく。お店の中は屋根ごしにこもって（低い方だけ）、外は高い音まではっきり
+    const rain = Math.min(1, Math.max(0, want.rain ?? 0))
+    a.rain.gain.setTargetAtTime(rain > 0 ? (V.rainIn + (V.rainOut - V.rainIn) * k) * (0.55 + 0.45 * rain) : 0, now, 0.9)
+    a.rainLow.frequency.setTargetAtTime(350 + 550 * k, now, 0.7)
+    a.rainHigh.frequency.setTargetAtTime(1500 + 5000 * k, now, 0.7)
     window.clearTimeout(this.cricketTimer)
-    if (want.night) this.cricket()
+    if (want.night && !rain) this.cricket()   // 雨の夜は、虫は鳴かない
   }
   private startAmbient(c: Ctx) {
     // 雑音 → 低い音を切る → こもらせる（tone）→ 寄せては返す大きさ（swell）→ 全体の大きさ（level）
@@ -322,7 +330,17 @@ class SoundEngine {
     }
     src.connect(hp); hp.connect(tone); tone.connect(swell); swell.connect(level); level.connect(this.master!)
     src.start(0, Math.random() * 5)
-    this.amb = { level, tone, brights, stop: () => { const now = c.currentTime; level.gain.setTargetAtTime(0, now, 0.15); window.setTimeout(() => { for (const s of stops) { try { s() } catch { /* もう止まっている */ } } level.disconnect() }, 700) } }
+    // 雨: 白い雑音 → 低い音を切る（rainLow）→ 高い音を切る（rainHigh）→ 大きさ（rain）。ゆっくり強くなったり弱くなったりする（風で雨足が変わる）
+    const rsrc = c.createBufferSource(), rainLow = c.createBiquadFilter(), rainHigh = c.createBiquadFilter(), gust = c.createGain(), rain = c.createGain()
+    rsrc.buffer = this.noise; rsrc.loop = true
+    rainLow.type = 'highpass'; rainLow.frequency.value = 350; rainHigh.type = 'lowpass'; rainHigh.frequency.value = 1500; rainHigh.Q.value = 0.3
+    gust.gain.value = 0.8; rain.gain.value = 0
+    const rl = c.createOscillator(), ra = c.createGain()
+    rl.frequency.value = 0.19; ra.gain.value = 0.2; rl.connect(ra); ra.connect(gust.gain); rl.start()
+    rsrc.connect(rainLow); rainLow.connect(rainHigh); rainHigh.connect(gust); gust.connect(rain); rain.connect(this.master!)
+    rsrc.start(0, Math.random())
+    stops.push(() => rsrc.stop(), () => rl.stop())
+    this.amb = { level, tone, brights, rain, rainLow, rainHigh, stop: () => { const now = c.currentTime; level.gain.setTargetAtTime(0, now, 0.15); rain.gain.setTargetAtTime(0, now, 0.15); window.setTimeout(() => { for (const s of stops) { try { s() } catch { /* もう止まっている */ } } level.disconnect(); rain.disconnect() }, 700) } }
     this.count('ambient')
   }
   private stopAmbient() {

@@ -2,6 +2,7 @@ import type { LifePart, ResidentActivity, ResidentEvent } from './shopScene'
 import type { LaraOutfit } from './outfit'
 import { VOICE_LINES } from './voiceLines'
 import { dayPartOfHour } from '@/lib/dates'
+import type { Weather } from '@/features/weather/jma'
 
 /**
  * LaRa のしゃべる言葉を選ぶ。セリフそのものは voiceLines.ts（場面ごとの key → 吹き出しの並びの一覧）。
@@ -31,9 +32,22 @@ export interface VoiceCtx {
   streak: number
   /** 今日のメニューがもう記録されている */
   menuToday: boolean
+  /** いまの宮崎の空と気温（天気を映していないときは無し） */
+  weather?: { sky: 'clear' | 'cloudy' | 'rain' | 'snow'; temp: number | null } | null
 }
 
-const lines = (key: string): Say[] => VOICE_LINES[key] ?? []
+/** くもり・雨・雪の日には言わないセリフ（ひなた・お日さま・きらきら・お月さま・星の話） */
+const SUNNY = /ひなた|日なた|お日さま|まぶし|きらきら|キラキラ|青空|お月さま|月が|星/
+/** いま空がくもっているか（セリフを選ぶたびに、そのときの天気で決める） */
+let dull = false
+const noteSky = (ctx: VoiceCtx) => { dull = !!ctx.weather && ctx.weather.sky !== 'clear' }
+/** 場面のセリフの一覧。くもり・雨・雪の日は、晴れた空の話を外す（天気のセリフ自身は外さない。全部外れるときはそのまま） */
+const lines = (key: string): Say[] => {
+  const pool = VOICE_LINES[key] ?? []
+  if (!dull || key.startsWith('weather.')) return pool
+  const ok = pool.filter((s) => !SUNNY.test(s.join('')))
+  return ok.length ? ok : pool
+}
 
 // 同じセリフが続かないよう、最近言ったものを覚えておく（開き直しても続けて同じにならないよう、この端末に少しだけ残す）
 const RECENT_KEY = 'lara.voice.recent'
@@ -66,9 +80,22 @@ function pickWeighted(cands: { key: string; w: number; n?: number }[]): Say | nu
 
 /** 夜ふかし（夜 8〜11 時）に言い方が変わる行動は activityLate を先に */
 const activityKey = (ctx: VoiceCtx) => {
+  // 雨の日に窓を眺める・外にいるときは、雨の話（「お日さま、まぶしい」とは言わない）
+  if (ctx.weather?.sky === 'rain' && (ctx.activity === 'window' || ctx.activity === 'outside')) return `weather.rain.${ctx.activity}`
   if (ctx.activity === 'counter') return `counter.${ctx.life}`
   if (ctx.life === 'late' && lines(`activityLate.${ctx.activity}`).length) return `activityLate.${ctx.activity}`
   return `activity.${ctx.activity}`
+}
+
+/** 天気の話: 雨・雪・くもりの日と、暑い日（30℃ から）・寒い日（8℃ まで）。晴れてふつうの気温の日は、ない */
+const weatherCands = (ctx: VoiceCtx) => {
+  const w = ctx.weather
+  if (!w) return []
+  const t = w.temp
+  return [
+    { key: `weather.${w.sky}`, w: w.sky === 'clear' ? 0 : 2.5 },
+    { key: t != null && t >= 30 ? 'weather.hot' : t != null && t <= 8 ? 'weather.cold' : '', w: 1.2 },
+  ]
 }
 
 /** アプリのデータの話（数が入る） */
@@ -84,6 +111,7 @@ const wakeKey = (ctx: VoiceCtx) => (ctx.activity === 'nap' ? 'nap.wake' : 'sleep
 
 /** ひとりごと（自分からしゃべる） */
 export function monologue(ctx: VoiceCtx): Say {
+  noteSky(ctx)
   if (ctx.waking) return pickFrom(lines(wakeKey(ctx))) ?? ['ん…']
   if (ctx.sleeping) return pickFrom(lines(ctx.activity === 'nap' ? 'activity.nap' : 'sleep.talk')) ?? ['むにゃ…']
   if (ctx.worried && Math.random() < 0.3) return pickFrom(lines('worried')) ?? []
@@ -96,12 +124,14 @@ export function monologue(ctx: VoiceCtx): Say {
     { key: `month.${ctx.month}`, w: 0.8 },
     { key: `weekday.${ctx.weekday}`, w: 0.6 },
     { key: `outfit.${ctx.outfit}`, w: 0.6 },
+    ...weatherCands(ctx),
     ...dataCands(ctx).map((c) => ({ ...c, w: c.w * 0.4 })),
   ]) ?? ['…']
 }
 
 /** タップされたとき。taps は続けて何回目か（数秒あくと 1 に戻る） */
 export function tapLine(ctx: VoiceCtx, taps: number, walking: boolean): Say {
+  noteSky(ctx)
   if (ctx.waking || ctx.sleeping) return pickFrom(lines(wakeKey(ctx))) ?? ['ん…']
   if (taps >= 4) return pickFrom(lines('tap.many')) ?? []
   if (taps >= 2) return pickFrom(lines('tap.again')) ?? []
@@ -112,11 +142,13 @@ export function tapLine(ctx: VoiceCtx, taps: number, walking: boolean): Say {
     { key: activityKey(ctx), w: 3 },
     { key: `outfit.${ctx.outfit}`, w: 1 },
     { key: 'musing.any', w: 1 },
+    ...weatherCands(ctx).map((c) => ({ ...c, w: c.w * 0.6 })),
   ]) ?? ['ん？']
 }
 
 /** アプリを開いたときの最初のひとこと。away: 久しぶり（2 日以上）/ さっきも来た（10 分以内）/ ふつう */
 export function greetLine(ctx: VoiceCtx, away: 'long' | 'soon' | 'normal'): Say {
+  noteSky(ctx)
   if (ctx.sleeping) return pickFrom(lines('sleep.talk')) ?? ['むにゃ…']
   const key = away === 'long' ? 'greet.longAway' : away === 'soon' ? 'greet.soon' : `greet.${ctx.life}`
   return pickFrom(lines(key)) ?? pickFrom(lines(`counter.${ctx.life}`)) ?? ['やあ']
@@ -134,9 +166,31 @@ export function tileLine(kind: 'answers' | 'worried' | 'greet', hour: number): s
   return (pickFrom(pool) ?? ['やあ']).join(' ')
 }
 
-/** 出来事（くしゃみ・つまずく など）の直後のひとこと */
-export function eventLine(e: ResidentEvent): Say | null {
-  return pickFrom(lines(`events.${e}`))
+/** 出来事（くしゃみ・つまずく など）の直後のひとこと。雨の日の出入りは、傘の話 */
+export function eventLine(e: ResidentEvent, rain = false): Say | null {
+  return pickFrom(lines(rain && (e === 'goOut' || e === 'comeHome') ? `events.${e}Rain` : `events.${e}`))
+}
+
+const SKY_WORD = { clear: '晴れ', cloudy: 'くもり', rain: '雨', snow: '雪' } as const
+/**
+ * 天気を聞かれたとき（上の天気のボタン）: いまの空と気温 → 今日これからの予報 → 雨の確率 → あしたの予報と気温。
+ * 寝ているときは、いまの空だけむにゃむにゃ言う
+ */
+export function weatherReport(w: Weather, opts: { sleeping?: boolean } = {}): Say {
+  const { now, today, tomorrow } = w
+  const temp = now.temp != null ? `、${now.temp.toFixed(1).replace(/\.0$/, '')}℃` : ''
+  const first = `いまの${w.place}は ${SKY_WORD[now.sky]}${temp}`
+  if (opts.sleeping) return ['むにゃ…', `${first}…`]
+  const out: Say = [`${first}だよ`]
+  if (today?.text) {
+    out.push(`このあとは「${today.text}」`)
+    if (today.pop != null) out.push(today.pop >= 50 ? `雨は ${today.pop}% くらい。傘、あるといいよ` : today.pop >= 20 ? `雨は ${today.pop}% くらい` : '雨の心配は、なさそう')
+  }
+  if (tomorrow?.text) {
+    const t = tomorrow, range = t.tmin != null && t.tmax != null ? `${t.tmin}〜${t.tmax}℃` : t.tmax != null ? `最高 ${t.tmax}℃` : t.tmin != null ? `最低 ${t.tmin}℃` : ''
+    out.push(`あしたは「${t.text}」${range ? `、${range}` : ''}`)
+  }
+  return out
 }
 
 /** 確認用: 場面ごとのセリフの数 */

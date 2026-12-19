@@ -12,9 +12,11 @@ export interface Settings {
   ratingDetail: boolean
   /** 音（波・足音・LaRa の声・ウクレレ）。iPhone は消音スイッチにも従う */
   sound: boolean
+  /** 宮崎の本物の天気を、お店の世界に映す（オフならいつも晴れ） */
+  weather: boolean
 }
 const KEY = 'lara.settings'
-const DEFAULTS: Settings = { home3d: true, outfit: 'auto', friends: {}, ratingDetail: false, sound: true }
+const DEFAULTS: Settings = { home3d: true, outfit: 'auto', friends: {}, ratingDetail: false, sound: true, weather: true }
 const listeners = new Set<() => void>()
 let cache: Settings | null = null
 

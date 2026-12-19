@@ -20,7 +20,7 @@ export type { LaraOutfit }
  */
 export type FigureKind = 'lara' | 'luru'
 /** 手に持つ小物 */
-export type LaraProp = 'none' | 'cup' | 'watering' | 'book' | 'broom' | 'cloth' | 'chalk' | 'snack' | 'ukulele' | 'ball'
+export type LaraProp = 'none' | 'cup' | 'watering' | 'book' | 'broom' | 'cloth' | 'chalk' | 'snack' | 'ukulele' | 'ball' | 'umbrella'
 /**
  * 止まっているときの仕草。stand: ふつう / sit: 座る / read: 座って本を読む / rest: 座ってコーヒー /
  * water: じょうろで水やり / sweep: ほうきで掃く / gaze: 窓の外を眺める / stretch: 伸び / lookaround: きょろきょろ / hop: 小さく跳ねる /
@@ -66,6 +66,8 @@ export interface LaraFigure {
   setOutfit(o: LaraOutfit): void
   /** 右手に持つ小物 */
   setProp(p: LaraProp): void
+  /** いま持っている小物 */
+  prop(): LaraProp
   update(t: number, dt: number, m: LaraMotion): void
   /** タップ演出: ジャンプしながら 1 回転 */
   spin(): void
@@ -285,7 +287,7 @@ export function buildLaraFigure(kind: FigureKind = 'lara'): LaraFigure {
   // 小物は腕の角度に関係なく体に対してまっすぐ立て、持ち方の傾きだけ仕草ごとに付ける（update の orientProp）
   const handArm = arms.find((a) => a.side > 0)!
   const propG = new THREE.Group(); propG.position.set(0, -0.3, 0.02); handArm.tilt.add(propG)
-  const props: Record<Exclude<LaraProp, 'none'>, THREE.Group> = { cup: new THREE.Group(), watering: new THREE.Group(), book: new THREE.Group(), broom: new THREE.Group(), cloth: new THREE.Group(), chalk: new THREE.Group(), snack: new THREE.Group(), ukulele: new THREE.Group(), ball: new THREE.Group() }
+  const props: Record<Exclude<LaraProp, 'none'>, THREE.Group> = { cup: new THREE.Group(), watering: new THREE.Group(), book: new THREE.Group(), broom: new THREE.Group(), cloth: new THREE.Group(), chalk: new THREE.Group(), snack: new THREE.Group(), ukulele: new THREE.Group(), ball: new THREE.Group(), umbrella: new THREE.Group() }
   for (const g of Object.values(props)) { g.visible = false; propG.add(g) }
   // ウクレレだけは手ではなく胸の前に抱える（弾く手が動いても楽器は動かない）
   const lap = new THREE.Group(); lap.position.set(0.01, 0.31, 0.2); lap.rotation.set(-0.15, 0, 0.95); root.add(lap); lap.add(props.ukulele)
@@ -331,6 +333,14 @@ export function buildLaraFigure(kind: FigureKind = 'lara'): LaraFigure {
     const ub2 = solid(new THREE.SphereGeometry(0.058, 14, 10), COL.uke, uk, { line: 0.008 }); ub2.position.y = 0.09; ub2.scale.set(1, 1, 0.35)
     const hole = new THREE.Mesh(G(new THREE.CircleGeometry(0.018, 12)), inkMat()); hole.position.set(0, 0.03, 0.027); uk.add(hole)
     solid(new THREE.BoxGeometry(0.028, 0.2, 0.02), COL.clothInner, uk, { line: 0.006 }).position.set(0, 0.24, 0)
+    // 傘（雨の日に外でさす）: 柄・くるんとした持ち手・コーラルの 8 枚張り・てっぺんの石づき。原点は手の位置で、上へ伸びる。
+    // 長い耳（月の日は頭のてっぺんが 1.31）がすっぽり入る大きさ: ふちの半径 0.6・ふちの高さは手から 0.88・てっぺんは 1.08
+    const um = props.umbrella
+    solid(new THREE.CylinderGeometry(0.012, 0.012, 1.16, 6), COL.oak, um, { line: 0.005 }).position.set(0, 0.5, 0)
+    const hook = solid(new THREE.TorusGeometry(0.032, 0.012, 6, 10, Math.PI), COL.oak, um, { line: 0.005 }); hook.position.set(0.032, -0.08, 0); hook.rotation.z = Math.PI
+    // かさ: 半径 1 の球の上の部分。8 角形にして、骨の入った傘らしく
+    solid(new THREE.SphereGeometry(1, 8, 4, 0, Math.PI * 2, 0, 0.6435), COL.coral, um, { line: 0.014, double: true }).position.set(0, 0.08, 0)
+    solid(new THREE.SphereGeometry(0.026, 8, 6), COL.page, um, { line: 0.006 }).position.set(0, 1.1, 0)
   }
   let prop: LaraProp = 'none'
   // パーカーのひも: フードの下（首元）から体に沿って 2 本垂れ、先に結び目。首元に小さなちょうちょ結び
@@ -1164,6 +1174,7 @@ export function buildLaraFigure(kind: FigureKind = 'lara'): LaraFigure {
     setExpression(e) { Object.assign(ex, e); applyExpression() },
     setOutfit(o) { if (!luru && o !== outfit && o in looks) { outfit = o; applyOutfit() } },
     setProp(p) { if (p === prop) return; prop = p; for (const [k, g] of Object.entries(props)) g.visible = k === p },
+    prop: () => prop,
     spin() { spinT = 0 },
     headTop(out) {
       // 被り物のいちばん上（三日月の角の先 / 猫耳の先）の高さ。寝ころぶ・しゃがむ・つんのめるときも頭についていくよう、頭の真上に取る
@@ -1522,6 +1533,11 @@ export function buildLaraFigure(kind: FigureKind = 'lara'): LaraFigure {
         const a = faceY + chaseA
         faceY = Math.atan2(Math.sin(a), Math.cos(a)); chaseA = 0
         if (spinT < 0) group.rotation.y = faceY
+      }
+      // 傘: どの仕草でも右手を横の前へ上げて持ち、柄を内側へ傾けて頭の上にさす（柄は顔の前ではなく横を通る。歩くと小さくゆれる）
+      if (prop === 'umbrella') {
+        handArm.pivot.rotation.x = -1.77; handArm.tilt.rotation.z = 0.93
+        propTilt = [-0.15 + (m.walking && !reduced ? Math.sin(t * 9) * 0.03 : 0), 0, 0.3]
       }
       if (prop !== 'none') orientProp(propTilt)
       // ドレスの日に寝ころぶときは、体とスカートを床の向きに平たく、スカートは脚に沿う筒に

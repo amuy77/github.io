@@ -77,12 +77,37 @@ const MODES: Record<DayPart, { bg: number; hemi: [number, number, number]; sun: 
   night: { bg: 0x1b2332, hemi: [0x3a4a6b, 0x1f1a16, 0.45], sun: [0x6c7bb5, 0.25, [-3, 6, 4]], lamp: 3.0, garland: 2.2, exp: 0.95 },
 }
 
+/** お店に映す天気（宮崎の本物の空）。fall は雨・雪の強さ 0..1（0 = 降っていない） */
+export interface ShopWeather { sky: 'clear' | 'cloudy' | 'rain' | 'snow'; fall: number }
+/** 天気ごとの光の変え方: sat = 空と海のあざやかさ、dim = 空の明るさ、sun = 日ざし、hemi = まわりの光、lamp = 昼でもつける灯りの強さ */
+const WX: Record<ShopWeather['sky'], { sat: number; dim: number; sun: number; hemi: number; lamp: number }> = {
+  clear: { sat: 1, dim: 1, sun: 1, hemi: 1, lamp: 0 },
+  cloudy: { sat: 0.42, dim: 0.96, sun: 0.5, hemi: 1.03, lamp: 0 },
+  rain: { sat: 0.26, dim: 0.88, sun: 0.4, hemi: 1.1, lamp: 1.1 },
+  snow: { sat: 0.2, dim: 1, sun: 0.45, hemi: 1.08, lamp: 1 },
+}
+const toneHSL = { h: 0, s: 0, l: 0 }, toneColor = new THREE.Color()
+/** 色を天気に合わせてくすませる（晴れはそのまま。くもり・雨・雪は灰色がかる） */
+function weatherTone(hex: number, sky: ShopWeather['sky']): number {
+  const w = WX[sky]
+  if (w.sat === 1 && w.dim === 1) return hex
+  toneColor.setHex(hex).getHSL(toneHSL, THREE.SRGBColorSpace)
+  return toneColor.setHSL(toneHSL.h, toneHSL.s * w.sat, Math.min(1, toneHSL.l * w.dim), THREE.SRGBColorSpace).getHex()
+}
+/** 空の色（時間帯 × 天気）。遠くの海は霧でこの色に溶ける。画面の上のふちのかすみ（ShopHome）も同じ色を使う */
+export function skyColor(part: DayPart, sky: ShopWeather['sky'] = 'clear'): number { return weatherTone(MODES[part].bg, sky) }
+/** 雨・雪のつぶ: いちばん多いときの数、つぶを降らせる箱（カメラの見ているあたりを囲む。x は左右 ±11、z は奥 11・手前 9、高さ 8.5） */
+const FALL_MAX = 1100
+/** 傘をさしたままできる仕草（これ以外の場所にいるときに降り出したら、立てる場所へ移る） */
+const RAIN_POSES: LaraPose[] = ['gaze', 'lookaround', 'stand']
+const FALL_BOX = { w: 22, d: 20, h: 8.5, back: 11 }
+
 /** 決定的な乱数（小物の配置が毎回同じになるように） */
 function makeRand(seed: number) {
   return () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646 }
 }
 
-import { ROOM, GRASS, SAND, SAND_Z, SHORE_Z, DOOR_X, DOOR_SPOT, DOOR_POTS, MAILBOX, SIGNBOARD, DECK, TABLE, CHAIR, CHAIR2, SEAT_TOP, BED, PALMS, UMBRELLA, TOWEL, ROCKS, OUT_SPOTS, OUT_PLAN, STROLL_POINTS, findOutsidePath, groundY, inRoom, nearestFree, type OutSpot } from './outside'
+import { ROOM, GRASS, SAND, SAND_Z, SHORE_Z, DOOR_X, DOOR_SPOT, DOOR_POTS, MAILBOX, SIGNBOARD, DECK, TABLE, CHAIR, CHAIR2, SEAT_TOP, BED, PALMS, UMBRELLA, TOWEL, ROCKS, OUT_SPOTS, OUT_PLAN, OUT_PLAN_RAIN, OUT_PLAN_SNOW, STROLL_POINTS, findOutsidePath, groundY, inRoom, nearestFree, type OutSpot } from './outside'
 import { lifePart, NODES, SPOTS, SEATED_POSES, WANDER, PLAN, shortestPath, pathLength, BALL_X, BALL_Z, BALL_FACE, type ResidentActivity, type ResidentEvent, type LifePart, type Spot } from './shopLayout'
 // 住人の行動・通り道・時間割は shopLayout.ts。セリフ側（laraVoice）はここから型を取るので再エクスポート
 export type { ResidentActivity, ResidentEvent, LifePart }
@@ -230,6 +255,11 @@ export class ShopScene {
   private shellWalls: THREE.Group | null = null
   private shellRoof: THREE.Group | null = null
   private shellK = 0
+  /** いまの天気（setWeather）。lampNow は今つけている灯りの強さ（夜と、雨・雪の日） */
+  private wx: ShopWeather = { sky: 'clear', fall: 0 }
+  private lampNow = 0
+  /** 雨（細い板）と雪（点）。初めて降ったときに作る。seeds はつぶごとの乱数（x, y, z, 速さ, 長さ） */
+  private fall: { rain: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; snow: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial>; seeds: Float32Array; n: number } | null = null
   /** 外から見たお店の窓（夜は明かりが灯る）と、ドアの横のランプの光 */
   private outWindowMat = new THREE.MeshStandardMaterial({ color: 0xcfe6ea, emissive: 0xffc977, emissiveIntensity: 0, roughness: 0.3 })
   /** 海と浅い海（時間帯で色を変える: SEA_LOOK） */
@@ -315,21 +345,53 @@ export class ShopScene {
 
   setMode(m: DayPart) {
     this.mode = m
-    const d = MODES[m]
-    this.hemi.color.set(d.hemi[0]); this.hemi.groundColor.set(d.hemi[1]); this.hemi.intensity = d.hemi[2]
-    this.sun.color.set(d.sun[0]); this.sun.intensity = d.sun[1]; this.sun.position.set(...d.sun[2])
-    this.lampLight.intensity = d.lamp
-    this.pendantMat.emissiveIntensity = d.lamp > 0 ? 1.4 : 0
-    this.festoonMat.emissiveIntensity = d.garland
-    this.outWindowMat.emissiveIntensity = d.lamp > 0 ? 1.1 : 0
-    this.outLamp.intensity = d.lamp * 1.2 * this.shellK
-    const sl = SEA_LOOK[m]
-    this.seaMat.color.set(sl.sea); this.seaMat.emissive.set(sl.sea); this.seaMat.emissiveIntensity = sl.glow
-    this.shallowMat.color.set(sl.shallow); this.shallowMat.emissive.set(sl.shallow); this.shallowMat.emissiveIntensity = sl.glow
+    this.applyLight()
     this.drawSea(m, this.lastT)
     this.applyLook()
-    this.renderer.toneMappingExposure = d.exp
+    this.syncFall()
     this.updateResidentState()
+    this.invalidate()
+  }
+  /** 光を今の時間帯と天気に合わせる: くもりは日ざしが弱く、雨・雪の日は昼でも灯りをつける。海の色もくすむ */
+  private applyLight() {
+    const d = MODES[this.mode], sky = this.wx.sky, w = WX[sky]
+    this.hemi.color.set(weatherTone(d.hemi[0], sky)); this.hemi.groundColor.set(d.hemi[1]); this.hemi.intensity = d.hemi[2] * w.hemi
+    this.sun.color.set(weatherTone(d.sun[0], sky)); this.sun.intensity = d.sun[1] * w.sun
+    const lamp = Math.max(d.lamp, w.lamp)
+    this.lampNow = lamp
+    this.lampLight.intensity = lamp
+    this.pendantMat.emissiveIntensity = lamp > 0 ? 1.4 : 0
+    this.festoonMat.emissiveIntensity = Math.max(d.garland, w.lamp > 0 ? 0.9 : 0)
+    this.outWindowMat.emissiveIntensity = lamp > 0 ? 1.1 : 0
+    this.outLamp.intensity = lamp * 1.2 * this.shellK
+    const sl = SEA_LOOK[this.mode]
+    const sea = weatherTone(sl.sea, sky), shallow = weatherTone(sl.shallow, sky)
+    // 日ざしが弱い日は、海が暗く沈まないよう、海そのものを少し明るくする
+    const glow = sl.glow + (1 - w.sun) * 0.5
+    this.seaMat.color.set(sea); this.seaMat.emissive.set(sea); this.seaMat.emissiveIntensity = glow
+    this.shallowMat.color.set(shallow); this.shallowMat.emissive.set(shallow); this.shallowMat.emissiveIntensity = glow
+    this.renderer.toneMappingExposure = d.exp
+  }
+  /** 雨の日で、傘がいるか（雪の日はささない） */
+  private umbrellaUp() { return this.wx.sky === 'rain' && this.wx.fall > 0 }
+  /**
+   * 天気をお店に映す（null は晴れ）: 空と海の色、日ざし、灯り、窓の外、降る雨・雪。
+   * 外にいるときに降り出したら傘をさして、座ったり寝ころんだりしていたら立てる場所へ移る。やんだら傘をたたむ
+   */
+  setWeather(w: ShopWeather | null) {
+    const sky = w?.sky ?? 'clear'
+    const fall = sky === 'rain' || sky === 'snow' ? THREE.MathUtils.clamp(w?.fall ?? 0.3, 0.05, 1) : 0
+    if (sky === this.wx.sky && fall === this.wx.fall) return
+    const was = this.umbrellaUp()
+    this.wx = { sky, fall }
+    this.applyLight(); this.drawSea(this.mode, this.lastT); this.applyLook(); this.syncFall()
+    if (this.area === 'outside' && this.resident && was !== this.umbrellaUp()) {
+      const o = this.out
+      if (!was) {
+        this.setResidentProp('umbrella'); this.gesture = null
+        if (!o.home && o.spot && !RAIN_POSES.includes(o.spot.pose)) { o.left = Math.max(o.left, 1); this.nextOutside() }
+      } else this.setResidentProp(this.arrivedAt >= 0 && !o.home ? o.spot?.prop ?? 'none' : 'none')
+    }
     this.invalidate()
   }
 
@@ -418,7 +480,7 @@ export class ShopScene {
   }
 
   /** デバッグ用の状態 */
-  debugState() { return { lively: this.lively, resident: this.resident ? this.resident.position.toArray() : null, state: this.residentState, arrived: this.arrivedAt >= 0, path: this.residentNodes, target: this.residentTarget.toArray(), counts: this.counts, mode: this.mode, figure: !!this.figure, outfit: this.residentOutfit, life: lifePart(this.hourNow()), mailSeen: this.mailSeen, forced: this.forcedActivity(), gesture: this.gesture?.pose ?? null, listening: this.listening, radius: this.radius, roomBox: [this.roomBox.min.toArray(), this.roomBox.max.toArray()], friend: this.friend ? { kind: this.friend.kind, phase: this.friend.phase, at: this.friend.at } : null, ballDecor: this.ballDecor?.visible ?? null, season: this.season, decor: this.decorTiers.filter((o) => o.visible).length, area: this.currentArea(), shell: this.shellK, out: { spot: this.out.spot?.id ?? null, dest: this.out.dest, left: this.out.left, home: this.out.home, then: this.out.then } } }
+  debugState() { return { lively: this.lively, resident: this.resident ? this.resident.position.toArray() : null, state: this.residentState, arrived: this.arrivedAt >= 0, path: this.residentNodes, target: this.residentTarget.toArray(), counts: this.counts, mode: this.mode, figure: !!this.figure, outfit: this.residentOutfit, life: lifePart(this.hourNow()), mailSeen: this.mailSeen, forced: this.forcedActivity(), gesture: this.gesture?.pose ?? null, listening: this.listening, radius: this.radius, roomBox: [this.roomBox.min.toArray(), this.roomBox.max.toArray()], friend: this.friend ? { kind: this.friend.kind, phase: this.friend.phase, at: this.friend.at } : null, ballDecor: this.ballDecor?.visible ?? null, season: this.season, decor: this.decorTiers.filter((o) => o.visible).length, area: this.currentArea(), shell: this.shellK, out: { spot: this.out.spot?.id ?? null, dest: this.out.dest, left: this.out.left, home: this.out.home, then: this.out.then }, weather: { ...this.wx, lamp: this.lampNow, drops: this.fall && (this.fall.rain.visible || this.fall.snow.visible) ? this.fall.n : 0 }, prop: this.figure?.prop() ?? null } }
   /** デバッグ用: 時刻を固定する（null で今の時刻に戻す） */
   debugSetHour(h: number | null) { this.hourOverride = h; this.updateResidentState(); this.drawSea(this.mode, this.lastT) }
   /** デバッグ用: 今の場所での時間を飛ばして、次の行動を選ばせる（優先の行動があるときは何もしない） */
@@ -1187,7 +1249,40 @@ export class ShopScene {
       g.quadraticCurveTo(120 + Math.cos(a) * 60, H * 0.26 + Math.sin(a) * 30 - 10, 120 + Math.cos(a) * 110, H * 0.26 + Math.sin(a) * 50 + 40)
       g.lineWidth = 7; g.stroke()
     }
+    this.drawSeaWeather(g, W, H, night, t)
     this.seaTex.needsUpdate = true
+  }
+  /** 窓の外の天気: くもり・雨・雪の日は空と海を灰色にくすませ、重たい雲を流す。雨は斜めの線、雪は白い点が降る */
+  private drawSeaWeather(g: CanvasRenderingContext2D, W: number, H: number, night: boolean, t: number) {
+    const { sky, fall } = this.wx
+    if (sky === 'clear') return
+    const veil = sky === 'cloudy' ? 0.42 : sky === 'rain' ? 0.6 : 0.5
+    g.fillStyle = night ? `rgba(22,27,40,${veil})` : sky === 'snow' ? `rgba(226,232,238,${veil})` : `rgba(176,186,196,${veil})`
+    g.fillRect(0, 0, W, H)
+    // 重たい雲（上のほうをゆっくり流れる）
+    g.fillStyle = night ? 'rgba(52,60,82,0.75)' : sky === 'rain' ? 'rgba(128,138,150,0.75)' : 'rgba(205,211,218,0.8)'
+    for (const [cx, cy, sc, sp] of [[60, 36, 1.5, 3], [250, 60, 1.8, 4], [430, 30, 1.4, 2.5], [150, 96, 1.1, 5]]) {
+      const x = ((cx + t * sp) % (W + 240)) - 120
+      for (const [dx, dy, rr] of [[-34, 4, 20], [-12, -6, 26], [14, -2, 24], [38, 6, 18]]) { g.beginPath(); g.arc(x + dx * sc, cy + dy * sc, rr * sc, 0, Math.PI * 2); g.fill() }
+    }
+    if (!(fall > 0)) return
+    const r = makeRand(5)
+    const n = Math.round(30 + 70 * fall)
+    if (sky === 'rain') {
+      g.strokeStyle = night ? 'rgba(190,205,235,0.5)' : 'rgba(255,255,255,0.6)'; g.lineWidth = 2; g.lineCap = 'round'
+      g.beginPath()
+      for (let i = 0; i < n; i++) {
+        const sp = 520 + r() * 260, x = (r() * (W + 80) + t * sp * 0.16) % (W + 80) - 40, y = (r() * H + t * sp) % (H + 40) - 20
+        g.moveTo(x, y); g.lineTo(x - 5, y - 26)
+      }
+      g.stroke()
+    } else {
+      g.fillStyle = 'rgba(255,255,255,0.9)'
+      for (let i = 0; i < n; i++) {
+        const sp = 26 + r() * 22, x = (r() * W + Math.sin(t * 0.8 + i) * 10 + t * 6) % W, y = (r() * H + t * sp) % H
+        g.beginPath(); g.arc(x, y, 2 + r() * 2, 0, Math.PI * 2); g.fill()
+      }
+    }
   }
 
   /** 角の丸い長方形（XY 平面の形。地面や泡の帯を作るのに使う） */
@@ -1663,6 +1758,12 @@ export class ShopScene {
     if (this.residentMood === 'worried') { add('counter', 3); add('chalkboard', 2) }
     if (this.counts.inbox > 0) w.delete('peek')   // 何か届いているときは「からっぽ」をのぞかない
     if (this.friend || this.pendingFriend) w.delete('outside')   // 友達が来ているときは出かけない
+    // 雨・雪の日: 窓の外をよく眺める。外へは小雨のときだけ、たまに（傘をさして）。本降りの日は出かけない
+    if (this.wx.fall > 0) {
+      add('window', 2)
+      const n = w.get('outside')
+      if (n) { if (this.wx.sky === 'rain' && this.wx.fall >= 0.6) w.delete('outside'); else w.set('outside', n * 0.4) }
+    }
     w.delete(this.residentState)
     const plan = [...w]
     if (!plan.length) return
@@ -1874,9 +1975,14 @@ export class ShopScene {
         s.scale.setScalar(0.6 + k * 1.4)
       }
       // 窓の外: 1 秒に 8 回ほど描き直して、雲・波・光を動かす。ときどきカモメ（夜は流れ星）
-      if (t > this.nextFly) { this.flyAt = t; this.flyWaved = false; this.nextFly = t + 20 + Math.random() * 30; this.opts.onSound?.({ kind: this.mode === 'night' ? 'star' : 'gull' }) }
+      // 雨・雪の日はカモメは飛ばず、空がくもっている夜は流れ星も見えない
+      if (t > this.nextFly) {
+        this.nextFly = t + 20 + Math.random() * 30
+        if (this.mode === 'night' ? this.wx.sky === 'clear' : this.wx.fall === 0) { this.flyAt = t; this.flyWaved = false; this.opts.onSound?.({ kind: this.mode === 'night' ? 'star' : 'gull' }) }
+      }
       if (this.shellK < 1 && t - this.seaDrawnAt > (this.lively ? 0.12 : 0.25)) { this.seaDrawnAt = t; this.drawSea(this.mode, t) }
       this.animateOutside(t, dt)
+      if (this.wx.fall > 0) this.stepFall(t)
       this.needsRender = true
     }
     // 住人: 通り道に沿って歩く（曲がり角でときどき立ち止まる）→ 着いたら場所ごとの仕草と、合間の小さな仕草 → しばらくしたら次の行動へ
@@ -2035,9 +2141,9 @@ export class ShopScene {
     if (!this.resident) return
     const t = this.lastT, then = this.out.then
     this.area = 'outside'; this.residentState = 'outside'
-    this.setResidentProp('none'); this.gesture = null; this.react = null; this.pauseUntil = 0
-    // 友達が来るのを待たせているときは、すぐに帰る
-    this.out = { spot: null, path: [DOOR_SPOT], left: this.pendingFriend ? 0 : 3 + Math.floor(Math.random() * 3), home: false, seat: null, dest: DOOR_SPOT, then }
+    this.setResidentProp(this.umbrellaUp() ? 'umbrella' : 'none'); this.gesture = null; this.react = null; this.pauseUntil = 0
+    // 友達が来るのを待たせているときは、すぐに帰る。雨の日は 1〜2 か所だけ回って帰る
+    this.out = { spot: null, path: [DOOR_SPOT], left: this.pendingFriend ? 0 : this.umbrellaUp() ? 1 + Math.floor(Math.random() * 2) : 3 + Math.floor(Math.random() * 3), home: false, seat: null, dest: DOOR_SPOT, then }
     this.arrivedAt = -1; this.nextSwitch = 0
     if (teleport) {
       this.resident.position.set(DOOR_SPOT[0], 0, DOOR_SPOT[1])
@@ -2052,6 +2158,7 @@ export class ShopScene {
   private showInside(snap = true) {
     this.area = 'inside'
     this.out = { spot: null, path: [], left: 0, home: false, seat: null, dest: null, then: null }
+    if (this.umbrellaUp()) this.setResidentProp('none')   // 傘は玄関でたたむ
     if (this.resident) this.resident.position.fromArray(NODES.door)
     this.residentAt = 'door'; this.residentNodes = ['door']; this.targetNode = 'door'
     if (snap) { this.shellK = 0; this.applyShell(); this.stepCamera(1) }
@@ -2091,16 +2198,118 @@ export class ShopScene {
     if (this.shellWalls) { this.shellWalls.visible = k > 0.001; this.shellWalls.scale.y = Math.max(0.001, wk) }
     if (this.shellRoof) { this.shellRoof.visible = r > 0.001; this.shellRoof.scale.setScalar(Math.max(0.001, rk)); this.shellRoof.position.y = ROOM.wallH * Math.max(0.001, wk) + (1 - Math.min(1, rk)) * 0.9 }
     if (this.seasonGroup) this.seasonGroup.visible = k < 0.5
-    this.outLamp.intensity = MODES[this.mode].lamp * 1.2 * k
+    this.outLamp.intensity = this.lampNow * 1.2 * k
     this.invalidate()
+  }
+  /** 雨・雪のつぶを、今の天気に合わせて出す・しまう（省エネ設定のときは降らせない: 空の色と灯りだけ変わる） */
+  private syncFall() {
+    const { sky, fall } = this.wx
+    const on = fall > 0 && !this.opts.reducedMotion
+    if (!on) { if (this.fall) { this.fall.rain.visible = false; this.fall.snow.visible = false } return }
+    if (!this.fall) {
+      const seeds = new Float32Array(FALL_MAX * 5)
+      const r = makeRand(77)
+      for (let i = 0; i < seeds.length; i++) seeds[i] = r()
+      // 雨: つぶ 1 つが細長い板（4 頂点）。カメラの方を向くように毎フレーム置き直す
+      const rg = new THREE.BufferGeometry()
+      rg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(FALL_MAX * 12), 3))
+      const idx = new Uint16Array(FALL_MAX * 6)
+      for (let i = 0; i < FALL_MAX; i++) idx.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 2, i * 4 + 1, i * 4 + 3], i * 6)
+      rg.setIndex(new THREE.BufferAttribute(idx, 1))
+      const rain = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide }))
+      // 雪: 丸くてやわらかい点
+      const sg = new THREE.BufferGeometry()
+      sg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(FALL_MAX * 3), 3))
+      const dot = document.createElement('canvas'); dot.width = dot.height = 32
+      const g = dot.getContext('2d')
+      if (g) { const gr = g.createRadialGradient(16, 16, 2, 16, 16, 15); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 32, 32) }
+      const snow = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, map: new THREE.CanvasTexture(dot), size: 0.2, transparent: true, opacity: 0.95, depthWrite: false }))
+      for (const o of [rain, snow]) { o.frustumCulled = false; o.raycast = () => {}; o.renderOrder = 5; this.scene.add(o) }
+      this.fall = { rain, snow, seeds, n: 0 }
+    }
+    const f = this.fall
+    f.n = Math.round(sky === 'snow' ? 260 + 500 * fall : 280 + (FALL_MAX - 280) * fall)
+    f.rain.visible = sky === 'rain'; f.snow.visible = sky === 'snow'
+    f.rain.geometry.setDrawRange(0, f.n * 6); f.snow.geometry.setDrawRange(0, f.n)
+    // 夜は雨つぶを青白く、少しうすく
+    f.rain.material.color.set(this.mode === 'night' ? 0xb9c8e6 : 0xffffff); f.rain.material.opacity = this.mode === 'night' ? 0.34 : 0.5
+    this.stepFall(this.lastT)
+  }
+  /**
+   * 雨・雪のつぶを落とす。つぶは世界に対して動かず、降らせる箱だけがカメラについていく（箱を出たつぶは反対側から入る）。
+   * 壁と屋根を外している間（お店の中を見ているとき）は、お店の中に重なって見えるつぶを消す: 部屋の中には降らない
+   */
+  private stepFall(t: number) {
+    const f = this.fall
+    if (!f || !(f.rain.visible || f.snow.visible)) return
+    const snowing = f.snow.visible, cam = this.camera.position
+    const { w: W, d: D, h: H, back } = FALL_BOX
+    const ox = this.target.x - W / 2, oz = this.target.z - back
+    const open = this.shellK < 0.5
+    const wrap = (v: number, size: number) => v - Math.floor(v / size) * size
+    // カメラから見て、点 (x, y, z) の向こうにお店の中（部屋の箱）があるか
+    const overRoom = (x: number, y: number, z: number) => {
+      const dx = x - cam.x, dy = y - cam.y, dz = z - cam.z
+      let t0 = 0, t1 = Infinity
+      for (const [p, d, lo, hi] of [[x, dx, ROOM.x0, ROOM.x1], [y, dy, 0, ROOM.wallH], [z, dz, ROOM.z0, ROOM.z1]]) {
+        if (Math.abs(d) < 1e-6) { if (p < lo || p > hi) return false; continue }
+        const a = (lo - p) / d, b = (hi - p) / d
+        t0 = Math.max(t0, Math.min(a, b)); t1 = Math.min(t1, Math.max(a, b))
+        if (t0 > t1) return false
+      }
+      return true
+    }
+    if (snowing) {
+      const pos = f.snow.geometry.attributes.position as THREE.BufferAttribute, a = pos.array as Float32Array
+      for (let i = 0; i < f.n; i++) {
+        const s = i * 5, sp = 0.9 + f.seeds[s + 3] * 0.9
+        const y = H - wrap(f.seeds[s + 1] * H + t * sp, H)
+        const x = ox + wrap(f.seeds[s] * W + Math.sin(t * 0.7 + i) * 0.35 + t * 0.25 - ox, W)
+        const z = oz + wrap(f.seeds[s + 2] * D + Math.cos(t * 0.6 + i * 1.7) * 0.3 - oz, D)
+        const hide = (open && overRoom(x, y, z)) || cam.distanceToSquared(this.tmp.set(x, y, z)) < 16
+        a[i * 3] = x; a[i * 3 + 1] = hide ? -50 : y; a[i * 3 + 2] = z
+      }
+      pos.needsUpdate = true
+      return
+    }
+    // 雨: 少し斜めに落ちる。板の幅の向きは、落ちる向きとカメラの向きの両方に直角
+    const pos = f.rain.geometry.attributes.position as THREE.BufferAttribute, a = pos.array as Float32Array
+    const sx = 0.14, sz = 0.05   // 1 落ちるあいだに横へ流れる量（風）
+    const fwd = this.camera.getWorldDirection(this.tmp)
+    // 幅の向き = (落ちる向き) × (カメラの向き)
+    let rx = -1 * fwd.z - sz * fwd.y, ry = sz * fwd.x - sx * fwd.z, rz = sx * fwd.y - -1 * fwd.x
+    const rl = Math.hypot(rx, ry, rz) || 1, hw = 0.011
+    rx = (rx / rl) * hw; ry = (ry / rl) * hw; rz = (rz / rl) * hw
+    for (let i = 0; i < f.n; i++) {
+      const s = i * 5, sp = 9 + f.seeds[s + 3] * 4, len = 0.45 + f.seeds[s + 4] * 0.45
+      const fallen = f.seeds[s + 1] * H + t * sp
+      const y = H - wrap(fallen, H)
+      const x = ox + wrap(f.seeds[s] * W + fallen * sx - ox, W), z = oz + wrap(f.seeds[s + 2] * D + fallen * sz - oz, D)
+      const o = i * 12
+      if ((open && overRoom(x, y, z)) || (x - cam.x) ** 2 + (y - cam.y) ** 2 + (z - cam.z) ** 2 < 16) { a.fill(0, o, o + 12); continue }
+      const tx = x - sx * len, ty = y + len, tz = z - sz * len
+      a[o] = x - rx; a[o + 1] = y - ry; a[o + 2] = z - rz
+      a[o + 3] = x + rx; a[o + 4] = y + ry; a[o + 5] = z + rz
+      a[o + 6] = tx - rx; a[o + 7] = ty - ry; a[o + 8] = tz - rz
+      a[o + 9] = tx + rx; a[o + 10] = ty + ry; a[o + 11] = tz + rz
+    }
+    pos.needsUpdate = true
   }
   /** 空の色・遠くの霧・影を描く範囲（時間帯が変わったとき） */
   private applyLook() {
-    const sky = MODES[this.mode].bg
+    const sky = skyColor(this.mode, this.wx.sky)
     this.scene.background = new THREE.Color(sky)
-    this.scene.fog = new THREE.Fog(sky, this.radius + 7, this.radius + 32)
+    this.scene.fog = new THREE.Fog(sky, 1, 2)
+    this.applyFog()
     this.placeSun(true)
     this.invalidate()
+  }
+  /** 霧のかかりはじめと終わり（カメラの距離に合わせる）。雨・雪の日は近くからかすむ */
+  private applyFog() {
+    const fog = this.scene.fog as THREE.Fog | null
+    if (!fog) return
+    const wet = this.wx.fall > 0 ? 0.5 + 0.5 * this.wx.fall : this.wx.sky === 'cloudy' ? 0.2 : 0
+    fog.near = this.radius + 7 - 4 * wet; fog.far = this.radius + 32 - 11 * wet
   }
   /** 太陽（影を落とす光）を、カメラの見ているあたりに向ける（1 マスずつ動かして、影のちらつきを抑える） */
   private placeSun(force = false) {
@@ -2129,8 +2338,7 @@ export class ShopScene {
     if (k >= 1) { this.target.copy(goal); this.radius = rad; this.pitch = pit }
     else { this.target.lerp(goal, k); this.radius += (rad - this.radius) * k; this.pitch += (pit - this.pitch) * k }
     this.updateCamera()
-    const fog = this.scene.fog as THREE.Fog | null
-    if (fog) { fog.near = this.radius + 7; fog.far = this.radius + 32 }
+    this.applyFog()
     this.placeSun()
     this.needsRender = true
   }
@@ -2187,7 +2395,9 @@ export class ShopScene {
         if (!this.opts.reducedMotion && standing && !this.gesture && !this.react && t > this.nextGesture) {
           this.nextGesture = t + 5 + Math.random() * 4
           const r = Math.random()
-          if (r < 0.25) this.gesture = { pose: 'stretch', until: t + 2.4 }
+          // 傘をさしているときは、伸びや小さなジャンプはしない（鼻歌だけ）
+          if (this.umbrellaUp()) { if (r < 0.4) this.showEmote('♪') }
+          else if (r < 0.25) this.gesture = { pose: 'stretch', until: t + 2.4 }
           else if (r < 0.5) { this.gesture = { pose: 'hop', until: t + 1.2 }; this.showEmote('♪') }
           else if (r < 0.7) this.showEmote('♪')
         }
@@ -2215,8 +2425,8 @@ export class ShopScene {
       else this.nextSwitch = t + 0.6
       return
     }
-    this.setResidentProp(s.prop ?? 'none')
-    if (s.emote) this.showEmote(this.mode === 'night' && s.id === 'sea' ? '☆' : s.emote)
+    this.setResidentProp(this.umbrellaUp() ? 'umbrella' : s.prop ?? 'none')
+    if (s.emote) this.showEmote(this.mode === 'night' && s.id === 'sea' && this.wx.sky === 'clear' ? '☆' : s.emote)
     const [a, b] = s.stay
     this.nextSwitch = Math.max(this.nextSwitch, t + a + Math.random() * (b - a))
     this.nextGesture = t + 4 + Math.random() * 4
@@ -2226,7 +2436,8 @@ export class ShopScene {
     const o = this.out
     if (o.left <= 0 || this.forcedActivity()) { this.goInside(); return }
     o.left--
-    const w = OUT_PLAN[lifePart(this.hourNow())].filter(([a]) => a !== o.spot?.id)
+    const plan = this.umbrellaUp() ? OUT_PLAN_RAIN : this.wx.fall > 0 ? OUT_PLAN_SNOW : OUT_PLAN[lifePart(this.hourNow())]
+    const w = plan.filter(([a]) => a !== o.spot?.id || plan.length < 2)
     let r = Math.random() * w.reduce((sum, [, n]) => sum + n, 0), pick = w[w.length - 1][0]
     for (const [a, n] of w) { r -= n; if (r <= 0) { pick = a; break } }
     const spot = OUT_SPOTS[pick]
@@ -2241,7 +2452,7 @@ export class ShopScene {
     this.out.dest = this.out.path[this.out.path.length - 1] ?? to
     this.out.seat = spot?.seat ? new THREE.Vector3(...spot.seat) : null
     this.arrivedAt = -1; this.gesture = null; this.react = null; this.pauseUntil = 0
-    this.setResidentProp('none')
+    this.setResidentProp(this.umbrellaUp() ? 'umbrella' : 'none')
     this.invalidate()
   }
   /**

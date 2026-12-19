@@ -6,8 +6,8 @@ import { AgendaChip } from '@/features/planner/AgendaChip'
 import { cx } from '@/lib/cx'
 import { useNavigate } from 'react-router'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { ShopScene, type FriendEvent, type Hotspot, type ShopArea } from './shopScene'
-import { eventLine, greetLine, monologue, tapLine, type Say, type VoiceCtx } from './laraVoice'
+import { ShopScene, skyColor, type FriendEvent, type Hotspot, type ShopArea, type ShopWeather } from './shopScene'
+import { eventLine, greetLine, monologue, tapLine, weatherReport, type Say, type VoiceCtx } from './laraVoice'
 import { paths } from '@/app/routes'
 import { IconHome, IconPalm, IconX } from '@/components/ui/icons'
 import { dayPart, formatMD, today } from '@/lib/dates'
@@ -24,6 +24,8 @@ import { recordedLine, takeJustRecorded } from '@/features/game/justRecorded'
 import { noteOutfit, noteSaying } from '@/features/home/album'
 import { TreasureSpot } from '@/features/home/TreasureSpot'
 import { sound } from '@/features/home/sound'
+import { useWeather } from '@/features/weather/api'
+import { WeatherChip } from '@/features/weather/WeatherChip'
 import { FRIENDS, VISIT_CHANCE, getCharacter, markVisited, planVisit, takeFriendCall, type CharacterDef, type CharacterId } from '@/characters'
 
 type Place = Exclude<Hotspot, 'resident' | 'friend' | 'door'>
@@ -38,8 +40,11 @@ const HOT: Record<Place, { em: string; name: string; sub: string; to: string }> 
 }
 
 type ResidentStatus = ReturnType<ShopScene['residentStatus']>
-/** 画面の上のふちにかける空の色（shopScene の空の色と同じ。時間帯ごと） */
-const SKY_HAZE: Record<string, string> = { morning: 'rgba(244,231,214,0.92)', day: 'rgba(220,239,239,0.92)', evening: 'rgba(240,205,176,0.92)', night: 'rgba(27,35,50,0.9)' }
+/** 画面の上のふちにかける空の色（shopScene の空の色と同じ。時間帯と天気ごと） */
+const skyHaze = (part: ReturnType<typeof dayPart>, sky: ShopWeather['sky']) => {
+  const c = skyColor(part, sky)
+  return `rgba(${c >> 16},${(c >> 8) & 255},${c & 255},${part === 'night' ? 0.9 : 0.92})`
+}
 /** 「そと / おみせ」のボタン（「聞く」と同じ浮いた白いボタン） */
 const AREA_BTN = 'flex h-11 shrink-0 items-center gap-1 rounded-chip border border-line bg-paper/95 px-3.5 text-[14px] font-bold shadow-card backdrop-blur'
 /** 吹き出しの最大の幅（px）。短いセリフは 1 行に収まる */
@@ -89,6 +94,12 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
   answersRef.current = answers
   // 照明の時間帯。開いたままでも 1 分ごとに見直す
   const [part, setPart] = useState(dayPart)
+  // 宮崎の本物の天気（設定でオフ、またはまだ取れていないときは null = いつもの晴れ）。お店の空・灯り・雨・LaRa の言葉に映す
+  const weather = useWeather()
+  const weatherRef = useRef(weather)
+  weatherRef.current = weather
+  const sky = weather?.now.sky ?? 'clear'
+  const fall = weather?.now.fall ?? 0
   const partRef = useRef(part)
   const worriedRef = useRef(worried)
   const pickedRef = useRef(picked)
@@ -145,12 +156,13 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
       // くしゃみ・つまずく・寝落ちから起きる・本を見つけた・カモメ・流れ星 などの直後に、ときどきひとこと
       onSay: (e) => {
         if (talkingRef.current || pickedRef.current || bubbleRef.current || Math.random() > 0.8) return
-        const l = eventLine(e)
+        const l = eventLine(e, weatherRef.current?.now.sky === 'rain')
         if (l) say(scene, l)
       },
     })
     setArea('inside')
     scene.setMode(partRef.current)
+    scene.setWeather(weatherRef.current ? { sky: weatherRef.current.now.sky, fall: weatherRef.current.now.fall } : null)
     scene.setResidentOutfit(outfitRef.current)
     scene.setResident(true)
     // 省エネ設定の切り替えで作り直したときも、本・葉っぱ・心配顔は今の値のまま。友達は作り直したシーンにはいないので忘れる
@@ -174,6 +186,7 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
       activity: st.activity, life: st.life, hour: st.hour, sleeping: st.sleeping, waking: st.waking, worried: worriedRef.current,
       outfit: outfitRef.current, month: d.getMonth() + 1, weekday: d.getDay(),
       inbox: c.inbox, answers: answersRef.current, recipes: c.recipes, clips: c.clips, streak: s, menuToday: done,
+      weather: weatherRef.current ? { sky: weatherRef.current.now.sky, temp: weatherRef.current.now.temp } : null,
     }
   }
   /** LaRa の頭の上に吹き出しを出す。並びは 1 つずつ続けて出し、最後のが消えるまで歩き出さない。位置はこの画面の中の座標に直し、画面の端で切れないよう左右を寄せる */
@@ -270,7 +283,9 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
   useEffect(() => { if (talking && lineText) sound.voice(lineText) }, [talking, lineText])
   // まわりの音: ホームにいる間だけ。お店の中では波が遠くにかすかに、外では近くに。夜は虫の声
   useEffect(() => { sound.activate(true); return () => sound.activate(false) }, [])
-  useEffect(() => { sound.ambient({ outside: area === 'outside' || area === 'going-in' ? 1 : 0, night: part === 'night' }) }, [area, part])
+  useEffect(() => { sound.ambient({ outside: area === 'outside' || area === 'going-in' ? 1 : 0, night: part === 'night', rain: sky === 'rain' ? fall : 0 }) }, [area, part, sky, fall])
+  // 天気が変わったら、お店の空・灯り・雨に映す
+  useEffect(() => { sceneRef.current?.setWeather(weather ? { sky, fall } : null) }, [weather, sky, fall])
   // 吹き出しは LaRa の頭の上に。回したときにもついていくよう、話している間はときどき位置を見直す
   useEffect(() => {
     if (!talking) return
@@ -385,7 +400,7 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
       <div ref={badgeRef} className="pointer-events-none absolute hidden -translate-x-1/2 -translate-y-1/2 rounded-chip bg-brick-500 px-1.5 text-center text-[12px] font-bold leading-[22px] text-white shadow-card" style={{ minWidth: 22, height: 22 }} />
 
       {/* 空のかすみ: 上のふちを空の色でうっすら覆って、店名と日付を読みやすくする（お店の奥は海と空） */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-28" style={{ background: `linear-gradient(to bottom, ${SKY_HAZE[part]}, transparent)` }} />
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-28" style={{ background: `linear-gradient(to bottom, ${skyHaze(part, sky)}, transparent)` }} />
       {/* 上部: ブランド + 日付 + 3D/2D の切り替え + 設定 */}
       <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-3 px-4 pt-[calc(10px+var(--safe-top))]">
         {/* 夜はお店の背景が暗いので、店名と日付を明るい色に */}
@@ -393,6 +408,14 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
         <div className="shrink-0">
           <div className={cx('font-display text-[22px] font-extrabold leading-none tracking-wide', part === 'night' && 'text-oat-50')}>LaRa</div>
           <div className={cx('mt-1 whitespace-nowrap text-[11px] font-bold tracking-wider', part === 'night' ? 'text-oat-200/80' : 'text-muted')}>{formatMD(today())}</div>
+          {/* いまの宮崎の空と気温。押すと LaRa が天気を教えてくれる */}
+          {weather && <WeatherChip weather={weather} night={part === 'night'} className="mt-1.5" onTap={() => {
+            const scene = sceneRef.current
+            if (!scene || talkingRef.current) return
+            sound.play({ kind: 'click' })
+            greetedRef.current = true
+            say(scene, weatherReport(weather, { sleeping: scene.residentStatus().sleeping }))
+          }} />}
         </div>
         <div className="flex items-center gap-1.5">
           <AgendaChip />
