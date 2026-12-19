@@ -2,49 +2,54 @@ import type { LaraPose, LaraProp } from './laraFigure'
 import type { LifePart } from './shopLayout'
 
 /**
- * お店の外（テラス・花壇・浜辺）の間取りと、LaRa が外で歩く道。
- * 座標は外のエリアの中の座標（x: 右、z: 手前＝海の方、y: 上。地面は y = 0）。シーンでは OUT_ORIGIN だけずらして置く
- * （お店の中とは離れた場所に置き、ドアを出入りするときに画面を切り替える）。
- * 歩く道は、地面を細かいマス目に区切って、建物・花壇・ヤシの木などを避ける最短の道を探す（A*）。
+ * お店のまわりの島（庭・テラス・花壇・浜辺）の間取りと、LaRa が外で歩く道。
+ * 座標はお店の中と同じ（x: 右、z: 手前＝正面の浜辺の方、y: 上。地面は y = 0）。お店の中と外はひとつながりで、
+ * 玄関マット（shopLayout の door）からドアを出ると、そのまま庭に出る。
+ * 外で歩く道は、地面を細かいマス目に区切って、建物・花壇・ヤシの木などを避ける最短の道を探す（A*）。
  * 絵（three.js のメッシュ）は shopScene.ts の buildOutside。ここは純粋なデータと計算だけなので、単体テストで確かめられる
  */
-export const OUT_ORIGIN: [number, number, number] = [60, 0, 0]
 
-/** 歩ける範囲（この外は生け垣と海） */
-export const FIELD = { x0: -8.6, x1: 8.6, z0: -6.2, z1: 5.2 }
-/** 草地と砂浜の境目 / 波打ちぎわ（ここから先は海） */
-export const SAND_Z = 1.8
-export const SHORE_Z = 5.6
+/** お店の建物の足元（床と土台）。壁の高さ wallH。正面（z1）と右（x1）は、中を見せるために壁を外してある */
+export const ROOM = { x0: -3.4, x1: 4.6, z0: -2.8, z1: 5.5, wallH: 3.1 }
+/** ドアの位置（正面の壁の右寄り。中の玄関マットの前） */
+export const DOOR_X = 3.0
+/** ドアを出たところ（外の道はここから始まり、ここへ帰ってくる） */
+export const DOOR_SPOT: [number, number] = [DOOR_X, ROOM.z1 + 0.75]
 
-/** お店の外観（正面＝ドアのある面が z1） */
-export const CAFE = { x0: -6.6, x1: -1.0, z0: -7.4, z1: -3.0, wallH: 2.6 }
-export const DOOR_X = -3.8
-/** 出入りする場所（ドアの前） */
-export const DOOR_SPOT: [number, number] = [DOOR_X, CAFE.z1 + 0.6]
-export const MAILBOX: [number, number] = [-2.2, -2.4]
-/** 黒板の立て看板 */
-export const SIGNBOARD: [number, number] = [-1.4, -1.6]
-/** テラス（ウッドデッキ。お店の右側）と、テーブル・椅子 */
-export const DECK = { x0: -1.0, x1: 3.8, z0: -6.0, z1: -1.8, h: 0.12 }
-export const TABLE: [number, number] = [1.7, -3.9]
-export const CHAIR: [number, number] = [0.95, -3.9]
-export const CHAIR2: [number, number] = [2.45, -3.9]
+/** 島: 草地の端・砂浜の端（角の丸い長方形）。草地と砂浜の境目（正面）/ 波打ちぎわ（正面。ここから先は海） */
+export const SAND_Z = 8.7
+export const SHORE_Z = 11.4
+export const GRASS = { x0: -12.5, x1: 14.5, z0: -7.8, z1: SAND_Z }
+export const SAND = { x0: -14.4, x1: 16.4, z0: -9.6, z1: SHORE_Z + 0.4 }
+/** 歩ける範囲（この外は波打ちぎわと海） */
+export const FIELD = { x0: -11.4, x1: 13.4, z0: -6.4, z1: SHORE_Z - 0.4 }
+
+/** 外の郵便受け（ドアの左）・ドアの両脇の鉢植え・黒板の立て看板 */
+export const MAILBOX: [number, number] = [1.9, ROOM.z1 + 0.55]
+export const DOOR_POTS: [number, number][] = [[DOOR_X - 0.85, ROOM.z1 + 0.5], [DOOR_X + 0.85, ROOM.z1 + 0.5]]
+export const SIGNBOARD: [number, number] = [4.4, ROOM.z1 + 1.2]
+/** テラス（ウッドデッキ。お店の右どなり）と、テーブル・椅子 */
+export const DECK = { x0: ROOM.x1 + 0.14, x1: 9.6, z0: -2.4, z1: 2.4, h: 0.1 }
+export const TABLE: [number, number] = [7.2, -0.1]
+export const CHAIR: [number, number] = [6.45, -0.1]
+export const CHAIR2: [number, number] = [7.95, -0.1]
 /** 椅子の座面の高さ（デッキの上） */
 export const SEAT_TOP = DECK.h + 0.44
-/** 花壇（お店の左手前） */
-export const BED = { x0: -8.0, x1: -5.2, z0: -1.6, z1: 0.8, h: 0.28 }
-/** ヤシの木 / ビーチパラソル / タオル / 岩（x, z, 半径） */
-export const PALMS: [number, number][] = [[5.6, -4.2], [7.2, 0.4], [-7.6, 3.2], [6.4, 3.9]]
-export const UMBRELLA: [number, number] = [3.3, 3.3]
-export const TOWEL: [number, number] = [2.4, 3.8]
-export const ROCKS: [number, number, number][] = [[-6.0, 4.7, 0.5], [7.7, 4.7, 0.42], [-2.9, 5.0, 0.3]]
+/** 花壇（お店の正面の左） */
+export const BED = { x0: -3.0, x1: -0.2, z0: 6.8, z1: 8.1, h: 0.28 }
+/** ヤシの木（x, z, 高さ）。お店の裏のものは、壁の上から葉がのぞく */
+export const PALMS: [number, number, number][] = [[-7.2, 9.6, 3.2], [10.8, 8.9, 3.4], [11.8, 1.6, 3.0], [-8.4, 6.4, 2.8], [-1.4, -5.2, 3.3], [3.4, -6.0, 3.8], [-6.2, -4.2, 3.4], [8.6, -5.9, 3.6]]
+/** ビーチパラソル / タオル / 岩（x, z, 半径） */
+export const UMBRELLA: [number, number] = [6.6, 9.7]
+export const TOWEL: [number, number] = [5.7, 10.15]
+export const ROCKS: [number, number, number][] = [[-5.2, 10.7, 0.5], [9.4, 10.8, 0.42], [-0.9, 10.95, 0.3]]
 
 /** 歩けない場所（円 / 長方形）。LaRa の体の太さぶん広げて判定する */
 type Obstacle = { kind: 'circle'; x: number; z: number; r: number } | { kind: 'rect'; x0: number; x1: number; z0: number; z1: number }
 export const OBSTACLES: Obstacle[] = [
-  { kind: 'rect', x0: CAFE.x0, x1: CAFE.x1, z0: CAFE.z0, z1: CAFE.z1 },
   { kind: 'rect', x0: BED.x0, x1: BED.x1, z0: BED.z0, z1: BED.z1 },
   { kind: 'circle', x: MAILBOX[0], z: MAILBOX[1], r: 0.18 },
+  ...DOOR_POTS.map(([x, z]) => ({ kind: 'circle' as const, x, z, r: 0.2 })),
   { kind: 'circle', x: SIGNBOARD[0], z: SIGNBOARD[1], r: 0.32 },
   { kind: 'circle', x: TABLE[0], z: TABLE[1], r: 0.45 },
   { kind: 'circle', x: CHAIR[0], z: CHAIR[1], r: 0.22 },
@@ -59,9 +64,16 @@ const BODY = 0.3
 /** その場所の地面の高さ（デッキの上は少し高い） */
 export const groundY = (x: number, z: number) => (x >= DECK.x0 && x <= DECK.x1 && z >= DECK.z0 && z <= DECK.z1 ? DECK.h : 0)
 
-/** その点に LaRa が立てないか（範囲の外・海・障害物のそば） */
+/** その点がお店の建物の足元か（外の地面のタップと区別するのに使う） */
+export const inRoom = (x: number, z: number) => x > ROOM.x0 && x < ROOM.x1 && z > ROOM.z0 && z < ROOM.z1
+
+/**
+ * その点に LaRa が立てないか（範囲の外・海・障害物のそば）。
+ * お店の建物と、その裏・左（壁の陰でカメラから見えない側）にも行かない。外で歩けるのは、正面の庭と浜辺、右のテラスのまわり
+ */
 export function outsideBlocked(x: number, z: number): boolean {
   if (x < FIELD.x0 || x > FIELD.x1 || z < FIELD.z0 || z > FIELD.z1) return true
+  if (x < ROOM.x1 + 0.14 + BODY && z < ROOM.z1 + 0.14 + BODY) return true
   for (const o of OBSTACLES) {
     if (o.kind === 'circle') { if (Math.hypot(x - o.x, z - o.z) < o.r + BODY) return true }
     else if (x > o.x0 - BODY && x < o.x1 + BODY && z > o.z0 - BODY && z < o.z1 + BODY) return true
@@ -177,7 +189,7 @@ export interface OutSpot {
   id: OutActivity
   /** 立つ場所（座るときは座る前に立つ場所） */
   at: [number, number]
-  /** 向き（rotation.y。0 = 海の方＝手前、π = お店の方） */
+  /** 向き（rotation.y。0 = 正面の海の方、π = お店の方） */
   face: number
   pose: LaraPose; prop?: LaraProp; emote?: string
   stay: [number, number]
@@ -186,17 +198,17 @@ export interface OutSpot {
 }
 export const OUT_SPOTS: Record<OutActivity, OutSpot> = {
   // 花壇に水やり / しゃがんでお花に話しかける
-  garden: { id: 'garden', at: [BED.x1 + 0.55, -0.4], face: -Math.PI / 2, pose: 'water', prop: 'watering', emote: '♡', stay: [8, 12] },
-  flowers: { id: 'flowers', at: [-6.6, BED.z1 + 0.55], face: Math.PI, pose: 'crouch', emote: '♡', stay: [7, 10] },
+  garden: { id: 'garden', at: [BED.x1 + 0.55, (BED.z0 + BED.z1) / 2], face: -Math.PI / 2, pose: 'water', prop: 'watering', emote: '♡', stay: [8, 12] },
+  flowers: { id: 'flowers', at: [-1.6, BED.z1 + 0.55], face: Math.PI, pose: 'crouch', emote: '♡', stay: [7, 10] },
   // 波打ちぎわで貝がら探し / 海を眺める
-  shells: { id: 'shells', at: [-1.3, 4.6], face: 0.3, pose: 'crouch', emote: '!', stay: [6, 9] },
-  sea: { id: 'sea', at: [0.8, 5.0], face: 0, pose: 'gaze', emote: '♪', stay: [10, 15] },
+  shells: { id: 'shells', at: [0.4, SHORE_Z - 0.95], face: 0.3, pose: 'crouch', emote: '!', stay: [6, 9] },
+  sea: { id: 'sea', at: [2.6, SHORE_Z - 0.55], face: 0, pose: 'gaze', emote: '♪', stay: [10, 15] },
   // テラスの椅子でコーヒー
   terrace: { id: 'terrace', at: [CHAIR[0] - 0.62, CHAIR[1]], face: Math.PI / 2, pose: 'rest', prop: 'cup', emote: '♡', stay: [16, 26], seat: [CHAIR[0], SEAT_TOP - 0.14, CHAIR[1]] },
   // タオルの上でごろごろ / 砂浜で踊る / 伸び / ふらふら散歩
   sunbathe: { id: 'sunbathe', at: [TOWEL[0], TOWEL[1]], face: Math.PI / 2, pose: 'lie', emote: '♪', stay: [10, 14] },
-  dance: { id: 'dance', at: [4.8, 2.4], face: 0, pose: 'dance', emote: '♪', stay: [8, 11] },
-  stretch: { id: 'stretch', at: [0.4, 3.4], face: 0, pose: 'stretch', stay: [4, 6] },
+  dance: { id: 'dance', at: [-3.9, 9.6], face: 0, pose: 'dance', emote: '♪', stay: [8, 11] },
+  stretch: { id: 'stretch', at: [1.4, 9.3], face: 0, pose: 'stretch', stay: [4, 6] },
   stroll: { id: 'stroll', at: [0, 0], face: 0, pose: 'lookaround', stay: [3, 6] },
 }
 /** 外にいるときの、時間帯ごとの選ばれやすさ（朝は花壇、夕方は海） */
@@ -207,5 +219,5 @@ export const OUT_PLAN: Record<LifePart, [OutActivity, number][]> = {
   late: [['sea', 2], ['terrace', 1], ['stroll', 1]],
   sleep: [['stroll', 1]],
 }
-/** ふらふら散歩の行き先の候補（草地と砂浜のあちこち） */
-export const STROLL_POINTS: [number, number][] = [[-3.6, 0.6], [-0.6, 1.2], [2.4, 0.4], [4.6, -1.2], [-4.6, 3.0], [0.2, 2.6], [4.6, 4.4], [-3.6, 4.2], [6.0, 2.0]]
+/** ふらふら散歩の行き先の候補（庭・浜辺・テラスのまわり） */
+export const STROLL_POINTS: [number, number][] = [[-5.4, 6.9], [-4.4, 9.2], [0.6, 9.9], [4.6, 7.9], [7.8, 7.4], [9.8, 4.6], [6.4, 3.8], [10.6, -0.8], [7.4, -4.2], [8.6, 10.0]]

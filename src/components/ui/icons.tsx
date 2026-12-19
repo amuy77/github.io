@@ -36,4 +36,6 @@ export const IconSun = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><cir
 export const IconMoon = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" /></svg>)
 export const IconCube = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z" /><path d="M12 12l8-4.5M12 12v9M12 12 4 7.5" /></svg>)
 export const IconHeart = ({ size = 22, filled = false, ...p }: P & { filled?: boolean }) => (<svg {...base(size, p)} fill={filled ? 'currentColor' : 'none'}><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 8 3.3 4.5 6.8 4.5c2 0 3.6 1.1 5.2 3 1.6-1.9 3.2-3 5.2-3 3.5 0 5.4 3.5 4.1 6.8-1.8 4.6-9.3 9.2-9.3 9.2z" /></svg>)
+/** ヤシの木（お店の外へ） */
+export const IconPalm = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M12 21c0-5 .6-8 2-11" /><path d="M14 10c-1.6-2.4-4.6-3.3-7.2-1.8M14 10c1-2.4 3.9-3.6 6.6-2.6M14 10c-.6-2.5-2.6-4.4-5.2-4.8M14 10c1.4-1.5 2-3.6 1.4-5.6" /><path d="M7.5 21h9" /></svg>)
 export const IconGrid = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><rect x="4" y="4" width="7" height="7" rx="1.5" /><rect x="13" y="4" width="7" height="7" rx="1.5" /><rect x="4" y="13" width="7" height="7" rx="1.5" /><rect x="13" y="13" width="7" height="7" rx="1.5" /></svg>)

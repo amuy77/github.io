@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { DECK, DOOR_SPOT, OUT_PLAN, OUT_SPOTS, SHORE_Z, STROLL_POINTS, findOutsidePath, groundY, nearestFree, outsideBlocked } from './outside'
+import { DECK, DOOR_SPOT, OUT_PLAN, OUT_SPOTS, ROOM, SHORE_Z, STROLL_POINTS, findOutsidePath, groundY, inRoom, nearestFree, outsideBlocked } from './outside'
+import { NODES } from './shopLayout'
 
 /** 道の各区間が障害物にかからないか（細かく区切って確かめる） */
 function walkable(from: [number, number], path: [number, number][]) {
@@ -32,12 +33,20 @@ describe('outside', () => {
   it('海や建物の中をタップしても、近くの立てる場所へ行く', () => {
     const sea = nearestFree(0, SHORE_Z + 3)
     expect(outsideBlocked(...sea)).toBe(false)
-    const p = findOutsidePath(DOOR_SPOT, [-3.8, -5])   // お店の中
+    const p = findOutsidePath(DOOR_SPOT, [0, 1])   // お店の中
     expect(outsideBlocked(...p[p.length - 1])).toBe(false)
+  })
+  it('お店の建物と、その裏・左には入らない。ドアの前は玄関マットのまっすぐ先', () => {
+    expect(outsideBlocked((ROOM.x0 + ROOM.x1) / 2, (ROOM.z0 + ROOM.z1) / 2)).toBe(true)
+    expect(outsideBlocked(ROOM.x0 - 2, 0)).toBe(true)
+    expect(outsideBlocked(0, ROOM.z0 - 2)).toBe(true)
+    expect(DOOR_SPOT[0]).toBe(NODES.door[0])
+    expect(inRoom(NODES.door[0], NODES.door[2])).toBe(true)
+    expect(inRoom(...DOOR_SPOT)).toBe(false)
   })
   it('デッキの上は少し高い', () => {
     expect(groundY((DECK.x0 + DECK.x1) / 2, (DECK.z0 + DECK.z1) / 2)).toBe(DECK.h)
-    expect(groundY(0, 4)).toBe(0)
+    expect(groundY(0, 9)).toBe(0)
   })
   it('時間帯ごとの外の予定は、どれも存在する行動で重みが正', () => {
     for (const list of Object.values(OUT_PLAN)) for (const [a, w] of list) { expect(OUT_SPOTS[a], a).toBeDefined(); expect(w).toBeGreaterThan(0) }

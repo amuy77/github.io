@@ -9,7 +9,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { ShopScene, type FriendEvent, type Hotspot, type ShopArea } from './shopScene'
 import { eventLine, greetLine, monologue, tapLine, type Say, type VoiceCtx } from './laraVoice'
 import { paths } from '@/app/routes'
-import { IconX } from '@/components/ui/icons'
+import { IconHome, IconPalm, IconX } from '@/components/ui/icons'
 import { dayPart, formatMD, today } from '@/lib/dates'
 import { LOGO_FULL, WORDMARK } from '@/components/mascot/Mascot'
 import type { HomeCounts } from '../useCounts'
@@ -35,6 +35,10 @@ const HOT: Record<Place, { em: string; name: string; sub: string; to: string }> 
 }
 
 type ResidentStatus = ReturnType<ShopScene['residentStatus']>
+/** 画面の上のふちにかける空の色（shopScene の空の色と同じ。時間帯ごと） */
+const SKY_HAZE: Record<string, string> = { morning: 'rgba(244,231,214,0.92)', day: 'rgba(220,239,239,0.92)', evening: 'rgba(240,205,176,0.92)', night: 'rgba(27,35,50,0.9)' }
+/** 「そと / おみせ」のボタン（「聞く」と同じ浮いた白いボタン） */
+const AREA_BTN = 'flex h-11 shrink-0 items-center gap-1 rounded-chip border border-line bg-paper/95 px-3.5 text-[14px] font-bold shadow-card backdrop-blur'
 /** 吹き出しの最大の幅（px）。短いセリフは 1 行に収まる */
 const BUBBLE_MAX = 240
 /** 吹き出し 1 つを出しておく時間（短いセリフほど早く次へ） */
@@ -359,12 +363,18 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
   }, [])
 
   const info = picked ? HOT[picked] : null
+  // 「そと」を出すのは、お店の中にいるときと、外から帰ってくる途中（押すと引き返す）
+  const toOutside = area === 'inside' || area === 'going-in'
+  /** 家具のページを開く: その家具へカメラが寄ってから、ページへ */
+  const openPlace = (h: Place) => { const sc = sceneRef.current; if (!sc) { nav(HOT[h].to); return } void sc.focusOn(h).then(() => nav(HOT[h].to)) }
 
   return (
     <div className="fixed inset-x-0 top-0 bottom-[calc(var(--tabbar-h)+var(--safe-bottom))] md:bottom-0 md:left-[88px]">
       <div ref={ref} className="absolute inset-0" />
       <div ref={badgeRef} className="pointer-events-none absolute hidden -translate-x-1/2 -translate-y-1/2 rounded-chip bg-brick-500 px-1.5 text-center text-[12px] font-bold leading-[22px] text-white shadow-card" style={{ minWidth: 22, height: 22 }} />
 
+      {/* 空のかすみ: 上のふちを空の色でうっすら覆って、店名と日付を読みやすくする（お店の奥は海と空） */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-28" style={{ background: `linear-gradient(to bottom, ${SKY_HAZE[part]}, transparent)` }} />
       {/* 上部: ブランド + 日付 + 3D/2D の切り替え + 設定 */}
       <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-3 px-4 pt-[calc(10px+var(--safe-top))]">
         {/* 夜はお店の背景が暗いので、店名と日付を明るい色に */}
@@ -431,7 +441,7 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
               <p className="font-display truncate text-[15px] font-bold">{info.name}</p>
               <p className="truncate text-xs text-muted">{info.sub}</p>
             </div>
-            <button type="button" className="h-10 shrink-0 rounded-chip bg-green-600 px-3 text-[14px] font-bold text-white" onClick={() => nav(info.to)}>開く →</button>
+            <button type="button" className="h-10 shrink-0 rounded-chip bg-green-600 px-3 text-[14px] font-bold text-white" onClick={() => picked && openPlace(picked)}>開く →</button>
             <button type="button" aria-label="閉じる" onClick={() => setPicked(null)} className="grid size-10 shrink-0 place-items-center rounded-full text-muted"><IconX size={18} /></button>
           </motion.div>
         )}
@@ -440,13 +450,13 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
           <div className="flex items-end justify-between gap-3">
             <div className="flex items-end gap-2">
               <TalkButton onClick={startTalk} dot={answers > 0} floating />
-              {/* お店の外へ / お店にもどる（LaRa が玄関まで歩いて、ドアから出入りする） */}
-              <button type="button" disabled={area === 'going-out' || area === 'going-in'}
-                aria-label={area === 'outside' || area === 'going-in' ? 'お店にもどる' : 'お店の外へ'}
-                className="flex h-11 shrink-0 items-center gap-1 rounded-chip border border-line bg-paper/95 px-3.5 text-[14px] font-bold shadow-card backdrop-blur disabled:opacity-60"
-                onClick={() => { const sc = sceneRef.current; if (!sc) return; if (area === 'outside') sc.goInside(); else sc.goOutside() }}>
-                {area === 'outside' ? '🏠 おみせ' : area === 'inside' ? '🌴 そと' : '…'}
-              </button>
+              {/* お店の外へ / お店にもどる（LaRa が玄関まで歩いて、ドアからそのまま出入りする）。
+                  向かっている途中に押すと、やめて引き返す。庭や浜辺をタップしても、LaRa がそこへ出かける */}
+              {toOutside ? (
+                <button type="button" aria-label="お店の外へ" className={AREA_BTN} onClick={() => sceneRef.current?.goOutside()}><IconPalm size={20} /> そと</button>
+              ) : (
+                <button type="button" aria-label="お店にもどる" className={AREA_BTN} onClick={() => sceneRef.current?.goInside()}><IconHome size={20} /> おみせ</button>
+              )}
             </div>
             <button type="button" className="h-11 shrink-0 rounded-chip bg-green-600 px-4 text-[14px] font-bold text-white shadow-card" onClick={() => nav(paths.menuDay(today()))}>今日を記録</button>
           </div>
