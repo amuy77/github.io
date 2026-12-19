@@ -1,5 +1,6 @@
 import { test, expect, type Locator, type Page, type Route } from '@playwright/test'
 import { readFileSync } from 'node:fs'
+import qrcode from 'qrcode-generator'
 
 // ビルド時に VITE_SUPABASE_URL=https://lara-smoke.supabase.co を渡している前提
 const REF = 'lara-smoke'
@@ -41,7 +42,13 @@ function session() {
 
 const G = { coffee: 'aaaaaaaa-0000-4000-8000-000000000001', american: 'aaaaaaaa-0000-4000-8000-000000000002', croissant: 'aaaaaaaa-0000-4000-8000-000000000003', bev: 'aaaaaaaa-0000-4000-8000-000000000004' }
 const base = { user_id: USER_ID, created_at: ts(3), updated_at: ts(3) }
+/** 日本時間の今日（スタンプは日本時間で数える） */
+const jstToday = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10)
 const fixtures: Record<string, object[]> = {
+  club_visits: [
+    { id: 'e1000000-0000-4000-8000-000000000001', user_id: '22222222-2222-4222-8222-222222222222', shop_id: 's1', day: jstToday, staff_id: USER_ID, created_at: ts(0) },
+    { id: 'e1000000-0000-4000-8000-000000000002', user_id: '22222222-2222-4222-8222-222222222223', shop_id: 's1', day: jstToday, staff_id: USER_ID, created_at: ts(0) },
+  ],
   genres: [
     { ...base, id: G.coffee, name: 'コーヒー', color: 'wood', emoji: '', sort_order: 1 },
     { ...base, id: G.american, name: 'アメリカンサンド', color: 'brick', emoji: '', sort_order: 2 },
@@ -131,7 +138,7 @@ const JMA_NOW = {
   rain: { maxTemp: [13.4, 0], minTemp: [9.6, 0], precipitation24h: [12.5, 0], temp: [12.8, 0], wind: [3.6, 0], precipitation10m: [1, 0], precipitation1h: [5.5, 0], sun10m: [0, 0], sun1h: [0, 0], weather: [7, 0] },
 }
 type StubWeather = keyof typeof JMA_NOW
-async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean; agenda?: (date: string) => object; weather?: StubWeather } = {}) {
+async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean; agenda?: (date: string) => object; weather?: StubWeather; rpc?: Record<string, (args: unknown) => unknown> } = {}) {
   const s = session()
   // 天気（気象庁）は外に取りに行かず、決まった空を返す（ふだんは晴れ）
   await page.route('https://www.jma.go.jp/bosai/**', (route) => {
@@ -183,6 +190,8 @@ async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean
     const rpc = p.match(/\/rest\/v1\/rpc\/([a-z_]+)/)
     if (rpc) {
       if (opts.noRpc) return route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ code: 'PGRST202', message: `Could not find the function public.${rpc[1]}`, details: null, hint: null }) })
+      const own = opts.rpc?.[rpc[1]]
+      if (own) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(own(req.postDataJSON())) })
       if (rpc[1] === 'save_menu_log') {
         const date = (req.postDataJSON() as { p_date: string }).p_date
         const log = (fixtures.menu_logs as { id: string; log_date: string }[]).find((l) => l.log_date === date)
@@ -217,7 +226,7 @@ async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean
   })
 }
 
-const routes = ['/', '/clips', '/clips/c1000000-0000-4000-8000-000000000001', '/add', '/recipes', '/shop-menu', '/recipes/d1000000-0000-4000-8000-000000000001', '/recipes/new', '/menu', `/menu/${iso(daysAgo(0))}`, '/menu/stats', '/inbox', '/settings', '/ask', '/recipes/d1000000-0000-4000-8000-000000000005/compare']
+const routes = ['/', '/clips', '/clips/c1000000-0000-4000-8000-000000000001', '/add', '/recipes', '/shop-menu', '/recipes/d1000000-0000-4000-8000-000000000001', '/recipes/new', '/menu', `/menu/${iso(daysAgo(0))}`, '/menu/stats', '/inbox', '/settings', '/settings/club', '/ask', '/recipes/d1000000-0000-4000-8000-000000000005/compare']
 
 for (const r of routes) {
   test(`renders ${r}`, async ({ page }, info) => {
@@ -2538,6 +2547,162 @@ test('genres: まとめて動かす works for recipes too, and やめる leaves 
   await expect.poll(() => patches.length).toBe(1)
   expect(patches[0].body).toEqual({ genre_id: G.coffee })
   await expect(page.getByText('1 品を ☕ コーヒー に入れたよ')).toBeVisible()
+})
+
+// ---- LaRa Club（お店側）: 会員証を読んで、来店のスタンプを押す ----
+/** QR のマス目（1 行 = '0101…'）。会員証と同じ作り方（誤り訂正 M） */
+function qrRows(text: string): string[] {
+  const qr = qrcode(0, 'M')
+  qr.addData(text)
+  qr.make()
+  const n = qr.getModuleCount()
+  return Array.from({ length: n }, (_, r) => Array.from({ length: n }, (_, c) => (qr.isDark(r, c) ? '1' : '0')).join(''))
+}
+/** カメラのかわり: QR を描いたキャンバスを、カメラの映像として渡す。window.__showQr で映すものを変えられる */
+async function fakeCamera(page: Page, text: string) {
+  await page.addInitScript((rows: string[]) => {
+    let current = rows
+    const canvas = document.createElement('canvas')
+    canvas.width = 640; canvas.height = 480
+    const ctx = canvas.getContext('2d')!
+    let tick = 0
+    const draw = () => {
+      ctx.fillStyle = '#f4f4f4'; ctx.fillRect(0, 0, 640, 480)
+      const n = current.length, px = Math.floor(300 / (n + 8)), side = (n + 8) * px, x0 = (640 - side) / 2, y0 = (480 - side) / 2
+      ctx.fillStyle = '#fff'; ctx.fillRect(x0, y0, side, side)
+      ctx.fillStyle = '#000'
+      current.forEach((row, r) => [...row].forEach((ch, c) => { if (ch === '1') ctx.fillRect(x0 + (c + 4) * px, y0 + (r + 4) * px, px, px) }))
+      // 1 こまごとにどこか 1 点を変える（映像が止まっているとみなされないように）
+      ctx.fillStyle = tick++ % 2 ? '#f4f4f4' : '#f0f0f0'; ctx.fillRect(0, 0, 2, 2)
+    }
+    draw()
+    setInterval(draw, 100)
+    ;(window as unknown as { __showQr: (r: string[]) => void }).__showQr = (r) => { current = r }
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => canvas.captureStream(10) } })
+  }, qrRows(text))
+}
+const showQr = (page: Page, text: string) => page.evaluate((rows) => (window as unknown as { __showQr: (r: string[]) => void }).__showQr(rows), qrRows(text))
+
+test('club scan: typing the numbers from a member card stamps it, once a day', async ({ page }, info) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const calls: unknown[] = []
+  const stamped = new Set<number>()
+  let stamps = 2
+  await stubSupabase(page, { rpc: { club_checkin: (a) => {
+    calls.push(a)
+    const { p_member_no: no, p_code: code } = a as { p_member_no: number; p_code: string }
+    if (no !== 1001) return { ok: false, reason: 'no_member' }
+    if (code !== '123456') return { ok: false, reason: 'expired' }
+    const already = stamped.has(no)
+    if (!already) { stamped.add(no); stamps++ }
+    return { ok: true, already, member_no: no, name: 'はな', stamps }
+  } } })
+  await page.goto('#/settings')
+  await page.getByRole('link', { name: '会員証を読む' }).click()
+  await expect(page.getByRole('heading', { name: '会員証を読む' })).toBeVisible()
+  // カメラが無い端末（このテストの環境）: わけを話して、数字でも押せると言う
+  await expect(page.getByTestId('scan-camera-note')).toHaveText('この端末では、カメラが見つからなかったよ。')
+  await expect(page.getByTestId('scan-says')).toHaveText('カメラが使えないみたい。下に数字を入れても押せるよ。')
+  await expect(page.getByTestId('scan-today')).toHaveText('今日スタンプを押した人: 2 人')
+  const result = page.getByTestId('scan-result')
+  const press = page.getByRole('button', { name: 'スタンプを押す' })
+
+  // 何も入れずに押す: データベースには聞かず、何を入れるかを言う
+  await press.click()
+  await expect(result).toHaveAttribute('data-kind', 'bad_code')
+  await expect(result).toContainText('会員番号と 6 けたの数字を入れてね')
+  expect(calls).toEqual([])
+  await result.getByRole('button', { name: 'もう一度読む' }).click()
+  await expect(result).toHaveCount(0)
+
+  // 会員証の数字（1001-123 456）を入れて押す
+  await page.getByLabel('会員番号').fill('1001')
+  await page.getByLabel('6 けたの数字').fill('123 456')
+  await press.click()
+  await expect(result).toHaveAttribute('data-kind', 'stamped')
+  await expect(result).toContainText('はな さんに、スタンプを押したよ')
+  await expect(result).toContainText('これで 3 個だよ。')
+  expect(calls).toEqual([{ p_member_no: 1001, p_code: '123456' }])
+  await expect(page.getByLabel('会員番号')).toHaveValue('')
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-scan-stamped.png`, fullPage: true })
+  await result.getByRole('button', { name: 'つぎの人を読む' }).click()
+  await expect(result).toHaveCount(0)
+
+  // 同じ日にもう一度: 押さずに、もう押してあると言う
+  await page.getByLabel('会員番号').fill('1001')
+  await page.getByLabel('6 けたの数字').fill('123456')
+  await press.click()
+  await expect(result).toHaveAttribute('data-kind', 'already')
+  await expect(result).toContainText('はな さんは、今日はもう押してあるよ')
+  await expect(result).toContainText('いま 3 個だよ。')
+  await result.getByRole('button', { name: 'つぎの人を読む' }).click()
+
+  // 古い数字・知らない会員番号
+  await page.getByLabel('6 けたの数字').fill('000000')
+  await press.click()
+  await expect(result).toHaveAttribute('data-kind', 'expired')
+  await expect(result).toContainText('30 秒ごとに変わるよ')
+  await result.getByRole('button', { name: 'もう一度読む' }).click()
+  await page.getByLabel('会員番号').fill('9999')
+  await press.click()
+  await expect(result).toHaveAttribute('data-kind', 'no_member')
+  await expect(result).toContainText('この会員番号は見つからなかったよ')
+  expect(calls).toHaveLength(4)
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
+test('club scan: before the database is ready, it says so instead of pretending to stamp', async ({ page }) => {
+  await stubSupabase(page, { noRpc: true })
+  await page.goto('#/settings/club')
+  await page.getByLabel('会員番号').fill('1001')
+  await page.getByLabel('6 けたの数字').fill('123456')
+  await page.getByRole('button', { name: 'スタンプを押す' }).click()
+  await expect(page.getByTestId('scan-result')).toHaveAttribute('data-kind', 'not_ready')
+  await expect(page.getByTestId('scan-result')).toContainText('まだ準備中だよ')
+})
+
+test('club scan: the camera reads a member card, and does not stamp the same card twice', async ({ page }, info) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const calls: { p_member_no: number; p_code: string }[] = []
+  await fakeCamera(page, 'LARACLUB:1001:654321')
+  await stubSupabase(page, { rpc: { club_checkin: (a) => {
+    const args = a as { p_member_no: number; p_code: string }
+    calls.push(args)
+    return { ok: true, already: false, member_no: args.p_member_no, name: args.p_member_no === 1001 ? 'はな' : '', stamps: args.p_member_no === 1001 ? 10 : 1 }
+  } } })
+  await page.goto('#/settings/club')
+  const result = page.getByTestId('scan-result')
+  // 映った会員証を読んで、そのまま押す（何も押さなくていい）
+  await expect(result).toHaveAttribute('data-kind', 'stamped', { timeout: 20_000 })
+  await expect(result).toContainText('はな さんに、スタンプを押したよ')
+  await expect(result).toContainText('これで 10 個。カードがいっぱいになったよ！')
+  expect(calls).toEqual([{ p_member_no: 1001, p_code: '654321' }])
+  await expect(page.getByTestId('scan-stage')).toHaveAttribute('data-camera', 'on')
+
+  // 同じ会員証が映ったまま「つぎの人を読む」: もう一度は押さない
+  await result.getByRole('button', { name: 'つぎの人を読む' }).click()
+  await expect(page.getByTestId('scan-says')).toHaveText('お客さんの会員証の QR を、カメラに映してね。')
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-scan-camera.png` })
+  await page.waitForTimeout(1500)
+  await expect(result).toHaveCount(0)
+  expect(calls).toHaveLength(1)
+
+  // 会員証ではない QR（お店のメニューの QR など）: 押さずに、ちがうと言う
+  await showQr(page, 'https://example.com/menu')
+  await expect(result).toHaveAttribute('data-kind', 'not_card', { timeout: 20_000 })
+  expect(calls).toHaveLength(1)
+
+  // つぎのお客さん（呼び名を入れていない人は、会員番号で呼ぶ）
+  await showQr(page, 'LARACLUB:1002:111111')
+  // 映像が入れ替わるのを待ってから（前の QR のこまが残っている間に押すと、また「ちがう」になる）
+  await page.waitForTimeout(800)
+  await result.getByRole('button', { name: 'もう一度読む' }).click()
+  await expect(result).toHaveAttribute('data-kind', 'stamped', { timeout: 20_000 })
+  await expect(result).toContainText('No. 1002 の会員さんに、スタンプを押したよ')
+  expect(calls).toEqual([{ p_member_no: 1001, p_code: '654321' }, { p_member_no: 1002, p_code: '111111' }])
+  expect(errors, errors.join('\n')).toEqual([])
 })
 
 test('back: ← goes to the parent page, not the previous one, even after hopping between a recipe and its clip', async ({ page }) => {

@@ -12,6 +12,7 @@ import { useSession } from '@/features/auth/useSession'
 import { paths } from '@/app/routes'
 import { pushConfigured } from '@/features/push/client'
 import { usePush } from '@/features/push/usePush'
+import { clubConfigured } from '@/club/config'
 import { FRIENDS, VISIT_FREQS } from '@/characters'
 import { useGenres } from '@/features/genres/hooks'
 import { useIngredientPrices } from '@/features/recipes/priceHooks'
@@ -57,6 +58,13 @@ export function SettingsPage() {
           </span>
           <IconChevronRight size={18} className="shrink-0 text-muted" aria-hidden />
         </Link>
+
+        {/* お客さん用アプリ（LaRa Club）の準備ができているときだけ出す */}
+        {clubConfigured && (
+          <SettingsGroup title="LaRa Club" footer="お客さんの会員証（QR）を読んで、来店のスタンプを押します。1 人 1 日 1 個です">
+            <SettingsRow icon="🎫" title="会員証を読む" to={paths.settingsClub} />
+          </SettingsGroup>
+        )}
 
         <SettingsGroup title="LaRa">
           <SettingsRow icon="🧊" title="3D のお店ホーム" sub={home3d ? 'LaRa のお店が 3D で動きます' : 'オフ: ボタンが並ぶ画面になります'}

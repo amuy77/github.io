@@ -9,6 +9,8 @@
 
 公開 URL: https://amuy77.github.io/github.io/
 
+お客さん用の会員証アプリ **LaRa Club**（同じリポジトリから別アプリとして作る。LINE でログイン・来店スタンプ）: https://amuy77.github.io/github.io/club/ — 本番の準備が済むまでは「もうすぐ」とだけ出る（`docs/customer-app-plan.md`）
+
 ## 開発
 
 ```bash
@@ -18,22 +20,28 @@ npm run typecheck
 npm run lint
 npm test           # 単体テスト（日付・連続記録・服・セリフ・レシピの読み取り・集計）。数秒
 npm run gen:icons  # public/brand/lara.png から PWA アイコンを生成
+npm run dev:club   # お客さん用アプリ LaRa Club（http://localhost:5173/github.io/club/）
+npm run build && npm run build:club   # お店側（dist）→ Club（dist/club）。この順で（先に Club を作ると、お店側のビルドが消す）
+npm run db:check   # データベースの「だれが何にさわれるか」を、手元の Postgres で確かめる（本番にはさわらない）
 ```
 
 画面のスモークテスト（Playwright。Supabase は route でスタブするので、**スタブ用の URL でビルドする**こと）:
 
 ```bash
-VITE_SUPABASE_URL=https://lara-smoke.supabase.co VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_smoke VITE_VAPID_PUBLIC_KEY=BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8 npm run build
+export VITE_SUPABASE_URL=https://lara-smoke.supabase.co VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_smoke VITE_LINE_CHANNEL_ID=1234567890
+export VITE_VAPID_PUBLIC_KEY=BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8
+npm run build && npm run build:club   # お店側と LaRa Club の両方（どの値も作りもの）
 npm run preview    # http://127.0.0.1:4173/github.io/ を別ターミナルで
 npm run smoke      # phone / desktop の 2 プロジェクトで全部走る（10 分弱）。-g '<テスト名>' で絞れる
 ```
 
-CI（`.github/workflows/deploy.yml`）は push のたびに typecheck・lint・単体テスト・ビルドと、スモークテストを並行して走らせ、全部通ったときだけ `main` を公開する。
+CI（`.github/workflows/deploy.yml`）は push のたびに typecheck・lint・単体テスト・ビルド、スモークテスト、データベースの権限の確認（`db:check`）を並行して走らせ、全部通ったときだけ `main` を公開する。
 
 ## 構成
 
 - `src/` — Vite + React 19 + TypeScript + Tailwind v4。`features/` に機能ごと、`components/ui/` に共通部品
 - `src/features/home/shop3d/` — three.js のお店ジオラマ（`shopScene.ts` が絵と動き、`shopLayout.ts` が通り道・行動・時間割のデータ、`laraFigure.ts` が LaRa / LuRu の体）
+- `src/club/` — お客さん用アプリ LaRa Club（入口 `main.tsx`・ようこそ・会員証・設定）。`src/features/club/` — お店側の「会員証を読む」。`supabase/functions/club-auth` — LINE ログインの受け口。`supabase/tests/` — データベースの権限のテスト
 - `supabase/migrations/` — DB スキーマ（RLS 込み）。`supabase/functions/link-preview` — URL プレビュー取得
 - `src/features/planner/` — 兄弟アプリ Planner（予定・ToDo、https://planner-mu-lovat.vercel.app）との連携。ログイン中のアクセストークンで Planner の `GET /api/v1/agenda?date=` を読み、ホームのひとこと・案内カードと「今日の予定は？」の返事に使う（同じ Supabase・同じアカウントなので本人の分だけ読める。Planner 側は CORS で `https://amuy77.github.io` だけ許可）。届かないときは何も出さない
 - `src/characters/` — キャラの名簿（LaRa と、幼なじみの LuRu）。友達は `role: 'friend'` で、設定の「LaRa の友達」に並び、昼間（10〜20 時）にホームの 3D のお店へ遊びに来る（LaRa を「わっ！」と驚かせて、しばらく遊んで帰る。セリフは `luru/lines.ts`、宮崎弁）。3D の体は `laraFigure.ts` の `FigureKind`（体・仕草は共通で、頭・顔・しっぽだけ変える）。LuRu の透過画像は `node scripts/luru-cutout.mjs` で `public/brand/luru-source.jpg` から作る。新しい友達の足し方は `src/characters/index.ts` の先頭

@@ -45,3 +45,27 @@ const favicon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
 </svg>`
 await writeFile(`${out}/favicon.svg`, favicon)
 console.log('wrote', `${out}/favicon.svg`)
+
+// ---- LaRa Club（お客さん用アプリ）: みどりの地に、クリーム色のまるい窓と LaRa の顔。お店側（クリーム色の地）と見分けがつくように ----
+const GREEN = '#2F5D50'
+async function clubIcon(size, { disc, name }) {
+  // disc = まるい窓の直径（全体に対する割合）。maskable は端が切られるので小さめに
+  const d = Math.round(size * disc)
+  const inner = Math.round(d * 0.82)
+  const circle = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${d}" height="${d}"><circle cx="${d / 2}" cy="${d / 2}" r="${d / 2}" fill="${BG}"/></svg>`)
+  const layers = [{ input: circle, gravity: 'centre' }]
+  if (logo) layers.push({ input: await sharp(logo).resize(inner, inner, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer(), gravity: 'centre' })
+  await sharp({ create: { width: size, height: size, channels: 4, background: GREEN } }).composite(layers).png().toFile(`${out}/${name}.png`)
+  console.log('wrote', `${out}/${name}.png`)
+}
+await clubIcon(192, { disc: 0.84, name: 'club-192' })
+await clubIcon(512, { disc: 0.84, name: 'club-512' })
+await clubIcon(512, { disc: 0.66, name: 'club-maskable-512' })
+await clubIcon(180, { disc: 0.84, name: 'club-apple-touch-icon-180' })
+await writeFile(`${out}/club-favicon.svg`, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="14" fill="${GREEN}"/>
+  <circle cx="32" cy="32" r="22" fill="${BG}"/>
+  <text x="32" y="37" text-anchor="middle" font-family="Georgia, serif" font-weight="700" font-size="14" fill="${GREEN}">Club</text>
+</svg>
+`)
+console.log('wrote', `${out}/club-favicon.svg`)

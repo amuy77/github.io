@@ -129,6 +129,15 @@ export type PushSubscriptionRow = Timestamps & {
 }
 
 type GeneratedKeys = 'id' | 'user_id' | 'created_at' | 'updated_at'
+/** LaRa Club の会員（お客さん 1 人 1 行）。本人は自分の行、スタッフは自分のお店の会員が読める */
+export type ClubMemberRow = Timestamps & { user_id: string; shop_id: string; member_no: number; display_name: string }
+/** 会員のひみつ（本人だけが読める）。qr_secret から、会員証の 30 秒ごとに変わる 6 けたを作る */
+export type ClubMemberSecretRow = { user_id: string; line_sub: string; qr_secret: string }
+/** 来店（スタンプ 1 個 = 1 行。1 人 1 日 1 個まで） */
+export type ClubVisitRow = { id: string; user_id: string; shop_id: string; day: string; staff_id: string | null; created_at: string }
+/** スタンプを押した結果（club_checkin） */
+export type ClubCheckinResult = { ok: true; already: boolean; member_no: number; name: string; stamps: number } | { ok: false; reason: 'bad_code' | 'no_member' | 'expired' }
+
 type Table<Row extends object, Required extends keyof Row> = {
   Row: Row
   Insert: Partial<Omit<Row, Extract<GeneratedKeys, keyof Row>>> & Pick<Row, Required> & Partial<Pick<Row, Extract<GeneratedKeys, keyof Row>>>
@@ -154,10 +163,14 @@ export type Database = {
       places: Table<PlaceRow, 'name'>
       day_weather: Table<DayWeatherRow, 'day' | 'sky'>
       push_subscriptions: Table<PushSubscriptionRow, 'endpoint' | 'p256dh' | 'auth'>
+      club_members: Table<ClubMemberRow, 'user_id' | 'shop_id'>
+      club_member_secrets: Table<ClubMemberSecretRow, 'user_id' | 'line_sub' | 'qr_secret'>
+      club_visits: Table<ClubVisitRow, 'user_id' | 'shop_id' | 'day'>
     }
     Views: { [_ in never]: never }
     Functions: {
       activity_days: { Args: { since: string }; Returns: string[] }
+      club_checkin: { Args: { p_member_no: number; p_code: string }; Returns: ClubCheckinResult }
       save_menu_log: { Args: { p_date: string; p_note: string; p_items: { recipe_id: string; sold_count: number | null }[] }; Returns: string }
       set_main_recipe: { Args: { p_ids: string[]; p_main: string | null }; Returns: null }
       delete_recipe: { Args: { p_id: string }; Returns: null }

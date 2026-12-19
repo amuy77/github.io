@@ -98,6 +98,72 @@ Performance Advisor は INFO のみ（FK の未インデックス 3 件、未使
 
 Dashboard で確認したい場合: <https://supabase.com/dashboard/project/bzwwprtctvwinkesdfks>
 
+## 追加（2026-12-19）: LaRa Club（お客さん用アプリ）— **本番にはまだ入れていない**
+
+お客さん用の会員証アプリ（`/github.io/club/`）。LINE でログインして、会員証の QR をお店で見せると、来店のスタンプが 1 日 1 個たまる。
+決めたこと・全体の考え方は `docs/customer-app-plan.md`。ここは、データベースと受け口の中身と、本番に入れる手順。
+
+しくみ:
+
+- **お客さんは、データベースの別の役割 `club_member` で入る**。お店の表・Planner（`planner` スキーマ）・写真置き場は「ログインした人（`authenticated`）」にしか許していないので、お客さんははじめから何もさわれない。
+  お客さんに許しているのは: 自分の `club_members` の行を読む・呼び名（`display_name`）を変える、自分の `club_member_secrets` を読む、自分の `club_visits` を読む。それだけ
+- 表（マイグレーション `20261221000000_club.sql`）: `club_members`（会員。会員番号は 1001 から）、`club_member_secrets`（LINE のだれか・会員証の合言葉のもと。本人だけが読める）、`club_visits`（来店 = スタンプ。1 人 1 日 1 行）、`club_signup_tickets`（登録の通行証。サーバーだけがさわる）
+- 登録の門（`check_allowed_email`）は「許可リストの人、**または** 通行証がある人」に変わる。通行証は受け口（`club-auth`）が LINE で確かめたあとにだけ作り、登録が済んだらすぐ消す。だから、ふつうのメール登録の窓口から勝手にお客さんにはなれない
+- スタンプを押すのは関数 `club_checkin(会員番号, 6 けた)`。お店のメンバー（`shop_members`）だけが呼べる。会員証の 6 けた（30 秒ごとに変わる・RFC 6238）が合っているかを確かめて、今日の分を 1 個だけ足す
+- Edge Function `club-auth`（`verify_jwt = false`。入口で自分で確かめる）
+  - `{ action: 'line', … }`: LINE に code を渡して本人を確かめる → 会員を用意する → ログイン用の 1 回きりの合言葉を返す。**役割が `club_member` になっていることを確かめてからでないと、合言葉を返さない**（うまく付かなかったら、だれもログインさせない）
+  - `{ action: 'leave' }`: 退会。ログインした本人の、お客さんのアカウントだけを消す（会員・スタンプも一緒に消える。お店のメンバーのアカウントは、この入口では消せない）
+- **お店側の受け口（`lara-chat`・`link-preview`・`lara-push`）は、お店のメンバーだけが使える**ようにした（`_shared/auth.ts` の `requireStaff`）。
+  今までは「ログインしていれば通す」だった。お客さんも「ログインした人」になるので、そのままだとお客さんのログインで「LaRa に聞く」（AI の利用料がかかる）などを呼べてしまう。
+  役割がお店のメンバー（`authenticated`）のときだけ通す。**お客さんを入れる前に、この 3 つを入れ替えておくこと**（下の手順 3）
+- 受け取るのは LINE の名前（呼び名の初期値）と、同じ人だと分かるための番号（LINE の `sub`）だけ。メールアドレスは受け取らない（Supabase の決まりでメールの欄が要るので、`line-<番号>@amuy77.github.io` という送り先のない名前を入れる）
+
+手元で確かめたこと（2026-12-19。本番にはさわっていない）:
+
+- `npm run db:check`: 本物の Postgres（16）に Supabase のふり（`supabase/tests/00_stub.sql`）とマイグレーション全部を入れて、`supabase/tests/club_access.sql` を流す。
+  お客さんがお店の表（全部）・Planner・写真置き場・`auth.users` を読めない・書けない／ほかの会員が見えない／自分のスタンプを足せない・消せない／`club_checkin` を呼べない／お店のメンバーは押せて、同じ日は 1 個だけ／通行証なしでは登録できない／退会で全部消える。
+  わざと権限をゆるめる（お客さんに `recipes` を読ませる・`my_shop_ids()` を呼ばせる）と、テストが落ちることも確かめた
+- 6 けたの計算は、データベース側（`club_code`）もアプリ側（`src/club/code.ts`）も、RFC 6238 の見本の値と同じ
+- 受け口の中身（`_shared/clubAuth.ts`）は単体テスト 8 本。画面は、LINE も Supabase も作りものに差し替えたスモークテスト（`scripts/club.smoke.spec.ts` と `scripts/smoke.spec.ts` の「club scan」）で、ログインの行き帰り・会員証・スタンプ・退会・カメラでの読み取りまで
+
+**本番でしか確かめられないこと**（入れたあとに、本物の LINE アカウントで 1 回ログインして見る）:
+
+- Supabase が、作ったアカウントに役割 `club_member` を付けて、その役割でデータベースに入れること（付かなければログインできないだけで、お店のデータが見えることはない）
+- 送り先のないメールの名前（`line-…@amuy77.github.io`）でアカウントを作れること
+- LINE とのやりとり（`api.line.me` の token / verify）。書いたのは LINE の決まり（v2.1）どおりだが、作業場からは LINE に届かないので、本物では動かしていない
+- iPhone で「ホーム画面に追加」した Club から LINE でログインしたとき、LINE アプリから Club に戻ってこられるか（Safari に戻ってしまうようなら、LINE アプリを経由しない設定に変える）
+- 本番のデータベースは Postgres 17（手元の確認は 16）
+
+本番を読むだけで調べたこと（2026-12-19。何も変えていない）:
+
+- 「だれでも使えるもの」（= 何も許していない役割でも届くもの）は、`public` スキーマでは関数 `activity_days`（中で読む表に許可が無いので、お客さんが呼んでも失敗する）と `set_updated_at`（トリガー専用）だけ。表は 1 つも無い。SECURITY DEFINER の関数も無い
+- `planner`・`storage`・`auth`・`vault`・`cron`・`graphql_public` は、だれでもには開いていない（お客さんの役割では入れない）
+- `net`（Supabase の pg_net）だけは、だれにでも開いている（もとからの作り）。API に出しているスキーマではないので、アプリのログインからは届かない
+- マイグレーションを当てたあとは、`supabase/tests/club_inventory.sql`（読むだけ）で「お客さんにさわれるもの」の一覧を出して、ファイルの頭に書いた「こうなっているはず」と見くらべる
+
+本番に入れる手順（**まだやっていない**。上から順に）:
+
+1. **LINE のチャネルを作る**（店主がやる。無料）: LINE Developers コンソール → プロバイダーを作る → 「LINE ログイン」のチャネルを作る（アプリタイプは「ウェブアプリ」）。
+   「LINE ログイン設定」の**コールバック URL** に `https://amuy77.github.io/github.io/club/` を入れる（最後の `/` まで同じに）。チャネルを「公開」にする（「開発中」のままだと、自分しかログインできない）
+2. **チャネルの秘密を Supabase に入れる**: Supabase のダッシュボード → Edge Functions → Secrets に、`LARA_LINE_CHANNEL_ID`（チャネル ID・数字）と `LARA_LINE_CHANNEL_SECRET`（チャネルシークレット）を足す。
+   **チャネルシークレットは、チャットにもファイルにも書かない**（ダッシュボードに直接入れる）
+3. **お店側の受け口を、お店のメンバーだけが使える版に入れ替える**（お客さんを入れる前に）: `lara-chat`・`link-preview`・`lara-push` をデプロイし直す。
+   入れ替えたあと、お店のアプリで「LaRa に聞く」・リンクのプレビュー・お知らせの「ためしに送ってみる」が今まで通り動くことを見る
+4. マイグレーション `20261221000000_club.sql` を当てる → `supabase/tests/club_inventory.sql` を流して、お客さんにさわれるものが想定どおりか見る
+5. `npx supabase functions deploy club-auth --use-api --remote=bzwwprtctvwinkesdfks --yes`
+6. `.env` に `VITE_LINE_CHANNEL_ID=<チャネル ID>` を書く（公開してよい値。これが入ると、Club に「LINE でログイン」、お店側の設定に「会員証を読む」が出る）→ main に入れて公開
+7. 本物の LINE でログインして確かめる: 会員証が出る／ログインの証明の役割が `club_member` ／その証明で `recipes` などお店の表を読もうとしても読めない・`lara-chat` を呼んでも断られる／お店側「会員証を読む」でスタンプが押せて、2 回目は「今日はもう押してあるよ」
+
+`.env` に `VITE_LINE_CHANNEL_ID` が無い間は、Club は「もうすぐ使えるようになるよ」とだけ出し、お店側の設定にも「会員証を読む」は出ない（押しても動かないものは見せない）。
+
+メモ:
+
+- **Planner（兄弟アプリ）への申し送り**: Planner は同じ Supabase のログインを使っている。お客さんのログインも「正しいログイン」に見えるので、Planner の API 側でも、役割が `authenticated` の人だけを通すようにしておくと安心（Planner の表そのものは、お客さんの役割では読めない）。Planner は別の担当なので、こちらからは触っていない
+- 新しい Edge Function を足すときの決まり: お店側のものは `requireStaff` を使う。`requireUser` は「お客さんも通す」入口（いまは `club-auth` の退会だけ）
+- やめたいとき: `.env` から `VITE_LINE_CHANNEL_ID` を消して公開し直せば、入口が閉じる（表と会員は残る）。お客さんを全員消すなら、`auth.users` から `role = 'club_member'` の行を消す（会員・スタンプも一緒に消える）
+- お店が 2 つ以上になったら: いまは「最初のお店」の会員として作る。`club_members.shop_id` があるので、そのとき選べるようにする
+- スタンプを取り消したいとき（押しまちがい）: いまは画面が無い。`delete from club_visits where id = …`（サーバーの鍵で）
+
 ## 追加（2026-12-19）: LaRa からのお知らせ（プッシュ通知）
 
 朝、決めた時刻に「今日の宮崎の天気と仕込みのひとこと」がスマホに届く。月曜は「手紙が届いたよ」も。設定 › お知らせ で端末ごとにオン・オフと時刻を決める。

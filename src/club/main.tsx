@@ -1,0 +1,45 @@
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import { HashRouter } from 'react-router'
+import { MutationCache, QueryClient } from '@tanstack/react-query'
+import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client'
+import { createSyncStoragePersister } from '@tanstack/query-sync-storage-persister'
+import '../styles/index.css'
+import { ClubApp } from './ClubApp'
+import { AuthProvider } from '../features/auth/AuthProvider'
+import { ToastProvider, toastBus } from '../components/ui/Toast'
+import { ErrorBoundary } from '../app/ErrorBoundary'
+import { friendlyError } from '../lib/errors'
+
+// LaRa Club（お客さん用アプリ）の入口。お店側（src/main.tsx）とは別の入口・別の置き場所。
+// 会員証（会員番号・合言葉のもと・スタンプ）は端末に残して、圏外でも会員証を出せるようにする。ログアウト・退会で消す
+const CACHE_DAYS = 30
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: true, gcTime: CACHE_DAYS * 86_400_000 } },
+  mutationCache: new MutationCache({ onError: (e) => toastBus.error(friendlyError(e)) }),
+})
+let storage: Storage | undefined
+try { storage = window.localStorage } catch { storage = undefined }
+const persister = createSyncStoragePersister({ storage: storage ?? null, key: 'lara-club.query-cache', throttleTime: 1000 })
+const persistOptions = {
+  persister,
+  maxAge: CACHE_DAYS * 86_400_000,
+  buster: 'v1',
+  dehydrateOptions: { shouldDehydrateQuery: (q: { state: { status: string } }) => q.state.status === 'success' },
+}
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <ErrorBoundary>
+      <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions}>
+        <HashRouter>
+          <ToastProvider>
+            <AuthProvider>
+              <ClubApp />
+            </AuthProvider>
+          </ToastProvider>
+        </HashRouter>
+      </PersistQueryClientProvider>
+    </ErrorBoundary>
+  </StrictMode>,
+)

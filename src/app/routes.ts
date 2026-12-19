@@ -28,5 +28,7 @@ export const paths = {
   settingsPrices: '/settings/prices',
   settingsInstall: '/settings/install',
   settingsNotify: '/settings/notify',
+  /** 設定 › 会員証を読む（LaRa Club のお客さんにスタンプを押す） */
+  settingsClub: '/settings/club',
   devUi: '/dev/ui',
 } as const

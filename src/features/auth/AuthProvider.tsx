@@ -59,7 +59,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
     async signOut() {
       // この端末のお知らせも止める（次にここでログインする人に、前の人のお知らせが届かないように）。止められなくてもログアウトはする
-      try { await disablePush() } catch { /* そのまま進む */ }
+      // （お客さん用アプリにはお知らせが無いので、何もしない）
+      if (import.meta.env.VITE_APP_ROLE !== 'club') { try { await disablePush() } catch { /* そのまま進む */ } }
       await getSupabase().auth.signOut()
     },
   }), [configured, loading, session])

@@ -6,7 +6,7 @@
 // 定期の呼び出しはユーザーの JWT を持たないので、この関数は verify_jwt = false。入口で自分で確かめる。
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.117.2'
 import { cors, json, jsonError } from '../_shared/cors.ts'
-import { requireUser } from '../_shared/auth.ts'
+import { requireStaff } from '../_shared/auth.ts'
 import { SHOP_PLACE, forecastUrl, parseDay, type WeatherDay } from '../_shared/jma.ts'
 import { TEST_MESSAGE, jstParts, morningDue, morningMessage, type PushMessage } from '../_shared/pushText.ts'
 import { rainEffect, weatherAverages, type RainEffect, type SkyKind, type SoldDay } from '../_shared/weatherSales.ts'
@@ -119,7 +119,7 @@ Deno.serve(async (req) => {
   }
 
   // アプリから: ためしに送る（自分の端末だけ。RLS が効いたクライアントで読む）
-  const user = await requireUser(req)
+  const user = await requireStaff(req)
   if (!user) return jsonError(req, 401, 'UNAUTHORIZED', 'ログインが必要です')
   let body: { action?: string; endpoint?: string }
   try { body = await req.json() } catch { return jsonError(req, 400, 'BAD_REQUEST', 'JSON が読めません') }

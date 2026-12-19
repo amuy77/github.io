@@ -1,0 +1,50 @@
+import { useState } from 'react'
+import { useAuth } from '@/features/auth/AuthProvider'
+import { Button } from '@/components/ui/Button'
+import { Input } from '@/components/ui/Field'
+import { PageHeader } from '@/components/ui/Page'
+import { SettingsGroup, SettingsRow } from '@/components/ui/Settings'
+import { Confirm } from '@/components/ui/Sheet'
+import { useToast } from '@/components/ui/Toast'
+import { friendlyError } from '@/lib/errors'
+import { useClubMember, useRenameMember } from './api'
+import { memberNoLabel } from './code'
+import { leaveClub } from './line'
+
+/** LaRa Club の設定: 呼び名・ログアウト・退会 */
+export function ClubSettingsPage() {
+  const { signOut } = useAuth()
+  const toast = useToast()
+  const member = useClubMember()
+  const rename = useRenameMember()
+  const [draft, setDraft] = useState<string | null>(null)
+  const [asking, setAsking] = useState<'logout' | 'leave' | null>(null)
+  const m = member.data
+  const name = draft ?? m?.display_name ?? ''
+  const changed = Boolean(m) && name.trim() !== m!.display_name
+
+  return (
+    <div className="flex flex-col gap-5">
+      <PageHeader title="設定" back="/" />
+
+      <SettingsGroup title="会員証の呼び名" footer={m ? `会員番号は ${memberNoLabel(m.member_no)}。お店でスタンプを押すとき、この呼び名が出るよ。` : undefined}>
+        <div className="flex flex-col gap-3 p-4">
+          <Input label="呼び名" value={name} maxLength={20} onChange={(e) => setDraft(e.target.value)} placeholder="例: みか" autoComplete="nickname" />
+          {changed && (
+            <Button loading={rename.isPending} onClick={() => rename.mutate({ userId: m!.user_id, name: name.trim() }, { onSuccess: () => { setDraft(null); toast('呼び名を変えたよ', 'success') } })}>この呼び名にする</Button>
+          )}
+        </div>
+      </SettingsGroup>
+
+      <SettingsGroup title="アカウント" footer="受け取っているのは、LINE の名前と、同じ人だと分かるための番号だけ。退会すると、会員証とスタンプは全部消えるよ。">
+        {/* 押すと確かめるだけ（別の画面には行かない）ので、右の › は出さない */}
+        <SettingsRow title="ログアウト" trailing={<></>} onClick={() => setAsking('logout')} />
+        <SettingsRow title="退会する" danger onClick={() => setAsking('leave')} />
+      </SettingsGroup>
+
+      <Confirm open={asking === 'logout'} onClose={() => setAsking(null)} title="ログアウトしますか？" body="もう一度使うときは、LINE でログインします。スタンプは消えません" confirmLabel="ログアウト" onConfirm={() => signOut()} />
+      <Confirm open={asking === 'leave'} onClose={() => setAsking(null)} title="退会しますか？" body="会員証とスタンプが全部消えます。元に戻せません" confirmLabel="退会する" danger
+        onConfirm={async () => { try { await leaveClub() } catch (e) { toast(friendlyError(e, '退会できませんでした'), 'error'); throw e } }} />
+    </div>
+  )
+}

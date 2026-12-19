@@ -3,7 +3,7 @@
 // Google マップの短縮リンク（maps.app.goo.gl）は、転送の行き先（お店のページの URL）を final_url で返す。
 // { geocode: "住所" } のときは、国土地理院の住所検索で場所（lat・lng）を返す（無料・キー不要。見つからなければ空）。
 import { cors, json, jsonError } from '../_shared/cors.ts'
-import { requireUser } from '../_shared/auth.ts'
+import { requireStaff } from '../_shared/auth.ts'
 import { resolvesToPrivate, validateUrl } from '../_shared/ssrf.ts'
 import { gsiFirstHit, isMapsDestination, isMapsPlacePage, isMapsShortLink, mapsUrlInHtml } from '../_shared/mapsLink.ts'
 
@@ -121,7 +121,7 @@ async function geocode(req: Request, raw: string): Promise<Response> {
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors(req) })
   if (req.method !== 'POST') return jsonError(req, 405, 'METHOD_NOT_ALLOWED', 'POST only')
-  const user = await requireUser(req)
+  const user = await requireStaff(req)
   if (!user) return jsonError(req, 401, 'UNAUTHORIZED', 'ログインが必要です')
 
   let body: { url?: string; geocode?: unknown }
