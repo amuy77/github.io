@@ -5,6 +5,7 @@ import { GARDEN_PLANTED, shopGarden } from '../src/features/home/garden'
 import { dayPartOfHour } from '../src/lib/dates'
 import { SHOP_TERRACE_AT } from '../src/features/home/terrace'
 import { TERRACE_LOOK } from '../src/features/home/shop3d/outside'
+import { LOOK, shopHides, wrapAngle } from '../src/features/home/shop3d/lookAround'
 import { VOICE_LINES } from '../src/features/home/shop3d/voiceLines'
 
 // ビルド時に VITE_SUPABASE_URL=https://lara-smoke.supabase.co を渡している前提
@@ -147,7 +148,7 @@ type StubWeather = keyof typeof JMA_NOW
 const CHARACTER_IDS = [...(readFileSync(new URL('../src/characters/types.ts', import.meta.url), 'utf8').match(/export type CharacterId = ([^\n]+)/)?.[1] ?? '').matchAll(/'([\w-]+)'/g)].map((m) => m[1])
 if (!CHARACTER_IDS.includes('luru')) throw new Error('smoke: could not read the character ids from src/characters/types.ts')
 
-async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean; agenda?: (date: string) => object; weather?: StubWeather; rpc?: Record<string, (args: unknown) => unknown>; freshGarden?: boolean; freshTerrace?: boolean } = {}) {
+async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean; agenda?: (date: string) => object; weather?: StubWeather; rpc?: Record<string, (args: unknown) => unknown>; freshGarden?: boolean; freshTerrace?: boolean; freshLook?: boolean } = {}) {
   const s = session()
   // 天気（気象庁）は外に取りに行かず、決まった空を返す（ふだんは晴れ）
   await page.route('https://www.jma.go.jp/bosai/**', (route) => {
@@ -180,6 +181,9 @@ async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean
   // テラスの家具も、もう見たことにしておく（届いた家具があると、LaRa が教えに立ち止まったり、外で案内したりする）。
   // テラスのテスト（freshTerrace）では、覚えていないところから始める
   if (!opts.freshTerrace) await page.addInitScript(() => localStorage.setItem('lara.home.terraceSeen', '5'))
+  // 指で見まわせることも、もう知っていることにしておく（知らないと、LaRa が手のあいたときに 1 回教えてくれて、ほかのテストのセリフとぶつかる）。
+  // 見まわすテスト（freshLook）では、まだ知らないところから始める
+  if (!opts.freshLook) await page.addInitScript(() => localStorage.setItem('lara.home.lookHint', '1'))
   // 今日のたからものは拾ったことにしておく（家具のタップの邪魔をしないように。たからもののテストでは消す）
   await page.addInitScript(() => {
     if (sessionStorage.getItem('lara.smoke.keepTreasure') || localStorage.getItem('lara.album')) return
@@ -463,6 +467,179 @@ test('garden: the flowerbed grows with the days you record — LaRa says how at 
   expect((await state()).gardenGrew).toBe(0)
   expect((await state()).garden).toEqual(shopGarden(2))
   expect(errors, errors.join('\n')).toEqual([])
+})
+
+// ---------- 指で見まわす（360°）----------
+type LookWall = 'front' | 'right' | 'back' | 'left'
+type LookS = {
+  figure: boolean; area: string; shell: number; arrived: boolean; resident: [number, number, number] | null
+  look: { yaw: number; home: number; pitch: number; zoom: number; pan: [number, number]; turned: boolean; back: boolean; cam: [number, number, number] }
+  walls: Record<LookWall, number>
+}
+type LookW = { __lara: { debugState(): LookS; debugSetHour(h: number | null): void; debugGoto(a: string | null): void; goOutside(dest?: [number, number]): void; holdResident(sec: number): void; debugHotspotScreenPos(h: string): { x: number; y: number } | null } }
+/** 見まわすテストの道具: 3D の絵の上を、マウス（指 1 本と同じ）でなぞる。step = 4 分の 1 周ぶんの幅（px） */
+async function lookTools(page: Page) {
+  const box = (await page.locator('canvas').first().boundingBox())!
+  const cx = box.x + box.width / 2, cy = box.y + box.height * 0.46
+  const step = Math.min(900, Math.max(360, box.width)) / 2
+  const state = () => page.evaluate(() => (window as unknown as LookW).__lara.debugState())
+  const drag = async (dx: number, dy: number, button: 'left' | 'right' = 'left') => {
+    await page.mouse.move(cx - dx / 2, cy - dy / 2)
+    await page.mouse.down({ button })
+    await page.mouse.move(cx + dx / 2, cy + dy / 2, { steps: 4 })
+    await page.mouse.up({ button })
+  }
+  /** いつもの向きから、どれだけ回っているか（−π〜π） */
+  const turned = async () => { const l = (await state()).look; return wrapAngle(l.yaw - l.home) }
+  return { box, cx, cy, step, state, drag, turned }
+}
+
+test('look around: one finger turns the shop a full 360°, the walls on your side drop, tilt and zoom stop at their limits, and 向きを戻す brings the usual view back', async ({ page }, info) => {
+  test.setTimeout(180_000)
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  // まだ見まわしたことがない人として始める
+  await stubSupabase(page, { freshLook: true })
+  await page.goto('#/')
+  await page.waitForFunction(() => (window as unknown as Partial<LookW>).__lara?.debugState().figure, null, { timeout: 20_000 })
+  await page.evaluate(() => { const l = (window as unknown as LookW).__lara; l.debugSetHour(14); l.debugGoto('mailbox') })
+  const { box, cx, cy, step, state, drag, turned } = await lookTools(page)
+  const back = page.getByRole('button', { name: '向きを戻す' })
+  const bubble = page.getByRole('status', { name: 'LaRa のひとこと' }).last()
+  const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+  // いつもの向き: 手前と右の壁が外れている。「向きを戻す」は出ていない
+  const s0 = await state()
+  expect(s0.look.turned).toBe(false)
+  expect(s0.walls, 'usual view: the front and right walls are down').toEqual({ front: 0, right: 0, back: 1, left: 1 })
+  await expect(back).toHaveCount(0)
+  // まだ回したことがない人には、LaRa が手のあいたときに 1 回だけ教える
+  expect(await page.evaluate(() => localStorage.getItem('lara.home.lookHint'))).toBeNull()
+  await expect(bubble).toHaveText(new RegExp(`^(${VOICE_LINES['look.hint'].flat().map(esc).join('|')})$`), { timeout: 60_000 })
+  expect(await page.evaluate(() => localStorage.getItem('lara.home.lookHint'))).toBe('1')
+
+  // 上下になぞる: 見下ろす角が変わる。行きすぎない（地面の下・真上までは行かない）
+  await drag(0, -box.height * 0.36)
+  expect((await state()).look.pitch, 'dragging up stops at the lowest eye level').toBeCloseTo(LOOK.pitchMax, 3)
+  await expect(back).toBeVisible()
+  await drag(0, box.height * 0.36); await drag(0, box.height * 0.36)
+  expect((await state()).look.pitch, 'dragging down stops before straight overhead').toBeCloseTo(LOOK.pitchMin, 3)
+
+  // 寄る / 引く、見ている場所をずらす: スマホは 2 本の指、パソコンはホイールと右ボタン
+  if (info.project.name === 'phone') {
+    const cdp = await page.context().newCDPSession(page)
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', pts: [number, number][]) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) })
+    const pinch = async (from: number, to: number, shift: [number, number] = [0, 0]) => {
+      await touch('touchStart', [[cx - from, cy], [cx + from, cy]])
+      for (let i = 1; i <= 4; i++) { const h = from + ((to - from) * i) / 4, mx = (shift[0] * i) / 4, my = (shift[1] * i) / 4; await touch('touchMove', [[cx - h + mx, cy + my], [cx + h + mx, cy + my]]) }
+      await touch('touchEnd', [])
+    }
+    await pinch(30, 150)   // 指を広げる: 寄る
+    expect((await state()).look.zoom, 'pinching out stops at the closest').toBeCloseTo(LOOK.zoomMin, 3)
+    await pinch(160, 20)   // つまむ: 引く
+    expect((await state()).look.zoom, 'pinching in stops at the farthest').toBeCloseTo(LOOK.zoomMax, 3)
+    await pinch(60, 60, [70, 50])   // 2 本そろえて動かす: 見ている場所がずれる（寄り具合はそのまま）
+    const l = (await state()).look
+    expect(l.zoom).toBeCloseTo(LOOK.zoomMax, 3)
+    expect(Math.hypot(...l.pan), 'two fingers moved together shift the view').toBeGreaterThan(0.5)
+    // 2 本の指は、タップ（家具を開く・LaRa を呼ぶ）にはならない
+    await expect(page.getByRole('button', { name: '開く →' })).toHaveCount(0)
+  } else {
+    await page.mouse.move(cx, cy)
+    for (let i = 0; i < 5; i++) await page.mouse.wheel(0, -300)
+    await expect.poll(async () => (await state()).look.zoom, { message: 'the wheel stops at the closest' }).toBeCloseTo(LOOK.zoomMin, 3)
+    for (let i = 0; i < 8; i++) await page.mouse.wheel(0, 300)
+    await expect.poll(async () => (await state()).look.zoom, { message: 'the wheel stops at the farthest' }).toBeCloseTo(LOOK.zoomMax, 3)
+    await drag(160, 90, 'right')   // 右ボタンで引っぱる: 見ている場所がずれる（向きは変わらない）
+    const l = (await state()).look
+    expect(Math.hypot(...l.pan), 'a right-button drag shifts the view').toBeGreaterThan(0.5)
+    expect(Math.abs(wrapAngle(l.yaw - l.home))).toBeLessThan(0.01)
+  }
+  await page.screenshot({ path: `screenshots/${info.project.name}-look-far.png` })
+
+  // 「向きを戻す」: いつもの向き・角・距離・場所へ戻って、ボタンは消える
+  await back.click()
+  await expect.poll(async () => (await state()).look.turned, { timeout: 8_000 }).toBe(false)
+  await expect(back).toHaveCount(0)
+  await expect.poll(async () => (await state()).look.back, { timeout: 8_000 }).toBe(false)
+  const home = (await state()).look
+  expect(home.zoom).toBeCloseTo(1, 3)
+  expect(Math.hypot(...home.pan)).toBeLessThan(0.01)
+  expect(Math.abs(wrapAngle(home.yaw - home.home))).toBeLessThan(0.001)
+
+  // 横になぞる: 止まらずに回る。半周して裏へ回ると、奥と左の壁が下がって、手前と右の壁が立つ（どこから見ても中が見える）
+  for (let i = 0; i < 2; i++) await drag(-step, 0)
+  expect(Math.abs(await turned()), 'two quarter-turns reach the far side').toBeGreaterThan(Math.PI - 0.2)
+  await expect.poll(async () => (await state()).walls, { timeout: 8_000, message: 'from behind: the back and left walls are down' }).toEqual({ front: 1, right: 1, back: 0, left: 0 })
+  await expect(back).toBeVisible()
+  await page.waitForTimeout(600)
+  await page.screenshot({ path: `screenshots/${info.project.name}-look-behind.png` })
+  // 回したあとも、家具はタップで開ける
+  const cards: [string, string][] = [['add', 'ネタ・お店・今日の記録'], ['recipes', 'ジャンル別のレシピカード'], ['inbox', 'LaRa が読んだものが届く場所']]
+  let tapped = false
+  for (const [id, sub] of cards) {
+    const pos = await page.evaluate((id) => (window as unknown as LookW).__lara.debugHotspotScreenPos(id), id)
+    if (!pos) continue
+    await page.mouse.click(pos.x, pos.y)
+    await expect(page.getByText(sub), `${id} card, from behind`).toBeVisible()
+    await page.getByRole('button', { name: '閉じる' }).click()
+    tapped = true
+    break
+  }
+  expect(tapped, 'some furniture can be tapped from behind').toBe(true)
+  // 下がっている壁にかかっているもの（ネタ帳のボード）は、押せない
+  expect(await page.evaluate(() => (window as unknown as LookW).__lara.debugHotspotScreenPos('clips'))).toBeNull()
+
+  // そのまま同じ向きへ回しつづけると、1 周していつもの向きに戻る（360°）。壁も元どおりで、「向きを戻す」は消える
+  for (let i = 0; i < 2; i++) await drag(-step, 0)
+  expect(Math.abs(await turned()), 'four quarter-turns come back around').toBeLessThan(0.1)
+  await expect.poll(async () => (await state()).walls, { timeout: 8_000 }).toEqual({ front: 0, right: 0, back: 1, left: 1 })
+  await expect(back).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
+test('look around outside: going behind the shop takes its roof and walls off so LaRa stays in view, and they come back when you return', async ({ page }, info) => {
+  test.setTimeout(180_000)
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await stubSupabase(page, { freshLook: true })
+  await page.goto('#/')
+  await page.waitForFunction(() => (window as unknown as Partial<LookW>).__lara?.debugState().figure, null, { timeout: 20_000 })
+  await page.evaluate(() => { const l = (window as unknown as LookW).__lara; l.debugSetHour(14); l.debugGoto('mailbox') })
+  const { step, state, drag, turned } = await lookTools(page)
+  const back = page.getByRole('button', { name: '向きを戻す' })
+  // 自分で回せた人には、LaRa はもう教えない（その場で「知っている」と覚える）
+  expect(await page.evaluate(() => localStorage.getItem('lara.home.lookHint'))).toBeNull()
+  await drag(-step / 2, 0)
+  expect(await page.evaluate(() => localStorage.getItem('lara.home.lookHint'))).toBe('1')
+  await back.click()
+  await expect.poll(async () => { const l = (await state()).look; return l.turned || l.back }, { timeout: 8_000 }).toBe(false)
+
+  // ドアのすぐ前へ出てもらう（着いたら、しばらくそこにいてもらう）。外では、お店に壁と屋根がかぶさっている
+  await page.evaluate(() => (window as unknown as LookW).__lara.goOutside([3.0, 7.4]))
+  await page.waitForFunction(() => { const s = (window as unknown as LookW).__lara.debugState(); return s.area === 'outside' && s.shell === 1 && s.arrived }, null, { timeout: 60_000 })
+  await page.evaluate(() => (window as unknown as LookW).__lara.holdResident(120))
+  const hidden = async () => { const s = await state(), [x, y, z] = s.look.cam, [px, , pz] = s.resident!; return shopHides({ x, y, z }, { x: px, y: 0.95, z: pz }) }
+  expect(await hidden(), 'usual view: the shop is not in the way').toBe(false)
+  expect((await state()).walls).toEqual({ front: 1, right: 1, back: 1, left: 1 })
+
+  // 裏へ回る: お店が LaRa の手前に来るので、屋根と、さえぎっている壁が外れる（LaRa を見失わない）
+  for (let i = 0; i < 2; i++) await drag(-step, 0)
+  expect(Math.abs(await turned())).toBeGreaterThan(Math.PI - 0.2)
+  expect(await hidden(), 'from behind, the closed shop would hide LaRa').toBe(true)
+  await expect.poll(async () => (await state()).shell, { timeout: 8_000, message: 'the roof comes off' }).toBe(0)
+  await expect.poll(async () => (await state()).walls.front, { timeout: 8_000, message: 'the wall in the way goes down' }).toBe(0)
+  await expect(page.getByRole('button', { name: 'お店にもどる' })).toBeVisible()
+  await page.waitForTimeout(600)
+  await page.screenshot({ path: `screenshots/${info.project.name}-look-outside-behind.png` })
+
+  // 「向きを戻す」: いつもの向きに戻ると、壁と屋根もかぶさり直す
+  await back.click()
+  await expect.poll(async () => { const l = (await state()).look; return l.turned || l.back }, { timeout: 8_000 }).toBe(false)
+  await expect.poll(async () => (await state()).shell, { timeout: 10_000, message: 'the roof comes back' }).toBe(1)
+  await expect.poll(async () => (await state()).walls, { timeout: 8_000 }).toEqual({ front: 1, right: 1, back: 1, left: 1 })
+  await expect(back).toHaveCount(0)
+  expect(errors).toEqual([])
 })
 
 test('terrace: furniture arrives as the recorded days add up — LaRa says so, leads the way once outside, and it pops in before your eyes', async ({ page }, info) => {
@@ -1826,6 +2003,23 @@ test('battery: rebuilding the scene for reduced motion keeps the books and leave
   expect(after.counts.books).toBe(before.counts.books)
   expect(after.counts.leaves).toBe(before.counts.leaves)
   expect(typeof after.lively).toBe('boolean')
+  // 動きを減らす設定で開いたとき（開き直す）も、指で見まわせる（自分で動かす分は止めない）。
+  // 壁の出し入れと「向きを戻す」は、すっと動かさずにすぐ切り替わる
+  await page.reload()
+  await expect.poll(() => page.evaluate(() => !!(window as unknown as { __lara?: unknown }).__lara), { timeout: 40_000 }).toBe(true)
+  const { step, drag, state: look } = await lookTools(page)
+  await drag(-step, 0)
+  const back = page.getByRole('button', { name: '向きを戻す' })
+  await expect(back).toBeVisible()
+  const turned = (await look()).look
+  expect(Math.abs(wrapAngle(turned.yaw - turned.home)), 'a quarter turn').toBeGreaterThan(1.2)
+  await expect.poll(async () => (await look()).walls, { timeout: 5_000, message: 'from the right-back: the right and back walls are down' }).toEqual({ front: 1, right: 0, back: 0, left: 1 })
+  await back.click()
+  const l = (await look()).look
+  expect(l.back, 'no easing back: it is already there').toBe(false)
+  expect(Math.abs(wrapAngle(l.yaw - l.home))).toBeLessThan(0.001)
+  await expect(back).toHaveCount(0)
+  await expect.poll(async () => (await look()).walls, { timeout: 5_000 }).toEqual({ front: 0, right: 0, back: 1, left: 1 })
 })
 
 // ---- スプリント 5「データの穴と安全」: 多段の書き込みは DB 関数 1 本、無ければ今まで通り ----
