@@ -34,10 +34,17 @@ export function foundList(f: Finds) {
   return TREASURES.filter((t) => (f.treasures[t.id] ?? 0) > 0).map((t) => ({ id: t.id, emoji: t.emoji, name: t.name, n: f.treasures[t.id] }))
 }
 
-/** 退会したとき: この端末に覚えていたものも消す（ひろったもの・花壇とテラスの「前に見た姿」） */
+/** 退会したとき: この端末に覚えていたものも消す（ひろったもの・つり図鑑・貝がらと持ちもの・花壇とテラスの「前に見た姿」） */
 export function forgetClubPlay(memberNo: number | null) {
   try {
-    if (memberNo !== null) localStorage.removeItem(key(memberNo))
+    if (memberNo !== null) {
+      localStorage.removeItem(key(memberNo))
+      // つり図鑑・貝がらと持ちもの（features/home/fishing.ts・shells.ts）
+      localStorage.removeItem(`lara.club.fish:${memberNo}`)
+      localStorage.removeItem(`lara.club.shells:${memberNo}`)
+    }
+    localStorage.removeItem('lara.club.fishHint')
+    localStorage.removeItem('lara.club.shellHint')
     localStorage.removeItem('lara.club.gardenSeen')
     localStorage.removeItem('lara.club.findHint')
     localStorage.removeItem('lara.club.terraceSeen')

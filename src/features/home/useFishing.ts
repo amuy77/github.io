@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import type { ShopScene } from './shop3d/shopScene'
 import { baitLeft, castPlan, isBig, readFishBook, recordCatch, rollFish, rollSize, writeFishBook, type Fish, type FishBook, type FishCtx } from './fishing'
+import { catchShells, earn, readShells, writeShells } from './shells'
 import { sound } from './sound'
 
 /**
@@ -10,11 +11,14 @@ import { sound } from './sound'
 export type FishStage = 'off' | 'ready' | 'cast' | 'wait' | 'bite' | 'landing' | 'got'
 /** 投げる前に LaRa が言うこと: はじめ / 早すぎた / 遅かった */
 export type FishNote = 'start' | 'early' | 'late'
-export interface FishCatch { fish: Fish; size: number | null; isNew: boolean; isBest: boolean; big: boolean }
+/** shells = この 1 匹でもらえた貝がら（features/home/shells.ts） */
+export interface FishCatch { fish: Fish; size: number | null; isNew: boolean; isBest: boolean; big: boolean; shells: number }
 
 export interface FishingOptions {
   /** 図鑑を覚えておく場所（お店側と LaRa Club の会員ごとで別）。まだ分からない間は null（釣りは始められない） */
   storeKey: string | null
+  /** 貝がらを覚えておく場所（釣れたら、ここへ足す） */
+  shellKey: string | null
   day: string
   /** いまの海（時間帯・天気・月）。何が釣れるかが変わる */
   sea: () => Omit<FishCtx, 'visited'>
@@ -41,7 +45,7 @@ const LAND_S = 0.85
 /** 近づいてくる影の大きさ（大きな魚ほど大きい。何が来たか、少しだけ分かる） */
 export const shadowScale = (f: Fish) => Math.min(1.7, Math.max(0.7, 0.55 + (f.size ? f.size[1] : 30) / 90))
 
-const EMPTY_BOOK: FishBook = { caught: {}, day: null, used: 0, taught: false }
+const EMPTY_BOOK: FishBook = { caught: {}, day: null, used: 0, more: 0, taught: false }
 
 /**
  * 釣りの進め方（お店側のホームと LaRa Club の「LaRa のお店」で同じ）。絵は 3D の世界（ShopScene の fishSet / fishNibble）が動かす。
@@ -157,12 +161,15 @@ export function useFishing(sceneRef: RefObject<ShopScene | null>, opts: FishingO
     const size = rollSize(fish)
     const r = recordCatch(readFishBook(o.storeKey), fish, size, o.day)
     writeFishBook(o.storeKey, { ...r.book, taught: true })
+    // 釣れたら、貝がらももらえる（めずらしいほど多い）
+    const shells = o.shellKey ? catchShells(fish, size, r.isNew) : 0
+    if (o.shellKey && shells) writeShells(o.shellKey, earn(readShells(o.shellKey), shells))
     misses.current = 0
     sceneRef.current?.fishSet('catch')
     sound.play({ kind: 'reel' })
     setStage('landing')
     later(() => {
-      setGot({ fish, size, isNew: r.isNew, isBest: r.isBest, big: isBig(fish, size) })
+      setGot({ fish, size, isNew: r.isNew, isBest: r.isBest, big: isBig(fish, size), shells })
       setStage('got')
       sound.voice(fish.line)
     }, o.still ? 0.2 : LAND_S)

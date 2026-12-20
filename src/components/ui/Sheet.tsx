@@ -40,8 +40,9 @@ function useFocusTrap(panel: React.RefObject<HTMLElement | null>, open: boolean)
     if (!open) return
     const before = document.activeElement as HTMLElement | null
     const focusables = () => Array.from(panel.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []).filter((el) => el.offsetParent !== null)
-    // せり上がるアニメーションの途中でフォーカスすると画面が飛ぶので、少し待つ
-    const t = window.setTimeout(() => { if (panel.current && !panel.current.contains(document.activeElement)) (focusables().find((el) => el.matches('input, textarea')) ?? focusables()[0] ?? panel.current)?.focus() }, 80)
+    // せり上がるアニメーションの途中でフォーカスすると画面が飛ぶので、少し待つ。
+    // 文字を入れる欄があればそこへ（スイッチ・チェック・ラジオは数えない: 下の方にあると、開いたとたんにそこまでスクロールしてしまう）
+    const t = window.setTimeout(() => { if (panel.current && !panel.current.contains(document.activeElement)) (focusables().find((el) => el.matches('input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea')) ?? focusables()[0] ?? panel.current)?.focus() }, 80)
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Tab' || !panel.current) return
       const list = focusables()

@@ -1,0 +1,121 @@
+import { describe, expect, it } from 'vitest'
+import { FISH, type Fish } from './fishing'
+import { BAIT_PACK, CATALOG_ORDER, CATALOG_SIZE, FIND_SHELLS, ITEMS, NEW_BONUS, VISIT_SHELLS, baitOpen, buy, buyBait, catchShells, dailyCatalog, decorShown, earn, floatShown, gainFind, gainVisit, ownedCount, setDecorOn, setFloat, shortBy, type ShellBook } from './shells'
+
+const empty: ShellBook = { n: 0, owned: {}, off: [], float: null, day: null, find: false, visit: false, bait: false, seen: false }
+const fish = (id: string) => FISH.find((f) => f.id === id) as Fish
+const addDays = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
+
+describe('shells: the catalog', () => {
+  it('every item has a name, a price, a place and a short line; ids are unique; the rotation lists each item once', () => {
+    expect(new Set(ITEMS.map((i) => i.id)).size).toBe(ITEMS.length)
+    for (const i of ITEMS) {
+      expect(i.name.length, i.id).toBeGreaterThan(0)
+      expect(i.price, i.id).toBeGreaterThan(0)
+      expect(i.where.length, i.id).toBeGreaterThan(0)
+      expect(i.line.length, i.id).toBeLessThanOrEqual(22)
+    }
+    expect([...CATALOG_ORDER].sort()).toEqual(ITEMS.map((i) => i.id).sort())
+  })
+
+  it('shows 4 different items a day, the same for everyone, and changes the next day', () => {
+    const a = dailyCatalog('2027-03-01')
+    expect(a).toHaveLength(CATALOG_SIZE)
+    expect(new Set(a.map((i) => i.id)).size).toBe(CATALOG_SIZE)
+    expect(dailyCatalog('2027-03-01').map((i) => i.id)).toEqual(a.map((i) => i.id))
+    expect(dailyCatalog('2027-03-02').map((i) => i.id)).not.toEqual(a.map((i) => i.id))
+  })
+
+  it('every item comes round within 4 days, whatever day you start', () => {
+    for (let s = 0; s < 40; s++) {
+      const seen = new Set<string>()
+      for (let d = 0; d < 4; d++) for (const i of dailyCatalog(addDays('2027-01-01', s + d))) seen.add(i.id)
+      expect(seen.size, `from day ${s}`).toBe(ITEMS.length)
+    }
+  })
+
+  it('most days offer both a float and a piece of decor', () => {
+    let mixed = 0
+    for (let d = 0; d < 13; d++) { const kinds = new Set(dailyCatalog(addDays('2027-01-01', d)).map((i) => i.kind)); if (kinds.size === 2) mixed++ }
+    expect(mixed).toBeGreaterThanOrEqual(10)
+  })
+})
+
+describe('shells: earning', () => {
+  it('rarer catches give more; a big one gives half as much again; a first meeting adds a bonus; odd things give a little', () => {
+    expect(catchShells(fish('aji'), 20, false)).toBe(2)
+    expect(catchShells(fish('madai'), 30, false)).toBe(5)
+    expect(catchShells(fish('kue'), 70, false)).toBe(12)
+    expect(catchShells(fish('kajiki'), 200, false)).toBe(30)
+    expect(catchShells(fish('aji'), 32, false)).toBe(3)            // 大物（上から 15%）
+    expect(catchShells(fish('aji'), 20, true)).toBe(2 + NEW_BONUS)
+    expect(catchShells(fish('nagagutsu'), null, false)).toBe(1)
+    expect(catchShells(fish('bottle'), null, false)).toBe(3)
+    for (const f of FISH) expect(catchShells(f, f.size ? f.size[0] : null, false), f.id).toBeGreaterThan(0)
+  })
+
+  it('the beach find and the visit bonus are once a day each, and come back the next day', () => {
+    const a = gainFind(empty, '2027-03-01')!
+    expect(a.n).toBe(FIND_SHELLS)
+    expect(gainFind(a, '2027-03-01')).toBeNull()
+    const b = gainVisit(a, '2027-03-01')!
+    expect(b.n).toBe(FIND_SHELLS + VISIT_SHELLS)
+    expect(gainVisit(b, '2027-03-01')).toBeNull()
+    const c = gainFind(b, '2027-03-02')!
+    expect(c.n).toBe(FIND_SHELLS * 2 + VISIT_SHELLS)
+    expect(gainVisit(c, '2027-03-02')!.n).toBe(FIND_SHELLS * 2 + VISIT_SHELLS * 2)
+  })
+
+  it('earning never takes shells away', () => {
+    expect(earn({ ...empty, n: 7 }, -5).n).toBe(7)
+    expect(earn({ ...empty, n: 7 }, 2.9).n).toBe(9)
+  })
+})
+
+describe('shells: buying', () => {
+  const rich = { ...empty, n: 100 }
+
+  it('buying takes the price once; the same thing cannot be bought twice; too few shells buys nothing', () => {
+    const a = buy(rich, 'ring', '2027-03-01')!
+    expect(a.n).toBe(85)
+    expect(a.owned.ring).toBe('2027-03-01')
+    expect(buy(a, 'ring', '2027-03-02')).toBeNull()
+    expect(buy({ ...empty, n: 14 }, 'ring', '2027-03-01')).toBeNull()
+    expect(buy(rich, 'no-such-thing', '2027-03-01')).toBeNull()
+    expect(shortBy({ ...empty, n: 14 }, 15)).toBe(1)
+    expect(shortBy(rich, 15)).toBe(0)
+  })
+
+  it('decor is put out at once and can be put away and back; a float is used at once and can be swapped back', () => {
+    let b = buy(rich, 'castle', '2027-03-01')!
+    b = buy(b, 'ring', '2027-03-01')!
+    expect(decorShown(b)).toEqual(['ring', 'castle'])
+    b = setDecorOn(b, 'castle', false)
+    expect(decorShown(b)).toEqual(['ring'])
+    expect(b.owned.castle).toBeTruthy()            // しまっても、無くならない
+    b = setDecorOn(b, 'castle', true)
+    expect(decorShown(b)).toEqual(['ring', 'castle'])
+    expect(setDecorOn(b, 'boat', true)).toBe(b)    // 持っていないものは置けない
+    b = buy(b, 'float-duck', '2027-03-01')!
+    expect(floatShown(b)).toBe('float-duck')
+    b = setFloat(b, null)
+    expect(floatShown(b)).toBeNull()
+    expect(setFloat(b, 'float-moon')).toBe(b)      // 持っていないうきには替えない
+    expect(ownedCount(b)).toEqual({ got: 3, all: ITEMS.length })
+  })
+
+  it('more bait can be had once a day', () => {
+    const a = buyBait(rich, '2027-03-01')!
+    expect(a.n).toBe(100 - BAIT_PACK.price)
+    expect(baitOpen(a, '2027-03-01')).toBe(false)
+    expect(buyBait(a, '2027-03-01')).toBeNull()
+    expect(baitOpen(a, '2027-03-02')).toBe(true)
+    expect(buyBait({ ...empty, n: BAIT_PACK.price - 1 }, '2027-03-01')).toBeNull()
+  })
+
+  it('all of it can be bought with what a few weeks of play brings in', () => {
+    const total = ITEMS.reduce((s, i) => s + i.price, 0)
+    expect(total).toBeGreaterThan(300)
+    expect(total).toBeLessThan(800)
+  })
+})

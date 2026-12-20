@@ -8,6 +8,7 @@ import { TERRACE_LOOK } from '../src/features/home/shop3d/outside'
 import { LOOK, shopHides, wrapAngle } from '../src/features/home/shop3d/lookAround'
 import { VOICE_LINES } from '../src/features/home/shop3d/voiceLines'
 import { FISH } from '../src/features/home/fishing'
+import { ITEMS, catchShells, dailyCatalog } from '../src/features/home/shells'
 
 // ビルド時に VITE_SUPABASE_URL=https://lara-smoke.supabase.co を渡している前提
 const REF = 'lara-smoke'
@@ -149,7 +150,7 @@ type StubWeather = keyof typeof JMA_NOW
 const CHARACTER_IDS = [...(readFileSync(new URL('../src/characters/types.ts', import.meta.url), 'utf8').match(/export type CharacterId = ([^\n]+)/)?.[1] ?? '').matchAll(/'([\w-]+)'/g)].map((m) => m[1])
 if (!CHARACTER_IDS.includes('luru')) throw new Error('smoke: could not read the character ids from src/characters/types.ts')
 
-async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean; agenda?: (date: string) => object; weather?: StubWeather; rpc?: Record<string, (args: unknown) => unknown>; freshGarden?: boolean; freshTerrace?: boolean; freshLook?: boolean; freshFish?: boolean } = {}) {
+async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean; agenda?: (date: string) => object; weather?: StubWeather; rpc?: Record<string, (args: unknown) => unknown>; freshGarden?: boolean; freshTerrace?: boolean; freshLook?: boolean; freshFish?: boolean; freshShells?: boolean } = {}) {
   const s = session()
   // 天気（気象庁）は外に取りに行かず、決まった空を返す（ふだんは晴れ）
   await page.route('https://www.jma.go.jp/bosai/**', (route) => {
@@ -187,6 +188,8 @@ async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean
   if (!opts.freshLook) await page.addInitScript(() => localStorage.setItem('lara.home.lookHint', '1'))
   // 桟橋で釣りができることも、もう知っていることにしておく（同じ理由）。釣りのテスト（freshFish）では、まだ知らないところから始める
   if (!opts.freshFish) await page.addInitScript(() => localStorage.setItem('lara.home.fishHint', '1'))
+  // 貝がらのカタログのことも、もう知っていることにしておく（釣れると貝がらがたまって、LaRa が 1 回教えてくれる）。そのテスト（freshShells）では、まだ知らないところから
+  if (!opts.freshShells) await page.addInitScript(() => localStorage.setItem('lara.home.shellHint', '1'))
   // 今日のたからものは拾ったことにしておく（家具のタップの邪魔をしないように。たからもののテストでは消す）
   await page.addInitScript(() => {
     if (sessionStorage.getItem('lara.smoke.keepTreasure') || localStorage.getItem('lara.album')) return
@@ -861,6 +864,11 @@ test('fishing: つり takes the camera to the pier — pulling too early or too 
   expect(Object.keys(b.caught ?? {})).toEqual([id])
   expect(b.caught![id].n).toBe(1)
   expect(b).toMatchObject({ used: 1, taught: true })
+  // 釣れたら、貝がらももらえる（めずらしいほど多い。はじめては、おまけつき）。今日の記録をつけた日のおまけ 10 こに足される
+  const paid = catchShells(FISH.find((f) => f.id === id)!, b.caught![id].best, true)
+  expect(paid).toBeGreaterThan(0)
+  await expect(page.getByTestId('fishing-shells')).toHaveText(`貝がら +${paid}`)
+  await expect(page.getByTestId('shell-chip')).toHaveAttribute('data-shells', String(10 + paid))
   await page.waitForTimeout(900)
   await page.screenshot({ path: `screenshots/${info.project.name}-fishing-catch.png` })
 
@@ -887,6 +895,147 @@ test('fishing: つり takes the camera to the pier — pulling too early or too 
   await expect(page.getByRole('button', { name: '今日を記録' })).toBeVisible()
   expect(await state()).toMatchObject({ on: false })
   await expect.poll(async () => (await state()).phase, { timeout: 5_000 }).toBe('rest')
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
+test('shells: the chip opens the catalog — four things a day, a thin purse is told how many more, a bought thing lands on the island, it can be put away, the float can be changed, and bait is topped up once a day', async ({ page }, info) => {
+  test.setTimeout(300_000)
+  type St = { figure: boolean; decorOn: string[]; decorSeen: string[]; decorShows: number; float: string | null; focus: boolean }
+  type W = { __lara?: { debugState(): St; debugSetHour(h: number | null): void; debugGoto(a: string | null): void } }
+  type Book = { n: number; owned: Record<string, string>; off: string[]; float: string | null; bait: boolean; visit: boolean; seen: boolean }
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await stubSupabase(page, { freshShells: true })
+  // 貝がらは 190 こ。うきわと、あひるのうきは、もう持っている
+  await page.addInitScript(() => {
+    if (localStorage.getItem('lara.shells')) return
+    localStorage.setItem('lara.shells', JSON.stringify({ n: 190, owned: { ring: '2027-01-05', 'float-duck': '2027-01-06' }, off: [], float: null, day: null, find: false, visit: false, bait: false, seen: false }))
+  })
+  await page.goto('#/')
+  await page.waitForFunction(() => !!(window as unknown as W).__lara, null, { timeout: 20_000 })
+  await page.evaluate(() => (window as unknown as W).__lara!.debugSetHour(12))
+  await page.waitForFunction(() => (window as unknown as W).__lara?.debugState().figure, null, { timeout: 20_000 })
+  await page.evaluate(() => (window as unknown as W).__lara!.debugGoto('mailbox'))
+  const state = () => page.evaluate(() => (window as unknown as W).__lara!.debugState())
+  const book = () => page.evaluate(() => JSON.parse(localStorage.getItem('lara.shells') ?? '{}') as Book)
+  const setShells = (n: number) => page.evaluate((to) => { const b = JSON.parse(localStorage.getItem('lara.shells')!) as Book; localStorage.setItem('lara.shells', JSON.stringify({ ...b, n: to })); window.dispatchEvent(new Event('lara-shells')) }, n)
+  const chip = page.getByTestId('shell-chip')
+  const catalog = page.getByRole('dialog', { name: 'カタログ' })
+
+  // 今日の記録をつけた日は、おまけの貝がら 10 こ（1 日 1 回）。持っている飾りは島に置いてあって、うきはいつもの
+  await expect(chip).toHaveAttribute('data-shells', '200')
+  await expect(chip).toHaveAccessibleName('貝がら 200 こ。カタログを開く')
+  expect((await book()).visit).toBe(true)
+  await expect.poll(async () => (await state()).decorOn).toEqual(['ring'])
+  expect((await state()).float).toBe('plain')
+  // カタログをまだ開いたことがない人には、買えるだけたまったら LaRa が 1 回だけ教えてくれる
+  const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  await expect(page.getByRole('status', { name: 'LaRa のひとこと' }).last()).toHaveText(new RegExp(`^(${VOICE_LINES['shell.hint'].flat().map(esc).join('|')})$`), { timeout: 60_000 })
+  expect(await page.evaluate(() => localStorage.getItem('lara.home.shellHint'))).toBe('1')
+
+  // カタログ: 今日の 4 つ（日付で決まる）。持っているものは「もっているよ」
+  const day = await page.evaluate(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` })
+  const today4 = dailyCatalog(day)
+  expect(today4).toHaveLength(4)
+  await chip.click()
+  await expect(catalog).toBeVisible()
+  await expect(page.getByTestId('catalog-shells')).toHaveText('貝がら 200 こ')
+  await expect(catalog).toContainText('釣り・浜辺のたからもの・記録をつけた日のおまけで、たまるよ。')
+  const cells = catalog.locator('ul.grid button[data-item]')
+  await expect(cells).toHaveCount(4)
+  expect(await cells.evaluateAll((els) => els.map((e) => e.getAttribute('data-item')))).toEqual(today4.map((i) => i.id))
+  for (const i of today4) await expect(catalog.locator(`ul.grid button[data-item="${i.id}"]`)).toContainText(['ring', 'float-duck'].includes(i.id) ? 'もっているよ' : String(i.price))
+  expect((await book()).seen).toBe(true)
+  await expect(page.getByTestId('catalog-mine')).toContainText(`もちもの（${ITEMS.length} このうち 2 こ）`)
+  await page.waitForTimeout(600)
+  await page.screenshot({ path: `screenshots/${info.project.name}-shells-catalog.png` })
+
+  // えらぶ → 絵と説明と値段。「これにする」で買える: 貝がらが減って、カタログが閉じて、島に置かれる（うきなら、釣りのうきが替わる）
+  const [first, second] = today4.filter((i) => !['ring', 'float-duck'].includes(i.id))
+  await catalog.locator(`ul.grid button[data-item="${first.id}"]`).click()
+  const detail = page.getByTestId('catalog-item')
+  await expect(detail).toHaveAttribute('data-item', first.id)
+  await expect(detail).toContainText(first.note)
+  await expect(detail).toContainText(first.where)
+  await page.waitForTimeout(500)
+  await page.screenshot({ path: `screenshots/${info.project.name}-shells-item.png` })
+  await detail.getByRole('button', { name: `${first.price} こで、これにする` }).click()
+  await expect(detail).toHaveCount(0)
+  await expect(catalog).toHaveCount(0)
+  await expect(page.getByText(first.kind === 'float' ? `${first.name}に替えたよ` : `${first.name}を、${first.where}に置いたよ`)).toBeVisible()
+  await expect(chip).toHaveAttribute('data-shells', String(200 - first.price))
+  if (first.kind === 'float') await expect.poll(async () => (await state()).float).toBe(first.id)
+  else {
+    // 飾りは、カメラがそこへ寄ってから、ぽんと現れる。少ししたら、いつもの眺めに戻る
+    expect((await state()).decorShows, 'the camera goes to see it').toBe(1)
+    await expect.poll(async () => (await state()).decorSeen).toEqual(expect.arrayContaining(['ring', first.id]))
+    expect((await state()).decorOn).toEqual(expect.arrayContaining(['ring', first.id]))
+  }
+  // LaRa のひとことは、いつもの眺めに戻ってから
+  await expect(page.getByRole('status', { name: 'LaRa のひとこと' }).last()).toHaveText(first.line, { timeout: 20_000 })
+  await expect.poll(async () => (await state()).focus).toBe(false)
+  expect((await book()).owned[first.id]).toBe(day)
+  await page.screenshot({ path: `screenshots/${info.project.name}-shells-bought.png` })
+
+  // 貝がらが足りないとき: 押せないボタンは出さずに、あといくつかを言う（えさのおかわりも同じ）
+  await setShells(3)
+  await chip.click()
+  await expect(page.getByTestId('catalog-shells')).toHaveText('貝がら 3 こ')
+  await expect(catalog.locator(`ul.grid button[data-item="${first.id}"]`)).toContainText('もっているよ')
+  await catalog.locator(`ul.grid button[data-item="${second.id}"]`).click()
+  await expect(page.getByTestId('catalog-short')).toHaveText(`貝がらが、あと ${second.price - 3} こ たりないよ`)
+  await expect(detail.getByRole('button')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(detail).toHaveCount(0)
+  const baitBox = page.getByTestId('catalog-bait')
+  await expect(baitBox).toContainText('貝がらが、あと 7 こ たりないよ')
+  await expect(baitBox.getByRole('button')).toHaveCount(0)
+
+  // えさのおかわり: 10 こで、今日のえさが 3 つふえる。1 日 1 回
+  await setShells(25)
+  await baitBox.getByRole('button', { name: '10 こで、おかわり' }).click()
+  await expect(baitBox).toContainText('今日は、もうおかわりしたよ。また明日ね')
+  await expect(baitBox.getByRole('button')).toHaveCount(0)
+  await expect(page.getByTestId('catalog-shells')).toHaveText('貝がら 15 こ')
+  expect(await page.evaluate(() => (JSON.parse(localStorage.getItem('lara.fish') ?? '{}') as { more?: number }).more)).toBe(3)
+
+  // もちもの: 飾りは、しまえる / また置ける
+  const mine = page.getByTestId('catalog-mine')
+  await expect(mine).toContainText(`もちもの（${ITEMS.length} このうち 3 こ）`)
+  const ring = mine.getByRole('switch', { name: 'うきわを置く' })
+  await expect(ring).toBeChecked()
+  await expect(mine.locator('li[data-item="ring"]')).toContainText('桟橋に置いてあるよ')
+  await ring.uncheck({ force: true })
+  await expect(mine.locator('li[data-item="ring"]')).toContainText('しまってあるよ')
+  await expect.poll(async () => (await state()).decorOn).not.toContain('ring')
+  await ring.check({ force: true })
+  await expect.poll(async () => (await state()).decorOn).toContain('ring')
+  // うきは、持っているものから選ぶ（いつものうきにも戻せる）
+  const duck = mine.locator('button[data-float="float-duck"]'), plain = mine.locator('button[data-float="plain"]')
+  if (first.kind !== 'float') await expect(plain).toHaveAttribute('aria-checked', 'true')
+  await duck.click()
+  await expect(duck).toHaveAttribute('aria-checked', 'true')
+  await expect(duck).toContainText('つかっているよ')
+  await expect.poll(async () => (await state()).float).toBe('float-duck')
+  await mine.scrollIntoViewIfNeeded()
+  await page.waitForTimeout(500)
+  await page.screenshot({ path: `screenshots/${info.project.name}-shells-mine.png` })
+  await plain.click()
+  await expect.poll(async () => (await state()).float).toBe('plain')
+  await duck.click()
+  await page.keyboard.press('Escape')
+  await expect(catalog).toHaveCount(0)
+
+  // 開き直しても、そのまま（この端末に覚えている）。来た日のおまけは 1 日 1 回なので、もうふえない
+  await page.reload()
+  await page.waitForFunction(() => (window as unknown as W).__lara?.debugState().figure, null, { timeout: 20_000 })
+  await expect(chip).toHaveAttribute('data-shells', '15')
+  await expect.poll(async () => (await state()).float).toBe('float-duck')
+  expect((await state()).decorOn).toEqual(expect.arrayContaining(['ring']))
+  // 釣りのえさは、おかわりのぶんだけ多い（今日の記録をつけた日の 10 こ + 3 こ）
+  await page.evaluate(() => { const l = (window as unknown as W).__lara!; l.debugSetHour(12); l.debugGoto('mailbox') })
+  await page.getByRole('button', { name: '釣りをする' }).click()
+  await expect(page.getByTestId('fishing-bait')).toHaveText('えさ あと 13 こ')
   expect(errors, errors.join('\n')).toEqual([])
 })
 

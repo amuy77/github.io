@@ -251,6 +251,10 @@ export function lookHintLine(): Say {
 export function fishHintLine(): Say {
   return pickFrom(lines('fish.hint')) ?? ['桟橋で、釣りができるよ']
 }
+/** カタログをまだ開いたことがない人に（貝がらがたまったら、はじめの 1 回だけ） */
+export function shellHintLine(): Say {
+  return pickFrom(lines('shell.hint')) ?? ['左上の貝がらを押すと、カタログだよ']
+}
 /** テラスに家具が届いているのに、テラスが画面に見えていないとき（1 日 1 回。お店側もお客さん側も同じ） */
 export function terraceHintLine(): Say {
   return pickFrom(lines('terrace.hint')) ?? ['テラスに、何か届いたみたい']

@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { DayPart } from '@/lib/dates'
 import {
-  BAIT_BONUS, BAIT_PER_DAY, BOOK_GROUPS, FISH, WINDOW_STILL, baitLeft, bookCount, castPlan, fishAvailable, fishById, fishNow, fishWeight, hintOf, isBig,
+  BAIT_BONUS, BAIT_PER_DAY, BOOK_GROUPS, FISH, WINDOW_STILL, addBait, baitLeft, bookCount, castPlan, fishAvailable, fishById, fishNow, fishWeight, hintOf, isBig,
   recordCatch, rollFish, rollSize, sizeText, type FishBook, type FishCtx, type FishSky,
 } from './fishing'
 
-const EMPTY: FishBook = { caught: {}, day: null, used: 0, taught: false }
+const EMPTY: FishBook = { caught: {}, day: null, used: 0, more: 0, taught: false }
 const PARTS: DayPart[] = ['morning', 'day', 'evening', 'night']
 const SKIES: FishSky[] = ['clear', 'cloudy', 'rain', 'snow']
 /** 決まった並びの乱数（テストが毎回同じになるように） */
@@ -143,5 +143,25 @@ describe('fishing', () => {
     expect(boot.book.caught.nagagutsu).toEqual({ n: 1, best: null, first: '2027-03-01' })
     expect(recordCatch(boot.book, fishById('nagagutsu')!, null, '2027-03-01').isBest).toBe(false)
     expect(bookCount(c.book)).toEqual({ got: 1, all: FISH.length })
+  })
+
+  it('more bait (traded for shells) adds to today only, and an old book without the field still reads', () => {
+    const aji = fishById('aji')!
+    let book = EMPTY
+    for (let i = 0; i < BAIT_PER_DAY; i++) book = recordCatch(book, aji, 20, '2027-03-05').book
+    expect(baitLeft(book, '2027-03-05', false)).toBe(0)
+    book = addBait(book, '2027-03-05', 3)
+    expect(baitLeft(book, '2027-03-05', false)).toBe(3)
+    book = recordCatch(book, aji, 20, '2027-03-05').book
+    expect(baitLeft(book, '2027-03-05', false)).toBe(2)
+    // 次の日には持ちこさない（いつもの数に戻る）
+    expect(baitLeft(book, '2027-03-06', false)).toBe(BAIT_PER_DAY)
+    expect(recordCatch(book, aji, 20, '2027-03-06').book.more).toBe(0)
+    // まだ今日は釣っていない日におかわりしても、きのう使った分は数えない
+    expect(baitLeft(addBait(book, '2027-03-06', 3), '2027-03-06', false)).toBe(BAIT_PER_DAY + 3)
+    // おかわりの数を持たない、前の形の図鑑
+    const old = { caught: {}, day: '2027-03-05', used: 2, taught: true } as unknown as FishBook
+    expect(baitLeft(old, '2027-03-05', false)).toBe(BAIT_PER_DAY - 2)
+    expect(baitLeft(addBait(old, '2027-03-05', 3), '2027-03-05', false)).toBe(BAIT_PER_DAY + 1)
   })
 })

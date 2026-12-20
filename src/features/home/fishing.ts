@@ -159,10 +159,12 @@ export interface FishBook {
   day: string | null
   /** その日に使ったえさ */
   used: number
+  /** その日におかわりしたえさ（貝がらと取りかえた分。features/home/shells.ts） */
+  more: number
   /** やり方を教わった */
   taught: boolean
 }
-const EMPTY: FishBook = { caught: {}, day: null, used: 0, taught: false }
+const EMPTY: FishBook = { caught: {}, day: null, used: 0, more: 0, taught: false }
 
 export function readFishBook(key: string): FishBook {
   try { return { ...EMPTY, ...(JSON.parse(localStorage.getItem(key) ?? '{}') as Partial<FishBook>) } } catch { return { ...EMPTY } }
@@ -175,7 +177,11 @@ export function writeFishBook(key: string, b: FishBook) {
 export const baitTotal = (visited: boolean) => BAIT_PER_DAY + (visited ? BAIT_BONUS : 0)
 /** 今日のえさの残り */
 export function baitLeft(b: FishBook, day: string, visited: boolean): number {
-  return Math.max(0, baitTotal(visited) - (b.day === day ? b.used : 0))
+  return Math.max(0, baitTotal(visited) + (b.day === day ? b.more || 0 : 0) - (b.day === day ? b.used : 0))
+}
+/** えさのおかわり: 今日のえさを n 個ふやす（次の日には持ちこさない） */
+export function addBait(b: FishBook, day: string, n: number): FishBook {
+  return { ...b, day, used: b.day === day ? b.used : 0, more: (b.day === day ? b.more || 0 : 0) + Math.max(0, Math.floor(n) || 0) }
 }
 export interface CatchResult { book: FishBook; isNew: boolean; isBest: boolean }
 /** 釣れた: 図鑑に入れて、えさを 1 つ使う。はじめて（isNew）・自己ベスト（isBest。2 回目から）も返す */
@@ -184,7 +190,7 @@ export function recordCatch(b: FishBook, f: Fish, size: number | null, day: stri
   const isBest = !!old && size !== null && old.best !== null && size > old.best
   const best = size === null ? old?.best ?? null : Math.max(size, old?.best ?? 0)
   return {
-    book: { ...b, day, used: (b.day === day ? b.used : 0) + 1, caught: { ...b.caught, [f.id]: { n: (old?.n ?? 0) + 1, best, first: old?.first ?? day } } },
+    book: { ...b, day, used: (b.day === day ? b.used : 0) + 1, more: b.day === day ? b.more || 0 : 0, caught: { ...b.caught, [f.id]: { n: (old?.n ?? 0) + 1, best, first: old?.first ?? day } } },
     isNew: !old, isBest,
   }
 }

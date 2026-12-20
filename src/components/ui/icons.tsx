@@ -34,6 +34,8 @@ export const IconChart = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><p
 export const IconTurnBack = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M4 12a8 8 0 1 0 2.6-5.9" /><path d="M4 4.5V9h4.5" /></svg>)
 /** つり（魚。頭が左） */
 export const IconFish = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M2.5 12C5 7.6 8.6 6 12 6c2.8 0 5 1.5 6.5 4l3-2.5v9l-3-2.5c-1.5 2.5-3.7 4-6.5 4-3.4 0-7-1.6-9.5-6z" /><path d="M7.5 11.2v.1" /></svg>)
+/** 貝がら（ゲームの中のお金。扇の形） */
+export const IconShell = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M12 20 4.4 13.5a8 8 0 1 1 15.2 0z" /><path d="M12 20V3.4M12 20 7.9 5M12 20l4.1-15" /></svg>)
 export const IconArrowLeft = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M19 12H5M11 6l-6 6 6 6" /></svg>)
 export const IconLogout = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9" /></svg>)
 export const IconSun = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>)

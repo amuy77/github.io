@@ -73,6 +73,24 @@ export const PIER = { x0: 0.65, x1: 1.75, z0: 10.9, z1: 14.9, h: 0.2 }
 export const ROD_BASE: [number, number] = [PIER.x1 - 0.2, PIER.z1 - 0.22]
 export const FLOAT_AT: [number, number] = [PIER.x1 + 0.05, PIER.z1 + 2.2]
 export const PIER_WATCH: [number, number] = [PIER.x0 + 0.4, PIER.z1 - 1.15]
+/** 桟橋の杭の場所（z。左右に 5 本ずつ。先っぽの 2 本は少し高い） */
+export const PIER_POSTS = [0, 1, 2, 3, 4].map((i) => PIER.z0 + 0.5 + (i * (PIER.z1 - PIER.z0 - 0.6)) / 4)
+/**
+ * カタログで買える飾り（features/home/shells.ts の id）の置き場所。海のものは波打ちぎわの先、砂浜のものは LaRa がよけて歩く
+ * （まだ買っていないうちも、よける。買った日に道が変わらないように）。桟橋のあかり（lights）は、桟橋の両わきの杭に沿って吊るす
+ */
+export const DECOR_AT = {
+  ring: [PIER.x0 + 0.02, PIER_POSTS[0]],
+  flag: [PIER.x1 - 0.02, PIER_POSTS[0]],
+  castle: [-3.5, 10.5],
+  deckchair: [-5.9, 9.75],
+  campfire: [5.0, 9.05],
+  buoy: [3.9, 15.6],
+  boat: [2.85, 12.9],
+  lighthouse: [-1.6, 15.2],
+} as const satisfies Record<string, readonly [number, number]>
+/** デッキチェアの大きさ（幅・奥行き）と、寝ころぶ高さ */
+export const DECKCHAIR = { w: 0.62, d: 1.2, seat: 0.3 }
 /** 桟橋の上で歩ける範囲（ふちから落ちないよう、体の太さぶん内側） */
 const PIER_WALK = { x0: PIER.x0 + 0.24, x1: PIER.x1 - 0.24, z1: PIER.z1 - 0.28 }
 
@@ -98,6 +116,10 @@ export const OBSTACLES: Obstacle[] = [
   ...ROCKS.map(([x, z, r]) => ({ kind: 'circle' as const, x, z, r })),
   // 桟橋の先の置き竿
   { kind: 'circle', x: ROD_BASE[0], z: ROD_BASE[1], r: 0.06 },
+  // カタログで買える砂浜の飾り（買う前から、よけて歩く）
+  { kind: 'circle', x: DECOR_AT.castle[0], z: DECOR_AT.castle[1], r: 0.34 },
+  { kind: 'rect', x0: DECOR_AT.deckchair[0] - DECKCHAIR.w / 2, x1: DECOR_AT.deckchair[0] + DECKCHAIR.w / 2, z0: DECOR_AT.deckchair[1] - DECKCHAIR.d / 2, z1: DECOR_AT.deckchair[1] + DECKCHAIR.d / 2 },
+  { kind: 'circle', x: DECOR_AT.campfire[0], z: DECOR_AT.campfire[1], r: 0.3 },
 ]
 /** LaRa の体の太さ（障害物からこれだけ離れて歩く） */
 const BODY = 0.3
@@ -229,7 +251,7 @@ export function findOutsidePath(from: [number, number], to: [number, number]): [
 }
 
 // ---------- 外ですること ----------
-export type OutActivity = 'garden' | 'flowers' | 'shells' | 'sea' | 'terrace' | 'sunbathe' | 'dance' | 'stretch' | 'stroll' | 'bench' | 'hammock' | 'pier'
+export type OutActivity = 'garden' | 'flowers' | 'shells' | 'sea' | 'terrace' | 'sunbathe' | 'dance' | 'stretch' | 'stroll' | 'bench' | 'hammock' | 'pier' | 'deckchair' | 'campfire'
 export interface OutSpot {
   id: OutActivity
   /** 立つ場所（座るときは座る前に立つ場所） */
@@ -261,15 +283,20 @@ export const OUT_SPOTS: Record<OutActivity, OutSpot> = {
   hammock: { id: 'hammock', at: TERRACE_LOOK[4], face: Math.PI / 2, pose: 'lie', emote: '♪', stay: [16, 26], seat: [HAMMOCK.post[0] + HAMMOCK.span / 2 + 0.45, HAMMOCK.tie - HAMMOCK.sag + 0.03, HAMMOCK.post[1]] },
   // 桟橋の先で、置き竿のうきを眺める（釣りの間は、ここでずっと見ている）
   pier: { id: 'pier', at: PIER_WATCH, face: 0, pose: 'gaze', emote: '♪', stay: [9, 14] },
+  // カタログで買った飾りで（持っていて、置いてあるときだけ。OUT_DECOR）: デッキチェアで寝ころぶ / たき火にあたる
+  deckchair: { id: 'deckchair', at: [DECOR_AT.deckchair[0] + DECKCHAIR.w / 2 + 0.42, DECOR_AT.deckchair[1] + 0.1], face: 0, pose: 'lie', emote: '♪', stay: [14, 22], seat: [DECOR_AT.deckchair[0], DECKCHAIR.seat, DECOR_AT.deckchair[1] + 0.42] },
+  campfire: { id: 'campfire', at: [DECOR_AT.campfire[0] - 0.55, DECOR_AT.campfire[1] - 0.55], face: Math.PI / 4, pose: 'crouch', emote: '♡', stay: [10, 16] },
 }
 /** テラスの家具がいくつ届いていると、できるようになるか（features/home/terrace.ts の数。書いていない行動は、はじめからできる） */
 export const OUT_NEEDS: Partial<Record<OutActivity, number>> = { bench: 3, hammock: 5 }
+/** カタログの飾り（features/home/shells.ts の id）が島に置いてあると、できるようになること */
+export const OUT_DECOR: Partial<Record<OutActivity, keyof typeof DECOR_AT>> = { deckchair: 'deckchair', campfire: 'campfire' }
 /** 外にいるときの、時間帯ごとの選ばれやすさ（朝は花壇、夕方は海） */
 export const OUT_PLAN: Record<LifePart, [OutActivity, number][]> = {
   morning: [['garden', 3], ['flowers', 2], ['stretch', 2], ['sea', 1], ['stroll', 1]],
-  day: [['sea', 2], ['shells', 2], ['terrace', 2], ['sunbathe', 1], ['dance', 1], ['garden', 1], ['flowers', 1], ['stroll', 2], ['hammock', 2], ['bench', 1], ['pier', 2]],
-  evening: [['sea', 3], ['terrace', 2], ['shells', 1], ['stroll', 1], ['bench', 2], ['hammock', 1], ['pier', 2]],
-  late: [['sea', 2], ['terrace', 1], ['stroll', 1], ['bench', 1], ['pier', 1]],
+  day: [['sea', 2], ['shells', 2], ['terrace', 2], ['sunbathe', 1], ['dance', 1], ['garden', 1], ['flowers', 1], ['stroll', 2], ['hammock', 2], ['bench', 1], ['pier', 2], ['deckchair', 2]],
+  evening: [['sea', 3], ['terrace', 2], ['shells', 1], ['stroll', 1], ['bench', 2], ['hammock', 1], ['pier', 2], ['deckchair', 1], ['campfire', 3]],
+  late: [['sea', 2], ['terrace', 1], ['stroll', 1], ['bench', 1], ['pier', 1], ['campfire', 2]],
   sleep: [['stroll', 1]],
 }
 /** 雨の日に外ですること（傘をさしたまま立っていられることだけ）: 海を眺める・ふらふら散歩・桟橋の先で海を見る */

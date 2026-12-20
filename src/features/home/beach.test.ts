@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BEACH_SPOTS, beachSpot } from './beach'
-import { BED, OUT_SPOTS, ROCKS, SAND_Z, SHORE_Z, TOWEL, UMBRELLA, findOutsidePath, nearestFree, outsideBlocked, DOOR_SPOT } from './shop3d/outside'
+import { BED, DECOR_AT, OUT_SPOTS, ROCKS, SAND_Z, SHORE_Z, TOWEL, UMBRELLA, findOutsidePath, nearestFree, outsideBlocked, DOOR_SPOT } from './shop3d/outside'
 
 const dist = (a: [number, number], b: [number, number]) => Math.hypot(a[0] - b[0], a[1] - b[1])
 
@@ -15,8 +15,8 @@ describe('beachSpot — where the daily find lies on the sand', () => {
       expect(dist(stand, [s[0] - 0.5, s[1]]), `${s}: LaRa can stand next to it`).toBeLessThan(0.3)
       const path = findOutsidePath(DOOR_SPOT, stand)
       expect(dist(path[path.length - 1], stand), `${s}: the path ends there`).toBeLessThan(0.05)
-      // パラソル・タオル・岩・花壇・LaRa がいつも立つ場所と重ならない
-      for (const o of [UMBRELLA, TOWEL, ...ROCKS.map(([x, z]) => [x, z] as [number, number]), ...Object.values(OUT_SPOTS).filter((sp) => sp.id !== 'stroll').map((sp) => sp.at)]) expect(dist(s, o), `${s} keeps away from ${o}`).toBeGreaterThan(0.45)
+      // パラソル・タオル・カタログの飾り・岩・花壇・LaRa がいつも立つ場所と重ならない
+      for (const o of [UMBRELLA, TOWEL, ...Object.values(DECOR_AT).map(([x, z]) => [x, z] as [number, number]), ...ROCKS.map(([x, z]) => [x, z] as [number, number]), ...Object.values(OUT_SPOTS).filter((sp) => sp.id !== 'stroll').map((sp) => sp.at)]) expect(dist(s, o), `${s} keeps away from ${o}`).toBeGreaterThan(0.45)
       expect(s[1]).toBeGreaterThan(BED.z1)
     }
     // 候補どうしも離れている

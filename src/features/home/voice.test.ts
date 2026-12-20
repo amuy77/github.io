@@ -54,6 +54,7 @@ describe('LaRa のセリフ', () => {
       'look.hint',
       // 桟橋で釣りができることを教えるとき（どちらも同じ言葉）
       'fish.hint',
+      'shell.hint',
     ]
     expect(need.filter((k) => !VOICE_LINES[k]?.length), 'scenes without lines').toEqual([])
     const withN = new Set(['data.inbox', 'data.recipes', 'data.clips', 'data.streak', 'guest.stamps', 'guest.left'])

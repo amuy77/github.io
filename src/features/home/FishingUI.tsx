@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { motion, useReducedMotion } from 'motion/react'
 import { Button } from '@/components/ui/Button'
 import { Sheet } from '@/components/ui/Sheet'
-import { IconBook, IconFish } from '@/components/ui/icons'
+import { IconBook, IconFish, IconShell } from '@/components/ui/icons'
 import { cx } from '@/lib/cx'
 import { formatMD } from '@/lib/dates'
 import { FishArt } from './FishArt'
@@ -87,7 +87,7 @@ function BaitCount({ n }: { n: number }) {
 /** 釣れた！のカード: 絵・名前・大きさ・LaRa のひとこと・図鑑のメモ */
 function FishCatchCard({ got, bait }: { got: NonNullable<Fishing['got']>; bait: number }) {
   const reduced = useReducedMotion()
-  const { fish, size, isNew, isBest, big } = got
+  const { fish, size, isNew, isBest, big, shells } = got
   return (
     <div role="status" aria-label={`${fish.name}${fish.kind === 'friend' ? 'に会えた' : 'が釣れた'}`} data-testid="fishing-catch" data-fish={fish.id}>
       <div className="flex items-start justify-between gap-3">
@@ -109,6 +109,7 @@ function FishCatchCard({ got, bait }: { got: NonNullable<Fishing['got']>; bait: 
               {isBest && <span className={BADGE}>きろく更新！</span>}
             </p>
           )}
+          {shells > 0 && <p className="mt-1 flex items-center gap-1 text-[14px] font-bold text-muted" data-testid="fishing-shells"><IconShell size={16} aria-hidden />貝がら +{shells}</p>}
         </div>
       </div>
       <p className="mt-2 text-[16px] font-bold leading-snug">「{fish.line}」</p>
