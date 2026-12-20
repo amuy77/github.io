@@ -7,10 +7,10 @@ import { cx } from '@/lib/cx'
 import { useNavigate } from 'react-router'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { ShopScene, skyColor, type FriendEvent, type Hotspot, type ShopArea, type ShopWeather } from './shopScene'
-import { eventLine, findHintLine, gardenGrewLine, gardenTapLine, greetLine, monologue, tapLine, terraceHintLine, terraceNewLine, weatherReport, type Say, type VoiceCtx } from './laraVoice'
+import { eventLine, findHintLine, gardenGrewLine, gardenTapLine, greetLine, lookHintLine, monologue, tapLine, terraceHintLine, terraceNewLine, weatherReport, type Say, type VoiceCtx } from './laraVoice'
 import { bubbleLines } from './bubbleLines'
 import { paths } from '@/app/routes'
-import { IconHome, IconPalm, IconX } from '@/components/ui/icons'
+import { IconHome, IconPalm, IconTurnBack, IconX } from '@/components/ui/icons'
 import { dayPart, formatMD, today } from '@/lib/dates'
 import { LOGO_FULL, WORDMARK } from '@/components/mascot/Mascot'
 import { useGardenDays, type HomeCounts } from '../useCounts'
@@ -28,6 +28,7 @@ import { useAgendaLine } from '@/features/planner/api'
 import { recordedLine, takeJustRecorded } from '@/features/game/justRecorded'
 import { noteOutfit, noteSaying, pickTreasure, readAlbum } from '@/features/home/album'
 import { useBeachFind } from '@/features/home/useBeachFind'
+import { useLookAround } from '@/features/home/useLookAround'
 import { useToast } from '@/components/ui/Toast'
 import { sound } from '@/features/home/sound'
 import { useWeather } from '@/features/weather/api'
@@ -149,6 +150,13 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
     onNews: (arrived, scene) => say(scene, terraceNewLine(arrived)),
     onHint: (scene) => say(scene, terraceHintLine()),
   })
+  // 指で見まわす（360°）: いつもの向きから動いたら「向きを戻す」を出す。まだ回したことがない人には、LaRa がはじめの 1 回だけ教える
+  const look = useLookAround(sceneRef, {
+    hintKey: 'lara.home.lookHint', remake: reduced,
+    busy: () => { const st = sceneRef.current?.residentStatus(); return talkingRef.current || !!pickedRef.current || !!bubbleRef.current || !greetedRef.current || !st || st.sleeping || st.waking },
+    onHint: (scene) => say(scene, lookHintLine()),
+  })
+  const { onLook } = look
 
   useEffect(() => {
     const el = ref.current
@@ -193,6 +201,7 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
         if (byLara && !talkingRef.current) say(scene, [got.line])
       },
       onArea: (a) => { setArea(a); if (a === 'outside' || a === 'going-out') setPicked(null) },
+      onLook,
       onSound: (e) => sound.play(e),
       onFriend: (e) => friendRefs.current.onEvent(scene, e),
       onContextLost: () => onContextLostRef.current?.(),
@@ -220,7 +229,7 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
     w.__lara = scene   // デバッグ用
     ;(window as unknown as { __laraSound?: typeof sound }).__laraSound = sound
     return () => { scene.dispose(); sceneRef.current = null; if (w.__lara === scene) delete w.__lara }
-  }, [reduced, garden, terrace])
+  }, [reduced, garden, terrace, onLook])
   // 浜辺に 1 日 1 つ落ちているもの: 画面に見えている砂浜のどこかに置く（今日もう拾っていたら置かない）
   useBeachFind(sceneRef, ref, {
     day, waiting: foundOn !== day, remake: reduced, hintKey: 'lara.home.findHint',
@@ -251,7 +260,10 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
       noteSaying(text)
       sound.voice(text)
       const half = Math.min(BUBBLE_MAX / 2 + 16, box.width / 2)
-      setBubble({ text, x: Math.min(Math.max(pos.x - box.left, half), box.width - half), y: pos.y - box.top })
+      const next = { text, x: Math.min(Math.max(pos.x - box.left, half), box.width - half), y: pos.y - box.top }
+      // 「いましゃべっている」は、画面が描き直されるのを待たずにすぐ伝える（その一瞬に、ひとりごとが上からかぶさって大事なひとことを消さないように）
+      bubbleRef.current = next
+      setBubble(next)
     }
     let at = 0
     texts.forEach((text, i) => {
@@ -525,6 +537,12 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
             <button type="button" className="h-10 shrink-0 rounded-chip bg-green-600 px-3 text-[14px] font-bold text-white" onClick={() => picked && openPlace(picked)}>開く →</button>
             <button type="button" aria-label="閉じる" onClick={() => setPicked(null)} className="grid size-10 shrink-0 place-items-center rounded-full text-muted"><IconX size={18} /></button>
           </motion.div>
+        )}
+        {/* 指で見まわして、いつもの向きから動いているときだけ: いつもの向きへ戻す */}
+        {look.turned && !talking && (
+          <div className="flex">
+            <button type="button" className={AREA_BTN} onClick={() => { sound.play({ kind: 'click' }); look.reset() }}><IconTurnBack size={20} /> 向きを戻す</button>
+          </div>
         )}
         {talking ? <TalkBar talk={talk} onClose={stopTalk} /> : (
           // ふだんは「聞く」と「今日を記録」だけ。それぞれ別のボタンで（予定は LaRa が口で言う）

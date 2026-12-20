@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { ShopScene, skyColor, type ShopArea, type ShopWeather } from '@/features/home/shop3d/shopScene'
-import { eventLine, findHintLine, terraceHintLine, terraceNewLine, gardenGrewLine, gardenTapLine, greetLine, monologue, placeLine, setVoiceGuest, tapLine, weatherReport, type Say, type VoiceCtx } from '@/features/home/shop3d/laraVoice'
+import { eventLine, findHintLine, lookHintLine, terraceHintLine, terraceNewLine, gardenGrewLine, gardenTapLine, greetLine, monologue, placeLine, setVoiceGuest, tapLine, weatherReport, type Say, type VoiceCtx } from '@/features/home/shop3d/laraVoice'
 import { bubbleLines } from '@/features/home/shop3d/bubbleLines'
 import { outfitFor } from '@/features/home/shop3d/outfit'
 import { sound } from '@/features/home/sound'
@@ -15,12 +15,13 @@ import { useWeather } from '@/features/weather/api'
 import { WeatherChip } from '@/features/weather/WeatherChip'
 import { updateSettings, useSettings } from '@/features/settings/useSettings'
 import { LOGO_FULL, WORDMARK } from '@/components/mascot/Mascot'
-import { IconArrowLeft, IconHome, IconPalm, IconSound, IconSoundOff } from '@/components/ui/icons'
+import { IconArrowLeft, IconHome, IconPalm, IconSound, IconSoundOff, IconTurnBack } from '@/components/ui/icons'
 import { cx } from '@/lib/cx'
 import { dayPart, today } from '@/lib/dates'
 import { useClubMember, useClubVisits } from './api'
 import { pickFind, readFinds } from './finds'
 import { useBeachFind } from '@/features/home/useBeachFind'
+import { useLookAround } from '@/features/home/useLookAround'
 import { useToast } from '@/components/ui/Toast'
 import { CARD_SIZE, jstDay, stampCard } from './stamps'
 import { worldCounts } from './world'
@@ -123,6 +124,13 @@ function World({ onContextLost }: { onContextLost: () => void }) {
     onNews: (arrived, scene) => say(scene, terraceNewLine(arrived)),
     onHint: (scene) => say(scene, terraceHintLine()),
   })
+  // 指で見まわす（360°）: いつもの向きから動いたら「向きを戻す」を出す。まだ回したことがない人には、LaRa がはじめの 1 回だけ教える
+  const look = useLookAround(sceneRef, {
+    hintKey: 'lara.club.lookHint', remake: reduced,
+    busy: () => { const st = sceneRef.current?.residentStatus(); return !!bubbleRef.current || !greetedRef.current || !st || st.sleeping || st.waking },
+    onHint: (scene) => say(scene, lookHintLine()),
+  })
+  const { onLook } = look
 
   useEffect(() => {
     const el = ref.current
@@ -156,6 +164,7 @@ function World({ onContextLost }: { onContextLost: () => void }) {
         if (byLara) say(scene, [got.line])
       },
       onArea: (a) => setArea(a),
+      onLook,
       onSound: (e) => sound.play(e),
       onContextLost: () => onLostRef.current(),
       // くしゃみ・つまずく・本を見つけた・カモメ・流れ星 などの直後に、ときどきひとこと
@@ -175,7 +184,7 @@ function World({ onContextLost }: { onContextLost: () => void }) {
     const w = window as unknown as { __lara?: ShopScene }
     w.__lara = scene   // デバッグ・確認用
     return () => { scene.dispose(); sceneRef.current = null; if (w.__lara === scene) delete w.__lara }
-  }, [reduced, garden, terrace])
+  }, [reduced, garden, terrace, onLook])
   // 浜辺に 1 日 1 つ落ちているもの: 画面に見えている砂浜のどこかに置く（会員が分かるまで・今日もう拾っていたら置かない）
   useBeachFind(sceneRef, ref, {
     day, waiting: memberNo !== null && (foundOn ?? readFinds(memberNo).pickedOn) !== day, remake: reduced, hintKey: 'lara.club.findHint',
@@ -206,7 +215,10 @@ function World({ onContextLost }: { onContextLost: () => void }) {
       if (!pos || !box) return
       sound.voice(text)
       const half = Math.min(BUBBLE_MAX / 2 + 16, box.width / 2)
-      setBubble({ text, x: Math.min(Math.max(pos.x - box.left, half), box.width - half), y: pos.y - box.top })
+      const next = { text, x: Math.min(Math.max(pos.x - box.left, half), box.width - half), y: pos.y - box.top }
+      // 「いましゃべっている」は、画面が描き直されるのを待たずにすぐ伝える（その一瞬に、ひとりごとが上からかぶさって大事なひとことを消さないように）
+      bubbleRef.current = next
+      setBubble(next)
     }
     let at = 0
     texts.forEach((text, i) => {
@@ -310,11 +322,15 @@ function World({ onContextLost }: { onContextLost: () => void }) {
       </AnimatePresence>
 
       {/* 下: お店の外へ / お店にもどる（LaRa が玄関まで歩いて、ドアからそのまま出入りする）。庭や浜辺をタップしても、LaRa がそこへ出かける */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end px-4 pb-[calc(12px+var(--safe-bottom))]">
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end gap-2 px-4 pb-[calc(12px+var(--safe-bottom))]">
         {toOutside ? (
           <button type="button" aria-label="お店の外へ" className={FLOAT_BTN} onClick={() => { sound.play({ kind: 'click' }); sceneRef.current?.goOutside() }}><IconPalm size={20} /> そと</button>
         ) : (
           <button type="button" aria-label="お店にもどる" className={FLOAT_BTN} onClick={() => { sound.play({ kind: 'click' }); sceneRef.current?.goInside() }}><IconHome size={20} /> おみせ</button>
+        )}
+        {/* 指で見まわして、いつもの向きから動いているときだけ: いつもの向きへ戻す */}
+        {look.turned && (
+          <button type="button" className={FLOAT_BTN} onClick={() => { sound.play({ kind: 'click' }); look.reset() }}><IconTurnBack size={20} /> 向きを戻す</button>
         )}
       </div>
     </div>

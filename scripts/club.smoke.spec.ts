@@ -61,7 +61,7 @@ interface ClubDb {
   token: string
 }
 
-async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[]; name?: string; freshGarden?: boolean; freshFinds?: boolean; freshTerrace?: boolean } = {}): Promise<ClubDb> {
+async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[]; name?: string; freshGarden?: boolean; freshFinds?: boolean; freshTerrace?: boolean; freshLook?: boolean } = {}): Promise<ClubDb> {
   const s = session()
   const now = new Date().toISOString()
   const db: ClubDb = {
@@ -73,6 +73,8 @@ async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[];
   if (!opts.freshGarden) await page.addInitScript((seen: string) => { if (!localStorage.getItem('lara.club.gardenSeen')) localStorage.setItem('lara.club.gardenSeen', seen) }, JSON.stringify(clubGarden(db.days.length)))
   // テラスの家具も、もう見たことにしておく（届いた家具があると、LaRa が教えに立ち止まったり、外で案内したりする）。そのテスト（freshTerrace）では、覚えていないところから
   if (!opts.freshTerrace) await page.addInitScript(() => localStorage.setItem('lara.club.terraceSeen', '5'))
+  // 指で見まわせることも、もう知っていることにしておく（知らないと、LaRa が手のあいたときに 1 回教えてくれる）。そのテスト（freshLook）では、まだ知らないところから
+  if (!opts.freshLook) await page.addInitScript(() => localStorage.setItem('lara.club.lookHint', '1'))
   // 浜辺に落ちているものは、今日はもう拾ったことにしておく（地面や家具のタップの邪魔をしないように）。そのテスト（freshFinds）では、まだ拾っていないところから
   if (!opts.freshFinds) await page.addInitScript(() => {
     if (localStorage.getItem('lara.club.finds:1001')) return
@@ -124,7 +126,7 @@ async function stubWeather(page: Page) {
 
 /** 「LaRa のお店」（3D の世界）の、確認用の窓口 */
 type World = { __lara?: {
-  debugState(): { figure: boolean; counts: { books: number; cards: number; leaves: number; decor: number; chalk: number; inbox: number }; decor: number; area: string; shell: number }
+  debugState(): { figure: boolean; counts: { books: number; cards: number; leaves: number; decor: number; chalk: number; inbox: number }; decor: number; area: string; shell: number; look: { turned: boolean } }
   debugSetHour(h: number | null): void
   debugHotspotScreenPos(h: string): { x: number; y: number } | null
   debugLoseContext(): void
@@ -390,6 +392,17 @@ test('club world: she walks outside on the button, and the sound can be switched
   await snd.click()
   await expect(snd).toHaveAccessibleName('音を消す')
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('lara.settings') ?? '{}').sound)).toBe(true)
+  // 指でなぞると、お店をぐるっと見まわせる（お店側のアプリと同じ）。動かしたら「向きを戻す」が出て、押すといつもの向きに戻る
+  const back = page.getByRole('button', { name: '向きを戻す' })
+  await expect(back).toHaveCount(0)
+  const box = (await page.locator('canvas').first().boundingBox())!
+  const cx = box.x + box.width / 2, cy = box.y + box.height * 0.46
+  await page.mouse.move(cx + 60, cy); await page.mouse.down(); await page.mouse.move(cx - 60, cy, { steps: 6 }); await page.mouse.up()
+  await expect(back).toBeVisible()
+  expect((await page.evaluate(() => (window as unknown as World).__lara!.debugState())).look.turned).toBe(true)
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-world-look.png` })
+  await back.click()
+  await expect(back).toHaveCount(0, { timeout: 8_000 })
   // お店の外へ: LaRa が玄関から出て、壁と屋根が消える。ボタンは「おみせ」に変わる
   await page.getByRole('button', { name: 'お店の外へ' }).click()
   await page.waitForFunction(() => { const s = (window as unknown as World).__lara!.debugState(); return s.area === 'outside' && s.shell === 1 }, null, { timeout: 45_000 })

@@ -243,6 +243,10 @@ export function terraceNewLine(arrived: TerraceItem[]): Say {
   const base = guest ? 'guest.terrace.new' : 'terrace.new'
   return pickFrom(lines(`${base}.${arrived.length === 1 ? arrived[0] : 'many'}`)) ?? ['テラスに、新しい家具がきたよ']
 }
+/** 指でなぞると見まわせることを、まだ回したことがない人に教える（はじめの 1 回だけ。お店側もお客さん側も同じ） */
+export function lookHintLine(): Say {
+  return pickFrom(lines('look.hint')) ?? ['指でなぞると、ぐるっと見まわせるよ']
+}
 /** テラスに家具が届いているのに、テラスが画面に見えていないとき（1 日 1 回。お店側もお客さん側も同じ） */
 export function terraceHintLine(): Say {
   return pickFrom(lines('terrace.hint')) ?? ['テラスに、何か届いたみたい']

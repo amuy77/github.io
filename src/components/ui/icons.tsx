@@ -30,6 +30,8 @@ export const IconPlanner = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}>
 export const IconBulb =({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M9 18h6M10 21h4" /><path d="M8 13a5 5 0 1 1 8 0c-1 1-1.5 2-1.5 3h-5c0-1-.5-2-1.5-3z" /></svg>)
 export const IconFire = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M12 3c1 3 4 4.5 4 8.5a4 4 0 0 1-8 0c0-1.5.5-2.5 1.5-3.5.2 1.2.8 2 1.5 2.5C11.5 8 11 5.5 12 3z" /></svg>)
 export const IconChart = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>)
+/** 向きを戻す（左回りの矢印） */
+export const IconTurnBack = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M4 12a8 8 0 1 0 2.6-5.9" /><path d="M4 4.5V9h4.5" /></svg>)
 export const IconArrowLeft = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M19 12H5M11 6l-6 6 6 6" /></svg>)
 export const IconLogout = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9" /></svg>)
 export const IconSun = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>)
