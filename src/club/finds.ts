@@ -34,7 +34,7 @@ export function foundList(f: Finds) {
   return TREASURES.filter((t) => (f.treasures[t.id] ?? 0) > 0).map((t) => ({ id: t.id, emoji: t.emoji, name: t.name, n: f.treasures[t.id] }))
 }
 
-/** 退会したとき: この端末に覚えていたものも消す（ひろったもの・つり図鑑・貝がらと持ちもの・模様替え・島のお客さんとのなかよし・花壇とテラスの「前に見た姿」） */
+/** 退会したとき: この端末に覚えていたものも消す（ひろったもの・つり図鑑・貝がらと持ちもの・模様替え・島のお客さんとのなかよし・行事と夜空のスタンプ・花壇とテラスの「前に見た姿」） */
 export function forgetClubPlay(memberNo: number | null) {
   try {
     if (memberNo !== null) {
@@ -45,6 +45,8 @@ export function forgetClubPlay(memberNo: number | null) {
       localStorage.removeItem(`lara.club.room:${memberNo}`)
       // 島のお客さんとのなかよし（features/home/guests.ts）
       localStorage.removeItem(`lara.club.guests:${memberNo}`)
+      // 見た行事と夜空のスタンプ・ねがいごと・流れついたもの（features/home/events.ts）
+      localStorage.removeItem(`lara.club.events:${memberNo}`)
     }
     localStorage.removeItem('lara.club.fishHint')
     localStorage.removeItem('lara.club.shellHint')

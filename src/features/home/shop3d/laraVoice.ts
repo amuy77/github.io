@@ -6,6 +6,7 @@ import type { Weather } from '@/features/weather/jma'
 import type { GardenLook, GardenNews } from '@/features/home/garden'
 import type { TerraceItem } from '@/features/home/terrace'
 import type { GuestId } from '@/features/home/guests'
+import type { DayEventId, SkyKind } from '@/features/home/events'
 
 /**
  * LaRa のしゃべる言葉を選ぶ。セリフそのものは voiceLines.ts（場面ごとの key → 吹き出しの並びの一覧）。
@@ -302,4 +303,16 @@ export const voiceStats = () => Object.fromEntries(Object.entries(VOICE_LINES).m
 export function voicePart(hour: number): 'morning' | 'day' | 'evening' | 'late' {
   const p = dayPartOfHour(hour)
   return p === 'night' ? 'late' : p
+}
+/** 特別な夜（花火・流星群・天の川・お月見・満月）に、「見に行こう」（1 晩に 1 回。お店側もお客さん側も同じ） */
+export function skyHintLine(kind: SkyKind): Say {
+  return pickFrom(lines(`sky.hint.${kind}`)) ?? ['今夜は、星がきれいだよ']
+}
+/** 行事の日（お正月・七夕・お月見・ハロウィン・クリスマス）のひとこと（1 日 1 回） */
+export function dayEventLine(id: DayEventId): Say {
+  return pickFrom(lines(`event.${id}`)) ?? ['今日は、特別な日だね']
+}
+/** あらしのあと、浜辺に何か流れついているとき（1 日 1 回） */
+export function driftHintLine(kind: 'storm' | 'typhoon'): Say {
+  return pickFrom(lines(`drift.hint.${kind}`)) ?? ['浜辺に、何か流れついてるよ']
 }

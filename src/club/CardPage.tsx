@@ -12,6 +12,8 @@ import { cx } from '@/lib/cx'
 import { useClubMember, useClubSecret, useClubVisits } from './api'
 import { CLUB_STEP_SEC, clubCode, clubQrText, clubSecondsLeft, clubStep, memberNoLabel } from './code'
 import { foundList, readFinds } from './finds'
+import { readEvents } from '@/features/home/events'
+import { EventStamps } from '@/features/home/SeasonUI'
 import { CARD_SIZE, cardLine, jstDay, stampCard } from './stamps'
 import { QrCode } from './QrCode'
 
@@ -86,6 +88,8 @@ export function CardPage() {
   const m = member.data
   const left = clubSecondsLeft(now)
   const found = foundList(readFinds(m.member_no))
+  const events = readEvents(`lara.club.events:${m.member_no}`)
+  const eventsSeen = Object.keys(events.seen).length > 0
 
   return (
     <div className="flex flex-col gap-5 pt-[calc(14px+var(--safe-top))]">
@@ -170,6 +174,14 @@ export function CardPage() {
               <p className="text-[14px] text-muted">このスマホに覚えているよ</p>
             </>
           )}
+        </section>
+      )}
+
+      {/* 行事と夜空のスタンプ（LaRa のお店で、行事の日や特別な夜に押される）。3D を出せない端末では集められないので、何も無ければ出さない */}
+      {(eventsSeen || webglAvailable()) && (
+        <section aria-label="行事と夜空" className="flex flex-col gap-3 rounded-card border border-line bg-paper px-4 py-5 shadow-card">
+          <h2 className="font-display text-[20px] font-extrabold">行事と夜空</h2>
+          <EventStamps book={events} />
         </section>
       )}
     </div>

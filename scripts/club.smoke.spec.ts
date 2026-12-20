@@ -68,7 +68,7 @@ function guestDays(): Record<string, string> {
   return Object.fromEntries([-1, 0, 1].map((n) => { const d = new Date(); d.setDate(d.getDate() + n); const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; return [day, guestOfDay(day).id] }))
 }
 
-async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[]; name?: string; freshGarden?: boolean; freshFinds?: boolean; freshTerrace?: boolean; freshLook?: boolean; freshFish?: boolean; freshShells?: boolean; freshGuest?: boolean } = {}): Promise<ClubDb> {
+async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[]; name?: string; freshGarden?: boolean; freshFinds?: boolean; freshTerrace?: boolean; freshLook?: boolean; freshFish?: boolean; freshShells?: boolean; freshGuest?: boolean; freshSeasons?: boolean } = {}): Promise<ClubDb> {
   const s = session()
   const now = new Date().toISOString()
   const db: ClubDb = {
@@ -93,6 +93,14 @@ async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[];
     localStorage.setItem('lara.club.guestHint', day)
     localStorage.setItem('lara.club.guests:1001', JSON.stringify({ hearts: {}, met: { [guest[day]]: day }, gifts: {}, today: { day, guest: guest[day], ask: { kind: 'chat' }, heard: true, done: true } }))
   }, guestDays())
+  // 季節と行事は、今日（今夜）の分はもう教わったことにしておく（行事の日・特別な夜だと、LaRa が 1 回教えてくれて、おくりものの知らせも出る）。
+  // そのテスト（freshSeasons）では、覚えていないところから
+  if (!opts.freshSeasons) await page.addInitScript(() => {
+    if (localStorage.getItem('lara.club.events:1001')) return
+    const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    const d = new Date(), day = iso(d), night = iso(new Date(d.getTime() - (d.getHours() < 5 ? 86_400_000 : 0)))
+    localStorage.setItem('lara.club.events:1001', JSON.stringify({ said: { newyear: day, tanabata: day, tsukimi: day, halloween: day, christmas: day, drift: day, sky: night } }))
+  })
   // 浜辺に落ちているものは、今日はもう拾ったことにしておく（地面や家具のタップの邪魔をしないように）。そのテスト（freshFinds）では、まだ拾っていないところから
   if (!opts.freshFinds) await page.addInitScript(() => {
     if (localStorage.getItem('lara.club.finds:1001')) return
@@ -156,6 +164,26 @@ async function worldReady(page: Page) {
   await page.waitForFunction(() => (window as unknown as World).__lara?.debugState().figure, null, { timeout: 20_000 })
 }
 const oneOf = (key: string) => new RegExp(`^(${VOICE_LINES[key].map((l) => l.join('')).join('|')})$`)
+/** LaRa のひとことと、知らせ（トースト）を、出た順に覚えておく（3D が重い機械で、すぐ消えるものを見のがさないように。お店側のテストと同じ） */
+async function recordSays(page: Page) {
+  await page.evaluate(() => {
+    const w = window as unknown as { __said?: string[] }
+    if (w.__said) return
+    const said: string[] = (w.__said = [])
+    const look = () => {
+      for (const el of document.querySelectorAll('[role="status"],[role="alert"]')) {
+        const t = el.textContent?.trim()
+        if (t && !said.includes(t)) said.push(t)
+      }
+    }
+    new MutationObserver(look).observe(document.body, { subtree: true, childList: true, characterData: true })
+    look()
+  })
+}
+const saidSoFar = (page: Page) => page.evaluate(() => (window as unknown as { __said?: string[] }).__said ?? [])
+async function expectSaid(page: Page, what: string | RegExp, timeout = 20_000) {
+  await expect.poll(() => saidSoFar(page), { timeout }).toEqual(expect.arrayContaining([typeof what === 'string' ? expect.stringContaining(what) : expect.stringMatching(what)]))
+}
 
 /** LINE のログイン画面（作りもの）。行き先の URL を見るだけ */
 async function stubLine(page: Page) {
@@ -680,14 +708,15 @@ test('club world: shells are kept per member — the catalog sells in customer w
   await page.screenshot({ path: `screenshots/${info.project.name}-club-shells-catalog.png` })
   const item = today4[0]
   await catalog.locator(`ul.grid button[data-item="${item.id}"]`).click()
+  await recordSays(page)
   await page.getByTestId('catalog-item').getByRole('button', { name: `${item.price} こで、これにする` }).click()
+  await expectSaid(page, item.kind === 'float' ? `${item.name}に替えたよ` : `${item.name}を、${item.where}に置いたよ`)
   await expect(catalog).toHaveCount(0, { timeout: 20_000 })   // 3D が重い機械では、飾りを出す間、閉じる動きがゆっくりになる
-  await expect(page.getByText(item.kind === 'float' ? `${item.name}に替えたよ` : `${item.name}を、${item.where}に置いたよ`)).toBeVisible()
   await expect(chip).toHaveAttribute('data-shells', String(200 - item.price))
   if (item.kind === 'float') await expect.poll(async () => (await state()).float).toBe(item.id)
   else await expect.poll(async () => (await state()).decorSeen).toEqual([item.id])
   // LaRa のひとことは、カメラがいつもの眺めに戻ってから
-  await expect(page.getByRole('status', { name: 'LaRa のひとこと' }).last()).toHaveText(item.line, { timeout: 20_000 })
+  await expectSaid(page, item.line)
   await page.screenshot({ path: `screenshots/${info.project.name}-club-shells-bought.png` })
   // 会員ごとにこの端末に覚える。お店側のアプリの貝がら（同じ場所に置いてある別アプリの記録）にはさわらない
   expect((await book()).owned[item.id]).toBe(day)
@@ -860,4 +889,55 @@ test('club: the shop app and the customer app keep to their own pages', async ({
   const sw = await (await page.request.get('sw.js')).text()
   expect(sw).not.toMatch(/url:"club\//)
   expect(sw).toContain('/\\/club\\//')
+})
+
+test('club world: on a meteor-shower night the member looks up at the sky too — stamps and wishes are kept per member, and the card page shows them', async ({ page }, info) => {
+  test.setTimeout(150_000)
+  type L = { debugState(): { figure: boolean; sky: { watch: boolean } }; debugMeteor(): void }
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  // 2026-12-13 21 時（ふたご座流星群の夜）。時計の針は進めない
+  await page.clock.setFixedTime(new Date(2026, 11, 13, 21, 0))
+  // その日の島のお客さんとは、もう話したことにしておく
+  await page.addInitScript((g: string) => {
+    if (localStorage.getItem('lara.club.guests:1001')) return
+    localStorage.setItem('lara.club.guestHint', '2026-12-13')
+    localStorage.setItem('lara.club.guests:1001', JSON.stringify({ hearts: {}, met: { [g]: '2026-12-13' }, gifts: {}, today: { day: '2026-12-13', guest: g, ask: { kind: 'chat' }, heard: true, done: true } }))
+  }, guestOfDay('2026-12-13').id)
+  await stubClub(page, { days: [], freshSeasons: true })
+  await stubWeather(page)
+  await page.goto(CLUB)
+  await page.getByTestId('club-world-link').click()
+  await page.waitForFunction(() => (window as unknown as { __lara?: L }).__lara?.debugState().figure, null, { timeout: 20_000 })
+  const start = page.getByTestId('sky-start')
+  await expect(start).toHaveText('流れ星を見る', { timeout: 10_000 })
+  await start.click()
+  const panel = page.getByTestId('sky-panel')
+  await expect(panel).toContainText('今夜はふたご座流星群')
+  // 見ている間は、ほかのボタンをしまう。会員証へ戻るボタンは残る
+  await expect(page.getByRole('button', { name: '釣りをする' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: '会員証にもどる' })).toBeVisible()
+  await expect(page.getByTestId('sky-gain')).toHaveText('アルバムに「流星群」のスタンプ。貝がら +10', { timeout: 10_000 })
+  await page.evaluate(() => (window as unknown as { __lara: L }).__lara.debugMeteor())
+  await page.getByTestId('sky-wish').click()
+  await expect(page.getByTestId('sky-gain')).toHaveText('アルバムに「流れ星」のスタンプ。貝がら +13')
+  await page.waitForTimeout(1200)
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-sky.png` })
+  await panel.getByRole('button', { name: 'もどる' }).click()
+  await expect(panel).toHaveCount(0)
+  // 会員ごとに、この端末に覚える（お店側のアルバムには入らない）
+  const book = await page.evaluate(() => JSON.parse(localStorage.getItem('lara.club.events:1001') ?? '{}') as { seen: Record<string, string>; wishes: number })
+  expect(Object.keys(book.seen).sort()).toEqual(['meteor', 'shower'])
+  expect(book.wishes).toBe(1)
+  expect(await page.evaluate(() => localStorage.getItem('lara.events'))).toBeNull()
+  const shells = await page.evaluate(() => JSON.parse(localStorage.getItem('lara.club.shells:1001') ?? '{}') as { n: number })
+  expect(shells.n).toBe(23)
+  // 会員証のページに「行事と夜空」
+  await page.getByRole('link', { name: '会員証にもどる' }).click()
+  const section = page.getByRole('region', { name: '行事と夜空' })
+  await expect(section.getByTestId('event-stamps-count')).toHaveText('2')
+  await expect(section.locator('[data-stamp="shower"]')).toContainText('12/13 に見た')
+  await section.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-event-stamps.png` })
+  expect(errors, errors.join('\n')).toEqual([])
 })
