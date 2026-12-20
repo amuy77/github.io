@@ -7,10 +7,10 @@ import { cx } from '@/lib/cx'
 import { useNavigate } from 'react-router'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { ShopScene, skyColor, type FriendEvent, type Hotspot, type ShopArea, type ShopWeather } from './shopScene'
-import { eventLine, findHintLine, gardenGrewLine, gardenTapLine, greetLine, lookHintLine, monologue, tapLine, terraceHintLine, terraceNewLine, weatherReport, type Say, type VoiceCtx } from './laraVoice'
+import { eventLine, findHintLine, fishHintLine, gardenGrewLine, gardenTapLine, greetLine, lookHintLine, monologue, tapLine, terraceHintLine, terraceNewLine, weatherReport, type Say, type VoiceCtx } from './laraVoice'
 import { bubbleLines } from './bubbleLines'
 import { paths } from '@/app/routes'
-import { IconHome, IconPalm, IconTurnBack, IconX } from '@/components/ui/icons'
+import { IconFish, IconHome, IconPalm, IconTurnBack, IconX } from '@/components/ui/icons'
 import { dayPart, formatMD, today } from '@/lib/dates'
 import { LOGO_FULL, WORDMARK } from '@/components/mascot/Mascot'
 import { useGardenDays, type HomeCounts } from '../useCounts'
@@ -29,13 +29,15 @@ import { recordedLine, takeJustRecorded } from '@/features/game/justRecorded'
 import { noteOutfit, noteSaying, pickTreasure, readAlbum } from '@/features/home/album'
 import { useBeachFind } from '@/features/home/useBeachFind'
 import { useLookAround } from '@/features/home/useLookAround'
+import { useFishing } from '@/features/home/useFishing'
+import { FishingPanel } from '@/features/home/FishingUI'
 import { useToast } from '@/components/ui/Toast'
 import { sound } from '@/features/home/sound'
 import { useWeather } from '@/features/weather/api'
 import { WeatherChip } from '@/features/weather/WeatherChip'
 import { FRIENDS, VISIT_CHANCE, getCharacter, markVisited, planVisit, takeFriendCall, type CharacterDef, type CharacterId } from '@/characters'
 
-type Place = Exclude<Hotspot, 'resident' | 'friend' | 'door' | 'garden' | 'treasure'>
+type Place = Exclude<Hotspot, 'resident' | 'friend' | 'door' | 'garden' | 'treasure' | 'pier'>
 /** 友達の声の高さ（LaRa より低め） */
 const FRIEND_VOICE = 380
 const HOT: Record<Place, { em: string; name: string; sub: string; to: string }> = {
@@ -128,6 +130,9 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
   const greetedRef = useRef(false)
   // 続けてタップされた回数（数秒あくと 1 に戻る）
   const tapsRef = useRef({ n: 0, at: 0 })
+  // 釣りをしている間（LaRa のひとりごとや、ほかの知らせは止める）
+  const fishOnRef = useRef(false)
+  const startFishRef = useRef<() => void>(() => {})
   pickedRef.current = picked; bubbleRef.current = bubble; dataRef.current = { counts, streak, leaves, decor, menuToday }
   // 服: 設定（おまかせ / 固定）と今日の日付で決まる。開いたまま日付が変わっても着替えるよう、日付はときどき見直す
   const { outfit: outfitPref } = useSettings()
@@ -139,21 +144,21 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
   const gardenDays = useGardenDays().data
   const garden = useGardenGrowth(sceneRef, gardenDays == null ? null : shopGarden(gardenDays), {
     seenKey: 'lara.home.gardenSeen', start: shopGarden(0), still: !!reduced,
-    busy: () => talkingRef.current || !!pickedRef.current || !!bubbleRef.current || !greetedRef.current,
+    busy: () => fishOnRef.current || talkingRef.current || !!pickedRef.current || !!bubbleRef.current || !greetedRef.current,
     onNews: (news, scene) => { const st = scene.residentStatus(); if (!st.sleeping && !st.waking) say(scene, gardenGrewLine(news)) },
   })
   // テラスの家具: 花壇と同じ「記録した日」がふえると、ひとつずつ届く。届いたら、テラスが見えているときにぽんと出て、LaRa が教えてくれる
   // （見えていなければ 1 日 1 回「テラスに何か届いたよ」と言って、外に出たときに LaRa が案内する）
   const terrace = useTerraceGrowth(sceneRef, gardenDays == null ? null : shopTerrace(gardenDays), {
     seenKey: 'lara.home.terraceSeen', hintKey: 'lara.home.terraceHint', day, still: !!reduced,
-    busy: () => { const st = sceneRef.current?.residentStatus(); return talkingRef.current || !!pickedRef.current || !!bubbleRef.current || !greetedRef.current || !st || st.sleeping || st.waking },
+    busy: () => { const st = sceneRef.current?.residentStatus(); return fishOnRef.current || talkingRef.current || !!pickedRef.current || !!bubbleRef.current || !greetedRef.current || !st || st.sleeping || st.waking },
     onNews: (arrived, scene) => say(scene, terraceNewLine(arrived)),
     onHint: (scene) => say(scene, terraceHintLine()),
   })
   // 指で見まわす（360°）: いつもの向きから動いたら「向きを戻す」を出す。まだ回したことがない人には、LaRa がはじめの 1 回だけ教える
   const look = useLookAround(sceneRef, {
     hintKey: 'lara.home.lookHint', remake: reduced,
-    busy: () => { const st = sceneRef.current?.residentStatus(); return talkingRef.current || !!pickedRef.current || !!bubbleRef.current || !greetedRef.current || !st || st.sleeping || st.waking },
+    busy: () => { const st = sceneRef.current?.residentStatus(); return fishOnRef.current || talkingRef.current || !!pickedRef.current || !!bubbleRef.current || !greetedRef.current || !st || st.sleeping || st.waking },
     onHint: (scene) => say(scene, lookHintLine()),
   })
   const { onLook } = look
@@ -189,6 +194,8 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
           return
         }
         if (h === 'treasure') return   // 浜辺に落ちているもの: 3D の側で LaRa が拾いに行く（onFind）
+        // 桟橋の釣り竿: 釣りを始める
+        if (h === 'pier') { startFishRef.current(); return }
         if (talkingRef.current) stopTalkRef.current()
         setPicked(h)
       },
@@ -207,7 +214,7 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
       onContextLost: () => onContextLostRef.current?.(),
       // くしゃみ・つまずく・寝落ちから起きる・本を見つけた・カモメ・流れ星 などの直後に、ときどきひとこと
       onSay: (e) => {
-        if (talkingRef.current || pickedRef.current || bubbleRef.current || Math.random() > 0.8) return
+        if (fishOnRef.current || talkingRef.current || pickedRef.current || bubbleRef.current || Math.random() > 0.8) return
         const l = eventLine(e, weatherRef.current?.now.sky === 'rain')
         if (l) say(scene, l)
       },
@@ -233,9 +240,29 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
   // 浜辺に 1 日 1 つ落ちているもの: 画面に見えている砂浜のどこかに置く（今日もう拾っていたら置かない）
   useBeachFind(sceneRef, ref, {
     day, waiting: foundOn !== day, remake: reduced, hintKey: 'lara.home.findHint',
-    busy: () => { const st = sceneRef.current?.residentStatus(); return talkingRef.current || !!pickedRef.current || !!bubbleRef.current || !greetedRef.current || !st || st.sleeping || st.waking },
+    busy: () => { const st = sceneRef.current?.residentStatus(); return fishOnRef.current || talkingRef.current || !!pickedRef.current || !!bubbleRef.current || !greetedRef.current || !st || st.sleeping || st.waking },
     onHint: (scene) => say(scene, findHintLine()),
   })
+
+  // 桟橋の釣り: 図鑑はこの端末に覚える。今日の記録をつけた日は、えさがふえて、ふしぎな生きものがまじる。
+  // まだ釣りをしたことがない人には、LaRa がはじめの 1 回だけ教える
+  const fishing = useFishing(sceneRef, {
+    storeKey: 'lara.fish', day, visited: menuToday, still: !!reduced, remake: reduced,
+    sea: () => ({ part: partRef.current, sky: weatherRef.current?.now.sky ?? 'clear', month: new Date().getMonth() + 1 }),
+    hintKey: 'lara.home.fishHint',
+    busy: () => { const st = sceneRef.current?.residentStatus(); return fishOnRef.current || talkingRef.current || !!pickedRef.current || !!bubbleRef.current || !greetedRef.current || !st || st.sleeping || st.waking },
+    onHint: (scene) => say(scene, fishHintLine()),
+  })
+  /** 釣りを始める: 話しかけている途中・家具の案内が出ているときは、それを閉じてから */
+  function startFishing() {
+    if (talkingRef.current) stopTalk()
+    setPicked(null)
+    greetedRef.current = true
+    // 見に出かける LaRa の「いってきます」が、桟橋を向いた画面に出ないように、先に「釣りの間」にしておく
+    fishOnRef.current = true
+    fishing.start()
+  }
+  useEffect(() => { fishOnRef.current = fishing.on; startFishRef.current = startFishing })
 
   /** セリフを選ぶための今の様子（シーンの様子 + 心配・服・日付・数） */
   function voiceCtx(st: ResidentStatus): VoiceCtx {
@@ -379,7 +406,7 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
       const st = scene?.residentStatus()
       // ふだんは止まっているときだけ話す。開いたときのあいさつと予定は、歩いている途中でも立ち止まって言う（郵便受けへ歩いていくと言いそびれるので）
       const firstWords = (!greetedRef.current && Date.now() - opened < 12_000) || (!agendaSaidRef.current && !!agendaRef.current && Date.now() - opened < 60_000)
-      if (!scene || !st || document.hidden || pickedRef.current || talkingRef.current || bubbleRef.current || !(st.arrived || st.sleeping || firstWords)) { id = window.setTimeout(speak, firstWords ? 1000 : 4000); return }
+      if (!scene || !st || document.hidden || fishOnRef.current || pickedRef.current || talkingRef.current || bubbleRef.current || !(st.arrived || st.sleeping || firstWords)) { id = window.setTimeout(speak, firstWords ? 1000 : 4000); return }
       const ctx = voiceCtx(st)
       // あいさつは開いてすぐのときだけ（遅れて出ると、来たばかりのように聞こえる）
       const greet = !greetedRef.current && Date.now() - opened < 12_000
@@ -524,11 +551,11 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
         </>
       )}
 
-      {/* 下部: 案内シート */}
-      <div className="absolute inset-x-0 bottom-0 flex flex-col gap-2 px-4 pb-3">
+      {/* 下部: 案内シート。枠そのものはタップを受け止めない（ボタンの無いところは、うしろの庭や浜辺にさわれる） */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col gap-2 px-4 pb-3">
         {/* 小物を選んだときは、その名前と「開く」。× で閉じられる。出ていても下の「聞く」「今日を記録」は消さない */}
-        {info && !talking && (
-          <motion.div layout role="group" aria-label={info.name} className="flex items-center gap-2 rounded-card border border-line bg-paper/95 py-2 pl-4 pr-1 shadow-card backdrop-blur sm:gap-3">
+        {info && !talking && !fishing.on && (
+          <motion.div layout role="group" aria-label={info.name} className="pointer-events-auto flex items-center gap-2 rounded-card border border-line bg-paper/95 py-2 pl-4 pr-1 shadow-card backdrop-blur sm:gap-3">
             <span className="text-[26px]" aria-hidden>{info.em}</span>
             <div className="min-w-0 flex-1">
               <p className="font-display truncate text-[15px] font-bold">{info.name}</p>
@@ -538,15 +565,18 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
             <button type="button" aria-label="閉じる" onClick={() => setPicked(null)} className="grid size-10 shrink-0 place-items-center rounded-full text-muted"><IconX size={18} /></button>
           </motion.div>
         )}
-        {/* 指で見まわして、いつもの向きから動いているときだけ: いつもの向きへ戻す */}
-        {look.turned && !talking && (
-          <div className="flex">
-            <button type="button" className={AREA_BTN} onClick={() => { sound.play({ kind: 'click' }); look.reset() }}><IconTurnBack size={20} /> 向きを戻す</button>
+        {!talking && (
+          <div className="flex gap-2 empty:hidden">
+            {/* 桟橋で釣りをする（カメラが桟橋へ。LaRa は来られるときは見に来る） */}
+            {!fishing.on && <button type="button" aria-label="釣りをする" className={cx(AREA_BTN, 'pointer-events-auto')} onClick={() => { sound.play({ kind: 'click' }); startFishing() }}><IconFish size={20} /> つり</button>}
+            {/* 指で見まわして、いつもの向きから動いているときだけ: いつもの向きへ戻す */}
+            {look.turned && <button type="button" className={cx(AREA_BTN, 'pointer-events-auto')} onClick={() => { sound.play({ kind: 'click' }); look.reset() }}><IconTurnBack size={20} /> 向きを戻す</button>}
           </div>
         )}
-        {talking ? <TalkBar talk={talk} onClose={stopTalk} /> : (
+        {/* 釣りをしている間は、下のボタンの代わりに: 投げる・ひく・釣れたもの・図鑑 */}
+        {fishing.on ? <FishingPanel fishing={fishing} guest={false} visited={menuToday} /> : talking ? <div className="pointer-events-auto"><TalkBar talk={talk} onClose={stopTalk} /></div> : (
           // ふだんは「聞く」と「今日を記録」だけ。それぞれ別のボタンで（予定は LaRa が口で言う）
-          <div className="flex items-end justify-between gap-3">
+          <div className="pointer-events-auto flex items-end justify-between gap-3">
             <div className="flex items-end gap-2">
               <TalkButton onClick={startTalk} dot={answers > 0} floating />
               {/* お店の外へ / お店にもどる（LaRa が玄関まで歩いて、ドアからそのまま出入りする）。

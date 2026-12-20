@@ -2,7 +2,7 @@
 
 サンドイッチ＆ドリンクカフェ **LaRa** の管理アプリ。iPhone と Mac の両方で使える PWA（ホーム画面に追加できる Web アプリ）。
 
-- 🏠 **3D のお店ホーム** — 小さなジオラマのお店。小物をタップして各機能へ。レシピや記録が増えるとお店が育つ。記録した日には、庭の花壇がひとつ育つ。記録を続けると、テラスに家具が届く。浜辺には 1 日 1 つ、たからものが落ちている。指でなぞると、お店と島をぐるっと 360° 見まわせる（つまむと寄る・引く）
+- 🏠 **3D のお店ホーム** — 小さなジオラマのお店。小物をタップして各機能へ。レシピや記録が増えるとお店が育つ。記録した日には、庭の花壇がひとつ育つ。記録を続けると、テラスに家具が届く。浜辺には 1 日 1 つ、たからものが落ちている。桟橋では釣りができて、釣った生きものは図鑑に並ぶ（時間・宮崎の本物の天気・季節で、釣れるものが変わる）。指でなぞると、お店と島をぐるっと 360° 見まわせる（つまむと寄る・引く）
 - 📌 **ネタ帳** — 気になったお店のメニュー写真、SNS の投稿、ワイン・ビール・コーヒーのメモ
 - 📖 **レシピ図鑑** — ジャンル別のレシピカード。写真は AI（Claude Code の定期実行）がカード化して受信トレイに届ける
 - 🗓️ **メニュー記録** — 日別のメニュー、週・月の構成比、AI 相棒の週次コメント
@@ -43,6 +43,7 @@ CI（`.github/workflows/deploy.yml`）は push のたびに typecheck・lint・�
 
 - `src/` — Vite + React 19 + TypeScript + Tailwind v4。`features/` に機能ごと、`components/ui/` に共通部品
 - `src/features/home/shop3d/` — three.js のお店ジオラマ（`shopScene.ts` が絵と動き、`shopLayout.ts` が通り道・行動・時間割のデータ、`laraFigure.ts` が LaRa / LuRu の体、`outside.ts` がお店の外、`lookAround.ts` が指で見まわすときの決まり（回せる範囲・どの壁を下げるか・お店が LaRa を隠す向きか）、`renderBudget.ts` が描く細かさと 1 コマの時間の決めごと）
+- `src/features/home/fishing.ts` — 桟橋の釣り（釣れるもの・出やすさ・うきの動き・えさ・図鑑の決まり。単体テストつき）。`FishArt.tsx` が図鑑の絵、`useFishing.ts` が進め方、`FishingUI.tsx` が下のパネルと図鑑、3D の桟橋・竿・うきは `shop3d/shopScene.ts` の `stepFishing`。お店側のホームと LaRa Club で同じもの
 - `src/club/` — お客さん用アプリ LaRa Club（入口 `main.tsx`・ようこそ・会員証・設定・「LaRa のお店」= お店側と共通の 3D の世界 `WorldPage.tsx`）。`src/features/club/` — お店側の「会員証を読む」。`supabase/functions/club-auth` — LINE ログインの受け口。`supabase/tests/` — データベースの権限のテスト
 - `supabase/migrations/` — DB スキーマ（RLS 込み）。`supabase/functions/link-preview` — URL プレビュー取得
 - `src/features/planner/` — 兄弟アプリ Planner（予定・ToDo、https://planner-mu-lovat.vercel.app）との連携。ログイン中のアクセストークンで Planner の `GET /api/v1/agenda?date=` を読み、ホームのひとこと・案内カードと「今日の予定は？」の返事に使う（同じ Supabase・同じアカウントなので本人の分だけ読める。Planner 側は CORS で `https://amuy77.github.io` だけ許可）。届かないときは何も出さない

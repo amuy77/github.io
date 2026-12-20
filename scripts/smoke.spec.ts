@@ -7,6 +7,7 @@ import { SHOP_TERRACE_AT } from '../src/features/home/terrace'
 import { TERRACE_LOOK } from '../src/features/home/shop3d/outside'
 import { LOOK, shopHides, wrapAngle } from '../src/features/home/shop3d/lookAround'
 import { VOICE_LINES } from '../src/features/home/shop3d/voiceLines'
+import { FISH } from '../src/features/home/fishing'
 
 // ビルド時に VITE_SUPABASE_URL=https://lara-smoke.supabase.co を渡している前提
 const REF = 'lara-smoke'
@@ -148,7 +149,7 @@ type StubWeather = keyof typeof JMA_NOW
 const CHARACTER_IDS = [...(readFileSync(new URL('../src/characters/types.ts', import.meta.url), 'utf8').match(/export type CharacterId = ([^\n]+)/)?.[1] ?? '').matchAll(/'([\w-]+)'/g)].map((m) => m[1])
 if (!CHARACTER_IDS.includes('luru')) throw new Error('smoke: could not read the character ids from src/characters/types.ts')
 
-async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean; agenda?: (date: string) => object; weather?: StubWeather; rpc?: Record<string, (args: unknown) => unknown>; freshGarden?: boolean; freshTerrace?: boolean; freshLook?: boolean } = {}) {
+async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean; agenda?: (date: string) => object; weather?: StubWeather; rpc?: Record<string, (args: unknown) => unknown>; freshGarden?: boolean; freshTerrace?: boolean; freshLook?: boolean; freshFish?: boolean } = {}) {
   const s = session()
   // 天気（気象庁）は外に取りに行かず、決まった空を返す（ふだんは晴れ）
   await page.route('https://www.jma.go.jp/bosai/**', (route) => {
@@ -184,6 +185,8 @@ async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean
   // 指で見まわせることも、もう知っていることにしておく（知らないと、LaRa が手のあいたときに 1 回教えてくれて、ほかのテストのセリフとぶつかる）。
   // 見まわすテスト（freshLook）では、まだ知らないところから始める
   if (!opts.freshLook) await page.addInitScript(() => localStorage.setItem('lara.home.lookHint', '1'))
+  // 桟橋で釣りができることも、もう知っていることにしておく（同じ理由）。釣りのテスト（freshFish）では、まだ知らないところから始める
+  if (!opts.freshFish) await page.addInitScript(() => localStorage.setItem('lara.home.fishHint', '1'))
   // 今日のたからものは拾ったことにしておく（家具のタップの邪魔をしないように。たからもののテストでは消す）
   await page.addInitScript(() => {
     if (sessionStorage.getItem('lara.smoke.keepTreasure') || localStorage.getItem('lara.album')) return
@@ -782,6 +785,203 @@ test("beach find: today's treasure lies on the sand — tap it and LaRa walks ou
   expect(errors, errors.join('\n')).toEqual([])
 })
 
+test('fishing: つり takes the camera to the pier — pulling too early or too late loses nothing, a sunk float and ひく！ lands a catch, and it goes in the book', async ({ page }, info) => {
+  test.setTimeout(300_000)
+  type F = { on: boolean; phase: string; landed: boolean; watching: boolean; shadow: boolean; screen: { x: number; y: number } }
+  type W = { __lara?: { debugState(): { figure: boolean; fishing: F | null; area: string }; debugSetHour(h: number | null): void; debugGoto(a: string | null): void } }
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await stubSupabase(page, { freshFish: true })
+  await page.goto('#/')
+  await page.waitForFunction(() => !!(window as unknown as W).__lara, null, { timeout: 20_000 })
+  await page.evaluate(() => (window as unknown as W).__lara!.debugSetHour(12))
+  await page.waitForFunction(() => (window as unknown as W).__lara?.debugState().figure, null, { timeout: 20_000 })
+  // LaRa は起きていて、郵便受けの前にいる（気ままに昼寝を始めると、ひとことが言えるまで待つことになる）
+  await page.evaluate(() => (window as unknown as W).__lara!.debugGoto('mailbox'))
+  const state = async () => (await page.evaluate(() => (window as unknown as W).__lara!.debugState())).fishing!
+  const panel = page.getByTestId('fishing-panel'), bait = page.getByTestId('fishing-bait'), pull = page.getByTestId('fishing-pull')
+  const book = () => page.evaluate(() => JSON.parse(localStorage.getItem('lara.fish') ?? '{}') as { caught?: Record<string, { n: number; best: number | null; first: string }>; used?: number; taught?: boolean })
+
+  // 竿は桟橋に置いてある。まだ釣りをしたことがない人には、あいさつのあとで LaRa が 1 回だけ教えてくれる
+  expect(await state()).toMatchObject({ on: false, phase: 'rest' })
+  const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  await expect(page.getByRole('status', { name: 'LaRa のひとこと' }).last()).toHaveText(new RegExp(`^(${VOICE_LINES['fish.hint'].flat().map(esc).join('|')})$`), { timeout: 60_000 })
+  expect(await page.evaluate(() => localStorage.getItem('lara.home.fishHint'))).toBe('1')
+
+  // 「つり」: 下のボタンが釣りのパネルに替わって、カメラが桟橋の先へ。LaRa は桟橋まで見に来る
+  await page.getByRole('button', { name: '釣りをする' }).click()
+  await expect(panel).toHaveAttribute('data-stage', 'ready')
+  await expect(panel).toContainText('沈んだら「ひく！」だよ')
+  await expect(bait).toHaveText('えさ あと 10 こ')   // 今日の記録をつけた日は 6 + 4
+  await expect(page.getByRole('button', { name: '今日を記録' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '釣りをする' })).toHaveCount(0)
+  expect((await state()).on).toBe(true)
+  await expect.poll(async () => (await state()).watching, { timeout: 90_000 }).toBe(true)
+  await page.screenshot({ path: `screenshots/${info.project.name}-fishing-ready.png` })
+  // 釣りの間は、桟橋や砂浜にさわっても LaRa は歩いていかない（うきを見たまま）
+  const plank = await page.evaluate(() => (window as unknown as { __lara: { debugOutsideScreenPos(x: number, z: number): { x: number; y: number } } }).__lara.debugOutsideScreenPos(1.2, 11.6))
+  expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName, [plank.x, plank.y]), `the pier is in view: ${JSON.stringify(plank)}`).toBe('CANVAS')
+  await page.mouse.click(plank.x, plank.y)
+  await page.waitForTimeout(900)
+  expect((await state()).watching, 'LaRa keeps watching the float').toBe(true)
+
+  // 投げる: うきが海に落ちる。画面に見えていて、パネルの下になっていない
+  await page.getByRole('button', { name: '投げる' }).click()
+  await expect(panel).toHaveAttribute('data-stage', /cast|wait/)
+  await expect.poll(async () => (await state()).landed, { timeout: 10_000 }).toBe(true)
+  await expect(panel).toHaveAttribute('data-stage', 'wait')
+  const at = (await state()).screen
+  expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName, [at.x, at.y]), `the float is in view: ${JSON.stringify(at)}`).toBe('CANVAS')
+  await page.screenshot({ path: `screenshots/${info.project.name}-fishing-wait.png` })
+  // 早すぎた: 逃げられるけれど、えさは減らない
+  await pull.dispatchEvent('pointerdown')
+  await expect(panel).toHaveAttribute('data-stage', 'ready')
+  await expect(panel).toContainText('まだ早かったみたい')
+  await expect(bait).toHaveText('えさ あと 10 こ')
+  // 沈んでも引かない: 逃げられる。えさは減らない
+  await page.getByRole('button', { name: '投げる' }).click()
+  await expect(panel).toHaveAttribute('data-stage', 'bite', { timeout: 25_000 })
+  await expect(panel).toContainText('いまだよ！')
+  expect((await state()).phase).toBe('bite')
+  await page.screenshot({ path: `screenshots/${info.project.name}-fishing-bite.png` })
+  await expect(panel).toContainText('あ、逃げられちゃった', { timeout: 10_000 })
+  await expect(bait).toHaveText('えさ あと 10 こ')
+  expect((await book()).caught ?? {}).toEqual({})
+
+  // 沈んだら「ひく！」: 釣れる。えさがひとつ減って、図鑑に入る
+  await page.getByRole('button', { name: '投げる' }).click()
+  await expect(panel).toHaveAttribute('data-stage', 'bite', { timeout: 25_000 })
+  await pull.dispatchEvent('pointerdown')
+  const card = page.getByTestId('fishing-catch')
+  await expect(card).toBeVisible({ timeout: 10_000 })
+  const id = (await card.getAttribute('data-fish'))!
+  await expect(card).toContainText('はじめて！')
+  await expect(bait).toHaveText('えさ あと 9 こ')
+  const b = await book()
+  expect(Object.keys(b.caught ?? {})).toEqual([id])
+  expect(b.caught![id].n).toBe(1)
+  expect(b).toMatchObject({ used: 1, taught: true })
+  await page.waitForTimeout(900)
+  await page.screenshot({ path: `screenshots/${info.project.name}-fishing-catch.png` })
+
+  // 図鑑: 釣ったものは絵と名前、まだのものは影と手がかり
+  await page.getByRole('button', { name: '図鑑' }).click()
+  const sheet = page.getByRole('dialog', { name: 'つり図鑑' })
+  await expect(sheet).toContainText(`${FISH.length} 種類のうち、1 種類に会えたよ`)
+  await expect(sheet.locator('button[data-caught]')).toHaveCount(1)
+  await expect(sheet.locator(`button[data-fish="${id}"]`)).toHaveAttribute('data-caught', '')
+  await page.waitForTimeout(500)
+  await page.screenshot({ path: `screenshots/${info.project.name}-fishing-book.png` })
+  await sheet.locator('button[data-fish]:not([data-caught])').first().click()
+  const detail = page.getByTestId('fish-detail')
+  await expect(detail).toContainText('手がかり')
+  await expect(page.getByRole('dialog', { name: '？？？' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(detail).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(sheet).toHaveCount(0)
+
+  // おわる: いつものボタンに戻る。竿は桟橋に置いたまま
+  await page.getByRole('button', { name: 'おわる' }).click()
+  await expect(panel).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '今日を記録' })).toBeVisible()
+  expect(await state()).toMatchObject({ on: false })
+  await expect.poll(async () => (await state()).phase, { timeout: 5_000 }).toBe('rest')
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
+test('fishing: the rod on the pier can be tapped; at night LaRa sleeps on and it still works; when the bait is gone there is nothing to cast until tomorrow', async ({ page }, info) => {
+  test.setTimeout(300_000)
+  type F = { on: boolean; phase: string; landed: boolean; watching: boolean; screen: { x: number; y: number } }
+  type W = { __lara?: { debugState(): { figure: boolean; fishing: F | null; area: string; resident: number[] | null; arrived: boolean; state: string }; debugSetHour(h: number | null): void; debugHotspotScreenPos(h: string): { x: number; y: number } | null; residentStatus(): { sleeping: boolean }; goOutside(dest?: [number, number]): void } }
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await stubSupabase(page)
+  // えさは、あと 1 つ（今日は記録をつけた日なので 10 個。そのうち 9 個を使ったところから）
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('lara.smoke.fishSeeded')) return
+    sessionStorage.setItem('lara.smoke.fishSeeded', '1')
+    const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    localStorage.setItem('lara.fish', JSON.stringify({ caught: { aji: { n: 9, best: 20.5, first: day } }, day, used: 9, taught: true }))
+  })
+  await page.goto('#/')
+  await page.waitForFunction(() => !!(window as unknown as W).__lara, null, { timeout: 20_000 })
+  await page.evaluate(() => (window as unknown as W).__lara!.debugSetHour(12))
+  await page.waitForFunction(() => (window as unknown as W).__lara?.debugState().figure, null, { timeout: 20_000 })
+  const state = async () => (await page.evaluate(() => (window as unknown as W).__lara!.debugState())).fishing!
+  const panel = page.getByTestId('fishing-panel'), bait = page.getByTestId('fishing-bait'), pull = page.getByTestId('fishing-pull')
+
+  // まず、届いているトレイ（ポスト）を見終わるまで待つ（見るまでは、外に出てもすぐポストへ戻ってしまって、カメラが落ち着かない）
+  await expect.poll(async () => { const s = await page.evaluate(() => (window as unknown as W).__lara!.debugState()); return s.state === 'mailbox' && s.arrived }, { timeout: 60_000 }).toBe(true)
+  // LaRa が桟橋まで歩いていくと（桟橋の板をタップしたのと同じ）、カメラもついていって、置いてある釣り竿が見える。押すと釣りが始まる（「つり」のボタンと同じ）
+  await page.evaluate(() => (window as unknown as W).__lara!.goOutside([1.05, 13.7]))
+  await expect.poll(async () => { const s = await page.evaluate(() => (window as unknown as W).__lara!.debugState()); return s.arrived && (s.resident?.[2] ?? 0) > 13.4 }, { timeout: 90_000 }).toBe(true)
+  await page.waitForTimeout(1200)
+  const rod = await page.evaluate(() => (window as unknown as W).__lara!.debugHotspotScreenPos('pier'))
+  await page.screenshot({ path: `screenshots/${info.project.name}-fishing-pier.png` })
+  expect(rod, 'the rod is on screen').not.toBeNull()
+  expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName, [rod!.x, rod!.y])).toBe('CANVAS')
+  await page.mouse.click(rod!.x, rod!.y)
+  await expect(panel).toHaveAttribute('data-stage', 'ready')
+  await expect(panel).toContainText('さあ、何が釣れるかな')
+  await expect(panel).toContainText('記録をつけた日は、ふしぎな生きものも来るよ')
+  await expect(bait).toHaveText('えさ あと 1 こ')
+  await page.getByRole('button', { name: 'やめる' }).click()
+  await expect(panel).toHaveCount(0)
+
+  // 夜中: LaRa は寝ている。釣りは、起こさずにそのままできる（LaRa は見に来ない）
+  await page.evaluate(() => (window as unknown as W).__lara!.debugSetHour(2))
+  await expect.poll(() => page.evaluate(() => (window as unknown as W).__lara!.residentStatus().sleeping), { timeout: 120_000 }).toBe(true)
+  await page.getByRole('button', { name: '釣りをする' }).click()
+  await expect(panel).toHaveAttribute('data-stage', 'ready')
+  await page.getByRole('button', { name: '投げる' }).click()
+  await expect(panel).toHaveAttribute('data-stage', 'bite', { timeout: 25_000 })
+  await pull.dispatchEvent('pointerdown')
+  await expect(page.getByTestId('fishing-catch')).toBeVisible({ timeout: 10_000 })
+  expect(await page.evaluate(() => (window as unknown as W).__lara!.residentStatus().sleeping)).toBe(true)
+  expect((await state()).watching).toBe(false)
+  // えさを使い切った: 「もう 1 回」は出ない。図鑑は見られる
+  await expect(bait).toHaveText('えさ あと 0 こ')
+  await expect(page.getByRole('button', { name: 'もう 1 回' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '図鑑' })).toBeVisible()
+  await page.screenshot({ path: `screenshots/${info.project.name}-fishing-night.png` })
+  await page.getByRole('button', { name: 'おわる' }).click()
+  // もう一度開いても、今日はもう投げられない（明日また 10 個）。減るものは何も無い
+  await page.getByRole('button', { name: '釣りをする' }).click()
+  await expect(panel).toContainText('今日のえさは、おしまい')
+  await expect(panel).toContainText('また明日、釣ろうね')
+  await expect(page.getByRole('button', { name: '投げる' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'おわる' }).click()
+  await expect(panel).toHaveCount(0)
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
+test('fishing: with reduced motion the float sinks without teasing and waits a long time for the pull', async ({ page }) => {
+  test.setTimeout(180_000)
+  type F = { on: boolean; phase: string; landed: boolean }
+  type W = { __lara?: { debugState(): { figure: boolean; fishing: F | null }; debugSetHour(h: number | null): void } }
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await stubSupabase(page)
+  await page.goto('#/')
+  await page.waitForFunction(() => !!(window as unknown as W).__lara, null, { timeout: 20_000 })
+  await page.evaluate(() => (window as unknown as W).__lara!.debugSetHour(12))
+  await page.waitForFunction(() => (window as unknown as W).__lara?.debugState().figure, null, { timeout: 20_000 })
+  const panel = page.getByTestId('fishing-panel')
+  await page.getByRole('button', { name: '釣りをする' }).click()
+  await page.getByRole('button', { name: '投げる' }).click()
+  // ちょんちょん無しで、すぐ沈む。4 秒待ってくれる（2.5 秒たっても、まだ間に合う）
+  await expect(panel).toHaveAttribute('data-stage', 'bite', { timeout: 5_000 })
+  await page.waitForTimeout(2500)
+  await expect(panel).toHaveAttribute('data-stage', 'bite')
+  await page.getByTestId('fishing-pull').dispatchEvent('pointerdown')
+  await expect(page.getByTestId('fishing-catch')).toBeVisible({ timeout: 5_000 })
+  await page.getByRole('button', { name: 'おわる' }).click()
+  await expect(panel).toHaveCount(0)
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
 test('beach find: while LaRa sleeps, a tap picks it up on the spot (she is not woken)', async ({ page }) => {
   test.setTimeout(120_000)
   type T = { at: [number, number]; going: boolean; gone: boolean } | null
@@ -895,7 +1095,7 @@ test('3D home: real weather — on a rainy day the lamps are on, rain falls, LaR
   await page.waitForFunction(() => { const s = (window as unknown as W).__lara.debugState(); return s.area === 'outside' && s.shell === 1 }, null, { timeout: 45_000 })
   expect((await state()).prop, 'LaRa holds an umbrella outside').toBe('umbrella')
   await page.waitForTimeout(2500)
-  expect(['sea', 'stroll', null]).toContain((await state()).out.spot)
+  expect(['sea', 'stroll', 'pier', null]).toContain((await state()).out.spot)
   await page.screenshot({ path: `screenshots/${info.project.name}-rain-outside.png` })
   // 帰ってきたら、傘はたたむ
   await page.getByRole('button', { name: 'お店にもどる' }).click()

@@ -61,7 +61,7 @@ interface ClubDb {
   token: string
 }
 
-async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[]; name?: string; freshGarden?: boolean; freshFinds?: boolean; freshTerrace?: boolean; freshLook?: boolean } = {}): Promise<ClubDb> {
+async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[]; name?: string; freshGarden?: boolean; freshFinds?: boolean; freshTerrace?: boolean; freshLook?: boolean; freshFish?: boolean } = {}): Promise<ClubDb> {
   const s = session()
   const now = new Date().toISOString()
   const db: ClubDb = {
@@ -75,6 +75,8 @@ async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[];
   if (!opts.freshTerrace) await page.addInitScript(() => localStorage.setItem('lara.club.terraceSeen', '5'))
   // 指で見まわせることも、もう知っていることにしておく（知らないと、LaRa が手のあいたときに 1 回教えてくれる）。そのテスト（freshLook）では、まだ知らないところから
   if (!opts.freshLook) await page.addInitScript(() => localStorage.setItem('lara.club.lookHint', '1'))
+  // 桟橋で釣りができることも、もう知っていることにしておく（同じ理由）。そのテスト（freshFish）では、まだ知らないところから
+  if (!opts.freshFish) await page.addInitScript(() => localStorage.setItem('lara.club.fishHint', '1'))
   // 浜辺に落ちているものは、今日はもう拾ったことにしておく（地面や家具のタップの邪魔をしないように）。そのテスト（freshFinds）では、まだ拾っていないところから
   if (!opts.freshFinds) await page.addInitScript(() => {
     if (localStorage.getItem('lara.club.finds:1001')) return
@@ -540,6 +542,70 @@ test("club world: something lies on the beach each day — LaRa fetches it, and 
   await worldReady(page)
   await page.waitForTimeout(2500)
   expect((await state()).treasure).toBeNull()
+  expect(db.strays).toEqual([])
+})
+
+test("club world: fishing at the pier — LaRa says there is a rod, the catch goes into the member's own book on this phone, and a day with a stamp brings more bait", async ({ page }, info) => {
+  test.setTimeout(300_000)
+  type F = { on: boolean; phase: string; landed: boolean; watching: boolean; screen: { x: number; y: number } }
+  type L = { debugState(): { fishing: F | null; area: string } }
+  const state = async () => (await page.evaluate(() => (window as unknown as { __lara: L }).__lara.debugState())).fishing!
+  // 今日はまだスタンプを押していない: えさは 6 個
+  const db = await stubClub(page, { days: [jstDay(3)], freshFish: true })
+  await stubWeather(page)
+  await page.goto(CLUB)
+  await page.getByTestId('club-world-link').click()
+  await worldReady(page)
+  // LaRa は起きていて、カウンターにいる（気ままに昼寝を始めると、ひとことが言えるまで待つことになる）
+  await page.evaluate(() => (window as unknown as { __lara: { debugGoto(a: string | null): void } }).__lara.debugGoto('counter'))
+  const panel = page.getByTestId('fishing-panel'), bait = page.getByTestId('fishing-bait')
+  // まだ釣りをしたことがない人には、あいさつのあとで LaRa が 1 回だけ教えてくれる
+  await expect(page.getByRole('status', { name: 'LaRa のひとこと' }).last()).toHaveText(new RegExp(`^(${VOICE_LINES['fish.hint'].flat().join('|')})$`), { timeout: 60_000 })
+  expect(await page.evaluate(() => localStorage.getItem('lara.club.fishHint'))).toBe('1')
+
+  await page.getByRole('button', { name: '釣りをする' }).click()
+  await expect(panel).toHaveAttribute('data-stage', 'ready')
+  await expect(bait).toHaveText('えさ あと 6 こ')
+  // 釣りの間は「そと」をしまう。会員証へ戻るボタンと音のボタンは残る
+  await expect(page.getByRole('button', { name: 'お店の外へ' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: '会員証にもどる' })).toBeVisible()
+  await expect.poll(async () => (await state()).watching, { timeout: 90_000 }).toBe(true)
+  await page.getByRole('button', { name: '投げる' }).click()
+  await expect.poll(async () => (await state()).landed, { timeout: 10_000 }).toBe(true)
+  const at = (await state()).screen
+  expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName, [at.x, at.y]), `the float is in view: ${JSON.stringify(at)}`).toBe('CANVAS')
+  await expect(panel).toHaveAttribute('data-stage', 'bite', { timeout: 25_000 })
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-fishing-bite.png` })
+  await page.getByTestId('fishing-pull').dispatchEvent('pointerdown')
+  const card = page.getByTestId('fishing-catch')
+  await expect(card).toBeVisible({ timeout: 10_000 })
+  await expect(bait).toHaveText('えさ あと 5 こ')
+  const id = (await card.getAttribute('data-fish'))!
+  await page.waitForTimeout(900)
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-fishing-catch.png` })
+  // 図鑑は、会員ごとにこの端末に覚える。お店側の図鑑（同じ場所に置いてある別アプリの記録）にはさわらない
+  const kept = await page.evaluate(() => ({ club: JSON.parse(localStorage.getItem('lara.club.fish:1001') ?? '{}') as { caught?: Record<string, { n: number }> }, shop: localStorage.getItem('lara.fish') }))
+  expect(Object.keys(kept.club.caught ?? {})).toEqual([id])
+  expect(kept.shop).toBeNull()
+  // 図鑑: 来た日だけの生きものの手がかりは、お客さん向けの言い方
+  await page.getByRole('button', { name: '図鑑' }).click()
+  const sheet = page.getByRole('dialog', { name: 'つり図鑑' })
+  await expect(sheet).toContainText('お店に来た日だけ')
+  await expect(sheet).not.toContainText('記録をつけた日')
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'おわる' }).click()
+  await expect(panel).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /お店の外へ|お店にもどる/ })).toBeVisible()
+
+  // お店でスタンプを押してもらった日: えさが 4 つふえる（使った 1 つはそのまま）。ふしぎな生きものもまじる
+  db.days.push(jstDay(0))
+  await page.reload()
+  await worldReady(page)
+  await page.getByRole('button', { name: '釣りをする' }).click()
+  await expect(bait).toHaveText('えさ あと 9 こ')
+  await expect(panel).toContainText('来てくれた日は、ふしぎな生きものも来るよ')
+  await page.getByRole('button', { name: 'やめる' }).click()
+  // お店の中身は読みに行かない
   expect(db.strays).toEqual([])
 })
 

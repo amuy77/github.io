@@ -64,6 +64,18 @@ export const UMBRELLA: [number, number] = [6.6, 9.7]
 export const TOWEL: [number, number] = [5.7, 10.15]
 export const ROCKS: [number, number, number][] = [[-5.2, 10.7, 0.5], [9.4, 10.8, 0.42], [-0.9, 10.95, 0.3]]
 
+/**
+ * 桟橋（砂浜のまんなかから海へのびる板の道。高さ h）。先っぽに置き竿があって、ここで釣りをする（features/home/fishing.ts）。
+ * LaRa は桟橋の上も歩ける（海の上で歩けるのは、ここだけ）
+ */
+export const PIER = { x0: 0.65, x1: 1.75, z0: 10.9, z1: 14.9, h: 0.2 }
+/** 置き竿の足元（桟橋の先の右の角）・うきが浮かぶ場所・釣りの間に LaRa が立って見ている場所 */
+export const ROD_BASE: [number, number] = [PIER.x1 - 0.2, PIER.z1 - 0.22]
+export const FLOAT_AT: [number, number] = [PIER.x1 + 0.05, PIER.z1 + 2.2]
+export const PIER_WATCH: [number, number] = [PIER.x0 + 0.4, PIER.z1 - 1.15]
+/** 桟橋の上で歩ける範囲（ふちから落ちないよう、体の太さぶん内側） */
+const PIER_WALK = { x0: PIER.x0 + 0.24, x1: PIER.x1 - 0.24, z1: PIER.z1 - 0.28 }
+
 /** 歩けない場所（円 / 長方形）。LaRa の体の太さぶん広げて判定する */
 type Obstacle = { kind: 'circle'; x: number; z: number; r: number } | { kind: 'rect'; x0: number; x1: number; z0: number; z1: number }
 export const OBSTACLES: Obstacle[] = [
@@ -84,12 +96,16 @@ export const OBSTACLES: Obstacle[] = [
   { kind: 'rect', x0: HAMMOCK.post[0] - 0.1, x1: HAMMOCK.post[0] + HAMMOCK.span, z0: HAMMOCK.post[1] - 0.22, z1: HAMMOCK.post[1] + 0.22 },
   ...PALMS.map(([x, z]) => ({ kind: 'circle' as const, x, z, r: 0.3 })),
   ...ROCKS.map(([x, z, r]) => ({ kind: 'circle' as const, x, z, r })),
+  // 桟橋の先の置き竿
+  { kind: 'circle', x: ROD_BASE[0], z: ROD_BASE[1], r: 0.06 },
 ]
 /** LaRa の体の太さ（障害物からこれだけ離れて歩く） */
 const BODY = 0.3
 
-/** その場所の地面の高さ（デッキの上は少し高い） */
-export const groundY = (x: number, z: number) => (x >= DECK.x0 && x <= DECK.x1 && z >= DECK.z0 && z <= DECK.z1 ? DECK.h : 0)
+/** その点が桟橋の板の上か */
+export const onPier = (x: number, z: number) => x >= PIER.x0 && x <= PIER.x1 && z >= PIER.z0 && z <= PIER.z1
+/** その場所の地面の高さ（デッキと桟橋の上は少し高い） */
+export const groundY = (x: number, z: number) => (x >= DECK.x0 && x <= DECK.x1 && z >= DECK.z0 && z <= DECK.z1 ? DECK.h : onPier(x, z) ? PIER.h : 0)
 
 /** その点がお店の建物の足元か（外の地面のタップと区別するのに使う） */
 export const inRoom = (x: number, z: number) => x > ROOM.x0 && x < ROOM.x1 && z > ROOM.z0 && z < ROOM.z1
@@ -99,7 +115,9 @@ export const inRoom = (x: number, z: number) => x > ROOM.x0 && x < ROOM.x1 && z 
  * お店の建物と、その裏・左（壁の陰でカメラから見えない側）にも行かない。外で歩けるのは、正面の庭と浜辺、右のテラスのまわり
  */
 export function outsideBlocked(x: number, z: number): boolean {
-  if (x < FIELD.x0 || x > FIELD.x1 || z < FIELD.z0 || z > FIELD.z1) return true
+  // 波打ちぎわから先は海。桟橋の上だけは歩ける
+  const pier = z > FIELD.z1 && z <= PIER_WALK.z1 && x >= PIER_WALK.x0 && x <= PIER_WALK.x1
+  if (!pier && (x < FIELD.x0 || x > FIELD.x1 || z < FIELD.z0 || z > FIELD.z1)) return true
   if (x < ROOM.x1 + 0.14 + BODY && z < ROOM.z1 + 0.14 + BODY) return true
   for (const o of OBSTACLES) {
     if (o.kind === 'circle') { if (Math.hypot(x - o.x, z - o.z) < o.r + BODY) return true }
@@ -111,7 +129,7 @@ export function outsideBlocked(x: number, z: number): boolean {
 // ---------- マス目と A* ----------
 const CELL = 0.25
 const COLS = Math.ceil((FIELD.x1 - FIELD.x0) / CELL) + 1
-const ROWS = Math.ceil((FIELD.z1 - FIELD.z0) / CELL) + 1
+const ROWS = Math.ceil((PIER.z1 - FIELD.z0) / CELL) + 1   // 桟橋の先まで
 const cx = (i: number) => FIELD.x0 + (i % COLS) * CELL
 const cz = (i: number) => FIELD.z0 + Math.floor(i / COLS) * CELL
 const cellOf = (x: number, z: number) => {
@@ -211,7 +229,7 @@ export function findOutsidePath(from: [number, number], to: [number, number]): [
 }
 
 // ---------- 外ですること ----------
-export type OutActivity = 'garden' | 'flowers' | 'shells' | 'sea' | 'terrace' | 'sunbathe' | 'dance' | 'stretch' | 'stroll' | 'bench' | 'hammock'
+export type OutActivity = 'garden' | 'flowers' | 'shells' | 'sea' | 'terrace' | 'sunbathe' | 'dance' | 'stretch' | 'stroll' | 'bench' | 'hammock' | 'pier'
 export interface OutSpot {
   id: OutActivity
   /** 立つ場所（座るときは座る前に立つ場所） */
@@ -241,19 +259,21 @@ export const OUT_SPOTS: Record<OutActivity, OutSpot> = {
   bench: { id: 'bench', at: TERRACE_LOOK[2], face: 0, pose: 'strum', prop: 'ukulele', emote: '♪', stay: [14, 22], seat: [BENCH.x, DECK.h + BENCH.seat - 0.14, BENCH.z + 0.04] },
   // （寝ころぶと、体は足元から頭の方へ後ろに伸びる。布の真ん中に体が来るよう、足元はヤシの木の側へ寄せる）
   hammock: { id: 'hammock', at: TERRACE_LOOK[4], face: Math.PI / 2, pose: 'lie', emote: '♪', stay: [16, 26], seat: [HAMMOCK.post[0] + HAMMOCK.span / 2 + 0.45, HAMMOCK.tie - HAMMOCK.sag + 0.03, HAMMOCK.post[1]] },
+  // 桟橋の先で、置き竿のうきを眺める（釣りの間は、ここでずっと見ている）
+  pier: { id: 'pier', at: PIER_WATCH, face: 0, pose: 'gaze', emote: '♪', stay: [9, 14] },
 }
 /** テラスの家具がいくつ届いていると、できるようになるか（features/home/terrace.ts の数。書いていない行動は、はじめからできる） */
 export const OUT_NEEDS: Partial<Record<OutActivity, number>> = { bench: 3, hammock: 5 }
 /** 外にいるときの、時間帯ごとの選ばれやすさ（朝は花壇、夕方は海） */
 export const OUT_PLAN: Record<LifePart, [OutActivity, number][]> = {
   morning: [['garden', 3], ['flowers', 2], ['stretch', 2], ['sea', 1], ['stroll', 1]],
-  day: [['sea', 2], ['shells', 2], ['terrace', 2], ['sunbathe', 1], ['dance', 1], ['garden', 1], ['flowers', 1], ['stroll', 2], ['hammock', 2], ['bench', 1]],
-  evening: [['sea', 3], ['terrace', 2], ['shells', 1], ['stroll', 1], ['bench', 2], ['hammock', 1]],
-  late: [['sea', 2], ['terrace', 1], ['stroll', 1], ['bench', 1]],
+  day: [['sea', 2], ['shells', 2], ['terrace', 2], ['sunbathe', 1], ['dance', 1], ['garden', 1], ['flowers', 1], ['stroll', 2], ['hammock', 2], ['bench', 1], ['pier', 2]],
+  evening: [['sea', 3], ['terrace', 2], ['shells', 1], ['stroll', 1], ['bench', 2], ['hammock', 1], ['pier', 2]],
+  late: [['sea', 2], ['terrace', 1], ['stroll', 1], ['bench', 1], ['pier', 1]],
   sleep: [['stroll', 1]],
 }
-/** 雨の日に外ですること（傘をさしたまま立っていられることだけ）: 海を眺める・ふらふら散歩 */
-export const OUT_PLAN_RAIN: [OutActivity, number][] = [['sea', 2], ['stroll', 3]]
+/** 雨の日に外ですること（傘をさしたまま立っていられることだけ）: 海を眺める・ふらふら散歩・桟橋の先で海を見る */
+export const OUT_PLAN_RAIN: [OutActivity, number][] = [['sea', 2], ['stroll', 3], ['pier', 1]]
 /** 雪の日に外ですること: 眺める・散歩・うれしくて踊る */
 export const OUT_PLAN_SNOW: [OutActivity, number][] = [['sea', 2], ['stroll', 3], ['dance', 2]]
 /** ふらふら散歩の行き先の候補（庭・浜辺・テラスのまわり） */

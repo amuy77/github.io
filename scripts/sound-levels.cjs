@@ -61,6 +61,7 @@ const code = ts.transpileModule(src, { compilerOptions: { module: ts.ModuleKind.
     await one('ウクレレ 下ろす', (s) => s.play({ kind: 'strum', n: 0 }))
     await one('ウクレレ 上げる', (s) => s.play({ kind: 'strum', n: 1 }))
     for (const kind of ['boing', 'sweep', 'gull', 'star']) await one(kind, (s) => s.play({ kind }))
+    for (const kind of ['cast', 'plop', 'nibble', 'bite', 'reel', 'away']) await one(`釣り ${kind}`, (s) => s.play({ kind }))
     await one('声 LaRa', (s) => s.voice('おはよう、きょうもいいてんき！'))
     await one('声 友達', (s) => s.voice('おはよう、きょうもいいてんき！', 380))
     // 波は、立ち上がったあとの 24 秒の平均と、寄せたとき・引いたとき（1 秒ごとの平均の最大と最小）

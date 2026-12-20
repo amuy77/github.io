@@ -18,6 +18,8 @@ export type SoundEvent =
   | { kind: 'strum'; n: number; in?: number } | { kind: 'boing' } | { kind: 'sweep' }
   /** カモメ / 流れ星 */
   | { kind: 'gull' } | { kind: 'star' }
+  /** 釣り: 竿を振る / うきがぽちゃん / うきがちょん / 沈んだ（今！）/ 釣り上げた / 逃げられた */
+  | { kind: 'cast' } | { kind: 'plop' } | { kind: 'nibble' } | { kind: 'bite' } | { kind: 'reel' } | { kind: 'away' }
 
 /** まわりの音（波）の聞こえ方: outside = 外にいる度合い（0 = お店の中でかすかに 〜 1 = 浜辺ではっきり）、night = 夜（虫の声が混ざる） */
 /** まわりの音: outside = 外にいる度合い 0..1、night = 夜（虫の声）、rain = 雨の強さ 0..1（0 か無しは降っていない） */
@@ -57,6 +59,8 @@ const V = {
   tap: 0.28, mark: 0.24, click: 0.3, emote: 0.12, bang: 0.26,
   whoosh: 0.1, whooshDown: 0.2, pon: 0.16, strum: 0.08, boing: 0.16, sweep: 0.11, gull: 0.06, star: 0.07,
   voice: 0.155,
+  // 釣り: 竿を振る音とちょんは、外の波に埋もれないくらい。沈んだ合図と釣り上げた音は「ぽん」と同じくらい前
+  cast: 0.15, plop: 0.2, nibble: 0.2, bite: 0.22, reel: 0.11, away: 0.12,
   wavesIn: 0.042, wavesOut: 0.13, cricketIn: 0.01, cricketOut: 0.024,
   // 雨: お店の中は屋根ごしのこもった音、外は傘に当たるぱらぱら
   rainIn: 0.095, rainOut: 0.125,
@@ -257,6 +261,15 @@ class SoundEngine {
       case 'sweep': this.hiss(c, 'bandpass', 3000, 0.6, t, 0.26, V.sweep, 1800, 0.07); break
       case 'gull': [0, 0.34, 0.62].forEach((d, i) => { this.tone(c, 'triangle', 1500 - i * 60, 980 - i * 40, t + d, 0.26, V.gull, 0.035); this.tone(c, 'sine', 2250 - i * 90, 1470 - i * 60, t + d, 0.22, V.gull * 0.4, 0.035) }); break
       case 'star': [2637, 2349, 2093, 1760, 1568].forEach((f, i) => this.chime(c, f, t + i * 0.055, 0.38, V.star)); break
+      // 釣り。竿を振る: ひゅっ。着水: ぽちゃん（低い「ぽ」と、水のはねる音）
+      case 'cast': this.hiss(c, 'bandpass', 900, 1.2, t, 0.3, V.cast, 2600, 0.12); break
+      case 'plop': this.tone(c, 'sine', 620, 330, t, 0.13, V.plop, 0.004); this.hiss(c, 'bandpass', 2200, 0.8, t + 0.03, 0.16, V.plop * 0.35, 1200, 0.01); break
+      // ちょん: 小さな水の音（まだ引かない）。沈んだ: 深い「どぷん」と、高い「ぴん」（今！）
+      case 'nibble': this.tone(c, 'sine', 780, 560, t, 0.07, V.nibble, 0.004); break
+      case 'bite': this.tone(c, 'sine', 520, 300, t, 0.16, V.bite, 0.004); this.tone(c, 'triangle', 1320, 1760, t + 0.02, 0.14, V.bite * 0.7); this.hiss(c, 'bandpass', 1800, 0.8, t, 0.2, V.bite * 0.3, 900, 0.01); break
+      // 釣り上げた: ざばっ → 明るい音が 3 つ上がる。逃げられた: 小さく下がる
+      case 'reel': this.hiss(c, 'bandpass', 1400, 0.7, t, 0.34, V.reel, 3200, 0.05); [1046.5, 1318.5, 1568].forEach((f, i) => this.chime(c, f, t + 0.3 + i * 0.09, 0.5, V.reel * 0.9)); break
+      case 'away': this.tone(c, 'sine', 620, 400, t, 0.2, V.away, 0.01); this.hiss(c, 'bandpass', 1600, 0.8, t, 0.14, V.away * 0.4, 900, 0.01); break
     }
     this.count(e.kind)
   }

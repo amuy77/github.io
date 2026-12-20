@@ -247,6 +247,10 @@ export function terraceNewLine(arrived: TerraceItem[]): Say {
 export function lookHintLine(): Say {
   return pickFrom(lines('look.hint')) ?? ['指でなぞると、ぐるっと見まわせるよ']
 }
+/** 桟橋で釣りができることを、まだ釣りをしたことがない人に教える（はじめの 1 回だけ。お店側もお客さん側も同じ） */
+export function fishHintLine(): Say {
+  return pickFrom(lines('fish.hint')) ?? ['桟橋で、釣りができるよ']
+}
 /** テラスに家具が届いているのに、テラスが画面に見えていないとき（1 日 1 回。お店側もお客さん側も同じ） */
 export function terraceHintLine(): Say {
   return pickFrom(lines('terrace.hint')) ?? ['テラスに、何か届いたみたい']

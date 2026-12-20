@@ -52,6 +52,8 @@ describe('LaRa のセリフ', () => {
       'terrace.hint', ...['terrace', 'guest.terrace'].flatMap((g) => [...TERRACE_ITEMS, 'many'].map((n) => `${g}.new.${n}`)),
       // 指で見まわせることを教えるとき（どちらも同じ言葉）
       'look.hint',
+      // 桟橋で釣りができることを教えるとき（どちらも同じ言葉）
+      'fish.hint',
     ]
     expect(need.filter((k) => !VOICE_LINES[k]?.length), 'scenes without lines').toEqual([])
     const withN = new Set(['data.inbox', 'data.recipes', 'data.clips', 'data.streak', 'guest.stamps', 'guest.left'])
