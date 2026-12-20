@@ -164,21 +164,27 @@ async function worldReady(page: Page) {
   await page.waitForFunction(() => (window as unknown as World).__lara?.debugState().figure, null, { timeout: 20_000 })
 }
 const oneOf = (key: string) => new RegExp(`^(${VOICE_LINES[key].map((l) => l.join('')).join('|')})$`)
-/** LaRa のひとことと、知らせ（トースト）を、出た順に覚えておく（3D が重い機械で、すぐ消えるものを見のがさないように。お店側のテストと同じ） */
+/** LaRa のひとことと、知らせ（トースト）と、夜空のパネルの「ねがいごと」の結果を、出た順に覚えておく（ページの中で動く。お店側のテストと同じ）。
+ *  3D が重い機械では、すぐ消えるもの（4 秒のトースト・つづけて言うひとこと・7 秒の札）を見のがすので */
+function sayRecorder() {
+  const w = window as unknown as { __said?: string[] }
+  if (w.__said) return
+  const said: string[] = (w.__said = [])
+  const add = (t: string | null | undefined) => { const s = t?.trim(); if (s && !said.includes(s)) said.push(s) }
+  const look = () => {
+    for (const el of document.querySelectorAll('[role="status"],[role="alert"]')) add(el.textContent)
+    const note = document.querySelector('[data-testid="sky-panel"]')?.getAttribute('data-note')
+    if (note) add(`note:${note}`)
+  }
+  new MutationObserver(look).observe(document, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['data-note'] })
+  look()
+}
 async function recordSays(page: Page) {
-  await page.evaluate(() => {
-    const w = window as unknown as { __said?: string[] }
-    if (w.__said) return
-    const said: string[] = (w.__said = [])
-    const look = () => {
-      for (const el of document.querySelectorAll('[role="status"],[role="alert"]')) {
-        const t = el.textContent?.trim()
-        if (t && !said.includes(t)) said.push(t)
-      }
-    }
-    new MutationObserver(look).observe(document.body, { subtree: true, childList: true, characterData: true })
-    look()
-  })
+  await page.evaluate(sayRecorder)
+}
+/** ページを開く前から覚える（開いて読み直すたびに、はじめから） */
+async function watchSays(page: Page) {
+  await page.addInitScript(sayRecorder)
 }
 const saidSoFar = (page: Page) => page.evaluate(() => (window as unknown as { __said?: string[] }).__said ?? [])
 async function expectSaid(page: Page, what: string | RegExp, timeout = 20_000) {
@@ -427,6 +433,8 @@ test("club world: LaRa's shop is one tap below the card; she greets the customer
 })
 
 test('club world: she walks outside on the button, and the sound can be switched off right there', async ({ page }, info) => {
+  // LaRa が玄関まで歩いて外へ出るのを待つ（3D が重い機械では、それだけで 50 秒ほどかかる）
+  test.setTimeout(120_000)
   const db = await stubClub(page)
   await stubWeather(page)
   // 「LaRa のお店」を直接開いても出る（ログインしていれば）
@@ -906,6 +914,7 @@ test('club world: on a meteor-shower night the member looks up at the sky too �
   }, guestOfDay('2026-12-13').id)
   await stubClub(page, { days: [], freshSeasons: true })
   await stubWeather(page)
+  await watchSays(page)
   await page.goto(CLUB)
   await page.getByTestId('club-world-link').click()
   await page.waitForFunction(() => (window as unknown as { __lara?: L }).__lara?.debugState().figure, null, { timeout: 20_000 })
@@ -917,10 +926,12 @@ test('club world: on a meteor-shower night the member looks up at the sky too �
   // 見ている間は、ほかのボタンをしまう。会員証へ戻るボタンは残る
   await expect(page.getByRole('button', { name: '釣りをする' })).toHaveCount(0)
   await expect(page.getByRole('link', { name: '会員証にもどる' })).toBeVisible()
-  await expect(page.getByTestId('sky-gain')).toHaveText('アルバムに「流星群」のスタンプ。貝がら +10', { timeout: 10_000 })
+  // もらったものはパネルの中に少しの間だけ出る（重い機械では見のがすので、出たことを覚えておいて確かめる）
+  await expect.poll(async () => (await page.evaluate(() => JSON.parse(localStorage.getItem('lara.club.events:1001') ?? '{}') as { seen?: Record<string, string> })).seen?.shower, { timeout: 15_000 }).toBe('2026-12-13')
+  await expectSaid(page, 'アルバムに「流星群」のスタンプ。貝がら +10')
   await page.evaluate(() => (window as unknown as { __lara: L }).__lara.debugMeteor())
   await page.getByTestId('sky-wish').click()
-  await expect(page.getByTestId('sky-gain')).toHaveText('アルバムに「流れ星」のスタンプ。貝がら +13')
+  await expectSaid(page, 'アルバムに「流れ星」のスタンプ。貝がら +13')
   await page.waitForTimeout(1200)
   await page.screenshot({ path: `screenshots/${info.project.name}-club-sky.png` })
   await panel.getByRole('button', { name: 'もどる' }).click()
