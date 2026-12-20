@@ -6,6 +6,7 @@ import { clubGarden } from '../src/features/home/garden'
 import { CLUB_TERRACE_AT } from '../src/features/home/terrace'
 import { TERRACE_LOOK } from '../src/features/home/shop3d/outside'
 import { dailyCatalog } from '../src/features/home/shells'
+import { GUEST_THANKS, guestOfDay } from '../src/features/home/guests'
 
 // LaRa Club（お客さん用アプリ・/github.io/club/）のスモーク。
 // 前提: `npm run build && npm run build:club` を、VITE_SUPABASE_URL=https://lara-smoke.supabase.co と VITE_LINE_CHANNEL_ID=1234567890 を付けて済ませてある。
@@ -62,7 +63,12 @@ interface ClubDb {
   token: string
 }
 
-async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[]; name?: string; freshGarden?: boolean; freshFinds?: boolean; freshTerrace?: boolean; freshLook?: boolean; freshFish?: boolean; freshShells?: boolean } = {}): Promise<ClubDb> {
+/** 前後 1 日の「その日の島のお客さん」（テストが日付をまたいでも合うように） */
+function guestDays(): Record<string, string> {
+  return Object.fromEntries([-1, 0, 1].map((n) => { const d = new Date(); d.setDate(d.getDate() + n); const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; return [day, guestOfDay(day).id] }))
+}
+
+async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[]; name?: string; freshGarden?: boolean; freshFinds?: boolean; freshTerrace?: boolean; freshLook?: boolean; freshFish?: boolean; freshShells?: boolean; freshGuest?: boolean } = {}): Promise<ClubDb> {
   const s = session()
   const now = new Date().toISOString()
   const db: ClubDb = {
@@ -80,6 +86,13 @@ async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[];
   if (!opts.freshFish) await page.addInitScript(() => localStorage.setItem('lara.club.fishHint', '1'))
   // 貝がらのカタログのことも、もう知っていることにしておく（貝がらがたまると、LaRa が 1 回教えてくれる）。そのテスト（freshShells）では、まだ知らないところから
   if (!opts.freshShells) await page.addInitScript(() => localStorage.setItem('lara.club.shellHint', '1'))
+  // 島のお客さんとは、今日はもう話したことにしておく（話していないと「!」の吹き出しが芝生の上に出て、LaRa が 1 回教えてくれる）。そのテスト（freshGuest）では、まだ話していないところから
+  if (!opts.freshGuest) await page.addInitScript((guest: Record<string, string>) => {
+    if (localStorage.getItem('lara.club.guests:1001')) return
+    const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    localStorage.setItem('lara.club.guestHint', day)
+    localStorage.setItem('lara.club.guests:1001', JSON.stringify({ hearts: {}, met: { [guest[day]]: day }, gifts: {}, today: { day, guest: guest[day], ask: { kind: 'chat' }, heard: true, done: true } }))
+  }, guestDays())
   // 浜辺に落ちているものは、今日はもう拾ったことにしておく（地面や家具のタップの邪魔をしないように）。そのテスト（freshFinds）では、まだ拾っていないところから
   if (!opts.freshFinds) await page.addInitScript(() => {
     if (localStorage.getItem('lara.club.finds:1001')) return
@@ -680,6 +693,50 @@ test('club world: shells are kept per member — the catalog sells in customer w
   expect((await book()).owned[item.id]).toBe(day)
   expect(await page.evaluate(() => localStorage.getItem('lara.shells'))).toBeNull()
   // お店の中身は読みに行かない
+  expect(db.strays).toEqual([])
+})
+
+test('club world: the island guest is there for members too — its wish is kept per member on this phone, and granting it pays shells into the member\'s own purse', async ({ page }, info) => {
+  test.setTimeout(240_000)
+  type L = { debugState(): { guest: { id: string; visible: boolean } | null }; debugGoto(a: string | null): void }
+  const db = await stubClub(page, { days: [jstDay(3)], freshGuest: true })
+  await stubWeather(page)
+  // 今日はじめて会うお客さんで、お願いは「おしゃべり」（話しかければ、すぐかなう）。まだ話しかけていない。貝がらは 12 こ
+  await page.addInitScript((guest: Record<string, string>) => {
+    if (sessionStorage.getItem('club.smoke.guest')) return
+    sessionStorage.setItem('club.smoke.guest', '1')
+    const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    localStorage.setItem('lara.club.guests:1001', JSON.stringify({ hearts: {}, met: { [guest[day]]: day }, gifts: {}, today: { day, guest: guest[day], ask: { kind: 'chat' }, heard: false, done: false } }))
+    localStorage.setItem('lara.club.shells:1001', JSON.stringify({ n: 12, owned: {}, off: [], float: null, day: null, find: false, visit: false, bait: false, seen: true }))
+    localStorage.setItem('lara.club.guestHint', day)
+  }, guestDays())
+  await page.goto(CLUB)
+  await page.getByTestId('club-world-link').click()
+  await worldReady(page)
+  await page.evaluate(() => (window as unknown as { __lara: L }).__lara.debugGoto('counter'))
+  await page.waitForFunction(() => (window as unknown as { __lara: L }).__lara.debugState().guest?.visible, null, { timeout: 20_000 })
+  const today = await page.evaluate(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` })
+  const g = guestOfDay(today)
+  const pill = page.getByTestId('guest-talk'), sheet = page.getByTestId('guest-sheet')
+  await expect(pill).toHaveAttribute('data-guest', g.id, { timeout: 20_000 })
+  await expect(pill).toHaveAttribute('data-mark', 'new')
+  expect((await pill.boundingBox())!.height, 'the button is big enough to press').toBeGreaterThanOrEqual(44)
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-guest.png` })
+  await pill.click()
+  await expect(sheet).toBeVisible()
+  await expect(page.getByTestId('guest-says')).toContainText(g.say.first)
+  await expect(page.getByTestId('guest-ask')).toHaveAttribute('data-kind', 'chat')
+  await page.getByTestId('guest-ask').getByRole('button', { name: 'おしゃべりする' }).click()
+  await expect(page.getByTestId('guest-thanks')).toContainText(`お礼に、貝がらを ${GUEST_THANKS} こ もらったよ`)
+  await expect(page.getByTestId('shell-chip')).toHaveAttribute('data-shells', String(12 + GUEST_THANKS))
+  await page.getByTestId('guest-thanks').getByRole('button', { name: 'またね' }).click()
+  await expect(sheet).toHaveCount(0, { timeout: 20_000 })
+  // 会員ごとにこの端末に覚える。お店側のアプリの記録にはさわらない
+  const book = await page.evaluate(() => JSON.parse(localStorage.getItem('lara.club.guests:1001') ?? '{}') as { hearts: Record<string, number>; today: { done: boolean } })
+  expect(book).toMatchObject({ hearts: { [g.id]: 1 }, today: { done: true } })
+  expect(await page.evaluate(() => (JSON.parse(localStorage.getItem('lara.club.shells:1001')!) as { n: number }).n)).toBe(12 + GUEST_THANKS)
+  expect(await page.evaluate(() => [localStorage.getItem('lara.guests'), localStorage.getItem('lara.shells')])).toEqual([null, null])
+  await expect(pill).toHaveCount(0)
   expect(db.strays).toEqual([])
 })
 

@@ -91,6 +91,13 @@ export const DECOR_AT = {
 } as const satisfies Record<string, readonly [number, number]>
 /** デッキチェアの大きさ（幅・奥行き）と、寝ころぶ高さ */
 export const DECKCHAIR = { w: 0.62, d: 1.2, seat: 0.3 }
+/**
+ * 島のお客さん（features/home/guests.ts）が立つ場所の候補（お店の前の草地。x, z）。スマホの縦長では飛び石の右、パソコンの横長では花壇の左が
+ * 見えているので、両方に用意して、画面に見えていてボタンの下にならない候補の最初のものを使う（useGuest）。LaRa は、ここをいつもよけて歩く
+ */
+export const GUEST_SPOTS: [number, number][] = [[3.95, 7.45], [-2.75, 7.3], [-4.6, 6.9]]
+/** LaRa があいさつに行くときに立つ場所（お客さんの手前の、島の真ん中寄り） */
+export function guestStand(at: [number, number]): [number, number] { return [at[0] + (at[0] < 0 ? 1 : -1), at[1] + 0.45] }
 /** 桟橋の上で歩ける範囲（ふちから落ちないよう、体の太さぶん内側） */
 const PIER_WALK = { x0: PIER.x0 + 0.24, x1: PIER.x1 - 0.24, z1: PIER.z1 - 0.28 }
 
@@ -120,6 +127,8 @@ export const OBSTACLES: Obstacle[] = [
   { kind: 'circle', x: DECOR_AT.castle[0], z: DECOR_AT.castle[1], r: 0.34 },
   { kind: 'rect', x0: DECOR_AT.deckchair[0] - DECKCHAIR.w / 2, x1: DECOR_AT.deckchair[0] + DECKCHAIR.w / 2, z0: DECOR_AT.deckchair[1] - DECKCHAIR.d / 2, z1: DECOR_AT.deckchair[1] + DECKCHAIR.d / 2 },
   { kind: 'circle', x: DECOR_AT.campfire[0], z: DECOR_AT.campfire[1], r: 0.3 },
+  // 島のお客さんが立つ場所（来ていない日も、よけて歩く）
+  ...GUEST_SPOTS.map(([x, z]) => ({ kind: 'circle' as const, x, z, r: 0.45 })),
 ]
 /** LaRa の体の太さ（障害物からこれだけ離れて歩く） */
 const BODY = 0.3

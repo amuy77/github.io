@@ -29,6 +29,8 @@ export interface ShopItem {
   /** 買ったときの LaRa のひとこと（吹き出し 1 つ。22 文字まで） */
   line: string
   note: string
+  /** 島のお客さんからのお礼の品（guests.ts の id）。カタログには並ばず、買えない */
+  gift?: string
 }
 
 export const ITEMS: readonly ShopItem[] = [
@@ -74,6 +76,10 @@ export const ITEMS: readonly ShopItem[] = [
   { id: 'rug-wave', name: '波のラグ', kind: 'rug', price: 20, where: 'ラグ', line: '波のラグを、しいたよ', note: '青い波がぐるりと回る、まるいラグ。' },
   { id: 'rug-hyuganatsu', name: '日向夏のラグ', kind: 'rug', price: 25, where: 'ラグ', line: '日向夏みたいな、まるいラグ', note: '輪切りの日向夏のかたち。' },
   { id: 'rug-moon', name: '三日月のラグ', kind: 'rug', price: 35, where: 'ラグ', line: 'LaRa のしるしのラグだよ', note: '紺色に、からし色の三日月。' },
+  // ---------- 島のお客さんからのお礼（なかよくなると、もらえる。カタログには並ばない） ----------
+  { id: 'turtle-stool', name: 'ウミガメのいす', kind: 'furn', price: 0, where: 'お店の中', line: 'ナギさんのいす。大事にするね', note: 'ナギがくれた、甲羅のかたちの小さないす。', gift: 'nagi' },
+  { id: 'imo-basket', name: 'おいものかご', kind: 'furn', price: 0, where: 'お店の中', line: 'おいも、いいにおいがする', note: 'コウがくれた、海で洗ったおいものかご。', gift: 'kou' },
+  { id: 'cape-art', name: '岬の夕やけの絵', kind: 'art', price: 0, where: 'かべ', line: 'ミサキちゃんの好きな夕やけ', note: 'ミサキがくれた、都井岬の夕やけと馬の絵。', gift: 'misaki' },
 ] as const
 
 export const itemById = (id: string): ShopItem | undefined => ITEMS.find((i) => i.id === id)
@@ -172,11 +178,17 @@ export const shortBy = (b: ShellBook, price: number) => Math.max(0, price - b.n)
 /** 買う。もう持っている・貝がらが足りないときは null。飾りはすぐ置かれ、うきはすぐ使う（お店の中のものを置くのは room.ts） */
 export function buy(b: ShellBook, id: string, day: string): ShellBook | null {
   const item = itemById(id)
-  if (!item || b.owned[id] || b.n < item.price) return null
+  if (!item || item.gift || b.owned[id] || b.n < item.price) return null
   return { ...b, n: b.n - item.price, owned: { ...b.owned, [id]: day }, off: b.off.filter((x) => x !== id), float: item.kind === 'float' ? id : b.float }
 }
 /** 今日は、えさのおかわりができるか */
 export const baitOpen = (b: ShellBook, day: string) => !onDay(b, day).bait
+/** お礼の品をもらう（島のお客さんから。買えないもの）。もう持っていれば、そのまま */
+export function receive(b: ShellBook, id: string, day: string): ShellBook {
+  const item = itemById(id)
+  if (!item?.gift || b.owned[id]) return b
+  return { ...b, owned: { ...b.owned, [id]: day }, off: b.off.filter((x) => x !== id) }
+}
 /** えさのおかわり（1 日 1 回）。今日はもうした・貝がらが足りないときは null */
 export function buyBait(b: ShellBook, day: string): ShellBook | null {
   const t = onDay(b, day)

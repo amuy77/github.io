@@ -34,6 +34,8 @@ export interface FishingOptions {
   busy: () => boolean
   /** まだ釣りをしたことがない人に: LaRa に「桟橋で釣りができるよ」と言ってもらう（はじめの 1 回だけ） */
   onHint: (scene: ShopScene) => void
+  /** 島のお客さんに「見せて」と頼まれている魚（その日は出やすい。useGuest の wish） */
+  wish?: () => string | null
 }
 /** はじめのひとことを言うまで待つ時間（あいさつ・花壇・浜辺・テラス・見まわす話が先） */
 const HINT_AFTER_MS = 24_000
@@ -134,7 +136,7 @@ export function useFishing(sceneRef: RefObject<ShopScene | null>, opts: FishingO
     if (!o.storeKey || !scene || (stageRef.current !== 'ready' && stageRef.current !== 'got')) return
     const b = readFishBook(o.storeKey)
     if (baitLeft(b, o.day, o.visited) <= 0) { setGot(null); setStage('ready'); return }
-    const fish = rollFish({ ...o.sea(), visited: o.visited }, b)
+    const fish = rollFish({ ...o.sea(), visited: o.visited }, b, Math.random, o.wish?.() ?? null)
     const plan = castPlan(fish, misses.current, Math.random, o.still)
     cur.current = fish
     clear()

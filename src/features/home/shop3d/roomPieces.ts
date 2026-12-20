@@ -243,6 +243,40 @@ export function buildRoomPieces(k: RoomKit): { pieces: Map<string, THREE.Group>;
   for (const [x, y, s] of [[0.2, 0.16, 1], [0.22, -0.14, 0.6]] as [number, number, number][]) { const m = new THREE.Mesh(new THREE.ExtrudeGeometry(star, { depth: 0.02, bevelEnabled: false }), neon); m.position.set(x, y, 0.018); m.scale.setScalar(s); ne.add(m) }
   cyl(ne, 0.006, 0.006, 0.5, P.ink, 0.3, -0.52, 0.01, { seg: 4 })
 
+  // ---------- 島のお客さんからのお礼 ----------
+  // ウミガメのいす（ナギから）: 甲羅のかたちの座面に、もようと、短い 4 本足と、小さな頭
+  const ts = piece('turtle-stool')
+  sph(ts, 0.3, 0xb8693d, 0, 0.3, 0, { seg: 16, sy: 0.42, sz: 1.1, rough: 0.7 })
+  sph(ts, 0.1, 0x96512c, 0, 0.42, 0, { seg: 8, sy: 0.3, sz: 1.2 })
+  for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2 + Math.PI / 6; sph(ts, 0.075, 0x96512c, Math.sin(a) * 0.17, 0.385, Math.cos(a) * 0.2, { seg: 7, sy: 0.3, ry: a }) }
+  cyl(ts, 0.3, 0.3, 0.05, 0xead3a0, 0, 0.27, 0, { seg: 18, sz: 1.1 })
+  for (const [x, z] of [[-0.18, 0.18], [0.18, 0.18], [-0.18, -0.18], [0.18, -0.18]]) cyl(ts, 0.05, 0.06, 0.26, 0xd9a24f, x, 0.13, z, { seg: 8 })
+  sph(ts, 0.08, 0xd9a24f, 0, 0.3, 0.36, { seg: 10, sz: 1.2 })
+  for (const sx of [-1, 1]) sph(ts, 0.014, P.ink, sx * 0.035, 0.33, 0.44, { seg: 5 })
+
+  // おいものかご（コウから）: 編んだかごに、赤むらさきのおいもが山もり
+  const ib = piece('imo-basket')
+  cyl(ib, 0.3, 0.24, 0.3, P.rattan, 0, 0.15, 0, { seg: 16, rough: 1 })
+  for (const y of [0.06, 0.15, 0.24]) noShadow(place(ib, new THREE.Mesh(new THREE.TorusGeometry(0.27 - (0.24 - y) * 0.2, 0.012, 4, 20), M(P.rattanD)), 0, y, 0, { rx: Math.PI / 2 }))
+  noShadow(place(ib, new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.025, 6, 22), M(P.rattanD)), 0, 0.3, 0, { rx: Math.PI / 2 }))
+  for (const [x, y, z, r] of [[-0.12, 0.33, 0.04, 0.4], [0.1, 0.34, -0.06, -0.5], [0.02, 0.38, 0.1, 1.2], [-0.04, 0.42, -0.05, 0.1], [0.14, 0.33, 0.12, 2.2]] as [number, number, number, number][]) {
+    sph(ib, 0.065, 0x9b3b5e, x, y, z, { seg: 10, sx: 0.85, sz: 2, ry: r })
+  }
+  const handle = place(ib, new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.02, 5, 18, Math.PI), M(P.rattanD)), 0, 0.3, 0, {})
+  handle.castShadow = false
+
+  // 岬の夕やけの絵（ミサキから）: 木の枠に、夕やけの空・海・緑の岬・草を食べる馬
+  const ca = piece('cape-art')
+  box(ca, 0.74, 0.54, 0.04, P.oakD, 0, 0, 0.02)
+  for (const [y, h, c] of [[0.17, 0.12, 0xf6c27a], [0.07, 0.1, 0xf29a6b], [-0.03, 0.1, 0xd9766b]] as [number, number, number][]) noShadow(box(ca, 0.66, h, 0.01, c, 0, y, 0.042))
+  noShadow(cyl(ca, 0.065, 0.065, 0.008, 0xffe2a0, -0.16, 0.02, 0.05, { seg: 14, rx: Math.PI / 2 }))
+  noShadow(box(ca, 0.66, 0.08, 0.011, 0x6a7fa8, 0, -0.12, 0.046))
+  const capeHill = new THREE.Shape()
+  capeHill.moveTo(-0.05, -0.23); capeHill.quadraticCurveTo(0.12, -0.02, 0.33, -0.04); capeHill.lineTo(0.33, -0.23); capeHill.closePath()
+  const hill = new THREE.Mesh(new THREE.ExtrudeGeometry(capeHill, { depth: 0.008, bevelEnabled: false }), M(0x5f8f5a)); hill.position.z = 0.05; hill.castShadow = false; ca.add(hill)
+  noShadow(box(ca, 0.1, 0.045, 0.006, 0x3f2b1f, 0.16, -0.06, 0.062)); noShadow(box(ca, 0.03, 0.06, 0.006, 0x3f2b1f, 0.22, -0.065, 0.062, { rz: -0.6 }))
+  for (const x of [0.125, 0.19]) noShadow(box(ca, 0.012, 0.05, 0.006, 0x3f2b1f, x, -0.095, 0.062))
+
   // 描く回数を減らすため、同じ色の部品をまとめる（動かすところ・光り方を変えるところは別のまま）
   const live: RoomLive = { disc, fish, fire, scope, hour, minute, neon, shade, pool, tank }
   const keep = new Set<THREE.Object3D>([disc, ...fish, scope, hour, minute, glass, moon, shadeMesh, pool])

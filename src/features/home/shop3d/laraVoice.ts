@@ -5,6 +5,7 @@ import { dayPartOfHour } from '@/lib/dates'
 import type { Weather } from '@/features/weather/jma'
 import type { GardenLook, GardenNews } from '@/features/home/garden'
 import type { TerraceItem } from '@/features/home/terrace'
+import type { GuestId } from '@/features/home/guests'
 
 /**
  * LaRa のしゃべる言葉を選ぶ。セリフそのものは voiceLines.ts（場面ごとの key → 吹き出しの並びの一覧）。
@@ -258,6 +259,14 @@ export function shellHintLine(): Say {
 /** はじめて家具を買った人に: 「模様替え」で場所を変えられることを教える（はじめの 1 回だけ） */
 export function roomHintLine(): Say {
   return pickFrom(lines('room.hint')) ?? ['「模様替え」で、場所を変えられるよ']
+}
+/** 島のお客さん（features/home/guests.ts）が来ているのに、まだ話しかけていないとき（1 日 1 回。お店側もお客さん側も同じ） */
+export function visitorHintLine(id: GuestId): Say {
+  return pickFrom(lines(`visitor.hint.${id}`)) ?? ['外に、お客さんが来てるよ']
+}
+/** 島のお客さんのお願いをかなえたあと（シートを閉じたとき） */
+export function visitorThanksLine(id: GuestId): Say {
+  return pickFrom(lines(`visitor.thanks.${id}`)) ?? ['よろこんでたね']
 }
 /** テラスに家具が届いているのに、テラスが画面に見えていないとき（1 日 1 回。お店側もお客さん側も同じ） */
 export function terraceHintLine(): Say {

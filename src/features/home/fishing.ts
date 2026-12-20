@@ -106,10 +106,12 @@ export function fishWeight(f: Fish, caught: boolean): number {
   return BASE_WEIGHT[f.rarity] * (1 + 0.6 * conds) * (caught ? 1 : 1.5) * (f.kind === 'other' ? 0.35 : 1)
 }
 
-/** 次にかかる魚を選ぶ（rand は 0〜1 の乱数） */
-export function rollFish(ctx: FishCtx, book: FishBook, rand: () => number = Math.random): Fish {
+/** 島のお客さん（guests.ts）に「見せて」と頼まれている魚は、その日は出やすい */
+export const WISH_BOOST = 4
+/** 次にかかる魚を選ぶ（rand は 0〜1 の乱数。wish: 島のお客さんに頼まれている魚） */
+export function rollFish(ctx: FishCtx, book: FishBook, rand: () => number = Math.random, wish: string | null = null): Fish {
   const pool = fishAvailable(ctx)
-  const weights = pool.map((f) => fishWeight(f, !!book.caught[f.id]))
+  const weights = pool.map((f) => fishWeight(f, !!book.caught[f.id]) * (f.id === wish ? WISH_BOOST : 1))
   let r = rand() * weights.reduce((a, b) => a + b, 0)
   for (let i = 0; i < pool.length; i++) { r -= weights[i]; if (r <= 0) return pool[i] }
   return pool[pool.length - 1]
