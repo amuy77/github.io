@@ -3,22 +3,28 @@
  * - **貝がら**は、ゲームの中だけのお金。釣り（catchShells）・浜辺のたからもの（FIND_SHELLS）・
  *   来た日のおまけ（VISIT_SHELLS。LaRa Club ではお店でスタンプを押した日、お店側では今日の記録をつけた日）でたまる。
  *   本物のお金では買えない・減るのは自分で使ったときだけ・期限は無い
- * - **カタログ**は毎日 4 つ（dailyCatalog）。日付だけで決まるので、だれが見ても同じ。4 日あれば、ぜんぶの品がいちどは並ぶ
- * - 買ったもの（owned）は無くならない。飾り（decor）は島の決まった場所に置かれて、しまうこともできる。うき（float）は釣りのうきが替わる
+ * - **カタログ**は毎日、島とつりのもの 4 つ（dailyCatalog）と、お店の中のもの 4 つ（dailyRoomCatalog）。日付だけで決まるので、だれが見ても同じ。
+ *   島とつりは 4 日、お店の中は 6 日あれば、ぜんぶの品がいちどは並ぶ
+ * - 買ったもの（owned）は無くならない。飾り（decor）は島の決まった場所に置かれて、しまうこともできる。うき（float）は釣りのうきが替わる。
+ *   お店の中のもの（家具 furn・かべ飾り art・かべ紙 wall・ゆか floor・ラグ rug）は、模様替え（room.ts）で自分で置く
  * - えさのおかわり（BAIT_PACK）は 1 日 1 回
  * この端末に覚える（サーバーには送らない）。絵は ShopArt.tsx、3D は shop3d/shopScene.ts（setDecor / setFloat）、画面は ShellsUI.tsx
  */
 import { isBig, type Fish, type FishRarity } from './fishing'
 
-/** decor: 島に置く飾り / float: 釣りのうき */
-export type ItemKind = 'decor' | 'float'
+/** decor: 島に置く飾り / float: 釣りのうき / お店の中（模様替え）: furn 家具・art かべ飾り・wall かべ紙・floor ゆか・rug ラグ */
+export type ItemKind = 'decor' | 'float' | RoomKind
+export type RoomKind = 'furn' | 'art' | 'wall' | 'floor' | 'rug'
+const ROOM_KINDS: readonly ItemKind[] = ['furn', 'art', 'wall', 'floor', 'rug']
+/** お店の中に置くもの（模様替えで使うもの）か */
+export const isRoomKind = (k: ItemKind): k is RoomKind => ROOM_KINDS.includes(k)
 export interface ShopItem {
   id: string
   name: string
   kind: ItemKind
   /** 貝がらの数 */
   price: number
-  /** 置かれる場所（「桟橋」「砂浜」「海」「つりのうき」） */
+  /** 置かれる場所（「桟橋」「砂浜」「海」「つりのうき」「お店の中」「かべ」「かべ紙」「ゆか」「ラグ」） */
   where: string
   /** 買ったときの LaRa のひとこと（吹き出し 1 つ。22 文字まで） */
   line: string
@@ -41,6 +47,33 @@ export const ITEMS: readonly ShopItem[] = [
   { id: 'lights', name: '桟橋のあかり', kind: 'decor', price: 60, where: '桟橋', line: '夜の桟橋が、明るくなるよ', note: '夕方になると、ぽつぽつ灯る。' },
   { id: 'boat', name: '小さなボート', kind: 'decor', price: 80, where: '海', line: 'ボートだ！どこへ行こう', note: '桟橋のそばに、つないである。' },
   { id: 'lighthouse', name: '小さな灯台', kind: 'decor', price: 150, where: '海', line: '灯台だ！夜が楽しみだね', note: '夜になると、海をゆっくり照らす。' },
+  // ---------- お店の中: 家具（模様替えで、好きな場所に置く） ----------
+  { id: 'sidetable', name: '花のサイドテーブル', kind: 'furn', price: 15, where: 'お店の中', line: '花をかざったよ。いいでしょ', note: '小さな丸いテーブルに、ハイビスカスの花びん。' },
+  { id: 'plant', name: 'ゴムの木', kind: 'furn', price: 20, where: 'お店の中', line: '水やりは、まかせてね', note: 'つやつやの葉っぱの鉢植え。LaRa が、ときどき水をやる。' },
+  { id: 'cushion', name: 'ビーズクッション', kind: 'furn', price: 25, where: 'お店の中', line: 'ふかふか！ここで本を読もう', note: '体がすっぽり沈む、大きなクッション。LaRa が、本を読みにくる。' },
+  { id: 'lamp', name: 'フロアランプ', kind: 'furn', price: 30, where: 'お店の中', line: '暗くなったら、つけるね', note: 'ラタンのかさのランプ。夕方から、ぽっと灯る。' },
+  { id: 'plush', name: 'くじらのぬいぐるみ', kind: 'furn', price: 35, where: 'お店の中', line: 'くじらさん、よろしくね', note: '大きなくじらのぬいぐるみ。LaRa が、ときどき話しかける。' },
+  { id: 'record', name: 'レコードプレーヤー', kind: 'furn', price: 50, where: 'お店の中', line: 'この曲、すき。おどっちゃう', note: 'レコードが、くるくる回る。LaRa が、つい踊りだす。' },
+  { id: 'aquarium', name: '水槽', kind: 'furn', price: 70, where: 'お店の中', line: '小さな海が、お店に来たよ', note: '小さな魚が泳ぐ水槽。LaRa が、じっと眺めにくる。' },
+  { id: 'stove', name: 'まきストーブ', kind: 'furn', price: 80, where: 'お店の中', line: 'さむい日は、あったまろう', note: '夕方から夜と、寒い季節に火が入る。LaRa も、あたりにくる。' },
+  { id: 'telescope', name: '望遠鏡', kind: 'furn', price: 100, where: 'お店の中', line: '夜になったら、星を見よう', note: '暗くなると、LaRa が星をのぞきにくる。' },
+  // ---------- お店の中: かべ飾り ----------
+  { id: 'art-sea', name: '海の絵', kind: 'art', price: 20, where: 'かべ', line: '海の絵、いい色でしょ', note: '青い海と白い雲を描いた、小さな絵。' },
+  { id: 'wreath', name: '貝がらのリース', kind: 'art', price: 25, where: 'かべ', line: '貝がらで、リースを作ったよ', note: '浜辺の貝がらを、まるくつないだリース。' },
+  { id: 'clock', name: 'かべ時計', kind: 'art', price: 30, where: 'かべ', line: 'これで、時間がわかるね', note: '本当の時刻で動く、木の時計。' },
+  { id: 'gyotaku', name: '魚拓', kind: 'art', price: 40, where: 'かべ', line: '大物の魚拓だよ。えっへん', note: '釣りの思い出。墨でうつした、大きな魚。' },
+  { id: 'neon', name: '三日月のネオン', kind: 'art', price: 60, where: 'かべ', line: '夜に光るよ。たのしみ', note: 'LaRa のしるしの三日月。暗くなると、やさしく光る。' },
+  // ---------- お店の中: かべ紙・ゆか・ラグ（替えると、すぐ変わる。いつものにも戻せる） ----------
+  { id: 'wall-mint', name: 'ミントのかべ', kind: 'wall', price: 30, where: 'かべ紙', line: 'ミント色、さわやかだね', note: 'かべの板を、ミント色にぬる。' },
+  { id: 'wall-sunset', name: '夕やけのかべ', kind: 'wall', price: 40, where: 'かべ紙', line: '夕やけの色に、ぬったよ', note: '下から上へ、夕やけの色がうつろう。' },
+  { id: 'wall-wave', name: '波もようのかべ', kind: 'wall', price: 40, where: 'かべ紙', line: '波のもよう、海みたいだね', note: '白いかべに、青い波のもよう。' },
+  { id: 'wall-star', name: '星空のかべ', kind: 'wall', price: 60, where: 'かべ紙', line: 'お店の中に、星空だよ', note: '紺色のかべに、星と三日月。' },
+  { id: 'floor-white', name: '白い板のゆか', kind: 'floor', price: 30, where: 'ゆか', line: '白いゆか、明るくなったね', note: '白くぬった板のゆか。お店が明るくなる。' },
+  { id: 'floor-check', name: '市松タイルのゆか', kind: 'floor', price: 40, where: 'ゆか', line: 'タイルのゆか、カフェっぽい', note: 'ミントと白の、市松もようのタイル。' },
+  { id: 'floor-herring', name: 'ヘリンボーンのゆか', kind: 'floor', price: 45, where: 'ゆか', line: 'この並べ方、おしゃれでしょ', note: '木を、ななめに組んで並べたゆか。' },
+  { id: 'rug-wave', name: '波のラグ', kind: 'rug', price: 20, where: 'ラグ', line: '波のラグを、しいたよ', note: '青い波がぐるりと回る、まるいラグ。' },
+  { id: 'rug-hyuganatsu', name: '日向夏のラグ', kind: 'rug', price: 25, where: 'ラグ', line: '日向夏みたいな、まるいラグ', note: '輪切りの日向夏のかたち。' },
+  { id: 'rug-moon', name: '三日月のラグ', kind: 'rug', price: 35, where: 'ラグ', line: 'LaRa のしるしのラグだよ', note: '紺色に、からし色の三日月。' },
 ] as const
 
 export const itemById = (id: string): ShopItem | undefined => ITEMS.find((i) => i.id === id)
@@ -67,11 +100,19 @@ export function catchShells(f: Fish, size: number | null, isNew: boolean): numbe
 export const CATALOG_ORDER = ['ring', 'float-hyuganatsu', 'deckchair', 'lights', 'castle', 'float-duck', 'flag', 'boat', 'buoy', 'float-star', 'campfire', 'lighthouse', 'float-moon'] as const
 export const CATALOG_SIZE = 4
 const dayNo = (date: string) => { const [y, m, d] = date.split('-').map(Number); return Math.floor(Date.UTC(y, (m || 1) - 1, d || 1) / 86_400_000) }
-/** その日のカタログ（4 つ）。日付だけで決まる。並ぶ順を 4 つずつ進むので、4 日あればぜんぶの品がいちどは並ぶ */
-export function dailyCatalog(date: string): ShopItem[] {
-  const n = CATALOG_ORDER.length, start = (((dayNo(date) * CATALOG_SIZE) % n) + n) % n
-  return Array.from({ length: CATALOG_SIZE }, (_, k) => itemById(CATALOG_ORDER[(start + k) % n])!)
+/** お店の中のものが並ぶ順（家具・かべ飾り・かべ紙・ゆか・ラグ、安いものと高いものが、毎日まざるように。4 つずつ 6 日でひとまわり） */
+export const ROOM_ORDER = [
+  'sidetable', 'wall-mint', 'art-sea', 'rug-wave', 'cushion', 'floor-white', 'wreath', 'lamp', 'plant', 'wall-sunset', 'clock', 'record',
+  'plush', 'floor-check', 'rug-hyuganatsu', 'aquarium', 'wall-wave', 'gyotaku', 'stove', 'floor-herring', 'rug-moon', 'neon', 'wall-star', 'telescope',
+] as const
+const daily = (order: readonly string[], date: string): ShopItem[] => {
+  const n = order.length, start = (((dayNo(date) * CATALOG_SIZE) % n) + n) % n
+  return Array.from({ length: CATALOG_SIZE }, (_, k) => itemById(order[(start + k) % n])!)
 }
+/** その日のカタログ（島とつりのもの 4 つ）。日付だけで決まる。並ぶ順を 4 つずつ進むので、4 日あればぜんぶの品がいちどは並ぶ */
+export const dailyCatalog = (date: string): ShopItem[] => daily(CATALOG_ORDER, date)
+/** その日のカタログ（お店の中のもの 4 つ）。6 日あれば、ぜんぶの品がいちどは並ぶ */
+export const dailyRoomCatalog = (date: string): ShopItem[] => daily(ROOM_ORDER, date)
 
 // ---------- 持ちもの（端末に覚える） ----------
 export interface ShellBook {
@@ -128,7 +169,7 @@ export function gainVisit(b: ShellBook, day: string): ShellBook | null {
 }
 /** あといくつ足りないか（足りていれば 0） */
 export const shortBy = (b: ShellBook, price: number) => Math.max(0, price - b.n)
-/** 買う。もう持っている・貝がらが足りないときは null。飾りはすぐ置かれ、うきはすぐ使う */
+/** 買う。もう持っている・貝がらが足りないときは null。飾りはすぐ置かれ、うきはすぐ使う（お店の中のものを置くのは room.ts） */
 export function buy(b: ShellBook, id: string, day: string): ShellBook | null {
   const item = itemById(id)
   if (!item || b.owned[id] || b.n < item.price) return null

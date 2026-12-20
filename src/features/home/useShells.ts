@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import type { ShopScene } from './shop3d/shopScene'
 import { addBait, readFishBook, writeFishBook } from './fishing'
-import { BAIT_PACK, ITEMS, baitOpen, buy, buyBait, dailyCatalog, decorShown, floatShown, gainVisit, readShells, setDecorOn, setFloat, writeShells, type ShellBook, type ShopItem } from './shells'
+import { BAIT_PACK, ITEMS, baitOpen, buy, buyBait, dailyCatalog, dailyRoomCatalog, decorShown, floatShown, gainVisit, readShells, setDecorOn, setFloat, writeShells, type ShellBook, type ShopItem } from './shells'
 
 export interface ShellsOptions {
   /** 貝がらと持ちものを覚えておく場所（お店側と LaRa Club の会員ごとで別）。まだ分からない間は null */
@@ -115,8 +115,10 @@ export function useShells(sceneRef: RefObject<ShopScene | null>, opts: ShellsOpt
     n: book.n,
     /** ふえたばかりの数（少しの間だけ） */
     plus,
-    /** 今日のカタログ（4 つ） */
+    /** 今日のカタログ（島とつりのもの 4 つ） */
     catalog: dailyCatalog(day),
+    /** 今日のカタログ（お店の中のもの 4 つ。模様替えで使う） */
+    roomCatalog: dailyRoomCatalog(day),
     /** 今日は、えさのおかわりができる */
     baitOpen: baitOpen(book, day),
     /** カタログを開いた（LaRa は、もう教えなくていい） */
@@ -125,7 +127,7 @@ export function useShells(sceneRef: RefObject<ShopScene | null>, opts: ShellsOpt
       try { localStorage.setItem(optsRef.current.hintKey, '1') } catch { /* noop */ }
       change((b) => (b.seen ? null : { ...b, seen: true }))
     }, [change]),
-    /** 買う（できたら true）。飾りはすぐ島に置かれ、うきはすぐ替わる */
+    /** 買う（できたら true）。飾りはすぐ島に置かれ、うきはすぐ替わる（お店の中のものを置くのは useRoom の bought） */
     buy: useCallback((item: ShopItem) => change((b) => buy(b, item.id, optsRef.current.day)), [change]),
     /** えさのおかわり（1 日 1 回。できたら true） */
     buyBait: useCallback(() => {

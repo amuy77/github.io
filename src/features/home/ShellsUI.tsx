@@ -3,11 +3,13 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { Button } from '@/components/ui/Button'
 import { Sheet } from '@/components/ui/Sheet'
 import { Toggle } from '@/components/ui/Toggle'
-import { IconShell } from '@/components/ui/icons'
+import { IconShell, IconSofa } from '@/components/ui/icons'
 import { cx } from '@/lib/cx'
 import { ItemArt } from './ShopArt'
-import { BAIT_PACK, ownedCount, ownedItems, shortBy, type ShopItem } from './shells'
+import { BAIT_PACK, isRoomKind, ownedCount, ownedItems, shortBy, type ShopItem } from './shells'
+import { slotOf } from './room'
 import type { Shells } from './useShells'
+import type { Room } from './useRoom'
 import { sound } from './sound'
 
 /** 貝がらの数え方（アイコン + 数） */
@@ -44,14 +46,38 @@ export function ShellChip({ shells, onOpen, large, className }: { shells: Shells
 const ART_BG = { background: 'linear-gradient(#fbf6ea, #f1e7d2)' }
 
 /**
- * カタログ: 今日の 4 つ・えさのおかわり・持ちもの（飾りを置く / しまう、うきを替える）。
- * guest: お客さん版（LaRa Club）。来た日のおまけの言い方が変わる。onBought: 買ったあと（LaRa にひとこと言ってもらう）
+ * カタログ: 今日の品（島とつり 4 つ・お店の中 4 つ）・えさのおかわり・持ちもの（飾りを置く / しまう、うきを替える、お店の中のものは模様替えへ）。
+ * guest: お客さん版（LaRa Club）。来た日のおまけの言い方が変わる。onBought: 買ったあと（LaRa にひとこと言ってもらう）。
+ * room: 模様替えの置き方（お店の中のものが、どこにあるか）。onRoomEdit: 「模様替えをする」を押した
  */
-export function CatalogSheet({ shells, open, onClose, guest, onBought }: { shells: Shells; open: boolean; onClose: () => void; guest: boolean; onBought: (item: ShopItem) => void }) {
+export function CatalogSheet({ shells, room, open, onClose, guest, onBought, onRoomEdit }: { shells: Shells; room: Room; open: boolean; onClose: () => void; guest: boolean; onBought: (item: ShopItem) => void; onRoomEdit: () => void }) {
   const [picked, setPicked] = useState<ShopItem | null>(null)
   const { book, n } = shells
   const mine = ownedItems(book), count = ownedCount(book)
-  const floats = mine.filter((i) => i.kind === 'float'), decor = mine.filter((i) => i.kind === 'decor')
+  const floats = mine.filter((i) => i.kind === 'float'), decor = mine.filter((i) => i.kind === 'decor'), inRoom = mine.filter((i) => isRoomKind(i.kind))
+  /** お店の中のものが、いまどうなっているか */
+  const roomState = (i: ShopItem) => {
+    if (i.kind === 'wall' || i.kind === 'floor' || i.kind === 'rug') return room.room[i.kind] === i.id ? 'つかっているよ' : 'しまってあるよ'
+    const at = slotOf(room.room, i.id)
+    return at ? `${at.name}にあるよ` : 'しまってあるよ'
+  }
+  const shelf = (items: ShopItem[], testid: string) => (
+    <ul className="mt-2 grid grid-cols-2 gap-2" data-testid={testid}>
+      {items.map((i) => {
+        const own = !!book.owned[i.id]
+        return (
+          <li key={i.id}>
+            <button type="button" onClick={() => { sound.play({ kind: 'click' }); setPicked(i) }} data-item={i.id} data-owned={own ? '' : undefined}
+              className="flex h-full min-h-11 w-full flex-col items-center rounded-card border border-line bg-paper px-2 pb-2.5 pt-2 text-center">
+              <span className="block w-full rounded-card" style={ART_BG}><ItemArt id={i.id} className="mx-auto block h-auto w-[78%]" /></span>
+              <span className="mt-1.5 text-[16px] font-bold leading-tight">{i.name}</span>
+              <span className="mt-0.5 text-[14px] text-muted">{own ? 'もっているよ' : <Price n={i.price} className="text-espresso" />}</span>
+            </button>
+          </li>
+        )
+      })}
+    </ul>
+  )
   const short = picked ? shortBy(book, picked.price) : 0
   const baitShort = shortBy(book, BAIT_PACK.price)
   return (
@@ -63,22 +89,11 @@ export function CatalogSheet({ shells, open, onClose, guest, onBought }: { shell
 
           <section className="mt-5">
             <h3 className="font-display text-[16px] font-bold">今日のカタログ</h3>
-            <p className="text-[14px] text-muted">毎日、4 つずつ入れかわるよ。</p>
-            <ul className="mt-2 grid grid-cols-2 gap-2">
-              {shells.catalog.map((i) => {
-                const own = !!book.owned[i.id]
-                return (
-                  <li key={i.id}>
-                    <button type="button" onClick={() => { sound.play({ kind: 'click' }); setPicked(i) }} data-item={i.id} data-owned={own ? '' : undefined}
-                      className="flex h-full min-h-11 w-full flex-col items-center rounded-card border border-line bg-paper px-2 pb-2.5 pt-2 text-center">
-                      <span className="block w-full rounded-card" style={ART_BG}><ItemArt id={i.id} className="mx-auto block h-auto w-[78%]" /></span>
-                      <span className="mt-1.5 text-[16px] font-bold leading-tight">{i.name}</span>
-                      <span className="mt-0.5 text-[14px] text-muted">{own ? 'もっているよ' : <Price n={i.price} className="text-espresso" />}</span>
-                    </button>
-                  </li>
-                )
-              })}
-            </ul>
+            <p className="text-[14px] text-muted">毎日、入れかわるよ。</p>
+            <h4 className="mt-3 text-[14px] font-bold text-muted">島とつりのもの</h4>
+            {shelf(shells.catalog, 'catalog-island')}
+            <h4 className="mt-4 text-[14px] font-bold text-muted">お店の中のもの（模様替え）</h4>
+            {shelf(shells.roomCatalog, 'catalog-room')}
           </section>
 
           <section className="mt-5">
@@ -108,6 +123,23 @@ export function CatalogSheet({ shells, open, onClose, guest, onBought }: { shell
                   </li>
                 ))}
               </ul>
+            )}
+            {inRoom.length > 0 && (
+              <div data-testid="catalog-room-mine">
+                <h4 className="mt-4 text-[14px] font-bold text-muted">お店の中のもの</h4>
+                <ul className="mt-1 flex flex-col gap-2">
+                  {inRoom.map((i) => (
+                    <li key={i.id} className="flex items-center gap-3 rounded-card border border-line bg-paper py-1.5 pl-2 pr-3" data-item={i.id}>
+                      <span className="block w-16 shrink-0 rounded-card" style={ART_BG}><ItemArt id={i.id} className="block h-auto w-full" /></span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[16px] font-bold leading-tight">{i.name}</span>
+                        <span className="block text-[14px] text-muted">{roomState(i)}</span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                <Button className="mt-2" variant="secondary" icon={<IconSofa size={18} />} onClick={() => { sound.play({ kind: 'click' }); onRoomEdit() }}>模様替えをする</Button>
+              </div>
             )}
             {floats.length > 0 && (
               <>
@@ -139,7 +171,7 @@ export function CatalogSheet({ shells, open, onClose, guest, onBought }: { shell
             <div className="mx-auto w-52 max-w-full rounded-card p-2" style={ART_BG}><ItemArt id={picked.id} className="block h-auto w-full" /></div>
             <p className="mt-3 text-[16px] leading-relaxed">{picked.note}</p>
             <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[16px]">
-              <dt className="text-muted">{picked.kind === 'float' ? '使うところ' : '置くところ'}</dt><dd className="font-bold">{picked.where}</dd>
+              <dt className="text-muted">{picked.kind === 'float' ? '使うところ' : picked.kind === 'wall' || picked.kind === 'floor' || picked.kind === 'rug' ? '替えるところ' : '置くところ'}</dt><dd className="font-bold">{picked.where}</dd>
               <dt className="text-muted">貝がら</dt><dd className="font-bold">{picked.price} こ</dd>
             </dl>
             <div className="mt-4">
@@ -149,8 +181,8 @@ export function CatalogSheet({ shells, open, onClose, guest, onBought }: { shell
                     <Button full size="lg" icon={<IconShell size={20} />} onClick={() => {
                       const item = picked
                       if (!shells.buy(item)) return
-                      // 飾りは、島に現れるときに音がする（3D の世界が鳴らす）。うきは、ここで
-                      if (item.kind === 'float') sound.play({ kind: 'emote', ch: '☆' })
+                      // 飾りと家具は、現れるときに音がする（3D の世界が鳴らす）。うきと、かべ紙・ゆか・ラグは、ここで
+                      if (item.kind !== 'decor' && item.kind !== 'furn' && item.kind !== 'art') sound.play({ kind: 'emote', ch: '☆' })
                       setPicked(null)
                       onBought(item)
                     }}>{picked.price} こで、これにする</Button>

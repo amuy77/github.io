@@ -255,6 +255,10 @@ export function fishHintLine(): Say {
 export function shellHintLine(): Say {
   return pickFrom(lines('shell.hint')) ?? ['左上の貝がらを押すと、カタログだよ']
 }
+/** はじめて家具を買った人に: 「模様替え」で場所を変えられることを教える（はじめの 1 回だけ） */
+export function roomHintLine(): Say {
+  return pickFrom(lines('room.hint')) ?? ['「模様替え」で、場所を変えられるよ']
+}
 /** テラスに家具が届いているのに、テラスが画面に見えていないとき（1 日 1 回。お店側もお客さん側も同じ） */
 export function terraceHintLine(): Say {
   return pickFrom(lines('terrace.hint')) ?? ['テラスに、何か届いたみたい']

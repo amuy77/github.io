@@ -314,8 +314,8 @@ test('club: leaving asks first, deletes the account on the server, and goes back
   const db = await stubClub(page, { days: [jstDay(1)] })
   await page.goto(`${CLUB}#/settings`)
   await page.evaluate(() => sessionStorage.setItem('club.smoke.out', '1'))
-  // この端末に覚えていた遊びの記録（つり図鑑・貝がらと持ちもの）
-  await page.evaluate(() => { localStorage.setItem('lara.club.fish:1001', '{"caught":{}}'); localStorage.setItem('lara.club.shells:1001', '{"n":40}') })
+  // この端末に覚えていた遊びの記録（つり図鑑・貝がらと持ちもの・模様替えの置き方）
+  await page.evaluate(() => { localStorage.setItem('lara.club.fish:1001', '{"caught":{}}'); localStorage.setItem('lara.club.shells:1001', '{"n":40}'); localStorage.setItem('lara.club.room:1001', '{"spots":{}}') })
   await page.getByRole('button', { name: '退会する' }).click()
   const ask = page.getByRole('alertdialog', { name: '退会しますか？' })
   await expect(ask).toContainText('元に戻せません')
@@ -331,7 +331,7 @@ test('club: leaving asks first, deletes the account on the server, and goes back
   expect(db.member).toBeNull()
   expect(await page.evaluate(() => localStorage.getItem('lara-club-auth'))).toBeNull()
   // 遊びの記録も、この端末から消える（次にこの端末で入る人に、前の人の持ちものを見せない）
-  expect(await page.evaluate(() => [localStorage.getItem('lara.club.fish:1001'), localStorage.getItem('lara.club.shells:1001')])).toEqual([null, null])
+  expect(await page.evaluate(() => [localStorage.getItem('lara.club.fish:1001'), localStorage.getItem('lara.club.shells:1001'), localStorage.getItem('lara.club.room:1001')])).toEqual([null, null, null])
   expect(db.strays).toEqual([])
 })
 
@@ -662,13 +662,13 @@ test('club world: shells are kept per member — the catalog sells in customer w
   await expect(page.getByTestId('catalog-shells')).toHaveText('貝がら 200 こ')
   const day = await page.evaluate(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` })
   const today4 = dailyCatalog(day)
-  expect(await catalog.locator('ul.grid button[data-item]').evaluateAll((els) => els.map((e) => e.getAttribute('data-item')))).toEqual(today4.map((i) => i.id))
+  expect(await page.getByTestId('catalog-island').locator('button[data-item]').evaluateAll((els) => els.map((e) => e.getAttribute('data-item')))).toEqual(today4.map((i) => i.id))
   await page.waitForTimeout(600)
   await page.screenshot({ path: `screenshots/${info.project.name}-club-shells-catalog.png` })
   const item = today4[0]
   await catalog.locator(`ul.grid button[data-item="${item.id}"]`).click()
   await page.getByTestId('catalog-item').getByRole('button', { name: `${item.price} こで、これにする` }).click()
-  await expect(catalog).toHaveCount(0)
+  await expect(catalog).toHaveCount(0, { timeout: 20_000 })   // 3D が重い機械では、飾りを出す間、閉じる動きがゆっくりになる
   await expect(page.getByText(item.kind === 'float' ? `${item.name}に替えたよ` : `${item.name}を、${item.where}に置いたよ`)).toBeVisible()
   await expect(chip).toHaveAttribute('data-shells', String(200 - item.price))
   if (item.kind === 'float') await expect.poll(async () => (await state()).float).toBe(item.id)
@@ -679,6 +679,67 @@ test('club world: shells are kept per member — the catalog sells in customer w
   // 会員ごとにこの端末に覚える。お店側のアプリの貝がら（同じ場所に置いてある別アプリの記録）にはさわらない
   expect((await book()).owned[item.id]).toBe(day)
   expect(await page.evaluate(() => localStorage.getItem('lara.shells'))).toBeNull()
+  // お店の中身は読みに行かない
+  expect(db.strays).toEqual([])
+})
+
+test('club world: 模様替え is kept per member — furniture bought with shells can be moved between the marked spots, and the buttons are big enough', async ({ page }, info) => {
+  test.setTimeout(240_000)
+  type Room = { rug: string | null; spots: Record<string, string>; seen: string[]; edit: boolean; skins: { rug: boolean } }
+  type L = { debugState(): { room: Room }; debugGoto(a: string | null): void }
+  const room = () => page.evaluate(() => (window as unknown as { __lara: L }).__lara.debugState().room)
+  const db = await stubClub(page, { days: [jstDay(3)] })
+  await stubWeather(page)
+  // ビーズクッションと三日月のラグは、前に貝がらで買ってある（クッションは「入口の左」に置いて、ラグは敷いてある）
+  await page.addInitScript(() => {
+    if (localStorage.getItem('lara.club.shells:1001')) return
+    localStorage.setItem('lara.club.shells:1001', JSON.stringify({ n: 5, owned: { cushion: '2027-01-05', 'rug-moon': '2027-01-06' }, off: [], float: null, day: null, find: false, visit: false, bait: false, seen: true }))
+    localStorage.setItem('lara.club.room:1001', JSON.stringify({ wall: null, floor: null, rug: 'rug-moon', spots: { cornerL: 'cushion' } }))
+  })
+  await page.goto(CLUB)
+  await page.getByTestId('club-world-link').click()
+  await worldReady(page)
+  await page.evaluate(() => (window as unknown as { __lara: L }).__lara.debugGoto('counter'))
+  await expect.poll(async () => (await room()).spots).toEqual({ cornerL: 'cushion' })
+  expect(await room()).toMatchObject({ rug: 'rug-moon', seen: ['cushion'], edit: false, skins: { rug: true } })
+
+  // 「模様替え」: お店の中のものを持っている人にだけ出る。押すところは 44px 以上
+  const editBtn = page.getByRole('button', { name: '模様替えをする' })
+  expect((await editBtn.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await editBtn.click()
+  const panel = page.getByTestId('room-panel')
+  await expect(panel).toBeVisible()
+  await expect(page.getByRole('button', { name: '釣りをする' })).toHaveCount(0)
+  await expect(page.getByTestId('room-slot')).toHaveCount(8)
+  const slot = (id: string) => page.locator(`[data-testid="room-slot"][data-slot="${id}"]`)
+  for (const id of ['nook', 'cornerL', 'front', 'frontR', 'mid', 'right', 'wallBack', 'wallLeft']) {
+    await expect(slot(id)).toBeVisible()
+    expect((await slot(id).boundingBox())!.width, id).toBeGreaterThanOrEqual(44)
+  }
+  await page.waitForTimeout(700)
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-room-edit.png` })
+  // クッションを「お店のまん中」へ動かす
+  await slot('mid').click()
+  const sheet = page.getByTestId('room-slot-sheet')
+  await expect(sheet.locator('button[data-item="cushion"]')).toContainText('いまは「入口の左」にあるよ')
+  await sheet.locator('button[data-item="cushion"]').click()
+  await expect.poll(async () => (await room()).spots).toEqual({ mid: 'cushion' })
+  // かべ飾りは、まだ持っていない: 押せないボタンは出さずに、どこで手に入るかを言う
+  await slot('wallBack').click()
+  await expect(sheet).toContainText('かべ飾りは、まだ持っていないよ。カタログの「お店の中」に並ぶから、のぞいてみてね。')
+  await expect(sheet.getByRole('radio')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(sheet).toHaveCount(0)
+  // ラグは、いつものに戻せる
+  await panel.getByRole('button', { name: 'ラグを替える' }).click()
+  await page.getByTestId('room-style-sheet').locator('button[data-style="plain"]').click()
+  await expect.poll(async () => (await room()).skins.rug).toBe(false)
+  await panel.getByRole('button', { name: 'おわる' }).click()
+  await expect(panel).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '釣りをする' })).toBeVisible()
+  // 会員ごとにこの端末に覚える。お店側のアプリの置き方（同じ場所に置いてある別アプリの記録）にはさわらない
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('lara.club.room:1001')!) as object)).toEqual({ wall: null, floor: null, rug: null, spots: { mid: 'cushion' } })
+  expect(await page.evaluate(() => localStorage.getItem('lara.room'))).toBeNull()
   // お店の中身は読みに行かない
   expect(db.strays).toEqual([])
 })

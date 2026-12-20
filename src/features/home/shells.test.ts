@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { FISH, type Fish } from './fishing'
-import { BAIT_PACK, CATALOG_ORDER, CATALOG_SIZE, FIND_SHELLS, ITEMS, NEW_BONUS, VISIT_SHELLS, baitOpen, buy, buyBait, catchShells, dailyCatalog, decorShown, earn, floatShown, gainFind, gainVisit, ownedCount, setDecorOn, setFloat, shortBy, type ShellBook } from './shells'
+import { BAIT_PACK, CATALOG_ORDER, CATALOG_SIZE, ROOM_ORDER, dailyRoomCatalog, isRoomKind, FIND_SHELLS, ITEMS, NEW_BONUS, VISIT_SHELLS, baitOpen, buy, buyBait, catchShells, dailyCatalog, decorShown, earn, floatShown, gainFind, gainVisit, ownedCount, setDecorOn, setFloat, shortBy, type ShellBook } from './shells'
 
 const empty: ShellBook = { n: 0, owned: {}, off: [], float: null, day: null, find: false, visit: false, bait: false, seen: false }
 const fish = (id: string) => FISH.find((f) => f.id === id) as Fish
@@ -15,7 +15,9 @@ describe('shells: the catalog', () => {
       expect(i.where.length, i.id).toBeGreaterThan(0)
       expect(i.line.length, i.id).toBeLessThanOrEqual(22)
     }
-    expect([...CATALOG_ORDER].sort()).toEqual(ITEMS.map((i) => i.id).sort())
+    // 島とつりのものと、お店の中のものは、べつの棚に並ぶ（どの品も、どちらかにちょうど 1 回）
+    expect([...CATALOG_ORDER].sort()).toEqual(ITEMS.filter((i) => !isRoomKind(i.kind)).map((i) => i.id).sort())
+    expect([...ROOM_ORDER].sort()).toEqual(ITEMS.filter((i) => isRoomKind(i.kind)).map((i) => i.id).sort())
   })
 
   it('shows 4 different items a day, the same for everyone, and changes the next day', () => {
@@ -30,8 +32,23 @@ describe('shells: the catalog', () => {
     for (let s = 0; s < 40; s++) {
       const seen = new Set<string>()
       for (let d = 0; d < 4; d++) for (const i of dailyCatalog(addDays('2027-01-01', s + d))) seen.add(i.id)
-      expect(seen.size, `from day ${s}`).toBe(ITEMS.length)
+      expect(seen.size, `from day ${s}`).toBe(CATALOG_ORDER.length)
     }
+  })
+
+  it('the room shelf shows 4 room items a day, and every one comes round within 6 days', () => {
+    const a = dailyRoomCatalog('2027-03-01')
+    expect(a).toHaveLength(CATALOG_SIZE)
+    expect(new Set(a.map((i) => i.id)).size).toBe(CATALOG_SIZE)
+    expect(a.every((i) => isRoomKind(i.kind))).toBe(true)
+    expect(dailyRoomCatalog('2027-03-02').map((i) => i.id)).not.toEqual(a.map((i) => i.id))
+    for (let s = 0; s < 40; s++) {
+      const seen = new Set<string>()
+      for (let d = 0; d < 6; d++) for (const i of dailyRoomCatalog(addDays('2027-01-01', s + d))) seen.add(i.id)
+      expect(seen.size, `from day ${s}`).toBe(ROOM_ORDER.length)
+    }
+    // どの日も、家具やかべ飾りと、かべ紙・ゆか・ラグがまざる
+    for (let d = 0; d < 6; d++) expect(new Set(dailyRoomCatalog(addDays('2027-01-01', d)).map((i) => i.kind)).size, `day ${d}`).toBeGreaterThanOrEqual(2)
   })
 
   it('most days offer both a float and a piece of decor', () => {
@@ -113,9 +130,16 @@ describe('shells: buying', () => {
     expect(buyBait({ ...empty, n: BAIT_PACK.price - 1 }, '2027-03-01')).toBeNull()
   })
 
-  it('all of it can be bought with what a few weeks of play brings in', () => {
-    const total = ITEMS.reduce((s, i) => s + i.price, 0)
-    expect(total).toBeGreaterThan(300)
-    expect(total).toBeLessThan(800)
+  it('all of it can be bought with what a few weeks of play brings in (the island first, then the room)', () => {
+    const sum = (room: boolean) => ITEMS.filter((i) => isRoomKind(i.kind) === room).reduce((s, i) => s + i.price, 0)
+    expect(sum(false)).toBeGreaterThan(300)
+    expect(sum(false)).toBeLessThan(800)
+    expect(sum(true)).toBeGreaterThan(500)
+    expect(sum(true)).toBeLessThan(1100)
+    // お店の中のものを買っても、うきは替わらない
+    const b = buy({ ...empty, n: 500, float: null }, 'cushion', '2027-03-01')!
+    expect(b.owned.cushion).toBe('2027-03-01')
+    expect(b.float).toBeNull()
+    expect(decorShown(b)).toEqual([])
   })
 })

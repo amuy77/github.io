@@ -8,7 +8,8 @@ import { TERRACE_LOOK } from '../src/features/home/shop3d/outside'
 import { LOOK, shopHides, wrapAngle } from '../src/features/home/shop3d/lookAround'
 import { VOICE_LINES } from '../src/features/home/shop3d/voiceLines'
 import { FISH } from '../src/features/home/fishing'
-import { ITEMS, catchShells, dailyCatalog } from '../src/features/home/shells'
+import { ITEMS, catchShells, dailyCatalog, dailyRoomCatalog } from '../src/features/home/shells'
+import { FURN_USE } from '../src/features/home/room'
 
 // ビルド時に VITE_SUPABASE_URL=https://lara-smoke.supabase.co を渡している前提
 const REF = 'lara-smoke'
@@ -835,8 +836,7 @@ test('fishing: つり takes the camera to the pier — pulling too early or too 
   await expect(panel).toHaveAttribute('data-stage', 'wait')
   const at = (await state()).screen
   expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName, [at.x, at.y]), `the float is in view: ${JSON.stringify(at)}`).toBe('CANVAS')
-  await page.screenshot({ path: `screenshots/${info.project.name}-fishing-wait.png` })
-  // 早すぎた: 逃げられるけれど、えさは減らない
+  // 早すぎた: 逃げられるけれど、えさは減らない（ここで画面を撮ると、絵を撮るのが遅い機械では、その間にうきが沈んでしまう）
   await pull.dispatchEvent('pointerdown')
   await expect(panel).toHaveAttribute('data-stage', 'ready')
   await expect(panel).toContainText('まだ早かったみたい')
@@ -941,7 +941,7 @@ test('shells: the chip opens the catalog — four things a day, a thin purse is 
   await expect(catalog).toBeVisible()
   await expect(page.getByTestId('catalog-shells')).toHaveText('貝がら 200 こ')
   await expect(catalog).toContainText('釣り・浜辺のたからもの・記録をつけた日のおまけで、たまるよ。')
-  const cells = catalog.locator('ul.grid button[data-item]')
+  const cells = page.getByTestId('catalog-island').locator('button[data-item]')
   await expect(cells).toHaveCount(4)
   expect(await cells.evaluateAll((els) => els.map((e) => e.getAttribute('data-item')))).toEqual(today4.map((i) => i.id))
   for (const i of today4) await expect(catalog.locator(`ul.grid button[data-item="${i.id}"]`)).toContainText(['ring', 'float-duck'].includes(i.id) ? 'もっているよ' : String(i.price))
@@ -960,10 +960,11 @@ test('shells: the chip opens the catalog — four things a day, a thin purse is 
   await page.waitForTimeout(500)
   await page.screenshot({ path: `screenshots/${info.project.name}-shells-item.png` })
   await detail.getByRole('button', { name: `${first.price} こで、これにする` }).click()
-  await expect(detail).toHaveCount(0)
-  await expect(catalog).toHaveCount(0)
-  await expect(page.getByText(first.kind === 'float' ? `${first.name}に替えたよ` : `${first.name}を、${first.where}に置いたよ`)).toBeVisible()
+  // 買えたら、貝がらはすぐ減る。シートは閉じる動きのあとで消える（3D が重い機械では、飾りを出す間ゆっくりになる）
   await expect(chip).toHaveAttribute('data-shells', String(200 - first.price))
+  await expect(detail).toHaveCount(0, { timeout: 20_000 })
+  await expect(catalog).toHaveCount(0, { timeout: 20_000 })
+  await expect(page.getByText(first.kind === 'float' ? `${first.name}に替えたよ` : `${first.name}を、${first.where}に置いたよ`)).toBeVisible()
   if (first.kind === 'float') await expect.poll(async () => (await state()).float).toBe(first.id)
   else {
     // 飾りは、カメラがそこへ寄ってから、ぽんと現れる。少ししたら、いつもの眺めに戻る
@@ -1036,6 +1037,195 @@ test('shells: the chip opens the catalog — four things a day, a thin purse is 
   await page.evaluate(() => { const l = (window as unknown as W).__lara!; l.debugSetHour(12); l.debugGoto('mailbox') })
   await page.getByRole('button', { name: '釣りをする' }).click()
   await expect(page.getByTestId('fishing-bait')).toHaveText('えさ あと 13 こ')
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
+test('room: bought furniture lands in the shop, 模様替え moves it between marked spots, wallpaper changes at once, LaRa uses what is placed, and it all stays after a reload', async ({ page }, info) => {
+  test.setTimeout(360_000)
+  type Room = { wall: string | null; floor: string | null; rug: string | null; spots: Record<string, string>; seen: string[]; edit: boolean; skins: { wall: boolean; floor: boolean; rug: boolean }; use: string | null }
+  type W = { __lara?: { debugState(): { figure: boolean; state: string; room: Room }; debugSetHour(h: number | null): void; debugGoto(a: string | null): void } }
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await stubSupabase(page)
+  await page.goto('#/')
+  await page.waitForFunction(() => !!(window as unknown as W).__lara, null, { timeout: 20_000 })
+  // 今日のカタログ（お店の中のもの 4 つ）は日付で決まる: 今日買う家具とかべ紙（か、ゆか・ラグ）と、前から持っているもの（今日の棚に無いもの）を決める
+  const day = await page.evaluate(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` })
+  const shelf = dailyRoomCatalog(day), onShelf = new Set(shelf.map((i) => i.id))
+  const furn = shelf.find((i) => i.kind === 'furn')!, skin = shelf.find((i) => i.kind === 'wall' || i.kind === 'floor' || i.kind === 'rug')!
+  expect(furn && skin, 'every day sells a piece of furniture and a wallpaper, floor or rug').toBeTruthy()
+  const kind = skin.kind as 'wall' | 'floor' | 'rug'
+  const seat = onShelf.has('cushion') ? 'stove' : 'cushion', art = onShelf.has('clock') ? 'neon' : 'clock'
+  const artName = ITEMS.find((i) => i.id === art)!.name, seatName = ITEMS.find((i) => i.id === seat)!.name
+  // 貝がらは 290 こ（今日の記録をつけた日のおまけ 10 こで、300 こになる）。クッション（か、ストーブ）と かべ時計（か、ネオン）は前に買って、置いてある。覚えた中身に知らない品がまじっていても、こわれない
+  await page.evaluate(({ seat, art }) => {
+    localStorage.setItem('lara.shells', JSON.stringify({ n: 290, owned: { [seat]: '2027-01-05', [art]: '2027-01-06' }, off: [], float: null, day: null, find: false, visit: false, bait: false, seen: true }))
+    localStorage.setItem('lara.room', JSON.stringify({ wall: 'wall-nope', floor: null, rug: null, spots: { right: seat, wallLeft: art, nook: 'ghost', attic: seat } }))
+    localStorage.removeItem('lara.home.roomHint')
+  }, { seat, art })
+  await page.reload()
+  await page.waitForFunction(() => !!(window as unknown as W).__lara, null, { timeout: 20_000 })
+  await page.evaluate(() => (window as unknown as W).__lara!.debugSetHour(12))
+  await page.waitForFunction(() => (window as unknown as W).__lara?.debugState().figure, null, { timeout: 20_000 })
+  await page.evaluate(() => (window as unknown as W).__lara!.debugGoto('mailbox'))
+  const room = () => page.evaluate(() => (window as unknown as W).__lara!.debugState().room)
+  const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('lara.room') ?? '{}') as { wall: string | null; floor: string | null; rug: string | null; spots: Record<string, string> })
+  const chip = page.getByTestId('shell-chip')
+  const catalog = page.getByRole('dialog', { name: 'カタログ' })
+  const editBtn = page.getByRole('button', { name: '模様替えをする' })
+  const panel = page.getByTestId('room-panel')
+  const slot = (id: string) => page.locator(`[data-testid="room-slot"][data-slot="${id}"]`)
+
+  // 置いてあったものは、開いたときから置いてある。持っていないもの・知らない場所は、出さない
+  await expect(chip).toHaveAttribute('data-shells', '300')
+  await expect.poll(async () => (await room()).spots).toEqual({ right: seat, wallLeft: art })
+  expect((await room()).seen.sort()).toEqual([seat, art].sort())
+  expect(await room()).toMatchObject({ wall: null, edit: false, skins: { wall: false, floor: false, rug: false } })
+  // LaRa は、置いた家具を使う（クッションなら座って本を読む、ストーブならあたる）
+  const use = FURN_USE[seat]
+  await page.evaluate((act) => (window as unknown as W).__lara!.debugGoto(act), use.act)
+  expect(await page.evaluate(() => (window as unknown as W).__lara!.debugState().state)).toBe(use.act)
+  expect((await room()).use).toBe('right')
+  await page.waitForTimeout(900)
+  await page.screenshot({ path: `screenshots/${info.project.name}-room-use.png` })
+
+  // カタログの「お店の中のもの」: 今日の 4 つ。家具を買うと、空いている最初の場所（棚の下）に、ぽんと置かれる
+  await chip.click()
+  await expect(catalog).toBeVisible()
+  const cells = page.getByTestId('catalog-room').locator('button[data-item]')
+  expect(await cells.evaluateAll((els) => els.map((e) => e.getAttribute('data-item')))).toEqual(shelf.map((i) => i.id))
+  await page.getByTestId('catalog-room').scrollIntoViewIfNeeded()
+  await page.waitForTimeout(500)
+  await page.screenshot({ path: `screenshots/${info.project.name}-room-catalog.png` })
+  await cells.and(page.locator(`[data-item="${furn.id}"]`)).click()
+  const detail = page.getByTestId('catalog-item')
+  await expect(detail).toContainText(furn.note)
+  await expect(detail).toContainText('お店の中')
+  await detail.getByRole('button', { name: `${furn.price} こで、これにする` }).click()
+  await expect(catalog).toHaveCount(0, { timeout: 20_000 })   // 3D が重い機械では、家具を出す間、閉じる動きがゆっくりになる
+  await expect(page.getByText(`${furn.name}を、棚の下に置いたよ`)).toBeVisible()
+  await expect(chip).toHaveAttribute('data-shells', String(300 - furn.price))
+  expect((await room()).spots).toEqual({ nook: furn.id, right: seat, wallLeft: art })
+  // LaRa のひとこと。はじめての家具のときは、「模様替え」のことも 1 回だけ教えてくれる
+  const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const bubble = page.getByRole('status', { name: 'LaRa のひとこと' }).last()
+  await expect(bubble).toHaveText(furn.line, { timeout: 20_000 })
+  await expect(bubble).toHaveText(new RegExp(`^(${VOICE_LINES['room.hint'].flat().map(esc).join('|')})$`), { timeout: 20_000 })
+  expect(await page.evaluate(() => localStorage.getItem('lara.home.roomHint'))).toBe('1')
+  await expect.poll(async () => (await room()).seen).toContain(furn.id)
+  expect((await saved()).spots).toEqual({ nook: furn.id, right: seat, wallLeft: art })
+
+  // 模様替え: 置き場所ごとに、押せる丸いボタンが出る（床 6 つ・かべ 2 つ）。ほかのボタンは、いったんしまう
+  await editBtn.click()
+  await expect(panel).toBeVisible()
+  await expect(panel).toContainText('しるしの場所を押して、置くものをえらんでね。')
+  expect((await room()).edit).toBe(true)
+  await expect(page.getByTestId('room-slot')).toHaveCount(8)
+  await expect(page.getByRole('button', { name: '今日を記録' })).toHaveCount(0)
+  await expect(editBtn).toHaveCount(0)
+  await expect(slot('nook')).toHaveAttribute('data-item', furn.id)
+  await expect(slot('nook')).toHaveAccessibleName(`棚の下（${furn.name}を置いてあるよ）。置くものをえらぶ`)
+  await expect(slot('front')).toHaveAccessibleName('入口のまん中（空いているよ）。置くものをえらぶ')
+  const view = page.viewportSize()!
+  for (const id of ['nook', 'cornerL', 'front', 'frontR', 'mid', 'right', 'wallBack', 'wallLeft']) {
+    await expect(slot(id)).toBeVisible()
+    const box = (await slot(id).boundingBox())!
+    expect(box.width, `${id}: big enough to press`).toBeGreaterThanOrEqual(44)
+    expect(box.x + box.width / 2, `${id}: on the screen`).toBeGreaterThan(0)
+    expect(box.x + box.width / 2, `${id}: on the screen`).toBeLessThan(view.width)
+    expect(box.y, `${id}: below the top buttons`).toBeGreaterThan(60)
+  }
+  await page.waitForTimeout(700)
+  await page.screenshot({ path: `screenshots/${info.project.name}-room-edit.png` })
+
+  // 空いている場所を押す → 持っている家具から選ぶ。ほかの場所にあるものは、そこから動かす
+  await slot('front').click()
+  const sheet = page.getByTestId('room-slot-sheet')
+  await expect(page.getByRole('dialog', { name: '入口のまん中に置くもの' })).toBeVisible()
+  await expect(sheet.locator('button[data-item]')).toHaveCount(2)
+  await expect(sheet.locator(`button[data-item="${furn.id}"]`)).toContainText('いまは「棚の下」にあるよ')
+  await expect(sheet.locator(`button[data-item="${furn.id}"]`)).toContainText('ここへ動かす')
+  await page.waitForTimeout(500)
+  await page.screenshot({ path: `screenshots/${info.project.name}-room-slot.png` })
+  await sheet.locator(`button[data-item="${furn.id}"]`).click()
+  await expect(sheet).toHaveCount(0)
+  await expect.poll(async () => (await room()).spots).toEqual({ front: furn.id, right: seat, wallLeft: art })
+  await expect(slot('front')).toHaveAttribute('data-item', furn.id)
+  await expect(slot('nook')).toHaveAttribute('data-item', '')
+  // かべの場所には、かべ飾りだけ
+  await slot('wallBack').click()
+  await expect(sheet.locator('button[data-item]')).toHaveCount(1)
+  await expect(sheet.locator(`button[data-item="${art}"]`)).toContainText(artName)
+  await sheet.locator(`button[data-item="${art}"]`).click()
+  await expect.poll(async () => (await room()).spots).toEqual({ front: furn.id, right: seat, wallBack: art })
+  // 置いてある場所を押す → 「何も置かない」で、しまえる（なくならない）。LaRa が使っていたら、ほかのことを始める
+  await slot('right').click()
+  await expect(sheet.locator(`button[data-item="${seat}"]`)).toHaveAttribute('aria-checked', 'true')
+  await expect(sheet.locator(`button[data-item="${seat}"]`)).toContainText('ここにあるよ')
+  await sheet.locator('button[data-item="none"]').click()
+  await expect.poll(async () => (await room()).spots).toEqual({ front: furn.id, wallBack: art })
+  await expect.poll(async () => (await room()).seen.sort()).toEqual([furn.id, art].sort())
+  expect((await room()).use).toBeNull()
+  // しまったものは、また置ける
+  await slot('mid').click()
+  await expect(sheet.locator(`button[data-item="${seat}"]`)).toContainText(seatName)
+  await expect(sheet.locator(`button[data-item="${seat}"]`)).toContainText('ここに置く')
+  await sheet.locator(`button[data-item="${seat}"]`).click()
+  await expect.poll(async () => (await room()).spots).toEqual({ front: furn.id, mid: seat, wallBack: art })
+
+  // かべ紙・ゆか・ラグ: まだ持っていない間は、ボタンを出さない。模様替えの途中でも、カタログで買える → すぐ替わる
+  await expect(panel.locator('[data-style-kind]')).toHaveCount(0)
+  await chip.click()
+  await cells.and(page.locator(`[data-item="${skin.id}"]`)).click()
+  await expect(detail).toContainText('替えるところ')
+  await detail.getByRole('button', { name: `${skin.price} こで、これにする` }).click()
+  await expect(catalog).toHaveCount(0, { timeout: 20_000 })
+  await expect(page.getByText(`${skin.name}に替えたよ`)).toBeVisible()
+  await expect.poll(async () => (await room())[kind]).toBe(skin.id)
+  expect((await room()).skins[kind]).toBe(true)
+  // 持っているものから選ぶ。「いつもの」にも戻せる
+  const kindName = { wall: 'かべ紙', floor: 'ゆか', rug: 'ラグ' }[kind]
+  await panel.getByRole('button', { name: `${kindName}を替える` }).click()
+  const styles = page.getByTestId('room-style-sheet')
+  await expect(styles.locator('button[data-style]')).toHaveCount(2)
+  await expect(styles.locator(`button[data-style="${skin.id}"]`)).toHaveAttribute('aria-checked', 'true')
+  await page.waitForTimeout(500)
+  await page.screenshot({ path: `screenshots/${info.project.name}-room-style.png` })
+  await styles.locator('button[data-style="plain"]').click()
+  await expect(styles).toHaveCount(0)
+  await expect.poll(async () => (await room()).skins[kind]).toBe(false)
+  expect((await room())[kind]).toBeNull()
+  await panel.getByRole('button', { name: `${kindName}を替える` }).click()
+  await styles.locator(`button[data-style="${skin.id}"]`).click()
+  await expect.poll(async () => (await room()).skins[kind]).toBe(true)
+  await page.waitForTimeout(900)
+  await page.screenshot({ path: `screenshots/${info.project.name}-room-done.png` })
+
+  // 「おわる」で、いつもの画面に戻る
+  await panel.getByRole('button', { name: 'おわる' }).click()
+  await expect(panel).toHaveCount(0)
+  await expect(page.getByTestId('room-slot')).toHaveCount(0)
+  expect((await room()).edit).toBe(false)
+  await expect(page.getByRole('button', { name: '今日を記録' })).toBeVisible()
+  await expect(editBtn).toBeVisible()
+  // カタログの「もちもの」に、どこにあるかが出る。「模様替えをする」からも始められる
+  await chip.click()
+  const mine = page.getByTestId('catalog-room-mine')
+  await expect(mine.locator(`li[data-item="${furn.id}"]`)).toContainText('入口のまん中にあるよ')
+  await expect(mine.locator(`li[data-item="${skin.id}"]`)).toContainText('つかっているよ')
+  await mine.getByRole('button', { name: '模様替えをする' }).click()
+  await expect(catalog).toHaveCount(0)
+  await expect(panel).toBeVisible()
+  await panel.getByRole('button', { name: 'おわる' }).click()
+
+  // 開き直しても、そのまま（この端末に覚えている）
+  expect(await saved()).toMatchObject({ [kind]: skin.id, spots: { front: furn.id, mid: seat, wallBack: art } })
+  await page.reload()
+  await page.waitForFunction(() => (window as unknown as W).__lara?.debugState().figure, null, { timeout: 20_000 })
+  await expect.poll(async () => (await room()).spots).toEqual({ front: furn.id, mid: seat, wallBack: art })
+  expect(await room()).toMatchObject({ [kind]: skin.id, edit: false })
+  expect((await room()).seen.sort()).toEqual([furn.id, seat, art].sort())
+  expect((await room()).skins[kind]).toBe(true)
   expect(errors, errors.join('\n')).toEqual([])
 })
 

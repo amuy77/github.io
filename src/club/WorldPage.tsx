@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { ShopScene, skyColor, type ShopArea, type ShopWeather } from '@/features/home/shop3d/shopScene'
-import { eventLine, findHintLine, fishHintLine, shellHintLine, lookHintLine, terraceHintLine, terraceNewLine, gardenGrewLine, gardenTapLine, greetLine, monologue, placeLine, setVoiceGuest, tapLine, weatherReport, type Say, type VoiceCtx } from '@/features/home/shop3d/laraVoice'
+import { eventLine, findHintLine, fishHintLine, shellHintLine, roomHintLine, lookHintLine, terraceHintLine, terraceNewLine, gardenGrewLine, gardenTapLine, greetLine, monologue, placeLine, setVoiceGuest, tapLine, weatherReport, type Say, type VoiceCtx } from '@/features/home/shop3d/laraVoice'
 import { bubbleLines } from '@/features/home/shop3d/bubbleLines'
 import { outfitFor } from '@/features/home/shop3d/outfit'
 import { sound } from '@/features/home/sound'
@@ -15,7 +15,7 @@ import { useWeather } from '@/features/weather/api'
 import { WeatherChip } from '@/features/weather/WeatherChip'
 import { updateSettings, useSettings } from '@/features/settings/useSettings'
 import { LOGO_FULL, WORDMARK } from '@/components/mascot/Mascot'
-import { IconArrowLeft, IconFish, IconHome, IconPalm, IconSound, IconSoundOff, IconTurnBack } from '@/components/ui/icons'
+import { IconArrowLeft, IconFish, IconHome, IconPalm, IconSofa, IconSound, IconSoundOff, IconTurnBack } from '@/components/ui/icons'
 import { cx } from '@/lib/cx'
 import { dayPart, today } from '@/lib/dates'
 import { useClubMember, useClubVisits } from './api'
@@ -26,7 +26,9 @@ import { useFishing } from '@/features/home/useFishing'
 import { FishingPanel } from '@/features/home/FishingUI'
 import { useShells } from '@/features/home/useShells'
 import { CatalogSheet, ShellChip } from '@/features/home/ShellsUI'
-import { takeFindShells, type ShopItem } from '@/features/home/shells'
+import { isRoomKind, takeFindShells, type ShopItem } from '@/features/home/shells'
+import { useRoom } from '@/features/home/useRoom'
+import { RoomEditor } from '@/features/home/RoomUI'
 import { useToast } from '@/components/ui/Toast'
 import { CARD_SIZE, jstDay, stampCard } from './stamps'
 import { worldCounts } from './world'
@@ -81,6 +83,8 @@ function World({ onContextLost }: { onContextLost: () => void }) {
   const tapsRef = useRef({ n: 0, at: 0 })
   // 釣りをしている間（LaRa のひとりごとや、ほかの知らせは止める）
   const fishOnRef = useRef(false)
+  /** 模様替えの間（LaRa は、案内やお知らせを言い出さない） */
+  const roomEditRef = useRef(false)
   const startFishRef = useRef<() => void>(() => {})
   const { sound: soundOn } = useSettings()
 
@@ -122,21 +126,21 @@ function World({ onContextLost }: { onContextLost: () => void }) {
   // 花壇: スタンプ 1 個でひとつ咲く。前に見たときより咲いていたら、花壇が見えているときにぽんと咲いて、LaRa が教えてくれる（寝ているときは咲くだけ）
   const garden = useGardenGrowth(sceneRef, visits ? clubGarden(total) : null, {
     seenKey: 'lara.club.gardenSeen', start: clubGarden(0), still: !!reduced,
-    busy: () => fishOnRef.current || !!bubbleRef.current || !greetedRef.current,
+    busy: () => fishOnRef.current || roomEditRef.current || !!bubbleRef.current || !greetedRef.current,
     onNews: (news, scene) => { const st = scene.residentStatus(); if (!st.sleeping && !st.waking) say(scene, gardenGrewLine(news)) },
   })
   // テラスの家具: 来店スタンプがふえると、ひとつずつ届く。届いたら、テラスが見えているときにぽんと出て、LaRa が教えてくれる
   // （見えていなければ 1 日 1 回「テラスに何か届いたよ」と言って、外に出たときに LaRa が案内する）
   const terrace = useTerraceGrowth(sceneRef, visits ? clubTerrace(total) : null, {
     seenKey: 'lara.club.terraceSeen', hintKey: 'lara.club.terraceHint', day, still: !!reduced,
-    busy: () => { const st = sceneRef.current?.residentStatus(); return fishOnRef.current || !!bubbleRef.current || !greetedRef.current || !st || st.sleeping || st.waking },
+    busy: () => { const st = sceneRef.current?.residentStatus(); return fishOnRef.current || roomEditRef.current || !!bubbleRef.current || !greetedRef.current || !st || st.sleeping || st.waking },
     onNews: (arrived, scene) => say(scene, terraceNewLine(arrived)),
     onHint: (scene) => say(scene, terraceHintLine()),
   })
   // 指で見まわす（360°）: いつもの向きから動いたら「向きを戻す」を出す。まだ回したことがない人には、LaRa がはじめの 1 回だけ教える
   const look = useLookAround(sceneRef, {
     hintKey: 'lara.club.lookHint', remake: reduced,
-    busy: () => { const st = sceneRef.current?.residentStatus(); return fishOnRef.current || !!bubbleRef.current || !greetedRef.current || !st || st.sleeping || st.waking },
+    busy: () => { const st = sceneRef.current?.residentStatus(); return fishOnRef.current || roomEditRef.current || !!bubbleRef.current || !greetedRef.current || !st || st.sleeping || st.waking },
     onHint: (scene) => say(scene, lookHintLine()),
   })
   const { onLook } = look
@@ -201,7 +205,7 @@ function World({ onContextLost }: { onContextLost: () => void }) {
   // 浜辺に 1 日 1 つ落ちているもの: 画面に見えている砂浜のどこかに置く（会員が分かるまで・今日もう拾っていたら置かない）
   useBeachFind(sceneRef, ref, {
     day, waiting: memberNo !== null && (foundOn ?? readFinds(memberNo).pickedOn) !== day, remake: reduced, hintKey: 'lara.club.findHint',
-    busy: () => { const st = sceneRef.current?.residentStatus(); return fishOnRef.current || !!bubbleRef.current || !greetedRef.current || !st || st.sleeping || st.waking },
+    busy: () => { const st = sceneRef.current?.residentStatus(); return fishOnRef.current || roomEditRef.current || !!bubbleRef.current || !greetedRef.current || !st || st.sleeping || st.waking },
     onHint: (scene) => say(scene, findHintLine()),
   })
 
@@ -212,25 +216,45 @@ function World({ onContextLost }: { onContextLost: () => void }) {
     day, visited: stampedToday, still: !!reduced, remake: reduced,
     sea: () => ({ part: partRef.current, sky: weatherRef.current?.now.sky ?? 'clear', month: new Date().getMonth() + 1 }),
     hintKey: 'lara.club.fishHint',
-    busy: () => { const st = sceneRef.current?.residentStatus(); return fishOnRef.current || !!bubbleRef.current || !greetedRef.current || !st || st.sleeping || st.waking },
+    busy: () => { const st = sceneRef.current?.residentStatus(); return fishOnRef.current || roomEditRef.current || !!bubbleRef.current || !greetedRef.current || !st || st.sleeping || st.waking },
     onHint: (scene) => say(scene, fishHintLine()),
   })
   // 貝がらとカタログ: 会員ごとにこの端末に覚える。釣り・浜辺のたからもの・スタンプを押した日のおまけでたまる
   const shells = useShells(sceneRef, {
     storeKey: memberNo === null ? null : `lara.club.shells:${memberNo}`, fishKey: memberNo === null ? null : `lara.club.fish:${memberNo}`,
     day, visited: stampedToday, remake: reduced, hintKey: 'lara.club.shellHint',
-    busy: () => { const st = sceneRef.current?.residentStatus(); return fishOnRef.current || !!bubbleRef.current || !greetedRef.current || !st || st.sleeping || st.waking },
+    busy: () => { const st = sceneRef.current?.residentStatus(); return fishOnRef.current || roomEditRef.current || !!bubbleRef.current || !greetedRef.current || !st || st.sleeping || st.waking },
     onHint: (scene) => say(scene, shellHintLine()),
   })
+  // 模様替え: カタログで買った家具やかべ紙を、お店の中に自分で置く（置き方は、会員ごとにこの端末に覚える）
+  const room = useRoom(sceneRef, {
+    storeKey: memberNo === null ? null : `lara.club.room:${memberNo}`, shellKey: memberNo === null ? null : `lara.club.shells:${memberNo}`,
+    owned: shells.book.owned, remake: reduced, hintKey: 'lara.club.roomHint',
+  })
+  useEffect(() => { roomEditRef.current = room.edit })
   const [catalogOpen, setCatalogOpen] = useState(false)
-  /** カタログで買ったあと: カタログを閉じて、島に置かれたところを見せる。LaRa が起きていたらひとこと */
+  /** カタログで買ったあと: カタログを閉じて、置かれたところを見せる。LaRa が起きていたらひとこと */
   function onBought(item: ShopItem) {
     setCatalogOpen(false)
-    toast(item.kind === 'float' ? `${item.name}に替えたよ` : `${item.name}を、${item.where}に置いたよ`, 'success')
     const scene = sceneRef.current
+    let wait: number
+    const lines = [item.line]
+    if (isRoomKind(item.kind)) {
+      // お店の中のもの: 家具とかべ飾りは空いている場所に置かれ、かべ紙・ゆか・ラグはすぐ替わる。LaRa が外にいるときは、少しの間お店の中を見せる
+      const put = room.bought(item)
+      wait = put.wait
+      const piece = item.kind === 'furn' || item.kind === 'art'
+      toast(!piece ? `${item.name}に替えたよ` : put.slot ? `${item.name}を、${put.slot.name}に置いたよ` : `${item.name}は、しまってあるよ。「模様替え」で置いてね`, 'success')
+      if (piece && !put.slot) sound.play({ kind: 'emote', ch: '☆' })
+      // はじめての家具: 「模様替え」で場所を変えられることを、1 回だけ教える
+      if (piece && room.hintOnce()) lines.push(...roomHintLine())
+    } else {
+      toast(item.kind === 'float' ? `${item.name}に替えたよ` : `${item.name}を、${item.where}に置いたよ`, 'success')
+      // 飾りは、カメラがそこへ寄って、ぽんと現れる
+      wait = item.kind === 'decor' && scene ? scene.showDecor(item.id) : 0
+    }
     if (!scene) return
-    // 飾りは、カメラがそこへ寄って、ぽんと現れる。LaRa のひとことは、いつもの眺めに戻ってから（寝ているとき・釣りの間・話の途中は言わない）
-    const wait = item.kind === 'decor' ? scene.showDecor(item.id) : 0
+    // LaRa のひとことは、いつもの眺めに戻ってから（寝ているとき・釣りの間は言わない）
     if (wait) {
       // LaRa は画面からいなくなるので、出ている吹き出しはしまう
       for (const id of seqRef.current) window.clearTimeout(id)
@@ -243,7 +267,7 @@ function World({ onContextLost }: { onContextLost: () => void }) {
     window.clearTimeout(boughtTimer.current)
     boughtTimer.current = window.setTimeout(() => {
       const st = sceneRef.current?.residentStatus()
-      if (sceneRef.current === scene && st && !st.sleeping && !st.waking && !fishOnRef.current) say(scene, [item.line])
+      if (sceneRef.current === scene && st && !st.sleeping && !st.waking && !fishOnRef.current) say(scene, lines)
     }, wait ? wait + 500 : 0)
   }
   const boughtTimer = useRef(0)
@@ -259,6 +283,11 @@ function World({ onContextLost }: { onContextLost: () => void }) {
     fishing.start()
   }
   useEffect(() => { fishOnRef.current = fishing.on; startFishRef.current = startFishing })
+  /** 模様替えを始める（釣りの途中なら、釣りは終える） */
+  function startRoomEdit() {
+    if (fishOnRef.current) fishing.stop()
+    room.start()
+  }
 
   /** セリフを選ぶための今の様子。お店の数字（レシピ・ネタ・記録）は渡さない */
   function voiceCtx(st: ResidentStatus): VoiceCtx {
@@ -398,8 +427,8 @@ function World({ onContextLost }: { onContextLost: () => void }) {
       </AnimatePresence>
 
       {/* 下: お店の外へ / お店にもどる（LaRa が玄関まで歩いて、ドアからそのまま出入りする）。庭や浜辺をタップしても、LaRa がそこへ出かける */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col gap-2 px-4 pb-[calc(12px+var(--safe-bottom))]">
-        <div className="flex items-end gap-2">
+      {!room.edit && <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col gap-2 px-4 pb-[calc(12px+var(--safe-bottom))]">
+        <div className="flex flex-wrap items-end gap-2">
           {!fishing.on && (toOutside ? (
             <button type="button" aria-label="お店の外へ" className={FLOAT_BTN} onClick={() => { sound.play({ kind: 'click' }); sceneRef.current?.goOutside() }}><IconPalm size={20} /> そと</button>
           ) : (
@@ -409,6 +438,10 @@ function World({ onContextLost }: { onContextLost: () => void }) {
           {!fishing.on && fishing.ready && (
             <button type="button" aria-label="釣りをする" className={FLOAT_BTN} onClick={() => { sound.play({ kind: 'click' }); startFishing() }}><IconFish size={20} /> つり</button>
           )}
+          {/* 模様替え（お店の中のものを、ひとつでも持っているときだけ）: 置き場所のしるしが出て、置くものをえらべる */}
+          {!fishing.on && room.has && (
+            <button type="button" aria-label="模様替えをする" className={FLOAT_BTN} onClick={() => { sound.play({ kind: 'click' }); startRoomEdit() }}><IconSofa size={20} /> 模様替え</button>
+          )}
           {/* 指で見まわして、いつもの向きから動いているときだけ: いつもの向きへ戻す */}
           {look.turned && (
             <button type="button" className={FLOAT_BTN} onClick={() => { sound.play({ kind: 'click' }); look.reset() }}><IconTurnBack size={20} /> 向きを戻す</button>
@@ -416,8 +449,13 @@ function World({ onContextLost }: { onContextLost: () => void }) {
         </div>
         {/* 釣りをしている間: 投げる・ひく・釣れたもの・図鑑 */}
         <FishingPanel fishing={fishing} guest visited={stampedToday} />
-      </div>
-      <CatalogSheet shells={shells} open={catalogOpen} onClose={() => setCatalogOpen(false)} guest onBought={onBought} />
+      </div>}
+      {/* 模様替えの間は、下のボタンの代わりに: 置き場所のボタン・かべ紙やゆかを替える・おわる */}
+      {room.edit && (
+        <RoomEditor room={room} owned={shells.book.owned} sceneRef={sceneRef} bottomClass="pb-[calc(12px+var(--safe-bottom))]"
+          above={look.turned && <button type="button" className={FLOAT_BTN} onClick={() => { sound.play({ kind: 'click' }); look.reset() }}><IconTurnBack size={20} /> 向きを戻す</button>} />
+      )}
+      <CatalogSheet shells={shells} room={room} open={catalogOpen} onClose={() => setCatalogOpen(false)} guest onBought={onBought} onRoomEdit={() => { setCatalogOpen(false); startRoomEdit() }} />
     </div>
   )
 }

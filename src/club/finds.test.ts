@@ -36,15 +36,15 @@ describe('club finds — what a customer picked up on the beach', () => {
     localStorage.setItem('lara.club.gardenSeen', '[3,1]')
     localStorage.setItem('lara.club.terraceSeen', '2')
     localStorage.setItem('lara.club.terraceHint', '2027-03-01')
-    for (const k of ['lara.club.fish:7', 'lara.club.shells:7', 'lara.club.fishHint', 'lara.club.shellHint', 'lara.club.fish:8', 'lara.club.shells:8']) localStorage.setItem(k, '1')
+    for (const k of ['lara.club.fish:7', 'lara.club.shells:7', 'lara.club.room:7', 'lara.club.fishHint', 'lara.club.shellHint', 'lara.club.roomHint', 'lara.club.fish:8', 'lara.club.shells:8', 'lara.club.room:8']) localStorage.setItem(k, '1')
     forgetClubPlay(7)
     expect(readFinds(7)).toEqual({ treasures: {}, pickedOn: null })
     expect(localStorage.getItem('lara.club.gardenSeen')).toBeNull()
     // テラスの「前に見た数」も消す（次に入る人に、前の人の家具を見せない）
     expect(localStorage.getItem('lara.club.terraceSeen')).toBeNull()
     expect(localStorage.getItem('lara.club.terraceHint')).toBeNull()
-    // つり図鑑と、貝がら・持ちものも消す（ほかの会員のものは、そのまま）
-    for (const k of ['lara.club.fish:7', 'lara.club.shells:7', 'lara.club.fishHint', 'lara.club.shellHint']) expect(localStorage.getItem(k), k).toBeNull()
-    for (const k of ['lara.club.fish:8', 'lara.club.shells:8']) expect(localStorage.getItem(k), k).toBe('1')
+    // つり図鑑と、貝がら・持ちもの・模様替えの置き方も消す（ほかの会員のものは、そのまま）
+    for (const k of ['lara.club.fish:7', 'lara.club.shells:7', 'lara.club.room:7', 'lara.club.fishHint', 'lara.club.shellHint', 'lara.club.roomHint']) expect(localStorage.getItem(k), k).toBeNull()
+    for (const k of ['lara.club.fish:8', 'lara.club.shells:8', 'lara.club.room:8']) expect(localStorage.getItem(k), k).toBe('1')
   })
 })

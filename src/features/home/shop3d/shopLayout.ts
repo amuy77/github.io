@@ -10,7 +10,14 @@ import { BALL_R, BALL_ROLL_CYCLE } from './laraFigure'
 export type ResidentActivity = 'counter' | 'machine' | 'mailbox' | 'sleep' | 'window' | 'water' | 'waterBanana' | 'read' | 'rest' | 'sweep'
   | 'wipe' | 'chalkboard' | 'shelf' | 'dance' | 'nap'
   | 'daze' | 'snack' | 'roll' | 'ukulele' | 'plantTalk' | 'chase' | 'peek' | 'perch' | 'wander'
-  | 'ballBounce' | 'ballBelly' | 'ballBalance' | 'ballRoll' | 'outside'
+  | 'ballBounce' | 'ballBelly' | 'ballBalance' | 'ballRoll' | 'outside' | FurnActivity
+/**
+ * 模様替えで置いた家具を使う行動（features/home/room.ts の FURN_USE）。場所は決まっていない: その家具を置いた場所の前（sNook など）へ行く。
+ * tend: ゴムの木に水やり / cushion: ビーズクッションで本を読む / plush: くじらのぬいぐるみに話しかける / record: レコードで踊る /
+ * aquarium: 水槽を眺める / stove: まきストーブにあたる / telescope: 望遠鏡で星をのぞく
+ */
+export type FurnActivity = 'tend' | 'cushion' | 'plush' | 'record' | 'aquarium' | 'stove' | 'telescope'
+export const FURN_ACTIVITIES: readonly FurnActivity[] = ['tend', 'cushion', 'plush', 'record', 'aquarium', 'stove', 'telescope']
 /** 吹き出しでひとこと言うきっかけになる出来事（goOut: 外へ出かける / comeHome: 外から帰ってきた） */
 export type ResidentEvent = 'sneeze' | 'trip' | 'doze' | 'foundBook' | 'gull' | 'star' | 'yawn' | 'goOut' | 'comeHome'
 /**
@@ -50,6 +57,8 @@ export const NODES: Record<string, [number, number, number]> = {
   water: [-1.85, 0, 2.6], waterBanana: [1.3, 0, -1.8], read: [-0.32, 0.37, 2.42], rest: [0.6, 0.37, 2.92], sweep: [1.3, 0, 1.4],
   K: [1.25, 0, -1.35], chalkboard: [0.2, 0.4, -2.12], shelf: [-2.66, 0, -0.35], dance: [-1.0, 0, 2.1], roll: [-0.9, 0, 3.4],
   ballSeat: [BALL_X, 2 * BALL_R - 0.14, BALL_Z], BP: [BALL_X - Math.sin(BALL_FACE) * 0.45, 0, BALL_Z - Math.cos(BALL_FACE) * 0.45],
+  // 模様替えの置き場所（features/home/room.ts の FLOOR_SLOTS）の前: そこに置いた家具を LaRa が使うときに立つ点
+  sNook: [-1.9, 0, 2.0], sCornerL: [-1.55, 0, 4.35], sFront: [-1.02, 0, 4.5], sFrontR: [1.68, 0, 4.4], sMid: [2.05, 0, 0.6], sRight: [3.1, 0, 2.1],
 }
 /** 通り道のつながり（家具を突き抜けないように置いた線） */
 export const EDGES: [string, string][] = [
@@ -58,6 +67,7 @@ export const EDGES: [string, string][] = [
   ['B', 'E'], ['E', 'mailbox'], ['B', 'sweep'], ['B', 'rest'], ['B', 'FM'], ['FM', 'FL'], ['FM', 'read'], ['C', 'FL'], ['FL', 'water'],
   ['A', 'K'], ['K', 'chalkboard'], ['C', 'shelf'], ['FM', 'dance'], ['FL', 'dance'], ['FM', 'roll'], ['dance', 'roll'],
   ['W', 'BP'], ['BP', 'ballSeat'], ['E', 'door'], ['mailbox', 'door'],
+  ['FL', 'sNook'], ['water', 'sNook'], ['roll', 'sCornerL'], ['roll', 'sFront'], ['sCornerL', 'sFront'], ['E', 'sFrontR'], ['B', 'sMid'], ['sweep', 'sMid'], ['B', 'sRight'],
 ]
 /** 行動ごとの場所・向き・仕草・小物・気持ちマーク・いる時間・合間の仕草 */
 export const SPOTS: Record<ResidentActivity, Spot> = {
@@ -97,6 +107,14 @@ export const SPOTS: Record<ResidentActivity, Spot> = {
   ballRoll: { node: 'BP', face: BALL_FACE, pose: 'ballRoll', prop: 'ball', emote: '!', stay: [BALL_ROLL_CYCLE * 2, BALL_ROLL_CYCLE * 2] },
   // 外へお出かけ: 玄関マットまで歩いたら、ドアを出て外のエリアへ（外での過ごし方は outside.ts。帰ってきたら次の行動を選び直す）
   outside: { node: 'door', face: 0, pose: 'stand', stay: [99, 99] },
+  // 模様替えで置いた家具を使う（node は仮。本当の場所は、その家具を置いた場所の前: shopScene の furnSlot）
+  tend: { node: 'sNook', face: 'camera', pose: 'water', prop: 'watering', emote: '♪', stay: [8, 12], gestures: ['lookaround'] },
+  cushion: { node: 'sNook', face: 'camera', pose: 'read', prop: 'book', emote: '♪', stay: [22, 36] },
+  plush: { node: 'sNook', face: 'camera', pose: 'crouch', emote: '♡', stay: [8, 12] },
+  record: { node: 'sNook', face: 'camera', pose: 'dance', emote: '♪', stay: [10, 16] },
+  aquarium: { node: 'sNook', face: 'camera', pose: 'gaze', emote: '♡', stay: [10, 16], gestures: ['lookaround', 'hop'] },
+  stove: { node: 'sNook', face: 'camera', pose: 'crouch', emote: '♡', stay: [10, 16] },
+  telescope: { node: 'sNook', face: 'camera', pose: 'peek', emote: '☆', stay: [9, 13] },
 }
 /**
  * 座っている・寝ころんでいる姿勢（この上に立ち姿の仕草は重ねない）。

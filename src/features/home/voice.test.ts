@@ -33,7 +33,8 @@ describe('LaRa のセリフ', () => {
 
   it('LaRa voice: every scene has lines, and every bubble is short', () => {
     const awake = ['machine', 'mailbox', 'window', 'water', 'waterBanana', 'read', 'rest', 'sweep', 'wipe', 'chalkboard', 'shelf', 'dance', 'nap',
-      'daze', 'snack', 'roll', 'ukulele', 'plantTalk', 'chase', 'peek', 'perch', 'wander', 'ballBounce', 'ballBelly', 'ballBalance', 'ballRoll', 'outside']
+      'daze', 'snack', 'roll', 'ukulele', 'plantTalk', 'chase', 'peek', 'perch', 'wander', 'ballBounce', 'ballBelly', 'ballBalance', 'ballRoll', 'outside',
+      'tend', 'cushion', 'plush', 'record', 'aquarium', 'stove', 'telescope']
     const lives = ['morning', 'day', 'evening', 'late']
     const need = [
       ...awake.map((a) => `activity.${a}`), ...lives.map((l) => `counter.${l}`), ...lives.map((l) => `greet.${l}`), 'greet.longAway', 'greet.soon',
@@ -54,7 +55,7 @@ describe('LaRa のセリフ', () => {
       'look.hint',
       // 桟橋で釣りができることを教えるとき（どちらも同じ言葉）
       'fish.hint',
-      'shell.hint',
+      'shell.hint', 'room.hint',
     ]
     expect(need.filter((k) => !VOICE_LINES[k]?.length), 'scenes without lines').toEqual([])
     const withN = new Set(['data.inbox', 'data.recipes', 'data.clips', 'data.streak', 'guest.stamps', 'guest.left'])
