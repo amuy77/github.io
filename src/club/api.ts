@@ -1,26 +1,39 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMemo, useState } from 'react'
+import { useQuery, useMutation, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import { getSupabase } from '@/lib/supabase/client'
 import { qk } from '@/lib/supabase/queryKeys'
 import type { ClubMemberRow, ClubVisitRow } from '@/lib/supabase/database.types'
+import { PREVIEW_SECRET, previewMember, previewVisits, useClubPreview } from './preview'
+
+/** 見本の会員証のとき: データベースには聞かず、作りものを「読めた」ことにして返す（端末にも残さない） */
+function sample<T>(q: UseQueryResult<T>, data: T): UseQueryResult<T> {
+  return { ...q, data, status: 'success', isPending: false, isLoading: false, isFetching: false, isSuccess: true, isError: false, error: null } as UseQueryResult<T>
+}
 
 /** 自分の会員の行（RLS で自分の 1 行だけが返る）。まだ無ければ null */
 export function useClubMember(enabled = true) {
-  return useQuery({
+  const preview = useClubPreview()
+  const q = useQuery({
     queryKey: qk.clubMember,
-    enabled,
+    enabled: enabled && !preview,
     queryFn: async () => {
       const { data, error } = await getSupabase().from('club_members').select('*').maybeSingle()
       if (error) throw error
       return (data as ClubMemberRow | null) ?? null
     },
   })
+  const name = preview?.name
+  const [now] = useState(() => Date.now())
+  const fake = useMemo(() => (name === undefined ? null : previewMember(name, now)), [name, now])
+  return fake ? sample<ClubMemberRow | null>(q, fake) : q
 }
 
 /** 会員証の合言葉のもと。変わらないので、一度読んだら端末に残して圏外でも会員証を出せるようにする */
 export function useClubSecret(enabled = true) {
-  return useQuery({
+  const preview = useClubPreview()
+  const q = useQuery({
     queryKey: qk.clubSecret,
-    enabled,
+    enabled: enabled && !preview,
     staleTime: Infinity,
     queryFn: async () => {
       const { data, error } = await getSupabase().from('club_member_secrets').select('qr_secret').maybeSingle()
@@ -28,20 +41,26 @@ export function useClubSecret(enabled = true) {
       return (data as { qr_secret: string } | null)?.qr_secret ?? null
     },
   })
+  return preview ? sample<string | null>(q, PREVIEW_SECRET) : q
 }
 
 /** 自分の来店（スタンプ）。新しい順。会員証を開いている間は、押してもらったらすぐ分かるように数秒ごとに読み直す */
 export function useClubVisits(enabled = true, watch = false) {
-  return useQuery({
+  const preview = useClubPreview()
+  const q = useQuery({
     queryKey: qk.clubVisits,
-    enabled,
-    refetchInterval: watch ? 5000 : false,
+    enabled: enabled && !preview,
+    refetchInterval: watch && !preview ? 5000 : false,
     queryFn: async () => {
       const { data, error } = await getSupabase().from('club_visits').select('id, day, created_at').order('day', { ascending: false }).limit(1000)
       if (error) throw error
       return (data ?? []) as Pick<ClubVisitRow, 'id' | 'day' | 'created_at'>[]
     },
   })
+  // 見本の来た日は、開いたときの「きのう」から（開いている間は変えない）
+  const [now] = useState(() => Date.now())
+  const fake = useMemo(() => (preview ? previewVisits(now) : null), [preview, now])
+  return fake ? sample(q, fake) : q
 }
 
 /** 呼び名を変える（自分の行だけ・この列だけ変えられる） */

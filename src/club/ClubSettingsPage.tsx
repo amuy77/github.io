@@ -11,11 +11,16 @@ import { useClubMember, useRenameMember } from './api'
 import { memberNoLabel } from './code'
 import { leaveClub } from './line'
 import { forgetClubPlay } from './finds'
+import { useClubPreview } from './preview'
+
+/** 見本の会員証では、何も変えない（押したら、わけを言う） */
+const PREVIEW_SAYS = '見本の会員証なので、ここは変えられないよ'
 
 /** LaRa Club の設定: 呼び名・ログアウト・退会 */
 export function ClubSettingsPage() {
   const { signOut } = useAuth()
   const toast = useToast()
+  const preview = useClubPreview()
   const member = useClubMember()
   const rename = useRenameMember()
   const [draft, setDraft] = useState<string | null>(null)
@@ -32,15 +37,15 @@ export function ClubSettingsPage() {
         <div className="flex flex-col gap-3 p-4">
           <Input label="呼び名" value={name} maxLength={20} onChange={(e) => setDraft(e.target.value)} placeholder="例: みか" autoComplete="nickname" />
           {changed && (
-            <Button loading={rename.isPending} onClick={() => rename.mutate({ userId: m!.user_id, name: name.trim() }, { onSuccess: () => { setDraft(null); toast('呼び名を変えたよ', 'success') } })}>この呼び名にする</Button>
+            <Button loading={rename.isPending} onClick={() => preview ? toast(PREVIEW_SAYS) : rename.mutate({ userId: m!.user_id, name: name.trim() }, { onSuccess: () => { setDraft(null); toast('呼び名を変えたよ', 'success') } })}>この呼び名にする</Button>
           )}
         </div>
       </SettingsGroup>
 
       <SettingsGroup title="アカウント" footer="受け取っているのは、LINE の名前と、同じ人だと分かるための番号だけ。退会すると、会員証とスタンプは全部消えるよ。">
         {/* 押すと確かめるだけ（別の画面には行かない）ので、右の › は出さない */}
-        <SettingsRow title="ログアウト" trailing={<></>} onClick={() => setAsking('logout')} />
-        <SettingsRow title="退会する" danger onClick={() => setAsking('leave')} />
+        <SettingsRow title="ログアウト" trailing={<></>} onClick={() => (preview ? toast(PREVIEW_SAYS) : setAsking('logout'))} />
+        <SettingsRow title="退会する" danger onClick={() => (preview ? toast(PREVIEW_SAYS) : setAsking('leave'))} />
       </SettingsGroup>
 
       <Confirm open={asking === 'logout'} onClose={() => setAsking(null)} title="ログアウトしますか？" body="もう一度使うときは、LINE でログインします。スタンプは消えません" confirmLabel="ログアウト" onConfirm={() => signOut()} />
