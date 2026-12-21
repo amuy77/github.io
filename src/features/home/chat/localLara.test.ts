@@ -14,6 +14,25 @@ const ctx = (over: Partial<LaraContext> = {}): LaraContext => ({
   recipes: [], clips: [], notServed: [], random: () => 0.01, ...over,
 })
 
+describe('localReply: おぼえる・思い出す', () => {
+  it('「〜って覚えて」は、おぼえる中身を渡す（書きこむのは呼んだ側）。あいさつの言葉が入っていても、こちらが先', () => {
+    expect(localReply('おはようのコーヒーは 7 時からって覚えて', ctx({ memories: [] })).remember).toEqual({ kind: 'shop', text: 'おはようのコーヒーは 7 時から' })
+    expect(localReply('覚えて', ctx({ memories: [] })).remember).toBeUndefined()
+    expect(localReply('覚えて：暗証番号は 1234 だよ', ctx({ memories: [] })).remember).toBeUndefined()
+  })
+  it('「なに覚えてる？」には、数と新しい 3 つ。設定の一覧へのボタンも', () => {
+    const r = localReply('なに覚えてる？', ctx({ memories: ['A です', 'B です', 'C です', 'D です'].map((text) => ({ text })) }))
+    expect(r.text).toContain('4 個'); expect(r.text).toContain('・C です'); expect(r.text).not.toContain('D です')
+    expect(r.links).toEqual([{ label: '全部見る', to: paths.settingsRules }])
+    expect(localReply('なに覚えてる？', ctx({ memories: [] })).text).toContain('まだ')
+  })
+  it('まだ使えない（SQL を流す前）なら、おぼえたふりをしない', () => {
+    const r = localReply('席は 24 席って覚えて', ctx())
+    expect(r.remember).toBeUndefined()
+    expect(r.text).not.toContain('おぼえた')
+  })
+})
+
 describe('localReply', () => {
   it('あいさつには中身のある返事（{変数} が残らない）', () => {
     for (const q of ['おはよう', 'こんにちは', 'こんばんは', 'ありがとう', 'おやすみ']) {

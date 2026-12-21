@@ -3,7 +3,7 @@ import { fetchAll } from '@/lib/supabase/fetchAll'
 import { today } from '@/lib/dates'
 
 /**
- * 自分のデータを 1 つの JSON にまとめる（ネタ帳・レシピ・メニュー記録・ジャンル・カテゴリ・LaRa が覚えたこと・お気に入りのお店）。
+ * 自分のデータを 1 つの JSON にまとめる（ネタ帳・レシピ・メニュー記録・ジャンル・カテゴリ・LaRa が覚えたこと（ルールと会話）・お気に入りのお店）。
  * 写真そのものは入れない（公開 URL を添える）。Supabase に何かあっても手元に残るように
  */
 export async function buildBackup(): Promise<{ filename: string; json: string }> {
@@ -19,10 +19,12 @@ export async function buildBackup(): Promise<{ filename: string; json: string }>
   ])
   // お店の表は SQL（20261012000000）を流す前は無いので、無ければ空で入れる
   const places = await fetchAll(sb.from('places').select('*').order('created_at')).catch(() => [])
+  // 会話でおぼえたこと（20261222000000）も同じ
+  const memories = await fetchAll(sb.from('lara_memories').select('*').order('created_at')).catch(() => [])
   const data = {
     app: 'LaRa 店主ノート', version: 1, exported_at: new Date().toISOString(),
     photo_base_url: publicPhotoUrl(''),
-    genres, clip_categories: categories, clips, recipes, menu_logs: logs, menu_log_items: items, ai_preferences: prefs, places,
+    genres, clip_categories: categories, clips, recipes, menu_logs: logs, menu_log_items: items, ai_preferences: prefs, lara_memories: memories, places,
   }
   return { filename: `lara-backup-${today()}.json`, json: JSON.stringify(data, null, 1) }
 }

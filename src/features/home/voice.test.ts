@@ -14,7 +14,7 @@ describe('LaRa のセリフ', () => {
     const facts: Record<string, string[]> = {
       inboxSome: ['n'], pending: ['n'], todoInbox: ['n'], todoOld: ['title'], recordDone: ['streak'], recordNotYetStreak: ['streak'],
       recommendTop: ['title'], recommendOld: ['title'], idea: ['title', 'shop'], found: ['q'], notFound: ['q'], streakLine: ['streak'],
-      consulted: ['time'], answerHead: ['q'],
+      consulted: ['time'], answerHead: ['q'], recallHead: ['n'], planAsk: ['title'],
     }
     const all = { n: 3, title: 'BLT', shop: '（店）', q: 'BLT', streak: 5, time: '9:00' }
     for (const [slot, list] of Object.entries(CHAT_LINES) as [keyof typeof CHAT_LINES, string[]][]) {

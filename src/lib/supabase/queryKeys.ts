@@ -17,4 +17,6 @@ export const qk = {
   aiInsights: ['ai-insights'] as const,
   counts: ['counts'] as const,
   aiPreferences: ['ai-preferences'] as const,
+  laraMemories: ['lara-memories'] as const,
+  laraUsage: (month: string) => ['lara-usage', month] as const,
 }
