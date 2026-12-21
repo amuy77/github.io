@@ -46,7 +46,7 @@ export function noteSaying(text: string, date = today()) {
 /** たからもの。季節のものはその月だけ落ちている */
 export const TREASURES = [
   { id: 'acorn', emoji: '🌰', name: 'どんぐり', line: 'どんぐり、つやつや！' },
-  { id: 'shell', emoji: '🐚', name: '貝がら', line: '海の音がするかな？' },
+  { id: 'shell', emoji: '🐚', name: 'まき貝', line: '海の音がするかな？' },
   { id: 'feather', emoji: '🪶', name: 'カモメの羽', line: 'カモメさんの落としもの' },
   { id: 'clover', emoji: '🍀', name: '四つ葉', line: 'いいことありそう！' },
   { id: 'star', emoji: '⭐', name: '流れ星のかけら', line: 'きのうの流れ星かな' },

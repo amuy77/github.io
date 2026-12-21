@@ -5,6 +5,8 @@ import { dayPartOfHour } from '@/lib/dates'
 import type { Weather } from '@/features/weather/jma'
 import type { GardenLook, GardenNews } from '@/features/home/garden'
 import type { TerraceItem } from '@/features/home/terrace'
+import type { GuestId } from '@/features/home/guests'
+import type { DayEventId, SkyKind } from '@/features/home/events'
 
 /**
  * LaRa のしゃべる言葉を選ぶ。セリフそのものは voiceLines.ts（場面ごとの key → 吹き出しの並びの一覧）。
@@ -247,6 +249,26 @@ export function terraceNewLine(arrived: TerraceItem[]): Say {
 export function lookHintLine(): Say {
   return pickFrom(lines('look.hint')) ?? ['指でなぞると、ぐるっと見まわせるよ']
 }
+/** 桟橋で釣りができることを、まだ釣りをしたことがない人に教える（はじめの 1 回だけ。お店側もお客さん側も同じ） */
+export function fishHintLine(): Say {
+  return pickFrom(lines('fish.hint')) ?? ['桟橋で、釣りができるよ']
+}
+/** カタログをまだ開いたことがない人に（貝がらがたまったら、はじめの 1 回だけ） */
+export function shellHintLine(): Say {
+  return pickFrom(lines('shell.hint')) ?? ['左上の貝がらを押すと、カタログだよ']
+}
+/** はじめて家具を買った人に: 「模様替え」で場所を変えられることを教える（はじめの 1 回だけ） */
+export function roomHintLine(): Say {
+  return pickFrom(lines('room.hint')) ?? ['「模様替え」で、場所を変えられるよ']
+}
+/** 島のお客さん（features/home/guests.ts）が来ているのに、まだ話しかけていないとき（1 日 1 回。お店側もお客さん側も同じ） */
+export function visitorHintLine(id: GuestId): Say {
+  return pickFrom(lines(`visitor.hint.${id}`)) ?? ['外に、お客さんが来てるよ']
+}
+/** 島のお客さんのお願いをかなえたあと（シートを閉じたとき） */
+export function visitorThanksLine(id: GuestId): Say {
+  return pickFrom(lines(`visitor.thanks.${id}`)) ?? ['よろこんでたね']
+}
 /** テラスに家具が届いているのに、テラスが画面に見えていないとき（1 日 1 回。お店側もお客さん側も同じ） */
 export function terraceHintLine(): Say {
   return pickFrom(lines('terrace.hint')) ?? ['テラスに、何か届いたみたい']
@@ -281,4 +303,16 @@ export const voiceStats = () => Object.fromEntries(Object.entries(VOICE_LINES).m
 export function voicePart(hour: number): 'morning' | 'day' | 'evening' | 'late' {
   const p = dayPartOfHour(hour)
   return p === 'night' ? 'late' : p
+}
+/** 特別な夜（花火・流星群・天の川・お月見・満月）に、「見に行こう」（1 晩に 1 回。お店側もお客さん側も同じ） */
+export function skyHintLine(kind: SkyKind): Say {
+  return pickFrom(lines(`sky.hint.${kind}`)) ?? ['今夜は、星がきれいだよ']
+}
+/** 行事の日（お正月・七夕・お月見・ハロウィン・クリスマス）のひとこと（1 日 1 回） */
+export function dayEventLine(id: DayEventId): Say {
+  return pickFrom(lines(`event.${id}`)) ?? ['今日は、特別な日だね']
+}
+/** あらしのあと、浜辺に何か流れついているとき（1 日 1 回） */
+export function driftHintLine(kind: 'storm' | 'typhoon'): Say {
+  return pickFrom(lines(`drift.hint.${kind}`)) ?? ['浜辺に、何か流れついてるよ']
 }

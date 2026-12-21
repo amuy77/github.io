@@ -10,6 +10,8 @@ import { readLetters, saveLetters, writeLetter, type Letter } from './letters'
 import { readAlbum, TREASURES, type Album } from './album'
 import { OUTFITS } from './shop3d/outfit'
 import { SegmentedTabs } from '@/components/ui/Page'
+import { readEvents, type EventBook } from './events'
+import { EventStamps } from './SeasonUI'
 
 /** 週のはじめに LaRa が手紙を書く（その週の分がまだなら、先週の記録がそろったところで書いて端末に取っておく） */
 function useWeeklyLetter() {
@@ -28,13 +30,20 @@ function useWeeklyLetter() {
   return { letters: all, unread: all.some((l) => !l.read), markRead }
 }
 
-type Tab = 'letters' | 'outfits' | 'sayings' | 'treasures'
+type Tab = 'letters' | 'outfits' | 'sayings' | 'treasures' | 'events'
 
 /** アルバムの中身が変わったら（服を見た・言った・拾った）読み直す */
 function useAlbum(): Album {
   const [a, setA] = useState(readAlbum)
   useEffect(() => { const on = () => setA(readAlbum()); window.addEventListener('lara-album', on); return () => window.removeEventListener('lara-album', on) }, [])
   return a
+}
+
+/** 行事と夜空のスタンプ（お店側。3D のホームで見た分） */
+function useEventBook(): EventBook {
+  const [b, setB] = useState(() => readEvents('lara.events'))
+  useEffect(() => { const on = () => setB(readEvents('lara.events')); window.addEventListener('lara-events', on); return () => window.removeEventListener('lara-events', on) }, [])
+  return b
 }
 
 /**
@@ -45,6 +54,7 @@ function useAlbum(): Album {
 export function AlbumChip({ className, where = 'ホーム' }: { className?: string; where?: string }) {
   const { letters, unread, markRead } = useWeeklyLetter()
   const album = useAlbum()
+  const events = useEventBook()
   const [open, setOpen] = useState(false)
   const [tab, setTab] = useState<Tab>('letters')
   const [shown, setShown] = useState(0)
@@ -61,7 +71,7 @@ export function AlbumChip({ className, where = 'ホーム' }: { className?: stri
       <Sheet open={open} onClose={() => setOpen(false)} title="LaRa のアルバム" tall>
         <div className="flex flex-col gap-4">
           <SegmentedTabs value={tab} onChange={setTab} className="self-start"
-            options={[{ value: 'letters', label: '✉️ 手紙' }, { value: 'outfits', label: '👗 服' }, { value: 'sayings', label: '💬 語録' }, { value: 'treasures', label: '💎 たから' }]} />
+            options={[{ value: 'letters', label: '✉️ 手紙' }, { value: 'outfits', label: '👗 服' }, { value: 'sayings', label: '💬 語録' }, { value: 'treasures', label: '💎 たから' }, { value: 'events', label: '🎆 行事' }]} />
 
           {tab === 'letters' && (!letter ? <p className="text-sm text-muted">週のはじめに LaRa が手紙を書くよ</p> : (
             <>
@@ -115,6 +125,12 @@ export function AlbumChip({ className, where = 'ホーム' }: { className?: stri
                   ))}
                 </ul>
               )}
+            </section>
+          )}
+
+          {tab === 'events' && (
+            <section aria-label="行事と夜空" className="flex flex-col gap-2">
+              <EventStamps book={events} />
             </section>
           )}
 

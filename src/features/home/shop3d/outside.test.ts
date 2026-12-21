@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BENCH, CHAIR, CHAIR2, DECK, DOOR_SPOT, HAMMOCK, LANTERNS, OUT_NEEDS, OUT_PLAN, OUT_PLAN_RAIN, OUT_PLAN_SNOW, OUT_SPOTS, PALMS, ROOM, SHORE_Z, STOOLS, STROLL_POINTS, TABLE, TABLE2, TERRACE_LOOK, TERRACE_PLANT, findOutsidePath, groundY, inRoom, nearestFree, outsideBlocked, type OutActivity } from './outside'
+import { BENCH, CHAIR, CHAIR2, DECK, DOOR_SPOT, FLOAT_AT, HAMMOCK, LANTERNS, OUT_NEEDS, OUT_PLAN, OUT_PLAN_RAIN, OUT_PLAN_SNOW, OUT_SPOTS, PALMS, PIER, PIER_WATCH, ROD_BASE, ROOM, SHORE_Z, STOOLS, STROLL_POINTS, TABLE, TABLE2, TERRACE_LOOK, TERRACE_PLANT, findOutsidePath, groundY, inRoom, nearestFree, onPier, outsideBlocked, type OutActivity } from './outside'
 import { TERRACE_ITEMS } from '../terrace'
 import { NODES } from './shopLayout'
 
@@ -36,6 +36,33 @@ describe('outside', () => {
     expect(outsideBlocked(...sea)).toBe(false)
     const p = findOutsidePath(DOOR_SPOT, [0, 1])   // お店の中
     expect(outsideBlocked(...p[p.length - 1])).toBe(false)
+  })
+  it('桟橋: 板の上は歩けて、少し高い。両わきと先は海。ドアから釣りを見る場所まで行って、帰ってこられる', () => {
+    expect(outsideBlocked(...PIER_WATCH)).toBe(false)
+    expect(onPier(...PIER_WATCH)).toBe(true)
+    expect(groundY(...PIER_WATCH)).toBe(PIER.h)
+    expect(groundY(PIER.x0 - 0.3, PIER.z1 - 1)).toBe(0)
+    const mid = (PIER.x0 + PIER.x1) / 2
+    for (let z = SHORE_Z; z < PIER.z1 - 0.6; z += 0.2) expect(outsideBlocked(mid, z), `pier ${z}`).toBe(false)
+    // 桟橋の両わきと、先っぽの向こうは海
+    for (const x of [PIER.x0 - 0.2, PIER.x1 + 0.2, PIER.x0 + 0.05, PIER.x1 - 0.05]) expect(outsideBlocked(x, PIER.z1 - 1), `side ${x}`).toBe(true)
+    expect(outsideBlocked(mid, PIER.z1 + 0.1)).toBe(true)
+    expect(outsideBlocked(mid, PIER.z1 - 0.1)).toBe(true)
+    // 置き竿にはぶつからない。うきは海の上
+    expect(outsideBlocked(...ROD_BASE)).toBe(true)
+    expect(Math.hypot(PIER_WATCH[0] - ROD_BASE[0], PIER_WATCH[1] - ROD_BASE[1])).toBeGreaterThan(0.45)
+    expect(onPier(...FLOAT_AT)).toBe(false)
+    expect(FLOAT_AT[1]).toBeGreaterThan(PIER.z1 + 1.5)
+    const there = findOutsidePath(DOOR_SPOT, PIER_WATCH)
+    expect(there[there.length - 1]).toEqual(PIER_WATCH)
+    expect(walkable(DOOR_SPOT, there)).toBe(true)
+    const back = findOutsidePath(PIER_WATCH, DOOR_SPOT)
+    expect(back[back.length - 1]).toEqual(DOOR_SPOT)
+    expect(walkable(PIER_WATCH, back)).toBe(true)
+    // 桟橋のすぐ横の海をタップしたら、桟橋の上か砂浜の、近い方へ
+    const near = nearestFree(PIER.x1 + 0.6, PIER.z1 - 1)
+    expect(outsideBlocked(...near)).toBe(false)
+    expect(onPier(...near)).toBe(true)
   })
   it('お店の建物と、その裏・左には入らない。ドアの前は玄関マットのまっすぐ先', () => {
     expect(outsideBlocked((ROOM.x0 + ROOM.x1) / 2, (ROOM.z0 + ROOM.z1) / 2)).toBe(true)
