@@ -17,6 +17,7 @@ import { RecipeCard, RecipeListRow } from './RecipeCard'
 import { familyKey, representativeOf } from './family'
 import { useListViewState, writeListView } from './listView'
 import { NotesSwitch } from '@/features/notes/NotesSwitch'
+import { PublicMenuLink } from '@/features/publicMenu/PublicMenuLink'
 import { useNotesGenre } from '@/features/notes/notes'
 import { GenreSelect } from '@/features/notes/GenreSelect'
 import { usePickMode } from '@/features/notes/usePickMode'
@@ -84,6 +85,7 @@ export function RecipesPage({ side = 'recipes' }: { side?: RecipesSide }) {
       <PageHeader title={isMenu ? 'お店のメニュー' : 'レシピ'} sub={total ? `${total}品${isMenu ? '' : 'を収録'}` : undefined} actions={!pick.picking && <Button size="sm" icon={<IconPlus size={16} />} onClick={() => nav(newPath)}>作る</Button>} />
       <NotesSwitch current={side} />
       <div className="flex flex-col gap-3">
+        {isMenu && !pick.picking && <PublicMenuLink />}
         {pick.top ?? <div className="flex items-center gap-2">
           <label className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-chip border border-line bg-paper px-4 text-[14px]">
             <IconSearch size={18} className="text-muted" />

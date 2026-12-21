@@ -1,0 +1,92 @@
+import { describe, expect, it } from 'vitest'
+import { allergenLine, groupMenu, guessAllergens, guessSection, moveInSection, nextSort, priceLabel, sortAllergens } from './menu'
+
+const ing = (...names: string[]) => names.map((name) => ({ name, amount: '' }))
+
+describe('guessAllergens', () => {
+  it('finds the 8 items from ingredient names, in the official order', () => {
+    expect(guessAllergens(ing('食パン', 'ベーコン', 'レタス', 'トマト', 'マヨネーズ'))).toEqual(['wheat', 'egg'])
+    expect(guessAllergens(ing('むきエビ', 'カニカマ', 'くるみ', 'そば粉', 'ピーナッツバター', '生クリーム'))).toEqual(['shrimp', 'crab', 'walnut', 'buckwheat', 'milk', 'peanut'])
+    expect(guessAllergens(ing('バター', 'チーズ'))).toEqual(['milk'])
+    // 醤油には小麦が入っている
+    expect(guessAllergens(ing('しょうゆ'))).toEqual(['wheat'])
+  })
+  it('does not mistake look-alike names', () => {
+    expect(guessAllergens(ing('豆乳', 'ココナッツミルク', 'アーモンドミルク', 'オーツミルク'))).toEqual([])
+    expect(guessAllergens(ing('パンプキン', 'パンチェッタ', 'エッグプラント'))).toEqual([])
+    // ピーナッツバターは乳ではない（落花生）
+    expect(guessAllergens(ing('ピーナッツバター'))).toEqual(['peanut'])
+    // まぎらわしい言葉といっしょでも、ほんものは見つける
+    expect(guessAllergens(ing('豆乳と牛乳'))).toEqual(['milk'])
+  })
+  it('reads full-width and half-width the same', () => {
+    expect(guessAllergens(ing('ﾏﾖﾈｰｽﾞ'))).toEqual(['egg'])
+  })
+  it('finds nothing for plain vegetables and drinks', () => {
+    expect(guessAllergens(ing('レタス', 'トマト', '日向夏', '炭酸水', 'はちみつ'))).toEqual([])
+    expect(guessAllergens([])).toEqual([])
+  })
+})
+
+describe('guessSection', () => {
+  it('sorts by the name', () => {
+    expect(guessSection('BLT サンド')).toBe('sandwich')
+    expect(guessSection('フルーツサンド')).toBe('sandwich')
+    expect(guessSection('アイスコーヒー')).toBe('drink')
+    expect(guessSection('抹茶ラテ')).toBe('drink')
+    expect(guessSection('日向夏レモネード')).toBe('drink')
+    expect(guessSection('ホットミルク')).toBe('drink')
+    expect(guessSection('抹茶ケーキ')).toBe('sweets')
+    expect(guessSection('ミルクレープ')).toBe('sweets')
+    expect(guessSection('バニラアイス')).toBe('sweets')
+    expect(guessSection('冬のスープ')).toBe('other')
+  })
+  it('uses the genre when the name says nothing', () => {
+    expect(guessSection('LaRa ブレンド', 'ドリンク')).toBe('drink')
+    expect(guessSection('きょうの一皿', '焼き菓子')).toBe('sweets')
+    // 名前のほうを先に見る
+    expect(guessSection('たまごサンド', 'スイーツ')).toBe('sandwich')
+  })
+})
+
+describe('allergenLine', () => {
+  it('says to ask when not checked yet, and never claims "none" by itself', () => {
+    expect(allergenLine(null)).toEqual({ kind: 'unknown', text: 'アレルギーは、お店の人に聞いてね' })
+    expect(allergenLine([]).kind).toBe('none')
+    expect(allergenLine(['milk', 'wheat', 'egg'])).toEqual({ kind: 'some', text: '小麦・卵・乳 を使っているよ' })
+  })
+  it('keeps the official order', () => {
+    expect(sortAllergens(['peanut', 'shrimp', 'milk'])).toEqual(['shrimp', 'milk', 'peanut'])
+  })
+})
+
+describe('menu order', () => {
+  const items = [
+    { id: 'a', name: 'たまごサンド', section: 'sandwich' as const, sort: 1 },
+    { id: 'b', name: 'BLT サンド', section: 'sandwich' as const, sort: 0 },
+    { id: 'c', name: 'レモネード', section: 'drink' as const, sort: 0 },
+    { id: 'd', name: 'ハムサンド', section: 'sandwich' as const, sort: 1 },
+  ]
+  it('groups in the fixed section order and skips empty sections', () => {
+    const g = groupMenu(items)
+    expect(g.map((s) => s.key)).toEqual(['sandwich', 'drink'])
+    expect(g[0].items.map((i) => i.id)).toEqual(['b', 'a', 'd'])
+  })
+  it('adds new items at the end of their section', () => {
+    expect(nextSort(items, 'sandwich')).toBe(2)
+    expect(nextSort(items, 'sweets')).toBe(0)
+  })
+  it('moves within a section and renumbers only what changed', () => {
+    // 同じ番号（a と d が 1）があっても、並べ直すと 0, 1, 2 になる
+    expect(moveInSection(items, 'a', -1)).toEqual([{ id: 'a', sort: 0 }, { id: 'b', sort: 1 }, { id: 'd', sort: 2 }])
+    expect(moveInSection(items, 'd', -1)).toEqual([{ id: 'a', sort: 2 }])
+    expect(moveInSection(items, 'b', -1)).toEqual([])
+    expect(moveInSection(items, 'c', 1)).toEqual([])
+    expect(moveInSection(items, 'zz', 1)).toEqual([])
+  })
+  it('labels the price', () => {
+    expect(priceLabel(680)).toBe('¥680')
+    expect(priceLabel(1200)).toBe('¥1,200')
+    expect(priceLabel(null)).toBeNull()
+  })
+})

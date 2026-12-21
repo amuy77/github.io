@@ -138,6 +138,21 @@ export type ClubVisitRow = { id: string; user_id: string; shop_id: string; day: 
 /** スタンプを押した結果（club_checkin） */
 export type ClubCheckinResult = { ok: true; already: boolean; member_no: number; name: string; stamps: number } | { ok: false; reason: 'bad_code' | 'no_member' | 'expired' }
 
+/** 公開メニューの分け方 */
+export type MenuSection = 'sandwich' | 'drink' | 'sweets' | 'other'
+/** 特定原材料 8 品目（食品表示で必ず書くもの） */
+export type Allergen = 'shrimp' | 'crab' | 'walnut' | 'wheat' | 'buckwheat' | 'egg' | 'milk' | 'peanut'
+/**
+ * 公開メニューの 1 品（お店が選んで、お客さんに見せる）。もとのレシピ 1 つから 1 品。
+ * allergens: null は「まだ確かめていない」、空は「どれも使っていない」。visible: false は「いまは出さない」
+ */
+export type MenuItemRow = Timestamps & {
+  id: string; shop_id: string; recipe_id: string; name: string; blurb: string; price: number | null; section: MenuSection
+  allergens: Allergen[] | null; photo: ImageRef | null; visible: boolean; sort: number; created_by: string | null
+}
+/** お客さん（ログインしていない人も）が読める列だけ */
+export type PublicMenuItem = Pick<MenuItemRow, 'id' | 'shop_id' | 'name' | 'blurb' | 'price' | 'section' | 'allergens' | 'photo' | 'sort' | 'updated_at'>
+
 type Table<Row extends object, Required extends keyof Row> = {
   Row: Row
   Insert: Partial<Omit<Row, Extract<GeneratedKeys, keyof Row>>> & Pick<Row, Required> & Partial<Pick<Row, Extract<GeneratedKeys, keyof Row>>>
@@ -166,6 +181,7 @@ export type Database = {
       club_members: Table<ClubMemberRow, 'user_id' | 'shop_id'>
       club_member_secrets: Table<ClubMemberSecretRow, 'user_id' | 'line_sub' | 'qr_secret'>
       club_visits: Table<ClubVisitRow, 'user_id' | 'shop_id' | 'day'>
+      menu_items: Table<MenuItemRow, 'shop_id' | 'recipe_id' | 'name'>
     }
     Views: { [_ in never]: never }
     Functions: {

@@ -1,0 +1,124 @@
+import type { Allergen, Ingredient, MenuSection, PublicMenuItem } from '@/lib/supabase/database.types'
+
+/**
+ * 公開メニュー（LaRa Club でお客さんに見せるメニュー）の決まり。画面は持たない（単体テストつき）。
+ * お店側の「メニューに出す」シートと、お客さんの「メニュー」画面の両方で使う
+ */
+
+/** 分け方（この順に並べる）。サンドイッチ & ドリンクカフェなので、サンドイッチから */
+export const MENU_SECTIONS: readonly { key: MenuSection; label: string; emoji: string }[] = [
+  { key: 'sandwich', label: 'サンドイッチ', emoji: '🥪' },
+  { key: 'drink', label: 'ドリンク', emoji: '☕' },
+  { key: 'sweets', label: 'スイーツ', emoji: '🍰' },
+  { key: 'other', label: 'そのほか', emoji: '🍽️' },
+]
+export const sectionLabel = (s: MenuSection) => MENU_SECTIONS.find((x) => x.key === s)?.label ?? 'そのほか'
+
+/** 特定原材料 8 品目（消費者庁の並び: えび・かに・くるみ・小麦・そば・卵・乳・落花生） */
+export const ALLERGENS: readonly { key: Allergen; label: string }[] = [
+  { key: 'shrimp', label: 'えび' },
+  { key: 'crab', label: 'かに' },
+  { key: 'walnut', label: 'くるみ' },
+  { key: 'wheat', label: '小麦' },
+  { key: 'buckwheat', label: 'そば' },
+  { key: 'egg', label: '卵' },
+  { key: 'milk', label: '乳' },
+  { key: 'peanut', label: '落花生' },
+]
+const ALLERGEN_ORDER = ALLERGENS.map((a) => a.key)
+export const sortAllergens = (list: readonly Allergen[]) => ALLERGEN_ORDER.filter((k) => list.includes(k))
+
+export const NAME_MAX = 30
+export const BLURB_MAX = 80
+
+/**
+ * 材料の名前から「入っていそうな」特定原材料。あくまで手がかり（お店の人が必ず確かめる）。
+ * まぎらわしい名前（豆乳・パンプキン・エッグプラント など）は、先に取りのぞいてから探す
+ */
+const HINTS: Record<Allergen, { yes: RegExp; not?: RegExp }> = {
+  shrimp: { yes: /えび|エビ|海老|シュリンプ/ },
+  crab: { yes: /かに|カニ|蟹/ },
+  walnut: { yes: /くるみ|クルミ|胡桃|ウォルナッツ/ },
+  wheat: {
+    yes: /小麦|薄力粉|強力粉|中力粉|全粒粉|パン|バゲット|ブリオッシュ|クロワッサン|ベーグル|マフィン|トルティーヤ|ピタ|パスタ|スパゲッティ|マカロニ|うどん|ラーメン|そうめん|麩|天ぷら粉|ホットケーキミックス|パンケーキミックス|クッキー|ビスケット|クラッカー|グラノーラ|ルウ|醤油|しょうゆ|しょう油|餃子の皮|ワンタン|春巻/,
+    not: /パンプキン|パンチェッタ|フライパン|パンダン|パンナコッタ|グルテンフリー|米粉パン/,
+  },
+  buckwheat: { yes: /そば|蕎麦|ソバ/ },
+  egg: { yes: /卵|たまご|玉子|タマゴ|エッグ|マヨネーズ|マヨ|メレンゲ|カスタード/, not: /エッグプラント/ },
+  milk: {
+    yes: /牛乳|ミルク|バター|チーズ|クリーム|ヨーグルト|練乳|脱脂粉乳|ホイップ|マスカルポーネ|モッツァレラ|リコッタ|乳製品|全粉乳|カスタード/,
+    not: /豆乳|ココナッツミルク|アーモンドミルク|オーツミルク|ライスミルク|ソイミルク|ピーナッツバター|カカオバター|ココナッツクリーム|ココナッツオイル/,
+  },
+  peanut: { yes: /ピーナッツ|ピーナツ|落花生/ },
+}
+
+export function guessAllergens(ingredients: readonly Pick<Ingredient, 'name'>[]): Allergen[] {
+  const found = new Set<Allergen>()
+  for (const ing of ingredients) {
+    const name = ing.name.normalize('NFKC')
+    for (const key of ALLERGEN_ORDER) {
+      const h = HINTS[key]
+      if (h.yes.test(h.not ? name.replace(new RegExp(h.not.source, 'g'), '') : name)) found.add(key)
+    }
+  }
+  return sortAllergens([...found])
+}
+
+/**
+ * 名前（とジャンル）から分け方を当てる。外れたら、お店の人が選び直す。
+ * 「抹茶ケーキ」はスイーツ、「抹茶ラテ」はドリンク、「ミルクレープ」はスイーツ（飲みものだと分かる言葉があるときだけドリンク）
+ */
+const SANDWICH = /サンド|バーガー|ホットドッグ|トースト|ベーグル|パニーニ|クロックムッシュ|ピタ|ラップ/
+const DRINK = /コーヒー|珈琲|ラテ|カフェオレ|エスプレッソ|アメリカーノ|カプチーノ|紅茶|緑茶|ほうじ茶|麦茶|ティー|ソーダ|ジュース|レモネード|スムージー|シェイク|フラッペ|ドリンク|ココア|チャイ|ミルク$|水$/
+const SWEETS = /ケーキ|タルト|プリン|パフェ|クッキー|スコーン|マフィン|ドーナツ|パンケーキ|ワッフル|ゼリー|アイス|ジェラート|ブラウニー|シフォン|マカロン|焼き菓子|スイーツ|デザート|クレープ|ティラミス|チーズケーキ|フィナンシェ|マドレーヌ|ガトー/
+export function guessSection(title: string, genreName = ''): MenuSection {
+  const t = title.normalize('NFKC')
+  const g = genreName.normalize('NFKC')
+  // フルーツサンドはサンドイッチの仲間（お店が「スイーツ」にしたければ選び直せる）
+  if (SANDWICH.test(t)) return 'sandwich'
+  if (DRINK.test(t)) return 'drink'
+  if (SWEETS.test(t)) return 'sweets'
+  if (SANDWICH.test(g)) return 'sandwich'
+  if (DRINK.test(g)) return 'drink'
+  if (SWEETS.test(g)) return 'sweets'
+  return 'other'
+}
+
+/** お客さんに見せるアレルギーのひとこと */
+export function allergenLine(list: readonly Allergen[] | null): { kind: 'unknown' | 'none' | 'some'; text: string } {
+  if (list == null) return { kind: 'unknown', text: 'アレルギーは、お店の人に聞いてね' }
+  if (list.length === 0) return { kind: 'none', text: '特定原材料（8 品目）は使っていないよ' }
+  const labels = sortAllergens(list).map((k) => ALLERGENS.find((a) => a.key === k)?.label ?? k)
+  return { kind: 'some', text: `${labels.join('・')} を使っているよ` }
+}
+
+export const priceLabel = (price: number | null) => (price == null ? null : `¥${price.toLocaleString('ja-JP')}`)
+
+/** 分け方ごとにまとめる（品の無い分け方は出さない）。中は sort → 名前の順 */
+export function groupMenu<T extends Pick<PublicMenuItem, 'section' | 'sort' | 'name'>>(items: readonly T[]): { key: MenuSection; label: string; emoji: string; items: T[] }[] {
+  return MENU_SECTIONS.map((s) => ({
+    ...s,
+    items: items.filter((i) => i.section === s.key).sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name, 'ja')),
+  })).filter((s) => s.items.length > 0)
+}
+
+/** 新しく足す品の並び（その分け方のいちばん後ろ） */
+export function nextSort(items: readonly Pick<PublicMenuItem, 'section' | 'sort'>[], section: MenuSection): number {
+  const inSection = items.filter((i) => i.section === section)
+  return inSection.length ? Math.max(...inSection.map((i) => i.sort)) + 1 : 0
+}
+
+/**
+ * 1 つ上・下へ動かす。同じ分け方の中で並べ直して、0, 1, 2… と付け直す。変わった品だけ返す（書き込みを少なく）
+ */
+export function moveInSection<T extends Pick<PublicMenuItem, 'id' | 'section' | 'sort' | 'name'>>(items: readonly T[], id: string, dir: -1 | 1): { id: string; sort: number }[] {
+  const me = items.find((i) => i.id === id)
+  if (!me) return []
+  const list = groupMenu(items).find((s) => s.key === me.section)?.items ?? []
+  const i = list.findIndex((x) => x.id === id)
+  const j = i + dir
+  if (i < 0 || j < 0 || j >= list.length) return []
+  const order = [...list]
+  ;[order[i], order[j]] = [order[j], order[i]]
+  return order.map((x, k) => ({ id: x.id, sort: k })).filter((x, k) => order[k].sort !== x.sort)
+}

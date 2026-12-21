@@ -57,23 +57,35 @@ interface ClubDb {
   fn: { body: Record<string, unknown>; auth: string }[]
   renames: unknown[]
   logouts: number
-  /** 会員の 3 つの表のほかに読もうとした先（あってはいけない） */
+  /** 会員の 3 つの表とメニューのほかに読もうとした先（あってはいけない） */
   strays: string[]
   /** このログインの証明（アクセストークン） */
   token: string
+  /** お店のメニュー（見せている品の、見せる列だけ）。'missing' は、データベースの更新の前（表が無い） */
+  menu: object[] | 'missing'
+  /** メニューを読んだときの select（見せる列だけのはず） */
+  menuReads: string[]
 }
+
+/** お店のメニュー（データベースが返す形: 見せている品の、見せる列だけ） */
+const MENU = [
+  { id: 'm1', shop_id: '33333333-3333-4333-8333-333333333333', name: 'BLT サンド', blurb: 'カリカリのベーコンと、たっぷりのレタス', price: 980, section: 'sandwich', allergens: ['wheat', 'egg'], photo: null, sort: 0, updated_at: '2026-12-20T03:00:00Z' },
+  { id: 'm2', shop_id: '33333333-3333-4333-8333-333333333333', name: '日向夏レモネード', blurb: '宮崎の日向夏をしぼった、さっぱりレモネード', price: 550, section: 'drink', allergens: [], photo: null, sort: 0, updated_at: '2026-12-20T03:00:00Z' },
+  { id: 'm3', shop_id: '33333333-3333-4333-8333-333333333333', name: 'LaRa ブレンド', blurb: '', price: 500, section: 'drink', allergens: [], photo: null, sort: 1, updated_at: '2026-12-20T03:00:00Z' },
+  { id: 'm4', shop_id: '33333333-3333-4333-8333-333333333333', name: 'くるみのバナナブレッド', blurb: '', price: 420, section: 'sweets', allergens: null, photo: null, sort: 0, updated_at: '2026-12-20T03:00:00Z' },
+]
 
 /** 前後 1 日の「その日の島のお客さん」（テストが日付をまたいでも合うように） */
 function guestDays(): Record<string, string> {
   return Object.fromEntries([-1, 0, 1].map((n) => { const d = new Date(); d.setDate(d.getDate() + n); const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; return [day, guestOfDay(day).id] }))
 }
 
-async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[]; name?: string; freshGarden?: boolean; freshFinds?: boolean; freshTerrace?: boolean; freshLook?: boolean; freshFish?: boolean; freshShells?: boolean; freshGuest?: boolean; freshSeasons?: boolean } = {}): Promise<ClubDb> {
+async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[]; name?: string; menu?: object[] | 'missing'; freshGarden?: boolean; freshFinds?: boolean; freshTerrace?: boolean; freshLook?: boolean; freshFish?: boolean; freshShells?: boolean; freshGuest?: boolean; freshSeasons?: boolean } = {}): Promise<ClubDb> {
   const s = session()
   const now = new Date().toISOString()
   const db: ClubDb = {
     member: { user_id: USER_ID, shop_id: '33333333-3333-4333-8333-333333333333', member_no: 1001, display_name: opts.name ?? 'はな', created_at: now, updated_at: now },
-    days: opts.days ?? [], fn: [], renames: [], logouts: 0, strays: [], token: s.access_token,
+    days: opts.days ?? [], fn: [], renames: [], logouts: 0, strays: [], token: s.access_token, menu: opts.menu ?? MENU, menuReads: [],
   }
   if (opts.loggedIn !== false) await page.addInitScript(([value]) => { if (!sessionStorage.getItem('club.smoke.out')) localStorage.setItem('lara-club-auth', value) }, [JSON.stringify(s)])
   // 花壇は、いまのスタンプの数の姿をもう見たことにしておく（見たことが無いと、LaRa が花壇の話を先にする）。花壇のテスト（freshGarden）では、覚えていないところから
@@ -131,6 +143,12 @@ async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[];
     }
     if (p.endsWith('/rest/v1/club_member_secrets')) return route.fulfill(json(db.member ? [{ qr_secret: SECRET }] : []))
     if (p.endsWith('/rest/v1/club_visits')) return route.fulfill(json([...db.days].sort().reverse().map((day, i) => ({ id: `v-${day}-${i}`, day, created_at: `${day}T03:00:00Z` }))))
+    // お店のメニュー: だれでも読める（見せる列だけ）。何を読もうとしたかを覚えておく（見せない列を読もうとしないこと）
+    if (p.endsWith('/rest/v1/menu_items') && req.method() === 'GET') {
+      db.menuReads.push(new URL(req.url()).searchParams.get('select') ?? '')
+      if (db.menu === 'missing') return route.fulfill(json({ code: 'PGRST205', message: "Could not find the table 'public.menu_items' in the schema cache" }, 404))
+      return route.fulfill(json(db.menu))
+    }
     // お客さんの役割では、ほかの表は読めない（本番と同じ返事）。そもそも読もうとしないこと
     db.strays.push(`${req.method()} ${p}`)
     return route.fulfill(json({ code: '42501', message: 'permission denied' }, 403))
@@ -248,6 +266,56 @@ test('club: a customer phone never shows the sample card, even with the mark the
   await expect(page.getByTestId('club-says')).toHaveText('いらっしゃい。ここは LaRa の会員証だよ。')
   await expect(page.getByTestId('club-staff-bar')).toHaveCount(0)
   await expect(page.getByTestId('club-name')).toHaveCount(0)
+})
+
+test('club menu: anyone can see the menu before joining — the shown items by section, with prices and the 8 allergens, and nothing else is read', async ({ page }, info) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const db = await stubClub(page, { loggedIn: false })
+  await page.goto(CLUB)
+  await expect(page.getByTestId('club-says')).toHaveText('いらっしゃい。ここは LaRa の会員証だよ。')
+  // はじめの画面の入口（ログインの前に見られる）
+  const link = page.getByTestId('club-menu-link')
+  await expect(link).toContainText('LaRa のメニューを見る')
+  await expect(link).toContainText('会員でなくても見られるよ')
+  expect(db.menuReads).toEqual([])
+  await link.click()
+  await expect(page).toHaveURL(/\/github\.io\/club\/#\/menu$/)
+  await expect(page.getByRole('heading', { name: 'LaRa のメニュー' })).toBeVisible()
+  await expect(page.getByTestId('club-menu-says')).toHaveText('気になるものは、あったかな？')
+  // サンドイッチ → ドリンク → スイーツ の順。その中は、お店が並べた順
+  expect(await page.getByTestId('club-menu').locator('section').evaluateAll((s) => s.map((e) => e.getAttribute('aria-label')))).toEqual(['サンドイッチ', 'ドリンク', 'スイーツ'])
+  await expect(page.getByTestId('menu-item-name')).toHaveText(['BLT サンド', '日向夏レモネード', 'LaRa ブレンド', 'くるみのバナナブレッド'])
+  await expect(page.getByTestId('menu-item-price')).toHaveText(['¥980', '¥550', '¥500', '¥420'])
+  // アレルギー: 使っているもの / 8 品目は使っていない / まだ確かめていない品は「お店の人に聞いてね」
+  await expect(page.getByTestId('menu-item-allergy')).toHaveText(['小麦・卵 を使っているよ', '特定原材料（8 品目）は使っていないよ', '特定原材料（8 品目）は使っていないよ', 'アレルギーは、お店の人に聞いてね'])
+  await expect(page.getByTestId('club-menu-note')).toContainText('値段は税込だよ')
+  await expect(page.getByTestId('club-menu-note')).toContainText('心配なときは、お店の人に聞いてね')
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-menu.png`, fullPage: true })
+  // 読むのは、見せる列だけ（レシピとのつながり・見せるかどうか・作った人は読まない。* も使わない）
+  expect(db.menuReads.length).toBeGreaterThan(0)
+  for (const sel of db.menuReads) expect(sel.split(',').sort()).toEqual(['allergens', 'blurb', 'id', 'name', 'photo', 'price', 'section', 'shop_id', 'sort', 'updated_at'])
+  // ← で、はじめの画面へ。会員の表には何も聞かない
+  await page.getByRole('link', { name: 'もどる' }).click()
+  await expect(page.getByTestId('club-says')).toHaveText('いらっしゃい。ここは LaRa の会員証だよ。')
+  expect(db.strays).toEqual([])
+  expect(db.fn).toEqual([])
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
+test('club menu: a member finds it under the card, and before the shop has a menu, LaRa says it is coming', async ({ page }) => {
+  const db = await stubClub(page, { menu: 'missing' })
+  await page.goto(CLUB)
+  await expect(page.getByTestId('club-name')).toHaveText('はな さん')
+  const link = page.getByTestId('club-menu-link')
+  await expect(link).toContainText('値段とアレルギーも見られるよ')
+  await link.click()
+  // データベースの更新の前（表が無い）でも、こわれずに「準備しているよ」
+  await expect(page.getByTestId('club-menu-soon')).toHaveText('メニューは、いま準備しているよ。オープンを楽しみにしててね。')
+  await expect(page.getByTestId('menu-item')).toHaveCount(0)
+  await page.getByRole('link', { name: 'もどる' }).click()
+  await expect(page.getByTestId('club-name')).toHaveText('はな さん')
+  expect(db.strays).toEqual([])
 })
 
 test('club: logging in with LINE lands on a member card the shop can read', async ({ page }, info) => {

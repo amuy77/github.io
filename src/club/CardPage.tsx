@@ -16,6 +16,7 @@ import { readEvents } from '@/features/home/events'
 import { EventStamps } from '@/features/home/SeasonUI'
 import { CARD_SIZE, cardLine, jstDay, stampCard } from './stamps'
 import { QrCode } from './QrCode'
+import { MenuLink } from './MenuLink'
 
 /** 行を変えるのは「、」「。」のあとでだけ（「カー / ド」のように、ことばの途中で折れないように、ひと区切りずつまとめる） */
 const phrases = (text: string) => (text.match(/[^、。]*[、。]?/g) ?? []).filter(Boolean).map((p, i) => <span key={i} className="inline-block">{p}</span>)
@@ -128,6 +129,8 @@ export function CardPage() {
           <IconChevronRight className="shrink-0 text-muted" />
         </Link>
       )}
+
+      <MenuLink sub="値段とアレルギーも見られるよ" />
 
       <section ref={stampsRef} aria-label="スタンプ" className="flex flex-col gap-3 rounded-card border border-line bg-paper px-4 py-5 shadow-card">
         <div className="flex items-baseline justify-between gap-3">

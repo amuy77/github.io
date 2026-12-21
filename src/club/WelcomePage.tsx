@@ -4,6 +4,7 @@ import { IconCalendar, IconMoon, IconQr } from '@/components/ui/icons'
 import { Mascot, MascotSays } from '@/components/mascot/Mascot'
 import { clubConfigured } from './config'
 import { startLineLogin, type LineReturn } from './line'
+import { MenuLink } from './MenuLink'
 
 const POINTS = [
   { Icon: IconQr, text: 'お店で会員証を見せると、スタンプが 1 個もらえるよ' },
@@ -36,6 +37,9 @@ export function WelcomePage({ back }: { back: LineReturn | 'working' }) {
         ))}
       </ul>
 
+      {/* メニューは、会員でなくても見られる（オープン前から、どんなお店か分かるように） */}
+      {back !== 'working' && <MenuLink sub="会員でなくても見られるよ" />}
+
       {clubConfigured ? (
         back !== 'working' && (
           <div className="flex flex-col gap-3">
@@ -51,3 +55,4 @@ export function WelcomePage({ back }: { back: LineReturn | 'working' }) {
     </div>
   )
 }
+

@@ -34,6 +34,7 @@ const SettingsPricesPage = page(subPages, 'SettingsPricesPage')
 const SettingsInstallPage = page(subPages, 'SettingsInstallPage')
 const SettingsNotifyPage = page(() => import('@/features/push/NotifyPage'), 'SettingsNotifyPage')
 const ClubScanPage = page(() => import('@/features/club/ScanPage'), 'ClubScanPage')
+const PublicMenuPage = page(() => import('@/features/publicMenu/PublicMenuPage'), 'PublicMenuPage')
 const DevUiPage = page(() => import('@/features/dev/DevUiPage'), 'DevUiPage')
 
 function Loading() {
@@ -53,6 +54,7 @@ export function App() {
             <Route path={paths.add} element={<QuickAddPage />} />
             <Route path={paths.recipes} element={<RecipesPage key="recipes" />} />
             <Route path={paths.shopMenu} element={<RecipesPage key="menu" side="menu" />} />
+            <Route path={paths.publicMenu} element={<PublicMenuPage />} />
             <Route path={paths.recipeNew} element={<RecipeEditorPage />} />
             <Route path="/recipes/:id" element={<RecipeDetailPage />} />
             <Route path="/recipes/:id/edit" element={<RecipeEditorPage />} />
