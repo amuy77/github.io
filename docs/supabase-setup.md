@@ -149,6 +149,11 @@ Dashboard で確認したい場合: <https://supabase.com/dashboard/project/bzww
    **チャネルシークレットは、チャットにもファイルにも書かない**（ダッシュボードに直接入れる）
 3. **お店側の受け口を、お店のメンバーだけが使える版に入れ替える**（お客さんを入れる前に）: `lara-chat`・`link-preview`・`lara-push` をデプロイし直す。
    入れ替えたあと、お店のアプリで「LaRa に聞く」・リンクのプレビュー・お知らせの「ためしに送ってみる」が今まで通り動くことを見る
+   - **`lara-chat` は入れ替え済み（2026-12-21、店主の OK で）**: `npx supabase functions deploy lara-chat --use-api --remote=bzwwprtctvwinkesdfks --yes` → v5（`ACTIVE`・`verify_jwt = true`）。
+     新しい LaRa の自己紹介（LaRa Cafe & Sweets Lab）も一緒に入った。前の本番は 2026-10-04 の v4 で、ほかの違いは「ネタのジャンル名を読む」（本番に `clips.genre_id` があるのを確かめた）と「記録を 1000 件より多く読む」だけ。
+     確かめたこと: ログインなし → 401（入口で断る）／ログインしていない鍵（anon）→ 関数が起動して 401「ログインが必要です」。
+     Edge Function Secrets に `ANTHROPIC_API_KEY` はまだ無いので、お店のメンバーが呼ぶと今まで通り 503 `NO_API_KEY` → アプリが相談を預けて、AI ワーカー（定期処理）が答える
+   - `link-preview`・`lara-push` は、まだ（お客さんを入れる前にやる）
 4. マイグレーション `20261221000000_club.sql` を当てる → `supabase/tests/club_inventory.sql` を流して、お客さんにさわれるものが想定どおりか見る
 5. `npx supabase functions deploy club-auth --use-api --remote=bzwwprtctvwinkesdfks --yes`
 6. `.env` に `VITE_LINE_CHANNEL_ID=<チャネル ID>` を書く（公開してよい値。これが入ると、Club に「LINE でログイン」、お店側の設定に「会員証を読む」が出る）→ main に入れて公開
