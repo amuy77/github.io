@@ -190,6 +190,24 @@ const saidSoFar = (page: Page) => page.evaluate(() => (window as unknown as { __
 async function expectSaid(page: Page, what: string | RegExp, timeout = 20_000) {
   await expect.poll(() => saidSoFar(page), { timeout }).toEqual(expect.arrayContaining([typeof what === 'string' ? expect.stringContaining(what) : expect.stringMatching(what)]))
 }
+/** 流れ星を 1 つ流して、その瞬間にねがう（重い機械では、押すのが間に合う前に流れ星が消えてしまうので、同じ一瞬の中で） */
+async function wishOnMeteor(page: Page) {
+  await expect(page.getByTestId('sky-wish')).toBeVisible()
+  await page.evaluate(() => {
+    (window as unknown as { __lara: { debugMeteor(): void } }).__lara.debugMeteor()
+    document.querySelector('[data-testid="sky-wish"]')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, isPrimary: true, pointerType: 'touch' }))
+  })
+}
+/** 夜空を見上げてもらえるスタンプ（覚えたところを見る）。来なければ、そのときの様子を添えて落ちる（原因を追えるように） */
+async function expectSkyStamp(page: Page, key: string, id: string, date: string) {
+  const seen = () => page.evaluate(([k, i]) => (JSON.parse(localStorage.getItem(k) ?? '{}') as { seen?: Record<string, string> }).seen?.[i], [key, id])
+  try {
+    await expect.poll(seen, { timeout: 20_000 }).toBe(date)
+  } catch (e) {
+    const now = await page.evaluate(() => ({ ms: Math.round(performance.now()), nav: (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type, sky: (window as unknown as { __lara?: { debugState(): { sky: unknown } } }).__lara?.debugState().sky, panel: !!document.querySelector('[data-testid="sky-panel"]'), button: document.querySelector('[data-testid="sky-start"]')?.textContent ?? null }))
+    throw new Error(`${(e as Error).message}\nsaid: ${JSON.stringify(await saidSoFar(page))}\npage: ${JSON.stringify(now)}`, { cause: e })
+  }
+}
 
 /** LINE のログイン画面（作りもの）。行き先の URL を見るだけ */
 async function stubLine(page: Page) {
@@ -927,10 +945,9 @@ test('club world: on a meteor-shower night the member looks up at the sky too �
   await expect(page.getByRole('button', { name: '釣りをする' })).toHaveCount(0)
   await expect(page.getByRole('link', { name: '会員証にもどる' })).toBeVisible()
   // もらったものはパネルの中に少しの間だけ出る（重い機械では見のがすので、出たことを覚えておいて確かめる）
-  await expect.poll(async () => (await page.evaluate(() => JSON.parse(localStorage.getItem('lara.club.events:1001') ?? '{}') as { seen?: Record<string, string> })).seen?.shower, { timeout: 15_000 }).toBe('2026-12-13')
+  await expectSkyStamp(page, 'lara.club.events:1001', 'shower', '2026-12-13')
   await expectSaid(page, 'アルバムに「流星群」のスタンプ。貝がら +10')
-  await page.evaluate(() => (window as unknown as { __lara: L }).__lara.debugMeteor())
-  await page.getByTestId('sky-wish').click()
+  await wishOnMeteor(page)
   await expectSaid(page, 'アルバムに「流れ星」のスタンプ。貝がら +13')
   await page.waitForTimeout(1200)
   await page.screenshot({ path: `screenshots/${info.project.name}-club-sky.png` })

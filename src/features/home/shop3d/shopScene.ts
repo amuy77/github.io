@@ -4210,26 +4210,29 @@ export class ShopScene {
   /**
    * テスト用: いま画面に見えていて、タップすれば LaRa が歩いていける地面を、LaRa のまわりから探す。
    * 画面の位置（x, y）と、歩いていく先（dest）を返す。LaRa は外を気ままに歩き、カメラもついていくので、
-   * 決め打ちの場所は木や家具・お店の陰に入ることがある
+   * 決め打ちの場所は木や家具・お店の陰に入ることがある。ok を渡すと、その画面の位置が使えるか（ボタンが重なっていないか）を
+   * そちらで確かめる（そのときは画面の端でもよい）。around を渡すと、LaRa のまわりではなく、その場所のまわりから探す
    */
-  debugFreeGround(): { x: number; y: number; dest: [number, number] } | null {
+  debugFreeGround(ok?: (x: number, y: number) => boolean, around?: [number, number]): { x: number; y: number; dest: [number, number] } | null {
     if (!this.resident) return null
-    const p = this.resident.position, r = this.el.getBoundingClientRect()
+    const [cx, cz] = around ?? [this.resident.position.x, this.resident.position.z], r = this.el.getBoundingClientRect()
     const blockers = this.blockers()
-    for (const d of [2.4, 3.2, 1.7]) for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2, x = p.x + Math.sin(a) * d, z = p.z + Math.cos(a) * d
+    for (const d of around ? [0, 0.6, 1.2, 1.8, 2.4] : [2.4, 3.2, 1.7]) for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2, x = cx + Math.sin(a) * d, z = cz + Math.cos(a) * d
       if (inRoom(x, z)) continue
       // 物のそば・海の中は避ける（行き先が、空いている所へずらされる）
       const [fx, fz] = nearestFree(x, z)
       if (Math.hypot(fx - x, fz - z) > 0.05) continue
       this.tmp.set(x, groundY(x, z), z).project(this.camera)
-      // 画面の端は避ける（見出しやボタンが重なっている）
-      if (Math.abs(this.tmp.x) > 0.7 || this.tmp.y > 0.5 || this.tmp.y < -0.4) continue
+      // 画面の端は避ける（見出しやボタンが重なっている）。重なりを ok で確かめるときは、画面の中ならよい
+      if (ok ? Math.abs(this.tmp.x) > 0.95 || Math.abs(this.tmp.y) > 0.95 : Math.abs(this.tmp.x) > 0.7 || this.tmp.y > 0.5 || this.tmp.y < -0.4) continue
       this.ndc.set(this.tmp.x, this.tmp.y); this.ray.setFromCamera(this.ndc, this.camera)
       if (this.ray.intersectObjects(this.pickList(), true).length) continue
       const hit = this.ray.intersectObjects([...this.outGround, ...blockers], true)[0]
       if (!hit || !this.outGround.includes(hit.object) || inRoom(hit.point.x, hit.point.z)) continue
-      return { x: r.left + ((this.tmp.x + 1) / 2) * r.width, y: r.top + ((1 - this.tmp.y) / 2) * r.height, dest: nearestFree(hit.point.x, hit.point.z) }
+      const sx = r.left + ((this.tmp.x + 1) / 2) * r.width, sy = r.top + ((1 - this.tmp.y) / 2) * r.height
+      if (ok && !ok(sx, sy)) continue
+      return { x: sx, y: sy, dest: nearestFree(hit.point.x, hit.point.z) }
     }
     return null
   }

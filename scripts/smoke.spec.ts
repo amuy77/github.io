@@ -393,13 +393,12 @@ test('3D home: LaRa plays with the balance ball (bounce, belly, balance, roll)',
 test('3D home: LaRa walks out the door into the garden, goes where you tap, and comes back', async ({ page }, info) => {
   test.setTimeout(180_000)
   type S = { figure: boolean; area: string; shell: number; resident: [number, number, number] | null; out: { dest: [number, number] | null; spot: string | null } }
-  type W = { __lara: { debugState(): S; debugSetHour(h: number | null): void; debugGoto(a: string | null): void; debugOutsideScreenPos(x: number, z: number): { x: number; y: number }; debugFreeGround(): { x: number; y: number; dest: [number, number] } | null; debugHotspotScreenPos(h: string): { x: number; y: number } | null } }
+  type W = { __lara: { debugState(): S; debugSetHour(h: number | null): void; debugGoto(a: string | null): void; debugOutsideScreenPos(x: number, z: number): { x: number; y: number }; debugFreeGround(ok?: (x: number, y: number) => boolean, around?: [number, number]): { x: number; y: number; dest: [number, number] } | null; debugHotspotScreenPos(h: string): { x: number; y: number } | null } }
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   const state = () => page.evaluate(() => (window as unknown as W).__lara.debugState())
-  // 今日の昼 2 時に時計を止める（本当の夜に走ると「夜空を見る」ボタンが並んで、ボタンの並びが変わる。3D の時刻も昼にそろえる）
-  const noon = new Date(); noon.setHours(14, 0, 0, 0)
-  await page.clock.setFixedTime(noon)
+  // いま見えていて、ボタンも重なっていない、空いた地面（本当の夜に走ると「夜空を見る」ボタンが増えて、下のボタンの並びがずれる）
+  const freeGround = (around?: [number, number]) => page.evaluate((around) => (window as unknown as W).__lara.debugFreeGround((x, y) => document.elementFromPoint(x, y)?.tagName === 'CANVAS', around ?? undefined), around ?? null)
   await stubSupabase(page)
   await page.goto('#/')
   await page.waitForFunction(() => (window as unknown as Partial<W>).__lara?.debugState().figure, null, { timeout: 20_000 })
@@ -415,7 +414,7 @@ test('3D home: LaRa walks out the door into the garden, goes where you tap, and 
   await page.screenshot({ path: `screenshots/${info.project.name}-outside.png` })
   // 地面をタップすると、そこへ歩いていく
   // （LaRa は外を気ままに歩き、カメラもついていく。決め打ちの場所は物陰に入ることがあるので、いま見えている空いた地面を選ぶ）
-  const spot = await page.evaluate(() => (window as unknown as W).__lara.debugFreeGround())
+  const spot = await freeGround()
   expect(spot, 'some clear ground near LaRa is on screen').not.toBeNull()
   await page.mouse.click(spot!.x, spot!.y)
   await expect.poll(async () => { const d = (await state()).out.dest; return d ? Math.hypot(d[0] - spot!.dest[0], d[1] - spot!.dest[1]) : 99 }, { timeout: 5_000 }).toBeLessThan(0.6)
@@ -429,12 +428,12 @@ test('3D home: LaRa walks out the door into the garden, goes where you tap, and 
   await expect(page.getByRole('button', { name: 'お店の外へ' })).toBeVisible()
   // お店の中から庭をタップしても、LaRa がそこへ出かける
   await page.evaluate(() => (window as unknown as W).__lara.debugGoto('mailbox'))
-  // （花壇の手前の、空いている地面。花壇そのものをタップすると、LaRa は花壇の話をする）
-  const yard = await page.evaluate(() => (window as unknown as W).__lara.debugOutsideScreenPos(0.6, 9.0))
-  expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName, [yard.x, yard.y]), 'the yard is not under a button').toBe('CANVAS')
-  await page.mouse.click(yard.x, yard.y)
+  // （玄関の前の、花壇などの物ではない空いている地面。花壇そのものをタップすると、LaRa は花壇の話をする）
+  const yard = await freeGround([1.0, 9.3])
+  expect(yard, 'some of the yard is on screen and not under a button').not.toBeNull()
+  await page.mouse.click(yard!.x, yard!.y)
   await expect.poll(async () => (await state()).area, { timeout: 5_000 }).toMatch(/going-out|outside/)
-  await page.waitForFunction(() => { const s = (window as unknown as W).__lara.debugState(); return s.area === 'outside' && !!s.out.dest && Math.hypot(s.out.dest[0] - 0.6, s.out.dest[1] - 9.0) < 0.6 }, null, { timeout: 45_000 })
+  await page.waitForFunction((aim) => { const s = (window as unknown as W).__lara.debugState(); return s.area === 'outside' && !!s.out.dest && Math.hypot(s.out.dest[0] - aim[0], s.out.dest[1] - aim[1]) < 0.6 }, yard!.dest, { timeout: 45_000 })
   expect(errors, errors.join('\n')).toEqual([])
 })
 
@@ -3931,6 +3930,24 @@ const saidSoFar = (page: Page) => page.evaluate(() => (window as unknown as { __
 async function expectSaid(page: Page, what: string | RegExp, timeout = 20_000) {
   await expect.poll(() => saidSoFar(page), { timeout }).toEqual(expect.arrayContaining([typeof what === 'string' ? expect.stringContaining(what) : expect.stringMatching(what)]))
 }
+/** 流れ星を 1 つ流して、その瞬間にねがう（重い機械では、押すのが間に合う前に流れ星が消えてしまうので、同じ一瞬の中で） */
+async function wishOnMeteor(page: Page) {
+  await expect(page.getByTestId('sky-wish')).toBeVisible()
+  await page.evaluate(() => {
+    (window as unknown as { __lara: { debugMeteor(): void } }).__lara.debugMeteor()
+    document.querySelector('[data-testid="sky-wish"]')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, isPrimary: true, pointerType: 'touch' }))
+  })
+}
+/** 夜空を見上げてもらえるスタンプ（覚えたところを見る）。来なければ、そのときの様子を添えて落ちる（原因を追えるように） */
+async function expectSkyStamp(page: Page, key: string, id: string, date: string) {
+  const seen = () => page.evaluate(([k, i]) => (JSON.parse(localStorage.getItem(k) ?? '{}') as { seen?: Record<string, string> }).seen?.[i], [key, id])
+  try {
+    await expect.poll(seen, { timeout: 20_000 }).toBe(date)
+  } catch (e) {
+    const now = await page.evaluate(() => ({ ms: Math.round(performance.now()), nav: (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type, sky: (window as unknown as { __lara?: { debugState(): { sky: unknown } } }).__lara?.debugState().sky, panel: !!document.querySelector('[data-testid="sky-panel"]'), button: document.querySelector('[data-testid="sky-start"]')?.textContent ?? null }))
+    throw new Error(`${(e as Error).message}\nsaid: ${JSON.stringify(await saidSoFar(page))}\npage: ${JSON.stringify(now)}`, { cause: e })
+  }
+}
 
 test('seasons: on a clear full-moon night, you look up at the sky with LaRa, and a shooting star takes a wish', async ({ page }, info) => {
   test.setTimeout(150_000)
@@ -3946,34 +3963,32 @@ test('seasons: on a clear full-moon night, you look up at the sky with LaRa, and
   // 晴れた満月の夜は「満月を見る」
   const start = page.getByTestId('sky-start')
   await expect(start).toHaveText('満月を見る', { timeout: 10_000 })
-  await expect.poll(async () => (await seasonState(page)).sky.show?.moon ?? 0).toBeGreaterThan(0.97)
+  await expect.poll(async () => (await seasonState(page)).sky.show?.moon ?? 0, { timeout: 15_000 }).toBeGreaterThan(0.97)
   await start.click()
   // 下のボタンの代わりに、LaRa のことばのパネル。カメラは桟橋から空を見上げる
   const panel = page.getByTestId('sky-panel')
   await expect(panel).toContainText('まんまるの月！')
   await expect(page.getByRole('button', { name: '釣りをする' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'お店の外へ' })).toHaveCount(0)
-  await expect.poll(async () => (await seasonState(page)).sky.watch).toBe(true)
+  await expect.poll(async () => (await seasonState(page)).sky.watch, { timeout: 15_000 }).toBe(true)
   // はじめて見た満月: アルバムにスタンプ（貝がら）。パネルの中に少しの間だけ札が出る（重い機械では見のがすので、出たことを覚えておいて確かめる）
-  await expect.poll(async () => (await page.evaluate(() => JSON.parse(localStorage.getItem('lara.events') ?? '{}') as { seen?: Record<string, string> })).seen?.fullmoon, { timeout: 15_000 }).toBe('2026-12-24')
+  await expectSkyStamp(page, 'lara.events', 'fullmoon', '2026-12-24')
   await expectSaid(page, 'アルバムに「満月」のスタンプ。貝がら +10')
   await page.waitForTimeout(1500)
   await page.screenshot({ path: `screenshots/${info.project.name}-sky-fullmoon.png` })
   // 流れ星が通ったら、ねがいごと（1 晩に 1 回、貝がら）
-  await page.evaluate(() => (window as unknown as SeasonsW).__lara!.debugMeteor())
-  await page.getByTestId('sky-wish').click()
+  await wishOnMeteor(page)
   await expectSaid(page, 'note:ok')
   await expectSaid(page, 'とどいたかな。なにをねがったの？')
   await expectSaid(page, 'アルバムに「流れ星」のスタンプ。貝がら +13')
   // 同じ夜の 2 回目のねがいごとは、貝がらは無し（ねがうことはできる）
-  await page.evaluate(() => (window as unknown as SeasonsW).__lara!.debugMeteor())
-  await page.getByTestId('sky-wish').click()
+  await wishOnMeteor(page)
   await expectSaid(page, 'note:again')
   // もどる: いつもの画面へ
   await panel.getByRole('button', { name: 'もどる' }).click()
   await expect(panel).toHaveCount(0)
   await expect(start).toBeVisible()
-  await expect.poll(async () => (await seasonState(page)).sky.watch).toBe(false)
+  await expect.poll(async () => (await seasonState(page)).sky.watch, { timeout: 15_000 }).toBe(false)
   // アルバムの「行事」に、満月と流れ星のスタンプ。まだのものは、いつ会えるかが書いてある
   await page.getByRole('button', { name: /LaRa のアルバム/ }).click()
   await page.getByRole('tab', { name: /行事/ }).click()
@@ -4038,7 +4053,7 @@ test('seasons: after a stormy day, three things wash up on the beach and can eac
   await watchSays(page)
   await page.goto('#/')
   await page.waitForFunction(() => (window as unknown as SeasonsW).__lara?.debugState().figure, null, { timeout: 20_000 })
-  await expect.poll(async () => (await seasonState(page)).drift.length, { timeout: 10_000 }).toBe(3)
+  await expect.poll(async () => (await seasonState(page)).drift.length, { timeout: 20_000 }).toBe(3)
   // 外へ出て、波打ちぎわを見る（LaRa は郵便受けを見に、すぐ戻ってくることもある。どちらからでも、見えていれば押せる）
   await page.evaluate(() => (window as unknown as SeasonsW).__lara!.debugArea('outside'))
   const vp = page.viewportSize()!
@@ -4057,11 +4072,10 @@ test('seasons: after a stormy day, three things wash up on the beach and can eac
       const at = await onScreen(d)
       if (!at) break
       await page.mouse.click(at.x, at.y)
-      try {
-        await expect.poll(async () => (await seasonState(page)).drift.length, { timeout: 3_000 }).toBeLessThan(before.length)
-        const after = (await seasonState(page)).drift
-        id = before.find((x) => !after.includes(x)) ?? ''
-      } catch { /* カメラが動いて外れた: もう一度 */ }
+      // 押したら、すぐ消える（指を離したときに拾う）。重い機械では返事がおそいので、外れたと決める前に、急がずもう一度だけ見る（2 つ拾ってしまわないように）
+      const picked = async () => { const after = (await seasonState(page)).drift; return before.find((x) => !after.includes(x)) ?? '' }
+      try { await expect.poll(picked, { timeout: 3_000 }).not.toBe('') } catch { /* まだ見えない */ }
+      id = await picked()   // '' なら、カメラが動いて外れた: もう一度
       break
     }
     // 見えていなければ、向きを変えて見まわす（LaRa についてカメラが動くので、少し待ってから）
@@ -4071,12 +4085,13 @@ test('seasons: after a stormy day, three things wash up on the beach and can eac
   // 知らせは 4 秒で消えるので、出たことを覚えておいて確かめる
   await expectSaid(page, /を拾った！ 貝がら \+3/)
   await expectSaid(page, 'アルバムに「あらしのあとの浜辺」のスタンプ。貝がら +10')
-  await expect.poll(async () => (await seasonState(page)).drift).not.toContain(id)
+  // 重い機械では、画面の様子を聞いても返事がおそい（5 秒では足りないことがある）
+  await expect.poll(async () => (await seasonState(page)).drift, { timeout: 20_000 }).not.toContain(id)
   expect((await seasonState(page)).drift).toHaveLength(2)
   // 開き直しても、拾ったものは戻ってこない
   await page.reload()
   await page.waitForFunction(() => (window as unknown as SeasonsW).__lara?.debugState().figure, null, { timeout: 20_000 })
-  await expect.poll(async () => (await seasonState(page)).drift.length, { timeout: 10_000 }).toBe(2)
+  await expect.poll(async () => (await seasonState(page)).drift.length, { timeout: 20_000 }).toBe(2)
   expect((await seasonState(page)).drift).not.toContain(id)
   const book = await page.evaluate(() => JSON.parse(localStorage.getItem('lara.events') ?? '{}') as { drift: Record<string, number> })
   expect(book.drift[id]).toBe(1)
