@@ -11,8 +11,10 @@ import { WorldUnavailable } from './WorldNote'
 import { ErrorBoundary } from '@/app/ErrorBoundary'
 import { Button } from '@/components/ui/Button'
 import { endPreview, PreviewContext, readPreview, shopUrl, staffHere } from './preview'
+import { PUBLIC_MENU_KEY } from '@/features/publicMenu/api'
 
 const ClubSettingsPage = lazy(() => import('./ClubSettingsPage').then((m) => ({ default: m.ClubSettingsPage })))
+const MenuPage = lazy(() => import('./MenuPage').then((m) => ({ default: m.MenuPage })))
 // 3D のお店は大きいので、開いたときに読み込む（会員証を先に出す）
 const WorldPage = lazy(() => import('./WorldPage'))
 
@@ -30,6 +32,7 @@ function ClubRoutes() {
       <Routes>
         <Route index element={<CardPage />} />
         <Route path="/settings" element={<ClubSettingsPage />} />
+        <Route path="/menu" element={<MenuPage />} />
         {/* 読み込めなかったとき（圏外など）は、わけと会員証への出口を出す */}
         <Route path="/world" element={<ErrorBoundary fallback={<WorldUnavailable />}><WorldPage /></ErrorBoundary>} />
         <Route path="*" element={<Navigate to="/" replace />} />
@@ -38,20 +41,34 @@ function ClubRoutes() {
   )
 }
 
+/** ログインしていないとき: はじめの画面と、メニュー（会員でなくても見られる） */
+function GuestRoutes({ back }: { back: LineReturn | 'working' }) {
+  return (
+    <Suspense fallback={<Loading />}>
+      <Routes>
+        <Route path="/menu" element={<MenuPage />} />
+        <Route path="*" element={<WelcomePage back={back} />} />
+      </Routes>
+    </Suspense>
+  )
+}
+
 /**
  * お店の人のスマホだけ: いちばん上の帯から、お店のアプリへ戻れる（見本の会員証のときは「見本」だと分かるように）。
+ * back: 戻る先（お店のアプリの画面。無ければ設定）。
  * 3D のお店は画面いっぱいなので、そこでは出さない（3D のお店には「会員証にもどる」がある）。
  * 帯がスマホの上の切り欠きをよけるので、その下の画面はよけなくてよい（--safe-top を 0 にする）
  */
-function StaffBar({ preview, children }: { preview: boolean; children: ReactNode }) {
-  const onWorld = useLocation().pathname.startsWith('/world')
-  if (onWorld) return <>{children}</>
+function StaffBar({ preview, back, children }: { preview: boolean; back?: string; children: ReactNode }) {
+  const path = useLocation().pathname
+  if (path.startsWith('/world')) return <>{children}</>
+  const text = path.startsWith('/menu') ? 'お客さんに見えているメニューだよ' : preview ? '見本の会員証だよ。お店の人のスマホにだけ出てるよ' : 'お店のアプリにも入っているスマホだよ'
   return (
     <>
       <div className="sticky top-0 z-30 -mx-4 bg-oat-50/95 px-4 pb-2 pt-[calc(8px+var(--safe-top))] backdrop-blur" data-testid="club-staff-bar">
         <div className={preview ? 'flex items-center gap-3 rounded-card border border-mustard-300 bg-mustard-300/30 py-2 pl-3.5 pr-2' : 'flex items-center gap-3 rounded-card border border-line bg-paper py-2 pl-3.5 pr-2'}>
-          <p className="min-w-0 flex-1 text-[14px] font-bold leading-snug">{preview ? '見本の会員証だよ。お店の人のスマホにだけ出てるよ' : 'お店のアプリにも入っているスマホだよ'}</p>
-          <Button variant="secondary" className="shrink-0" onClick={() => { endPreview(); window.location.assign(shopUrl('/settings')) }}>お店にもどる</Button>
+          <p className="min-w-0 flex-1 text-[14px] font-bold leading-snug">{text}</p>
+          <Button variant="secondary" className="shrink-0" onClick={() => { endPreview(); window.location.assign(shopUrl(back ?? '/settings')) }}>お店にもどる</Button>
         </div>
       </div>
       <div style={{ '--safe-top': '0px' } as CSSProperties}>{children}</div>
@@ -61,6 +78,7 @@ function StaffBar({ preview, children }: { preview: boolean; children: ReactNode
 
 /**
  * LaRa Club（お客さん用アプリ）。ログイン前は「ようこそ」、ログイン後は会員証。会員証から「LaRa のお店」（3D の世界）へ行ける。
+ * お店のメニュー（/menu）は、ログインしていなくても見られる。
  * お店側のアプリとは入口もログインの置き場所も別（src/lib/supabase/client.ts）。データベースでは別の役割（club_member）で入る。
  * お店の人が、お店のアプリの「お客さんの画面を見る」から来たときは、ログインしていなくても見本の会員証を出す（src/club/preview.ts）
  */
@@ -83,9 +101,11 @@ export function ClubApp() {
     return () => { alive = false }
   }, [])
 
-  // ログアウト・退会したら、端末に残した会員証（合言葉のもと・スタンプ）も消す
+  // ログアウト・退会したら、端末に残した会員証（合言葉のもと・スタンプ）も消す。お店のメニューはだれでも見られるものなので残す
   const userId = session?.user.id
-  useEffect(() => { if (!loading && !userId) qc.clear() }, [loading, userId, qc])
+  useEffect(() => {
+    if (!loading && !userId) qc.removeQueries({ predicate: (q) => q.queryKey[0] !== PUBLIC_MENU_KEY[0] })
+  }, [loading, userId, qc])
 
   return (
     <div className="mx-auto min-h-full w-full max-w-[520px] px-4 pb-[calc(32px+var(--safe-bottom))]">
@@ -93,10 +113,10 @@ export function ClubApp() {
         staff ? <StaffBar preview={false}><ClubRoutes /></StaffBar> : <ClubRoutes />
       ) : preview ? (
         <PreviewContext.Provider value={preview}>
-          <StaffBar preview><ClubRoutes /></StaffBar>
+          <StaffBar preview back={preview.back}><ClubRoutes /></StaffBar>
         </PreviewContext.Provider>
       ) : (
-        <WelcomePage back={back} />
+        <GuestRoutes back={back} />
       )}
       <div className="fixed inset-x-0 bottom-[calc(12px+var(--safe-bottom))] z-40 mx-auto w-full max-w-[520px] px-4"><UpdateToast /></div>
     </div>

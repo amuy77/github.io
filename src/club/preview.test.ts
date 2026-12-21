@@ -47,6 +47,16 @@ describe('club preview', () => {
     expect(readPreview()).toBeNull()
   })
 
+  it('remembers which shop screen to go back to, and only a plain screen path', () => {
+    vi.stubGlobal('sessionStorage', memoryStorage())
+    startPreview('ユーマ', '/shop-menu/public')
+    expect(readPreview()).toEqual({ name: 'ユーマ', back: '/shop-menu/public' })
+    startPreview('ユーマ', 'https://example.com/')
+    expect(readPreview()).toEqual({ name: 'ユーマ' })
+    sessionStorage.setItem('lara.club.preview', '{"name": "ユーマ", "back": "//evil.example"}')
+    expect(readPreview()).toEqual({ name: 'ユーマ' })
+  })
+
   it('makes a sample member that no real member can be', () => {
     const m = previewMember('ユーマ', NOW)
     expect(m).toMatchObject({ member_no: PREVIEW_NO, display_name: 'ユーマ' })

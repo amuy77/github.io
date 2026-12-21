@@ -31,6 +31,8 @@ import { CostCard } from './CostCard'
 import { CookMode } from './CookMode'
 import { useIngredientPrices } from './priceHooks'
 import { PURPOSE_NAME, PURPOSE_TAB_LABEL, readListView } from './listView'
+import { RecipeMenuCard } from '@/features/publicMenu/RecipeMenuCard'
+import { useMenuItems } from '@/features/publicMenu/api'
 
 const SOURCE_LABEL = { manual: '手入力', ai_image: 'LaRa（写真から）', ai_text: 'LaRa（テキストから）', text_paste: 'テキスト貼り付け' } as const
 
@@ -53,6 +55,7 @@ export function RecipeDetailPage() {
   // 原価を開いたレシピの id（同じ画面のまま別のレシピへ移ったら、また閉じた状態から）
   const [costFor, setCostFor] = useState<string | null>(null)
   const prices = useIngredientPrices()
+  const menuItems = useMenuItems()
   const r = recipe.data
   const sourceClip = useClip(r?.source_clip_id ?? undefined)
   const fam = useMemo(() => (r ? familyOf(all.data ?? [r], r) : []), [all.data, r])
@@ -172,6 +175,7 @@ export function RecipeDetailPage() {
           <PurposePicker value={r.purpose} onChange={(v) => v !== r.purpose && update.mutate({ id: r.id, patch: { purpose: v } }, { onSuccess: () => toast(`「${PURPOSE_NAME[v]}」にしたよ`, 'success') })} />
           <RatingInput label="評価" max={3} value={r.rating} onChange={(v) => update.mutate({ id: r.id, patch: { rating: v } })} />
         </Card>
+        <RecipeMenuCard recipe={r} />
         {prices.data?.ready && r.ingredients.length > 0 && (
           costFor === r.id ? <CostCard recipe={r} /> : <Button variant="secondary" full onClick={() => setCostFor(r.id)}>💰 原価を見る</Button>
         )}
@@ -191,7 +195,8 @@ export function RecipeDetailPage() {
           <Button variant="ghost" size="sm" icon={<IconTrash size={16} />} className="text-brick-500" onClick={() => setConfirm(true)}>削除</Button>
         </div>
       </div>
-      <Confirm open={confirm} onClose={() => setConfirm(false)} title="このレシピを削除しますか？" body={fam.length > 1 ? 'この版だけ消えます（他の版は残ります）。メニュー記録からも消えます。' : 'メニュー記録からも消えます。数秒のあいだは「元に戻す」で戻せます。'} confirmLabel="削除する" danger
+      <Confirm open={confirm} onClose={() => setConfirm(false)} title="このレシピを削除しますか？"
+        body={`${fam.length > 1 ? 'この版だけ消えます（他の版は残ります）。メニュー記録からも消えます。' : 'メニュー記録からも消えます。数秒のあいだは「元に戻す」で戻せます。'}${menuItems.data?.rows.some((m) => m.recipe_id === r.id) ? 'お客さんのメニュー（LaRa Club）からも消えます。' : ''}`} confirmLabel="削除する" danger
         onConfirm={() => {
           const row = r
           undoable('レシピ', {

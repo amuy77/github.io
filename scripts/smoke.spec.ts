@@ -111,6 +111,12 @@ const fixtures: Record<string, object[]> = {
     { ...base, id: 'p1000000-0000-4000-8000-000000000002', name: '食パン', buy_amount: 8, buy_unit: '枚', buy_price: 400 },
     { ...base, id: 'p1000000-0000-4000-8000-000000000003', name: '卵', buy_amount: 10, buy_unit: '個', buy_price: 300 },
   ],
+  // お客さんのメニュー（LaRa Club）: BLT（試作でない版）と LaRa ブレンドを出していて、栗のカフェラテは休み。BLT（もう 1 つの版）とエッグサラダは、まだ出していない
+  menu_items: [
+    { id: 'm1000000-0000-4000-8000-000000000001', shop_id: 's1000000-0000-4000-8000-000000000001', recipe_id: 'd1000000-0000-4000-8000-000000000005', name: 'BLT サンド', blurb: 'カリカリのベーコンと、たっぷりのレタス', price: 980, section: 'sandwich', allergens: ['wheat', 'egg'], photo: null, visible: true, sort: 0, created_by: USER_ID, created_at: ts(2), updated_at: ts(2) },
+    { id: 'm1000000-0000-4000-8000-000000000002', shop_id: 's1000000-0000-4000-8000-000000000001', recipe_id: 'd1000000-0000-4000-8000-000000000003', name: 'LaRa ブレンド', blurb: '', price: 500, section: 'drink', allergens: [], photo: null, visible: true, sort: 0, created_by: USER_ID, created_at: ts(2), updated_at: ts(2) },
+    { id: 'm1000000-0000-4000-8000-000000000003', shop_id: 's1000000-0000-4000-8000-000000000001', recipe_id: 'd1000000-0000-4000-8000-000000000006', name: '栗のカフェラテ', blurb: '', price: 650, section: 'drink', allergens: null, photo: null, visible: false, sort: 1, created_by: USER_ID, created_at: ts(2), updated_at: ts(2) },
+  ],
   shop_members: [
     { shop_id: 's1000000-0000-4000-8000-000000000001', user_id: USER_ID, role: 'owner', display_name: '侑磨', created_at: ts(30), shops: { name: 'LaRa' } },
     { shop_id: 's1000000-0000-4000-8000-000000000001', user_id: 'u2000000-0000-4000-8000-000000000002', role: 'staff', display_name: '彩加', created_at: ts(20), shops: { name: 'LaRa' } },
@@ -159,6 +165,8 @@ function guestDays(): Record<string, string> {
 
 async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean; agenda?: (date: string) => object; weather?: StubWeather; rpc?: Record<string, (args: unknown) => unknown>; freshGarden?: boolean; freshTerrace?: boolean; freshLook?: boolean; freshFish?: boolean; freshShells?: boolean; freshGuest?: boolean; freshSeasons?: boolean } = {}) {
   const s = session()
+  // お客さんのメニューは、直した分（並べ替えなど）を覚えておく（読み直したときに、もとに戻らないように）。テストごとに別の写し
+  const menuItems = structuredClone(fixtures.menu_items) as { id: string }[]
   // 天気（気象庁）は外に取りに行かず、決まった空を返す（ふだんは晴れ）
   await page.route('https://www.jma.go.jp/bosai/**', (route) => {
     const p = new URL(route.request().url()).pathname
@@ -257,11 +265,17 @@ async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean
     const m = p.match(/\/rest\/v1\/([a-z_]+)/)
     if (m) {
       const table = m[1]
-      let rows = fixtures[table] ?? []
+      let rows = table === 'menu_items' ? menuItems : fixtures[table] ?? []
       const status = url.searchParams.get('status')
       if (status?.startsWith('eq.')) rows = rows.filter((r) => (r as { status?: string }).status === status.slice(3))
       const id = url.searchParams.get('id')
       if (id?.startsWith('eq.')) rows = rows.filter((r) => (r as { id: string }).id === id.slice(3))
+      // お客さんのメニュー: お客さん（LaRa Club）の読み方（列を名指し）なら、データベースと同じく、見せている品の、見せる列だけ
+      const cols = url.searchParams.get('select') ?? '*'
+      if (table === 'menu_items' && !cols.includes('*')) {
+        const keep = cols.split(',').map((c) => c.trim())
+        rows = rows.filter((r) => (r as { visible: boolean }).visible).map((r) => Object.fromEntries(keep.map((k) => [k, (r as Record<string, unknown>)[k]])))
+      }
       const logDate = url.searchParams.get('log_date')
       if (logDate?.startsWith('eq.')) rows = rows.filter((r) => (r as { log_date: string }).log_date === logDate.slice(3))
       // 日ごとの天気: day=eq. / gte. / lte.
@@ -272,6 +286,7 @@ async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean
       const head = req.method() === 'HEAD'
       if (req.method() === 'POST' || req.method() === 'PATCH') {
         const body = req.postDataJSON() as object
+        if (table === 'menu_items' && req.method() === 'PATCH') for (const r of rows) Object.assign(r, body)
         return route.fulfill({ status: 201, contentType: 'application/json', headers, body: JSON.stringify(Array.isArray(body) ? body : { ...base, id: crypto.randomUUID(), ...body }) })
       }
       const single = (req.headers()['accept'] ?? '').includes('object')
@@ -281,7 +296,7 @@ async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean
   })
 }
 
-const routes = ['/', '/clips', '/clips/c1000000-0000-4000-8000-000000000001', '/add', '/recipes', '/shop-menu', '/recipes/d1000000-0000-4000-8000-000000000001', '/recipes/new', '/menu', `/menu/${iso(daysAgo(0))}`, '/menu/stats', '/inbox', '/settings', '/settings/club', '/ask', '/recipes/d1000000-0000-4000-8000-000000000005/compare']
+const routes = ['/', '/clips', '/clips/c1000000-0000-4000-8000-000000000001', '/add', '/recipes', '/shop-menu', '/shop-menu/public', '/recipes/d1000000-0000-4000-8000-000000000001', '/recipes/new', '/menu', `/menu/${iso(daysAgo(0))}`, '/menu/stats', '/inbox', '/settings', '/settings/club', '/ask', '/recipes/d1000000-0000-4000-8000-000000000005/compare']
 
 for (const r of routes) {
   test(`renders ${r}`, async ({ page }, info) => {
@@ -4144,5 +4159,118 @@ test('settings: the shop can open the customer app (LaRa Club) with a sample car
   await expect(page.getByTestId('club-says')).toBeVisible()
   await expect(page.getByTestId('club-staff-bar')).toHaveCount(0)
   expect(club).toEqual([])
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
+test('public menu: a menu recipe goes on the customer menu with its own name, price and checked allergens', async ({ page }, info) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const writes: { method: string; url: string; body: Record<string, unknown> }[] = []
+  page.on('request', (r) => { if (['POST', 'PATCH'].includes(r.method()) && /\/rest\/v1\/(menu_items|recipes)/.test(r.url())) writes.push({ method: r.method(), url: r.url(), body: r.postDataJSON() as Record<string, unknown> }) })
+  await stubSupabase(page)
+  // エッグサラダ（お店のメニュー・まだ出していない。材料は卵とマヨ、値段なし）
+  await page.goto('#/recipes/d1000000-0000-4000-8000-000000000002')
+  const card = page.getByTestId('recipe-menu-card')
+  await expect(card.getByTestId('recipe-menu-state')).toHaveText('LaRa Club のメニューには、まだ出していないよ')
+  await card.getByRole('button', { name: 'お客さんのメニューに出す' }).click()
+  const sheet = page.getByRole('dialog', { name: 'お客さんのメニューに出す' })
+  // はじめから: レシピの名前、ジャンル（アメリカンサンド）からサンドイッチ、材料から卵に印。まだ確かめていないので「お店の人に聞いてね」
+  await expect(sheet.getByLabel('名前（お客さんに見える名前）')).toHaveValue('エッグサラダ')
+  await expect(sheet.getByRole('button', { name: 'サンドイッチ' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(sheet.getByRole('button', { name: '卵', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(sheet.getByRole('button', { name: '小麦' })).toHaveAttribute('aria-pressed', 'false')
+  await expect(sheet.getByText('材料から、入っていそうなものに印をつけたよ。かならず確かめてね。')).toBeVisible()
+  await expect(sheet.getByTestId('menu-item-allergy')).toHaveText('アレルギーは、お店の人に聞いてね')
+  // お客さんに見える名前・値段・ひとこと。パンに挟むので小麦にも印をつけて、確かめた
+  await sheet.getByLabel('名前（お客さんに見える名前）').fill('たまごサラダサンド')
+  await sheet.getByLabel('値段（税込・円）').fill('620')
+  await sheet.getByLabel('ひとこと').fill('ふわふわの卵サラダを、たっぷり')
+  await sheet.getByRole('button', { name: '小麦' }).click()
+  await sheet.getByRole('switch', { name: '8 品目を確かめた' }).check({ force: true })
+  // 下の「お客さんには、こう見えるよ」が、その場で変わる
+  await expect(sheet.getByTestId('menu-item-name')).toHaveText('たまごサラダサンド')
+  await expect(sheet.getByTestId('menu-item-price')).toHaveText('¥620')
+  await expect(sheet.getByTestId('menu-item-allergy')).toHaveText('小麦・卵 を使っているよ')
+  await page.waitForTimeout(400) // 押した印とスイッチの色が変わり終わってから写す
+  await page.screenshot({ path: `screenshots/${info.project.name}-public-menu-sheet.png` })
+  await sheet.getByRole('button', { name: '保存する' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'お客さんのメニューに出したよ' })).toBeVisible()
+  await expect(sheet).toHaveCount(0)
+  // 自分のレシピなので、レシピの値段も同じに。メニューには、お客さんに見せるものだけを書く（材料・作り方は送らない）
+  await expect.poll(() => writes.length).toBe(2)
+  expect(writes[0]).toMatchObject({ method: 'PATCH', body: { price: 620 } })
+  expect(writes[0].url).toContain('/rest/v1/recipes?id=eq.d1000000-0000-4000-8000-000000000002')
+  expect(writes[1].method).toBe('POST')
+  expect(writes[1].url).toContain('/rest/v1/menu_items')
+  expect(writes[1].body).toEqual({
+    shop_id: 's1000000-0000-4000-8000-000000000001', recipe_id: 'd1000000-0000-4000-8000-000000000002', name: 'たまごサラダサンド', blurb: 'ふわふわの卵サラダを、たっぷり',
+    price: 620, section: 'sandwich', allergens: ['wheat', 'egg'], photo: null, visible: true, sort: 1,
+  })
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
+test('public menu: an item already on the menu can be left as is, or taken off with undo', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const deletes: string[] = []
+  page.on('request', (r) => { if (r.method() === 'DELETE' && r.url().includes('/rest/v1/menu_items')) deletes.push(r.url()) })
+  await stubSupabase(page)
+  await page.goto('#/recipes/d1000000-0000-4000-8000-000000000005')
+  const card = page.getByTestId('recipe-menu-card')
+  await expect(card.getByTestId('recipe-menu-state')).toHaveText('LaRa Club のメニューに出しているよ')
+  await expect(card.getByTestId('menu-item-allergy')).toHaveText('小麦・卵 を使っているよ')
+  await card.getByRole('button', { name: '直す' }).click()
+  const sheet = page.getByRole('dialog', { name: 'お客さんのメニューを直す' })
+  // 何も変えていないときは「変更なし」（灰色の押せないボタンにしない）
+  await expect(sheet.getByRole('button', { name: '変更なし' })).toBeVisible()
+  await sheet.getByLabel('ひとこと').fill('カリカリのベーコン')
+  await expect(sheet.getByRole('button', { name: '保存する' })).toBeEnabled()
+  await sheet.getByLabel('ひとこと').fill('カリカリのベーコンと、たっぷりのレタス')
+  await expect(sheet.getByRole('button', { name: '変更なし' })).toBeVisible()
+  // お客さんのメニューから外す: すぐ見えなくなって、数秒は元に戻せる。そのあと本当に消える（レシピは残る）
+  await sheet.getByRole('button', { name: 'お客さんのメニューから削除する' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'メニューの品を削除したよ' })).toBeVisible()
+  await expect(card.getByTestId('recipe-menu-state')).toHaveText('LaRa Club のメニューには、まだ出していないよ')
+  await expect.poll(() => deletes, { timeout: 15_000 }).toEqual(['https://lara-smoke.supabase.co/rest/v1/menu_items?id=eq.m1000000-0000-4000-8000-000000000001'])
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
+test('public menu: the shop sees the whole customer menu, reorders it, and checks it on the customer screen', async ({ page }, info) => {
+  test.setTimeout(90_000)
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const patches: { url: string; body: unknown }[] = []
+  page.on('request', (r) => { if (r.method() === 'PATCH' && r.url().includes('/rest/v1/menu_items')) patches.push({ url: r.url(), body: r.postDataJSON() }) })
+  await stubSupabase(page)
+  await page.goto('#/shop-menu')
+  const link = page.getByTestId('public-menu-link')
+  await expect(link).toContainText('LaRa Club に 2品 出しているよ')
+  await link.click()
+  await expect(page).toHaveURL(/#\/shop-menu\/public$/)
+  await expect(page.getByText('3品（お客さんに見せている 2品）')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'サンドイッチ' }).getByTestId('public-menu-row')).toHaveText(['BLT サンド'])
+  const drinks = page.getByRole('region', { name: 'ドリンク' })
+  await expect(drinks.getByTestId('public-menu-row')).toHaveText(['LaRa ブレンド', '栗のカフェラテ'])
+  await expect(drinks.getByText('いまは休み')).toBeVisible()
+  await expect(drinks.getByText('アレルギーまだ')).toBeVisible()
+  await page.screenshot({ path: `screenshots/${info.project.name}-public-menu.png`, fullPage: true })
+  // 並べ替え: LaRa ブレンドを下へ（変わった 2 品だけ書く）。押してすぐ並びが変わる
+  await drinks.getByRole('button', { name: '下へ' }).first().click()
+  await expect(drinks.getByTestId('public-menu-row')).toHaveText(['栗のカフェラテ', 'LaRa ブレンド'])
+  await expect.poll(() => patches.map((p) => `${p.url.replace(/^.*id=eq\./, '')} ${JSON.stringify(p.body)}`).sort()).toEqual([
+    'm1000000-0000-4000-8000-000000000002 {"sort":1}', 'm1000000-0000-4000-8000-000000000003 {"sort":0}',
+  ])
+  // お客さんの画面で見る: LaRa Club のメニューを、見本の帯つきで。休みの品は出ない
+  await page.getByTestId('public-menu-open-club').click()
+  await expect(page).toHaveURL(/\/github\.io\/club\/#\/menu$/)
+  const bar = page.getByTestId('club-staff-bar')
+  await expect(bar).toContainText('お客さんに見えているメニューだよ')
+  await expect(page.getByTestId('menu-item-name')).toHaveText(['BLT サンド', 'LaRa ブレンド'])
+  await expect(page.getByTestId('menu-item-price')).toHaveText(['¥980', '¥500'])
+  await expect(page.getByTestId('menu-item-allergy')).toHaveText(['小麦・卵 を使っているよ', '特定原材料（8 品目）は使っていないよ'])
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-preview-menu.png`, fullPage: true })
+  // お店にもどる: 来たところ（お客さんのメニュー）へ
+  await bar.getByRole('button', { name: 'お店にもどる' }).click()
+  await expect(page).toHaveURL(/\/github\.io\/#\/shop-menu\/public$/)
   expect(errors, errors.join('\n')).toEqual([])
 })

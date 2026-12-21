@@ -16,7 +16,9 @@ export const PREVIEW_STAMPS = 13
 /** 見本の会員証の合言葉のもと（QR と 6 けたを出すためだけ。データベースには無いので、読んでもスタンプは押せない） */
 export const PREVIEW_SECRET = 'lara-club-preview'
 
-export type ClubPreview = { name: string }
+/** back: 「お店にもどる」で戻る、お店のアプリの画面（# のあと）。無ければ設定 */
+export type ClubPreview = { name: string; back?: string }
+const SAFE_BACK = /^\/[a-z0-9/_-]*$/i
 
 /** この端末で、お店のアプリにログインしているか（同じサイトなので、お店側のログインの置き場所が見える。中身は使わない） */
 export function staffHere(url: string | undefined = import.meta.env.VITE_SUPABASE_URL): boolean {
@@ -32,12 +34,14 @@ export function staffHere(url: string | undefined = import.meta.env.VITE_SUPABAS
 export function readPreview(): ClubPreview | null {
   try {
     const v = JSON.parse(sessionStorage.getItem(PREVIEW_KEY) ?? 'null') as Partial<ClubPreview> | null
-    return v && typeof v.name === 'string' ? { name: v.name.slice(0, 20) } : null
+    if (!v || typeof v.name !== 'string') return null
+    return typeof v.back === 'string' && SAFE_BACK.test(v.back) ? { name: v.name.slice(0, 20), back: v.back } : { name: v.name.slice(0, 20) }
   } catch { return null }
 }
-/** お店のアプリ: 見本で開いてね、の印を付ける（呼び名は、ログインしている人の呼び名） */
-export function startPreview(name: string) {
-  try { sessionStorage.setItem(PREVIEW_KEY, JSON.stringify({ name: name.slice(0, 20) })) } catch { /* 印を付けられなくても、Club のはじめの画面は開ける */ }
+/** お店のアプリ: 見本で開いてね、の印を付ける（呼び名は、ログインしている人の呼び名。back は、戻ってくる画面） */
+export function startPreview(name: string, back?: string) {
+  const v: ClubPreview = back && SAFE_BACK.test(back) ? { name: name.slice(0, 20), back } : { name: name.slice(0, 20) }
+  try { sessionStorage.setItem(PREVIEW_KEY, JSON.stringify(v)) } catch { /* 印を付けられなくても、Club のはじめの画面は開ける */ }
 }
 export function endPreview() {
   try { sessionStorage.removeItem(PREVIEW_KEY) } catch { /* noop */ }

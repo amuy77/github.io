@@ -76,7 +76,8 @@ select public.club_code(repeat('ab', 32), floor(extract(epoch from now()) / 30):
 select t.as_user('club_member', 'c0000000-0000-4000-8000-000000000001');
 -- お店の表は、どれも読めない・書けない・消せない（表ごとの決まりではなく、役割に許可が無い）
 do $$ declare r record; n int := 0; begin
-  for r in select tablename from pg_tables where schemaname = 'public' and tablename not in ('club_members', 'club_member_secrets', 'club_visits') loop
+  -- 公開メニュー（menu_items）は、見せる列だけ読める（くわしくは menu_access.sql）
+  for r in select tablename from pg_tables where schemaname = 'public' and tablename not in ('club_members', 'club_member_secrets', 'club_visits', 'menu_items') loop
     perform t.fails(format('select 1 from public.%I limit 1', r.tablename), '42501');
     perform t.fails(format('insert into public.%I default values', r.tablename), '42501');
     perform t.fails(format('delete from public.%I', r.tablename), '42501');
@@ -84,6 +85,9 @@ do $$ declare r record; n int := 0; begin
   end loop;
   if n < 17 then raise exception 'TEST FAILED: only % shop tables were checked', n using errcode = 'TF001'; end if;
 end $$;
+-- 公開メニューは読むだけ（足す・消すはできない）
+select t.fails($$insert into public.menu_items (shop_id, recipe_id, name) select id, gen_random_uuid(), 'x' from public.shops limit 1$$, '42501');
+select t.fails('delete from public.menu_items', '42501');
 -- Planner・写真置き場・登録まわりにも入れない
 select t.fails('select 1 from planner.events', '42501');
 select t.fails('select 1 from storage.objects', '42501');
@@ -161,10 +165,11 @@ select t.eq('the other member sees none', (select count(*) from public.club_visi
 reset role;
 
 -- ===== 全体の点検: お客さんの役割に許可されているものは、決めたものだけ =====
+-- 列ごとの許可（公開メニューの「見せる列」）も数えるために、表ごとではなく「どれか 1 列でも読めるか」で見る
 select t.eq('tables a member may read',
   (select string_agg(n.nspname || '.' || c.relname, ',' order by c.relname) from pg_class c join pg_namespace n on n.oid = c.relnamespace
-    where c.relkind in ('r', 'v', 'm', 'p') and n.nspname not in ('pg_catalog', 'information_schema') and has_schema_privilege('club_member', n.oid, 'usage') and has_table_privilege('club_member', c.oid, 'select')),
-  'public.club_member_secrets,public.club_members,public.club_visits');
+    where c.relkind in ('r', 'v', 'm', 'p') and n.nspname not in ('pg_catalog', 'information_schema') and has_schema_privilege('club_member', n.oid, 'usage') and has_any_column_privilege('club_member', c.oid, 'select')),
+  'public.club_member_secrets,public.club_members,public.club_visits,public.menu_items');
 select t.eq('tables a member may write',
   (select string_agg(n.nspname || '.' || c.relname, ',' order by c.relname) from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where c.relkind in ('r', 'v', 'm', 'p') and n.nspname not in ('pg_catalog', 'information_schema') and has_schema_privilege('club_member', n.oid, 'usage')
