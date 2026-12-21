@@ -4265,9 +4265,9 @@ test('public menu: the shop sees the whole customer menu, reorders it, and check
   await expect(page).toHaveURL(/\/github\.io\/club\/#\/menu$/)
   const bar = page.getByTestId('club-staff-bar')
   await expect(bar).toContainText('お客さんに見えているメニューだよ')
-  await expect(page.getByTestId('menu-item-name')).toHaveText(['BLT サンド', 'LaRa ブレンド'])
-  await expect(page.getByTestId('menu-item-price')).toHaveText(['¥980', '¥500'])
-  await expect(page.getByTestId('menu-item-allergy')).toHaveText(['小麦・卵 を使っているよ', '特定原材料（8 品目）は使っていないよ'])
+  await expect(page.getByTestId('menu-item-name')).toHaveText(['LaRa ブレンド', 'BLT サンド'])
+  await expect(page.getByTestId('menu-item-price')).toHaveText(['¥500', '¥980'])
+  await expect(page.getByTestId('menu-item-allergy')).toHaveText(['特定原材料（8 品目）は使っていないよ', '小麦・卵 を使っているよ'])
   await page.screenshot({ path: `screenshots/${info.project.name}-club-preview-menu.png`, fullPage: true })
   // お店にもどる: 来たところ（お客さんのメニュー）へ
   await bar.getByRole('button', { name: 'お店にもどる' }).click()

@@ -24,7 +24,7 @@ export function WelcomePage({ back }: { back: LineReturn | 'working' }) {
       <header className="flex flex-col items-center gap-2 text-center">
         <Mascot size={128} mood={back === 'failed' ? 'worried' : back === 'working' ? 'thinking' : 'happy'} />
         <h1 className="font-display text-[28px] font-extrabold leading-tight">LaRa Club</h1>
-        <p className="text-[14px] text-muted">サンドイッチ &amp; ドリンクカフェ LaRa の会員証</p>
+        <p className="text-[14px] text-muted">LaRa Cafe &amp; Sweets Lab の会員証</p>
       </header>
       <MascotSays mood={back === 'failed' ? 'worried' : 'idle'} size={48}><span data-testid="club-says">{says}</span></MascotSays>
 

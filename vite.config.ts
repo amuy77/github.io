@@ -27,7 +27,7 @@ const clubHtml = (): Plugin => ({
       .replace('/src/main.tsx', '/src/club/main.tsx')
       .replace(/<title>[^<]*<\/title>/, '<title>LaRa Club</title>')
       .replace(/(<meta name="apple-mobile-web-app-title" content=")[^"]*/, '$1LaRa Club')
-      .replace(/(<meta name="description" content=")[^"]*/, '$1サンドイッチ&amp;ドリンクカフェ LaRa の会員証。来店でスタンプがたまります。')
+      .replace(/(<meta name="description" content=")[^"]*/, '$1LaRa Cafe &amp; Sweets Lab の会員証。来店でスタンプがたまります。')
       .replace('/icons/apple-touch-icon-180.png', '/icons/club-apple-touch-icon-180.png')
       .replace('/icons/favicon.svg', '/icons/club-favicon.svg'),
   },
@@ -54,7 +54,7 @@ export default defineConfig({
         name: CLUB ? 'LaRa Club' : 'LaRa 店主ノート',
         short_name: CLUB ? 'LaRa Club' : 'LaRa',
         lang: 'ja',
-        description: CLUB ? 'サンドイッチ&ドリンクカフェ LaRa の会員証。来店でスタンプがたまります' : 'サンドイッチ&ドリンクカフェ LaRa の、ネタ帳・レシピ図鑑・メニュー記録',
+        description: CLUB ? 'LaRa Cafe & Sweets Lab の会員証。来店でスタンプがたまります' : 'LaRa Cafe & Sweets Lab の、ネタ帳・レシピ図鑑・メニュー記録',
         display: 'standalone',
         orientation: 'portrait',
         background_color: '#F5F0E8',
