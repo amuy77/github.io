@@ -280,7 +280,7 @@
 - 「いまは休み」にした品は、お客さんには見えない（季節もの・しばらく出さない品）
 - データの分け方（もとの案から変えた）: レシピに「公開」の印を足すのではなく、**別の表 `menu_items`** にした。お客さんの役割（`club_member`）とログインしていない人（`anon`）は、この表の見せる列・見せている行だけ読める。
   レシピ・原価・作り方には、お客さんからは 1 行も届かない（本物の Postgres のテストで毎回確かめる。`supabase/tests/menu_access.sql`）。くわしくは `docs/supabase-setup.md`
-- **本番のデータベースに表を足すまでは動かない**（`20261221010000_public_menu.sql`。店主の OK をもらってから当てる）。それまでは、お店側の入口は出ず、Club のメニューは「いま準備しているよ」
+- 本番のデータベースには、店主の OK をもらって表を足した（`20261221010000_public_menu.sql`・2026-12-21）。表が無い環境では、お店側の入口は出ず、Club のメニューは「いま準備しているよ」
 - しくみ: `src/features/publicMenu/`（`menu.ts` が分け・アレルギー・並べ替えの決まり〈単体テストつき〉、`api.ts` が読み書き、`MenuItemSheet.tsx` が出す・直すシート、`MenuItemCard.tsx` がお客さんに見える 1 品〈お店側の「こう見えるよ」と Club で同じ〉、
   `PublicMenuPage.tsx` が一覧、`RecipeMenuCard.tsx` がレシピの画面の入口）、Club 側は `src/club/MenuPage.tsx` と `MenuLink.tsx`
 

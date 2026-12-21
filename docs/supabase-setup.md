@@ -164,7 +164,7 @@ Dashboard で確認したい場合: <https://supabase.com/dashboard/project/bzww
 - お店が 2 つ以上になったら: いまは「最初のお店」の会員として作る。`club_members.shop_id` があるので、そのとき選べるようにする
 - スタンプを取り消したいとき（押しまちがい）: いまは画面が無い。`delete from club_visits where id = …`（サーバーの鍵で）
 
-## 追加（2026-12-21）: お客さんのメニュー（公開メニュー）— **本番にはまだ入れていない**
+## 追加（2026-12-21）: お客さんのメニュー（公開メニュー）— **本番に入れた（2026-12-21）**
 
 LaRa Club に「LaRa のメニュー」を出す。**会員でなくても（ログインしなくても）見られる**（会員になる前の入口）。
 お店側は、お店のメニューのレシピの画面の「お客さんのメニューに出す」から 1 品ずつ出して、設定 › お客さんのメニュー（お店のメニューの一覧のいちばん上からも行ける）で並べ替え・直す・外す。
@@ -192,11 +192,14 @@ LaRa Club に「LaRa のメニュー」を出す。**会員でなくても（ロ
 - `supabase/tests/club_access.sql` の「お客さんが読める表」に `menu_items` が増えたことも、テストで固定した（増えたり減ったりしたら落ちる）
 - 画面は、作りものの Supabase でスモークテスト（`scripts/smoke.spec.ts` の「public menu」と、`scripts/club.smoke.spec.ts` の「club menu」）
 
-本番に入れる手順（**まだやっていない**）:
+本番に入れた手順（2026-12-21。店主の OK をもらってから）:
 
-1. マイグレーション `20261221010000_public_menu.sql` を当てる
-2. `supabase/tests/club_inventory.sql` を流して、お客さん（とログインしていない人）にさわれるものに `menu_items`（`select（一部の列）`）が増えただけか見る
-3. お店のアプリで 1 品出して、ログインしていないブラウザで `https://amuy77.github.io/github.io/club/#/menu` を開いて見えることを見る
+1. 読むだけで前提を確かめた: `menu_items` はまだ無い・`shops`（1 件）・`my_shop_ids()`・`set_updated_at()`・`recipes.price`／`hero_image` がある・`club_member` の役割はまだ無い（このマイグレーションで作られる）。Postgres 17.6
+2. マイグレーション `20261221010000_public_menu.sql` を当てた（`database/query`）
+3. `supabase/tests/club_inventory.sql` を流した: `public` の表でお客さんにさわれるのは `menu_items`（`select（一部の列）`）だけ。ほかは前から分かっているもの（`net.*`、だれでも呼べる `activity_days`・`set_updated_at`）だけ。トリガーの関数 `menu_items_follow_recipe` は出ない
+4. 公開の鍵（ログインしていない人）で本物の API から: 見せる列を名指しすると読める（品が 0 なので空）／`*`・`recipe_id`・`visible` は 42501 で断られる／足そうとしても断られる／`recipes` は 1 行も見えない
+
+まだ見ていないこと: お店のアプリで 1 品出して、ログインしていないブラウザで `https://amuy77.github.io/github.io/club/#/menu` を開いて見えること（アプリを公開したあとに）
 
 表が無い間（当てる前）は、お店側の 設定 › お客さんのメニュー は「もうすぐ使えるようになるよ」とだけ出て、レシピの画面とお店のメニューの一覧の入口は出ない。LaRa Club のメニューは「いま準備しているよ」と出る（こわれない）。
 
