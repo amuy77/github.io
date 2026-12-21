@@ -397,6 +397,9 @@ test('3D home: LaRa walks out the door into the garden, goes where you tap, and 
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   const state = () => page.evaluate(() => (window as unknown as W).__lara.debugState())
+  // 今日の昼 2 時に時計を止める（本当の夜に走ると「夜空を見る」ボタンが並んで、ボタンの並びが変わる。3D の時刻も昼にそろえる）
+  const noon = new Date(); noon.setHours(14, 0, 0, 0)
+  await page.clock.setFixedTime(noon)
   await stubSupabase(page)
   await page.goto('#/')
   await page.waitForFunction(() => (window as unknown as Partial<W>).__lara?.debugState().figure, null, { timeout: 20_000 })
@@ -428,6 +431,7 @@ test('3D home: LaRa walks out the door into the garden, goes where you tap, and 
   await page.evaluate(() => (window as unknown as W).__lara.debugGoto('mailbox'))
   // （花壇の手前の、空いている地面。花壇そのものをタップすると、LaRa は花壇の話をする）
   const yard = await page.evaluate(() => (window as unknown as W).__lara.debugOutsideScreenPos(0.6, 9.0))
+  expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName, [yard.x, yard.y]), 'the yard is not under a button').toBe('CANVAS')
   await page.mouse.click(yard.x, yard.y)
   await expect.poll(async () => (await state()).area, { timeout: 5_000 }).toMatch(/going-out|outside/)
   await page.waitForFunction(() => { const s = (window as unknown as W).__lara.debugState(); return s.area === 'outside' && !!s.out.dest && Math.hypot(s.out.dest[0] - 0.6, s.out.dest[1] - 9.0) < 0.6 }, null, { timeout: 45_000 })
@@ -2681,6 +2685,9 @@ test('battery: rebuilding the scene for reduced motion keeps the books and leave
   const state = () => page.evaluate(() => (window as unknown as { __lara: Dbg }).__lara.debugState())
   await expect.poll(() => page.evaluate(() => !!(window as unknown as { __lara?: unknown }).__lara), { timeout: 40_000 }).toBe(true)   // 全件実行中は 3D の立ち上がりが遅い
   await expect.poll(async () => (await state()).counts.books, { timeout: 15_000 }).toBeGreaterThan(0)
+  // 本と葉っぱは別々の読み込みで届くので、数が落ち着くまで待ってから
+  let last = ''
+  await expect.poll(async () => { const now = JSON.stringify((await state()).counts); const same = now === last; last = now; return same }, { timeout: 15_000, intervals: [1_000] }).toBe(true)
   const before = await state()
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.waitForTimeout(500)
