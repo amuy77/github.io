@@ -240,6 +240,16 @@ test('club: the welcome screen says what the card is and what LINE login takes, 
   expect(errors, errors.join('\n')).toEqual([])
 })
 
+test('club: a customer phone never shows the sample card, even with the mark the shop app leaves', async ({ page }) => {
+  await stubClub(page, { loggedIn: false })
+  // 印だけあっても、この端末でお店のアプリにログインしていなければ、いつもの「ようこそ」
+  await page.addInitScript(() => sessionStorage.setItem('lara.club.preview', JSON.stringify({ name: 'だれか' })))
+  await page.goto(CLUB)
+  await expect(page.getByTestId('club-says')).toHaveText('いらっしゃい。ここは LaRa の会員証だよ。')
+  await expect(page.getByTestId('club-staff-bar')).toHaveCount(0)
+  await expect(page.getByTestId('club-name')).toHaveCount(0)
+})
+
 test('club: logging in with LINE lands on a member card the shop can read', async ({ page }, info) => {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))

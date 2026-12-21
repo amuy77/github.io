@@ -13,6 +13,7 @@ import { paths } from '@/app/routes'
 import { pushConfigured } from '@/features/push/client'
 import { usePush } from '@/features/push/usePush'
 import { clubConfigured } from '@/club/config'
+import { startPreview } from '@/club/preview'
 import { FRIENDS, VISIT_FREQS } from '@/characters'
 import { useGenres } from '@/features/genres/hooks'
 import { useIngredientPrices } from '@/features/recipes/priceHooks'
@@ -59,12 +60,13 @@ export function SettingsPage() {
           <IconChevronRight size={18} className="shrink-0 text-muted" aria-hidden />
         </Link>
 
-        {/* お客さん用アプリ（LaRa Club）の準備ができているときだけ出す */}
-        {clubConfigured && (
-          <SettingsGroup title="LaRa Club" footer="お客さんの会員証（QR）を読んで、来店のスタンプを押します。1 人 1 日 1 個です">
-            <SettingsRow icon="🎫" title="会員証を読む" to={paths.settingsClub} />
-          </SettingsGroup>
-        )}
+        {/* お客さん用アプリ（LaRa Club）。見本はいつでも見られる。会員証を読むのは、LINE ログインの準備ができてから */}
+        <SettingsGroup title="LaRa Club"
+          footer={`お客さんのアプリを、見本の会員証で開きます。上の「お店にもどる」で、ここへ戻ります${clubConfigured ? '。「会員証を読む」は、お客さんの QR から来店のスタンプを押します（1 人 1 日 1 個）' : ''}`}>
+          <SettingsRow icon="👀" title="お客さんの画面を見る" sub="LaRa Club（会員証・3D のお店）"
+            onClick={() => { startPreview(me?.display_name || 'わたし'); window.location.assign(`${import.meta.env.BASE_URL}club/#/`) }} />
+          {clubConfigured && <SettingsRow icon="🎫" title="会員証を読む" to={paths.settingsClub} />}
+        </SettingsGroup>
 
         <SettingsGroup title="LaRa">
           <SettingsRow icon="🧊" title="3D のお店ホーム" sub={home3d ? 'LaRa のお店が 3D で動きます' : 'オフ: ボタンが並ぶ画面になります'}

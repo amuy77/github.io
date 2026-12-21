@@ -4097,3 +4097,52 @@ test('seasons: after a stormy day, three things wash up on the beach and can eac
   expect(book.drift[id]).toBe(1)
   expect(errors, errors.join('\n')).toEqual([])
 })
+
+test('settings: the shop can open the customer app (LaRa Club) with a sample card, look around, and come back', async ({ page }, info) => {
+  test.setTimeout(150_000)
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  // 見本は、データベースの会員・来店には聞きに行かない
+  const club: string[] = []
+  page.on('request', (r) => { if (/\/rest\/v1\/(club_|rpc\/club_)/.test(r.url())) club.push(r.url()) })
+  await stubSupabase(page)
+  await page.goto('#/settings')
+  const row = page.getByRole('button', { name: /お客さんの画面を見る/ })
+  await expect(row).toBeVisible()
+  await row.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: `screenshots/${info.project.name}-settings-club-preview.png` })
+  await row.click()
+  // 同じ画面のまま、お客さんのアプリ（/club/）へ。いちばん上に「見本」と「お店にもどる」
+  await expect(page).toHaveURL(/\/github\.io\/club\/#\/$/)
+  const bar = page.getByTestId('club-staff-bar')
+  await expect(bar).toContainText('見本の会員証だよ')
+  await expect(page.getByTestId('club-name')).toHaveText('侑磨 さん')
+  await expect(page.getByTestId('club-no')).toHaveText('No. 1000')
+  await expect(page.getByTestId('club-code')).toHaveText(/^1000-\d{3} \d{3}$/)
+  await expect(page.getByTestId('club-total')).toHaveText('13 個（2 枚目）')
+  await expect(page.getByTestId('club-stamps').locator('[data-on="true"]')).toHaveCount(3)
+  await expect(page.getByLabel('会員証の QR コード')).toBeVisible()
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-preview.png` })
+  // 設定: 見本なので変えられない（押すと、わけを言う）
+  await page.getByRole('link', { name: '設定' }).click()
+  await page.getByRole('button', { name: 'ログアウト' }).click()
+  await expect(page.getByRole('status').filter({ hasText: '見本の会員証なので、ここは変えられないよ' })).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.getByRole('button', { name: '戻る' }).click()
+  // 3D のお店も、見本のスタンプのぶん、にぎやか（画面いっぱいなので、帯は出さない）
+  await page.getByTestId('club-world-link').click()
+  await page.waitForFunction(() => (window as unknown as { __lara?: { debugState(): { figure: boolean } } }).__lara?.debugState().figure, null, { timeout: 30_000 })
+  await expect(bar).toHaveCount(0)
+  await page.waitForTimeout(1500)
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-preview-world.png` })
+  await page.getByRole('link', { name: '会員証にもどる' }).click()
+  // お店にもどる: お店のアプリの設定へ。見本の印は消える（もう一度 Club を開いても、見本にはならない）
+  await bar.getByRole('button', { name: 'お店にもどる' }).click()
+  await expect(page).toHaveURL(/\/github\.io\/#\/settings$/)
+  await expect(row).toBeVisible()
+  await page.goto('club/#/')
+  await expect(page.getByTestId('club-says')).toBeVisible()
+  await expect(page.getByTestId('club-staff-bar')).toHaveCount(0)
+  expect(club).toEqual([])
+  expect(errors, errors.join('\n')).toEqual([])
+})
