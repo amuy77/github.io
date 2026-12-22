@@ -19,6 +19,7 @@ import { useEnqueueJob } from '@/features/ai/hooks'
 import { nextWorkerTime } from '@/features/ai/api'
 import { refreshAfterTalk, type MemoryNote } from '@/features/memory/api'
 import { MemoryNotes } from '@/features/memory/MemoryNotes'
+import { useJoined, useOthersClips, useOthersRecipes, useWriterOf } from '@/features/shopBook/api'
 import { askLara, isTalkOff, searchLocal, type ChatRef, type ChatTurn } from './api'
 import { cx } from '@/lib/cx'
 
@@ -39,8 +40,10 @@ const SUGGEST = [
 export function AskPage() {
   const [params, setParams] = useSearchParams()
   const toast = useToast()
-  const recipes = useRecipes()
-  const clips = useClips()
+  // 自分の分と、お店のほかの人の分（LaRa は、みんなのノートから答える）
+  const recipes = useJoined(useRecipes().data, useOthersRecipes().data)
+  const clips = useJoined(useClips().data, useOthersClips().data)
+  const writerOf = useWriterOf()
   const enqueue = useEnqueueJob()
   const qc = useQueryClient()
   const [input, setInput] = useState(params.get('q') ?? '')
@@ -49,12 +52,12 @@ export function AskPage() {
   const [noKey, setNoKey] = useState<string | null>(null)
   const recipeId = params.get('recipe') ?? undefined
   const vsId = params.get('vs') ?? undefined
-  const focus = (recipes.data ?? []).find((r) => r.id === recipeId)
+  const focus = recipes.find((r) => r.id === recipeId)
   const bottom = useRef<HTMLDivElement>(null)
 
   useEffect(() => { save(msgs); bottom.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }) }, [msgs, busy])
 
-  const hits = useMemo(() => searchLocal(input, recipes.data ?? [], clips.data ?? []), [input, recipes.data, clips.data])
+  const hits = useMemo(() => searchLocal(input, recipes, clips), [input, recipes, clips])
 
   async function send(text = input) {
     const q = text.trim()
@@ -128,9 +131,9 @@ export function AskPage() {
           <section className="flex flex-col gap-2">
             <SectionTitle count={`${hits.length}件`}>手元で見つかったもの</SectionTitle>
             {hits.slice(0, 8).map((h) => h.type === 'recipe' ? (
-              <HitRow key={h.item.id} to={paths.recipe(h.item.id)} badge="📖" thumb={photoUrl(h.item.hero_image, 'thumb')} title={h.item.title + (h.item.variant_label ? `（${h.item.variant_label}）` : '')} sub={h.item.ingredients.slice(0, 4).map((x) => x.name).join('・')} stars={<RatingStars value={h.item.rating} max={3} showHold={false} />} />
+              <HitRow key={h.item.id} to={paths.recipe(h.item.id)} badge="📖" thumb={photoUrl(h.item.hero_image, 'thumb')} title={h.item.title + (h.item.variant_label ? `（${h.item.variant_label}）` : '')} sub={h.item.ingredients.slice(0, 4).map((x) => x.name).join('・')} writer={writerOf(h.item)} stars={<RatingStars value={h.item.rating} max={3} showHold={false} />} />
             ) : (
-              <HitRow key={h.item.id} to={paths.clip(h.item.id)} badge="📌" thumb={h.item.images[0] ? photoUrl(h.item.images[0], 'thumb') : h.item.preview?.image ?? null} title={clipTitle(h.item)} sub={h.item.shop_name ?? h.item.tags.join('・')} stars={<RatingStars value={h.item.rating} max={5} showHold={false} />} />
+              <HitRow key={h.item.id} to={paths.clip(h.item.id)} badge="📌" thumb={h.item.images[0] ? photoUrl(h.item.images[0], 'thumb') : h.item.preview?.image ?? null} title={clipTitle(h.item)} sub={h.item.shop_name ?? h.item.tags.join('・')} writer={writerOf(h.item)} stars={<RatingStars value={h.item.rating} max={5} showHold={false} />} />
             ))}
           </section>
         )}
@@ -151,11 +154,11 @@ export function AskPage() {
   )
 }
 
-function HitRow({ to, badge, thumb, title, sub, stars }: { to: string; badge: string; thumb: string | null; title: string; sub: string; stars: React.ReactNode }) {
+function HitRow({ to, badge, thumb, title, sub, writer, stars }: { to: string; badge: string; thumb: string | null; title: string; sub: string; writer: string; stars: React.ReactNode }) {
   return (
     <Link to={to} className="flex items-center gap-3 rounded-card border border-line bg-paper p-2 shadow-card">
       <ImageThumb src={thumb} className="size-12 shrink-0 rounded-[8px]" emoji={badge} />
-      <div className="min-w-0 flex-1"><p className="truncate text-[14px] font-bold">{badge} {title}</p><div className="flex items-center gap-2 text-xs text-muted"><span className="truncate">{sub}</span>{stars}</div></div>
+      <div className="min-w-0 flex-1"><p className="truncate text-[14px] font-bold">{badge} {title}</p><div className="flex items-center gap-2 text-xs text-muted">{writer && <span className="shrink-0 rounded-chip bg-mustard-300/40 px-1.5 font-bold text-espresso-700">{writer}</span>}<span className="truncate">{sub}</span>{stars}</div></div>
     </Link>
   )
 }

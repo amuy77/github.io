@@ -6,11 +6,11 @@
 export type Ingredient = { name: string; amount: string }
 export type BookRecipe = {
   id: string; title: string; genre_id: string | null; ingredients: Ingredient[]; steps: string[]; notes: string; rating: number | null
-  family_id: string | null; variant_label: string; is_main: boolean; status: string; purpose?: string | null; price?: number | null; created_at: string
+  family_id: string | null; variant_label: string; is_main: boolean; status: string; purpose?: string | null; price?: number | null; created_at: string; user_id?: string
 }
 export type BookClip = {
   id: string; type: string; title: string; note: string; shop_name: string | null; genre_id: string | null; tags: string[]; rating: number | null
-  purpose?: string | null; created_at: string
+  purpose?: string | null; created_at: string; user_id?: string
 }
 export type Ref = { type: 'recipe' | 'clip'; id: string; title: string }
 
@@ -37,7 +37,8 @@ export interface Book {
   entry(code: string): string
 }
 
-export function makeBook(recipes: BookRecipe[], clips: BookClip[], genres: Map<string, string>, lastServed: Map<string, string>): Book {
+/** names は、お店の人の呼び名（user_id → 名前）。2 人以上いるときは、だれが書いたものかも目次に入れる */
+export function makeBook(recipes: BookRecipe[], clips: BookClip[], genres: Map<string, string>, lastServed: Map<string, string>, names: Map<string, string> = new Map()): Book {
   const refs: Record<string, Ref> = {}
   const codeOf = new Map<string, string>()
   const entries = new Map<string, { full: string; hay: string; title: string }>()
@@ -49,6 +50,15 @@ export function makeBook(recipes: BookRecipe[], clips: BookClip[], genres: Map<s
   const cs = [...clips].sort(byAge)
   rs.forEach((r, i) => { const c = `R${i + 1}`; codeOf.set(r.id, c); refs[c] = { type: 'recipe', id: r.id, title: r.variant_label ? `${r.title}（${r.variant_label}）` : r.title } })
   cs.forEach((c, i) => { const k = `C${i + 1}`; codeOf.set(c.id, k); refs[k] = { type: 'clip', id: c.id, title: c.title || oneLine(c.note).slice(0, 30) || '（無題）' } })
+
+  // だれが書いたか。いちばん多く書いた人の名前は、目次の頭に 1 回だけ（1 行ずつ書くと、その分だけ毎回の料金がふえる）。
+  // 話している人で変わらないように書く（ふたりが同じ目次を使えば、片方が開いたキャッシュが、もう片方にも効く）
+  const count = new Map<string, number>()
+  if (names.size > 1) for (const { user_id } of [...rs, ...cs]) if (user_id) count.set(user_id, (count.get(user_id) ?? 0) + 1)
+  const main = [...count].sort(([a, x], [b, y]) => y - x || a.localeCompare(b))[0]?.[0]
+  const nameOf = (id: string) => names.get(id) || 'お店の人'
+  const by = (x: { user_id?: string }) => (main && x.user_id && x.user_id !== main ? `${nameOf(x.user_id)}が書いた` : '')
+  const writer = (x: { user_id?: string }) => (main && x.user_id ? [`書いた人: ${nameOf(x.user_id)}`] : [])
 
   // --- レシピ: 同じ料理の版は並べる（古い→新しい）。料理の並びは、最初の版を入れた順
   const famKey = (r: BookRecipe) => r.family_id ?? r.id
@@ -62,11 +72,12 @@ export function makeBook(recipes: BookRecipe[], clips: BookClip[], genres: Map<s
       const ver = fam.length > 1 ? `${r.variant_label || `第${i + 1}版`}（${fam.length}版中${r.is_main ? '・採用中' : ''}${i === fam.length - 1 ? '・最新' : ''}）` : r.variant_label
       const head = [
         r.title, ver, PURPOSE[r.purpose ?? ''] ?? '', r.status === 'draft' ? '下書き' : '', genre(r.genre_id),
-        r.rating ? `★${r.rating}/3` : '★まだ', r.price ? `${r.price}円` : '', lastServed.has(r.id) ? `最後に出した日 ${lastServed.get(r.id)}` : '',
+        r.rating ? `★${r.rating}/3` : '★まだ', r.price ? `${r.price}円` : '', lastServed.has(r.id) ? `最後に出した日 ${lastServed.get(r.id)}` : '', by(r),
       ].filter(Boolean).join('・')
       if (Number(code.slice(1)) > oldest) recipeLines.push(`${code} ${head}${r.ingredients.length ? `｜${r.ingredients.map((x) => x.name).join('、').slice(0, 160)}` : ''}`)
       const full = [
         `[[${code}]] レシピ ${head}`,
+        ...writer(r),
         `材料: ${r.ingredients.map((x) => `${x.name}${x.amount ? ` ${x.amount}` : ''}`).join('、') || 'まだ書いていない'}`,
         `手順: ${r.steps.map((s, n) => `${n + 1}.${oneLine(s)}`).join(' ') || 'まだ書いていない'}`,
         r.notes.trim() ? `メモ: ${r.notes.trim()}` : '',
@@ -82,16 +93,17 @@ export function makeBook(recipes: BookRecipe[], clips: BookClip[], genres: Map<s
     const code = `C${i + 1}`
     const title = refs[code].title
     const kind = c.type === 'idea' || c.purpose === 'idea' ? 'うちでやりたい' : 'よそで見た'
-    const head = [title, kind, c.shop_name ?? '', genre(c.genre_id), c.type === 'idea' ? '' : c.rating ? `★${c.rating}/5` : '★まだ', c.tags.length ? c.tags.map((t) => `#${t}`).join(' ') : ''].filter(Boolean).join('・')
+    const head = [title, kind, c.shop_name ?? '', genre(c.genre_id), c.type === 'idea' ? '' : c.rating ? `★${c.rating}/5` : '★まだ', c.tags.length ? c.tags.map((t) => `#${t}`).join(' ') : '', by(c)].filter(Boolean).join('・')
     const note = oneLine(c.note)
     const lead = (note.startsWith(title) ? note.slice(title.length).replace(/^[\s、。:：・-]+/, '') : note).slice(0, 60)
     if (i >= oldestClip) clipLines.push(`${code} ${head}${lead ? `｜${lead}` : ''}`)
-    const full = [`[[${code}]] ネタ ${head}`, c.note.trim() ? `メモ: ${c.note.trim()}` : 'メモ: なし'].join('\n')
+    const full = [`[[${code}]] ネタ ${head}`, ...writer(c), c.note.trim() ? `メモ: ${c.note.trim()}` : 'メモ: なし'].join('\n')
     entries.set(code, { full, hay: fold(full), title })
   })
 
   const cut = (n: number, unit: string) => (n > 0 ? [`（古い ${n} ${unit}はここに無い。look の words で探せる）`] : [])
   const index = [
+    ...(main ? [`家族みんなのノート。だれが書いたか書いていないものは、「${nameOf(main)}」が書いたもの。`, ''] : []),
     `# レシピの目次（${rs.length}品）`, '記号 名前・版・置き場所・ジャンル・★・値段・最後に出した日（無ければ、この 90 日は出した記録なし）｜材料の名前',
     ...cut(oldest, '品'), ...recipeLines, '',
     `# ネタの目次（${cs.length}件）`, '記号 名前・種類・店・ジャンル・★・#タグ｜メモの出だし',

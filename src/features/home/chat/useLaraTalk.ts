@@ -5,6 +5,7 @@ import { addDays, today } from '@/lib/dates'
 import type { HomeCounts } from '@/features/home/useCounts'
 import { useRecipes } from '@/features/recipes/hooks'
 import { useClips } from '@/features/clips/hooks'
+import { useOthersClips, useOthersRecipes, useWriterOf } from '@/features/shopBook/api'
 import { useMenuLogs } from '@/features/menu/hooks'
 import { notServedRecently } from '@/features/menu/aggregate'
 import { useEnqueueJob } from '@/features/ai/hooks'
@@ -58,6 +59,9 @@ export function useLaraTalk({ counts, streak, active = true }: { counts: HomeCou
   const toast = useToast()
   const recipes = useRecipes(active)
   const clips = useClips(active)
+  const othersRecipes = useOthersRecipes(active)
+  const othersClips = useOthersClips(active)
+  const writerOf = useWriterOf()
   const logs = useMenuLogs(addDays(today(), -60), today(), active)
   const enqueue = useEnqueueJob()
   const unseen = useUnseenAnswers()
@@ -133,6 +137,8 @@ export function useLaraTalk({ counts, streak, active = true }: { counts: HomeCou
     // 話しかけ始めてすぐだと、まだ読み終わっていないことがある。無ければ待つ（あればキャッシュからすぐ）
     const rs = recipes.data ?? (await recipes.refetch()).data ?? []
     const cs = clips.data ?? (await clips.refetch()).data ?? []
+    // お店のほかの人の分も（読めなければ、自分の分だけで答える）
+    const [ors, ocs] = await Promise.all([othersRecipes.data ?? othersRecipes.refetch().then((x) => x.data ?? []), othersClips.data ?? othersClips.refetch().then((x) => x.data ?? [])])
     const ls = logs.data ?? (await logs.refetch()).data ?? []
     // 予定を聞かれたら、その日の分を Planner から読む（先読み済みならすぐ）
     let planner: LaraContext['planner']
@@ -145,7 +151,7 @@ export function useLaraTalk({ counts, streak, active = true }: { counts: HomeCou
       }
     }
     const known = memories.data ?? (await memories.refetch()).data
-    const local = localReply(q, { hour: new Date().getHours(), counts, streak, todayLogged: ls.some((l) => l.log_date === today()), recipes: rs, clips: cs, notServed: notServedRecently(ls, rs).map((x) => x.recipe), planner, memories: known?.ready && memory.canWrite ? known.rows : undefined })
+    const local = localReply(q, { hour: new Date().getHours(), counts, streak, todayLogged: ls.some((l) => l.log_date === today()), recipes: [...rs, ...ors], clips: [...cs, ...ocs], writerOf, notServed: notServedRecently(ls, rs).map((x) => x.recipe), planner, memories: known?.ready && memory.canWrite ? known.rows : undefined })
     const reply = aboutPlan && !local.remember ? { text: chatLine('consultOffer'), consult: true, links: undefined } : local
     // 「覚えて」: その場でおぼえる
     if (reply.remember) {

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { localReply, plannerDateOf, type LaraContext } from './localLara'
 import { paths } from '@/app/routes'
 import { addDays, today } from '@/lib/dates'
+import type { ClipRow, RecipeRow } from '@/lib/supabase/database.types'
 import type { Agenda } from '@/features/planner/agendaLine'
 
 const agenda = (date: string, over: Partial<Agenda> = {}): Agenda => ({
@@ -30,6 +31,18 @@ describe('localReply: おぼえる・思い出す', () => {
     const r = localReply('席は 24 席って覚えて', ctx())
     expect(r.remember).toBeUndefined()
     expect(r.text).not.toContain('おぼえた')
+  })
+})
+
+describe('localReply: お店のほかの人のレシピとネタ', () => {
+  const r = { id: 'r1', user_id: 'yu', title: 'BLT サンド', variant_label: '試作2', notes: '', ingredients: [], steps: [], rating: 3, status: 'published', purpose: 'menu' } as unknown as RecipeRow
+  const c = { id: 'c1', user_id: 'yu', type: 'photo', title: '日向夏タルト', note: '', shop_name: null, tags: [], rating: null, purpose: 'idea', preview: null, favorite: false } as unknown as ClipRow
+  const labels = (q: string, me: string) => localReply(q, ctx({ recipes: [r], clips: [c], writerOf: (x) => (x.user_id === me ? '' : 'ゆま') })).links?.map((l) => l.label)
+  it('だれのものかを添える。自分のものには付けない', () => {
+    expect(labels('BLT ある？', 'ha')).toEqual(['📖 BLT サンド（試作2）（ゆま）'])
+    expect(labels('BLT ある？', 'yu')).toEqual(['📖 BLT サンド（試作2）'])
+    expect(labels('おすすめ教えて', 'ha')).toEqual(['BLT サンド（ゆま）'])
+    expect(labels('ネタちょうだい', 'ha')).toEqual(['ネタを開く（ゆま）'])
   })
 })
 

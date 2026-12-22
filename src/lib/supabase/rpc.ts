@@ -6,7 +6,7 @@ type Args<F extends Fn> = Database['public']['Functions'][F]['Args']
 type Ret<F extends Fn> = Database['public']['Functions'][F]['Returns']
 
 /** PostgREST が「その関数は無い」と返すときのコード。マイグレーションをまだ当てていない間はこれになる */
-const NOT_FOUND = 'PGRST202'
+export const NOT_FOUND = 'PGRST202'
 
 /**
  * DB 関数（RPC）を呼ぶ。関数がまだ無ければ fallback（今までの複数回の書き込み）に戻るので、

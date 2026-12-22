@@ -264,7 +264,11 @@ async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean
     if (rpc) {
       if (opts.noRpc) return route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ code: 'PGRST202', message: `Could not find the function public.${rpc[1]}`, details: null, hint: null }) })
       const own = opts.rpc?.[rpc[1]]
-      if (own) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(own(req.postDataJSON())) })
+      if (own) {
+        // 行を返す関数（shop_*）は、表と同じく id で 1 件に絞れる
+        const out = own(req.postDataJSON()), one = url.searchParams.get('id')
+        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(Array.isArray(out) && one ? out.filter((r) => (r as { id: string }).id === one.slice(3)) : out) })
+      }
       if (rpc[1] === 'save_menu_log') {
         const date = (req.postDataJSON() as { p_date: string }).p_date
         const log = (fixtures.menu_logs as { id: string; log_date: string }[]).find((l) => l.log_date === date)
@@ -2019,6 +2023,77 @@ test('LaRa grows: settings shows what she remembers by kind, and it can be added
   expect(writes).toHaveLength(2)
 })
 
+/** 相手のスマホ（彩加）で開いたところ: 自分のレシピとネタは 0 件。侑磨のものは、関数 shop_* からだけ読める */
+async function stubPartner(page: Page, opts: Parameters<typeof stubSupabase>[1] = {}) {
+  const theirs = (rows: object[]) => rows.map((r) => ({ ...r, user_id: 'u2000000-0000-4000-8000-000000000002' }))
+  await stubSupabase(page, { rpc: { shop_recipes: () => theirs(fixtures.recipes), shop_clips: () => theirs(fixtures.clips) }, ...opts })
+  const names = ['彩加', '侑磨']
+  await page.route(`https://${REF}.supabase.co/rest/v1/shop_members**`, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(fixtures.shop_members.map((m, i) => ({ ...m, display_name: names[i] }))) }))
+  // 1 件だけ読むとき（maybeSingle）も、一覧も、0 件
+  await page.route(new RegExp(`https://${REF}\\.supabase\\.co/rest/v1/(recipes|clips)\\?`), (route) => (route.request().method() === 'GET' ? route.fulfill({ status: 200, contentType: 'application/json', headers: { 'content-range': '*/0', 'access-control-expose-headers': 'content-range' }, body: '[]' }) : route.fallback()))
+}
+
+test('LaRa grows: whoever asks, she answers from the whole family notebook, and the other one\'s recipe opens read-only', async ({ page }, info) => {
+  await stubPartner(page)
+  await page.goto('#/ask')
+  const box = page.getByRole('textbox', { name: 'LaRa に聞く' })
+  // その場で探しても、だれのものか分かる
+  await box.fill('ベーコン')
+  await expect(page.getByRole('link', { name: /BLT サンド.*侑磨/ }).first()).toBeVisible()
+  await page.screenshot({ path: `screenshots/${info.project.name}-family-search.png` })
+  await box.fill('さっぱりしたい')
+  await page.getByRole('button', { name: '送る' }).click()
+  await page.getByRole('link', { name: /BLT サンド（試作2）/ }).click()
+  // 相手のレシピ: 中身は全部見える・作るモードも使える。直す・消すは無い
+  await expect(page.getByText(/^侑磨のレシピ ・/)).toBeVisible()
+  await expect(page.getByText('アボカド', { exact: true })).toBeVisible()
+  for (const name of ['編集', 'お気に入り', '削除']) await expect(page.getByRole('button', { name })).toHaveCount(0)
+  await page.screenshot({ path: `screenshots/${info.project.name}-family-recipe.png`, fullPage: true })
+  await page.getByRole('button', { name: /作るモード/ }).click()
+  await page.getByRole('dialog', { name: /作るモード/ }).getByRole('button', { name: /とじる|閉じる|おわる|終わる/ }).click()
+  // そのまま相談へ（どのレシピの話かも分かっている）
+  await page.getByRole('button', { name: 'LaRa に相談' }).click()
+  await expect(page.getByText('相談中:')).toContainText('BLT サンド')
+  // 相手のネタも同じ
+  await page.goto('#/clips/c1000000-0000-4000-8000-000000000001')
+  await expect(page.getByText(/^侑磨のネタ ・/)).toBeVisible()
+  await expect(page.getByText('ベシャメル多め。パンは厚切り')).toBeVisible()
+  await expect(page.getByRole('button', { name: '編集' })).toHaveCount(0)
+  await page.screenshot({ path: `screenshots/${info.project.name}-family-clip.png`, fullPage: true })
+  // 図鑑は、今まで通り自分の分だけ
+  await page.goto('#/recipes')
+  await expect(page.getByRole('heading', { name: 'レシピ' }).first()).toBeVisible()
+  await expect(page.getByText('BLT サンド')).toHaveCount(0)
+  // 隠し方も書いてある
+  await page.goto('#/settings/rules')
+  await expect(page.getByText(/メモに「ないしょ」って書いておいてね/)).toBeVisible()
+})
+
+test('LaRa grows: before the database can share the notebook, a link to the other one\'s recipe just says not found', async ({ page }) => {
+  await stubPartner(page, { noRpc: true })
+  await page.goto('#/recipes/d1000000-0000-4000-8000-000000000005')
+  await expect(page.getByText('見つからなかったよ')).toBeVisible()
+  await page.goto('#/ask')
+  await page.getByRole('textbox', { name: 'LaRa に聞く' }).fill('さっぱりしたい')
+  await page.getByRole('button', { name: '送る' }).click()
+  await expect(page.getByRole('link', { name: /BLT サンド（試作2）/ })).toBeVisible()
+})
+
+test('home talk: she finds the other one\'s recipe too, and says whose it is', async ({ page }, info) => {
+  await stubPartner(page, { noKey: true })
+  await page.goto('#/')
+  await page.waitForFunction(() => (window as unknown as LaraW).__lara?.debugState().figure, null, { timeout: 20_000 })
+  await page.getByRole('button', { name: 'LaRa に聞く' }).click()
+  const bubble = page.getByRole('status', { name: 'LaRa の返事' })
+  const box = page.getByRole('textbox', { name: 'LaRa に聞く' })
+  await box.fill('エッグサラダある？')
+  await box.press('Enter')
+  await expect(bubble.getByRole('button', { name: /エッグサラダ（侑磨）/ })).toBeVisible()
+  await page.screenshot({ path: `screenshots/${info.project.name}-family-home.png` })
+  await bubble.getByRole('button', { name: /エッグサラダ（侑磨）/ }).click()
+  await expect(page.getByText(/^侑磨のレシピ ・/)).toBeVisible()
+})
+
 test('LaRa grows: before the database has the table, nothing about remembering is shown', async ({ page }) => {
   await stubSupabase(page)
   await page.route(`https://${REF}.supabase.co/rest/v1/lara_*`, (route) => route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ code: 'PGRST205', message: 'not found' }) }))
@@ -2363,29 +2438,37 @@ test('home talk: 覚えて is remembered on the spot, and LaRa asks about an old
 })
 
 test('home voice: LaRa says the new words she learned, and calls the family by name', async ({ page }, info) => {
+  test.setTimeout(150_000)
   await stubSupabase(page)
   const word = (say: string[], scene: string) => ({ id: say[0], shop_id: SHOP_ID, say, scene, source: 'daily', until_date: null, created_at: ts(9) })
   // 増えるほどよく言うので、たくさん入れておく。22 文字より長いものは言わない
   const lines = Array.from({ length: 20 }, (_, i) => word([`タルトのゆめ ${i}`, '…店主さんもいた'], 'tap'))
   await page.route(`https://${REF}.supabase.co/rest/v1/lara_lines**`, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(lines) }))
   const loaded = page.waitForResponse((r) => r.url().includes('/rest/v1/lara_lines'))
+  // 吹き出しは数秒で次に変わる。重い機械では、写真を撮る間に消えてしまうので、言ったことを順に覚えておいて確かめる
+  await watchSays(page)
   await page.goto('#/')
-  type W = { __lara?: { debugState(): { figure: boolean }; debugSetHour(h: number): void; residentScreenPos(): { x: number; y: number } | null } }
+  type W = { __lara?: { debugState(): { figure: boolean }; debugSetHour(h: number): void; debugGoto(a: string): void; residentScreenPos(): { x: number; y: number } | null } }
   await page.waitForFunction(() => (window as unknown as W).__lara?.debugState().figure, null, { timeout: 20_000 })
   await loaded
   await page.evaluate(() => (window as unknown as W).__lara!.debugSetHour(14))
-  const bubble = page.getByRole('status', { name: 'LaRa のひとこと' }).last()
-  // くじ引きを、さわられたときの新しいことばに当たる目に固定して、LaRa をさわる
+  // 歩いている間は、歩いているときのことばになるので、立ち止まらせてからさわる。くじ引きを、さわられたときの新しいことばに当たる目に固定する
   await expect(async () => {
-    const at = await page.evaluate(() => (window as unknown as W).__lara!.residentScreenPos())
+    const at = await page.evaluate(async () => {
+      const l = (window as unknown as W).__lara!
+      l.debugGoto('counter')
+      await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))
+      return l.residentScreenPos()
+    })
     await page.evaluate(() => { const w = window as unknown as { __rnd?: () => number }; w.__rnd ??= Math.random; Math.random = () => 0.7 })
     await page.mouse.click(at!.x, at!.y + 24)
     await page.evaluate(() => { Math.random = (window as unknown as { __rnd: () => number }).__rnd })
-    await expect(bubble).toHaveText(/タルトのゆめ \d+/, { timeout: 1500 })
-  }).toPass({ timeout: 45_000, intervals: [5200] })
+    await expectSaid(page, /タルトのゆめ \d+/, 3000)
+  }).toPass({ timeout: 90_000, intervals: [5200] })
   await page.screenshot({ path: `screenshots/${info.project.name}-home-newword.png` })
   // 「店主さん」ではなく、設定の名前で呼ぶ
-  await expect(bubble).toHaveText('…侑磨もいた', { timeout: 15_000 })
+  await expectSaid(page, '…侑磨もいた')
+  expect((await saidSoFar(page)).join('\n')).not.toContain('店主さん')
 })
 
 test('home talk: the easygoing voice still says the facts (counts, names, buttons)', async ({ page }) => {

@@ -38,6 +38,28 @@ describe('LaRa のノート: 目次', () => {
   })
 })
 
+describe('LaRa のノート: ふたりの分がいっしょ', () => {
+  const names = new Map([['yu', 'ゆま'], ['ha', 'はな']])
+  const both = (n = names) => makeBook([recipe(1, { user_id: 'yu' }), recipe(2, { user_id: 'ha' }), recipe(3, { user_id: 'yu' })], [clip(1, { user_id: 'yu' }), clip(2, { user_id: 'ha' })], genres, new Map(), n)
+  it('多く書いた人の名前は頭に 1 回だけ。もう 1 人のものには、1 つずつ名前を付ける（毎回送る文字を増やさない）', () => {
+    const { index } = both()
+    expect(index.split('\n')[0]).toContain('書いていないものは、「ゆま」が書いたもの')
+    expect(index.match(/はなが書いた/g)).toHaveLength(2)
+    expect(index).toMatch(/R2 .*はなが書いた/); expect(index).toMatch(/C2 .*はなが書いた/)
+    expect(index).not.toContain('ゆまが書いた')
+  })
+  it('開いた中身には、だれが書いたかがいつも入る', () => {
+    expect(both().look({ codes: ['R1'] })).toContain('書いた人: ゆま')
+    expect(both().look({ codes: ['C2'] })).toContain('書いた人: はな')
+  })
+  it('名前の並びが変わっても、同じ目次（ふたりのどちらが話しても、キャッシュが効く）', () => {
+    expect(both(new Map([...names].reverse())).index).toBe(both().index)
+  })
+  it('ひとりのお店では、だれのかは書かない', () => {
+    expect(both(new Map([['yu', 'ゆま']])).index).not.toMatch(/書いた|みんな/)
+  })
+})
+
 describe('LaRa のノート: 開く（look）', () => {
   const long = 'メモ'.repeat(700) + 'おわり'
   const b = book([recipe(1, { title: 'BLT サンド', ingredients: [{ name: 'ベーコン', amount: '40g' }], steps: ['焼く', 'はさむ'], notes: '黒胡椒が合う' }), recipe(2, { title: 'レモネード', ingredients: [{ name: 'レモン', amount: '1個' }] })],
