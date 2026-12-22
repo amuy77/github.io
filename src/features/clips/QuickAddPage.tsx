@@ -12,8 +12,7 @@ import { friendlyError } from '@/lib/errors'
 import { MascotSays } from '@/components/mascot/Mascot'
 import { paths } from '@/app/routes'
 import { useSession } from '@/features/auth/useSession'
-import { useEnqueueJob } from '@/features/ai/hooks'
-import { nextWorkerTime } from '@/features/ai/api'
+import { useEnqueueJob, useWhenRead } from '@/features/ai/hooks'
 import { uploadPhoto } from '@/lib/images/upload'
 import type { ImageRef } from '@/lib/supabase/database.types'
 import { ClipEditorSheet, type ClipDraft } from './ClipEditorSheet'
@@ -38,6 +37,7 @@ export function QuickAddPage() {
   const toast = useToast()
   const { userId } = useSession()
   const enqueue = useEnqueueJob()
+  const { when } = useWhenRead()
   const [params] = useSearchParams()
   const [draft, setDraft] = useState<ClipDraft | null>(() => {
     const url = params.get('url') ?? ''
@@ -79,7 +79,7 @@ export function QuickAddPage() {
       for (const p of photos) refs.push(await uploadPhoto(p.file, userId))
       await enqueue.mutateAsync({ kind: 'auto_from_image', payload: { images: refs, image_paths: refs.map((r) => r.path), hint: hint.trim() || undefined } })
       clearPhotos()
-      toast(`受け取ったよ！${nextWorkerTime()} ごろに読んで、トレイに届けるね`, 'success')
+      toast(`受け取ったよ！${when()}読んで、トレイに届けるね`, 'success')
       nav(paths.inbox, { replace: true })
     } catch (e) {
       toast(friendlyError(e, '送れませんでした'), 'error')
@@ -168,7 +168,7 @@ export function QuickAddPage() {
           </div>
           <Input label="ヒント（任意）" placeholder="例: ○○カフェ 渋谷 / うちのメニュー / 2 枚目は裏面" hint="店名（できれば地名も）を入れると、住所・営業時間・看板メニューなどを Web で調べてネタに書き足すよ。レシピなら「うちのメニュー」と書くとお店のメニューに、書かなければ参考レシピに入るよ" value={hint} onChange={(e) => setHint(e.target.value)} disabled={sending} />
           <Button variant="mustard" size="lg" full icon={<IconSparkles />} loading={sending} onClick={sendToAi}>LaRa にまかせる（自動で仕分け）</Button>
-          <p className="text-center text-xs text-muted">読んだらトレイに届けるよ。次に読むのは {nextWorkerTime()} ごろ。</p>
+          <p className="text-center text-xs text-muted">{when()}読んで、トレイに届けるよ。</p>
           <Button variant="ghost" full disabled={sending} onClick={writeMyself}>自分で書く</Button>
         </div>
       </Sheet>

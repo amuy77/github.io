@@ -425,3 +425,29 @@ LaRa Club に「LaRa のメニュー」を出す。**会員でなくても（ロ
 4. **済み（2026-12-22、PR #19）** アプリを公開する（1 より先に公開しても壊れない。ほかの人の分が見つからないだけ）
 
 手元で確かめたこと: `supabase/tests/lara_access.sql`（同じお店の 2 人は全部見える・直せる・忘れさせられる／ほかのお店・お客さん・ログインなしからは何も見えない）、単体テスト（`src/features/ask/lara*.test.ts`・`src/features/memory/*.test.ts`・`src/features/home/voice.test.ts`）、画面のテスト（`LaRa grows`・`home voice`）、受け口をにせものの Supabase と Claude につないで通しで動かす。**本物の Claude とは、まだ 1 回もつないでいない**（API キーがまだ無い）
+
+## 追加（2026-12-22）: 送ったらすぐ、LaRa の裏方が起きる — **本番にはまだ入れていない**
+
+今までは、写真を送っても、次の毎時の回まで待っていた（調べたら、待ち時間の真ん中の値は 74 分。読むのにかかるのは 2 分くらい）。定期処理は 1 時間より短くできない（Claude の決まり）ので、間隔を縮めるかわりに、仕事が来たら起こす。
+
+- しくみ: データベースが 1 分ごとに、待っている仕事があるかだけを見る（cron `lara-wake` → `public.wake_ai_workers()`）。**あるときだけ** Edge Function `wake-worker` を呼び、`wake-worker` が Claude の定期処理を 1 回動かす（[API トリガー](https://platform.claude.com/docs/en/api/claude-code/routines-fire)）。仕事が無ければ Claude は動かないので、プランの使用量は減らない
+- 起きるのは、写真・メモ・相談・「直してもらう」・「もう一度」・一次から精読へ回ったもの。一次の仕事なら一次だけ、精読の仕事なら精読だけを起こす
+- **起こしすぎない**: 新しい仕事でも 3 分はあける（Claude の決まりは、定期処理 1 つにつき 1 時間 30 回まで）。起こしたのに片づかない仕事は、10 分・30 分・60 分と間をあける。同じ仕事を 2 人が同時に読むことはない（先に `processing` にできたほうだけが進める。`routines/ai-worker.md`）
+- 起こせたかどうかは `ai_worker_wakes`（`ok`・`status`）に残る。アプリはこれを見て、起こせているあいだだけ「数分くらいで」、そうでなければ今まで通り「15:00 ごろ」と言う。20 分たっても読まれない仕事があるときも、時刻のほうを言う
+- 動かしているのは Claude のプランの使用量（API の料金ではない）。試験中の機能なので、決まりが変わることがある。止まっても、定期の回が拾う
+- 合言葉: `wake-worker` は `verify_jwt = false`。入口で `x-lara-cron`（`lara-push` と同じ `LARA_PUSH_CRON_SECRET`）を確かめる。アプリからは呼べない
+
+本番に入れる手順（**1 と 3 と 4 は、店主の OK をもらってから**）:
+
+1. マイグレーション `20261224000000_wake_workers.sql` を当てる（表と関数だけ。まだ何も動かない）
+2. 店主が、Claude の定期処理の画面（https://claude.ai/code/routines）で `LaRa AI ワーカー` と `LaRa AI ワーカー（Opus 精読）3` に API トリガーを足し、出てきた合言葉（1 回しか出ない）を Supabase の Edge Functions › Secrets に入れる: `LARA_WORKER_FIRST_TOKEN`（一次）・`LARA_WORKER_DEEP_TOKEN`（精読）。チャットや GitHub には貼らない
+3. 宛先（秘密ではない）を同じ場所に入れる: `LARA_WORKER_FIRST_URL`・`LARA_WORKER_DEEP_URL`（`https://api.anthropic.com/v1/claude_code/routines/<trig_…>/fire`）。続けて `npx supabase functions deploy wake-worker --use-api --remote=bzwwprtctvwinkesdfks --yes`
+4. マイグレーション `20261224000100_wake_workers_cron.sql` を当てる（ここから動き出す）。写真を 1 枚送って、`ai_worker_wakes.status` が `OK` になり、数分でトレイに届くのを確かめる
+5. アプリを公開する（1〜4 より先に公開しても、後でも、壊れない）
+6. しばらく動いているのを見てから、定期の回を 1 日数回に減らす（一次の「毎日のひとりごと」があるので、一次は 1 日 1 回は残す）。減らすときは `src/features/ai/api.ts` の時刻の案内もいっしょに直す
+
+- `status` の読み方: `NEVER` まだ起こしていない／`OK` 受け付けた／`NO_TOKEN` 合言葉か宛先が無い／`BAD_TOKEN` 合言葉ちがい／`REFUSED` 定期処理が止めてある など／`TOO_MANY` 起こしすぎ／`NO_ANSWER`・`HTTP_…` Claude 側の不調／`CALL_FAILED` `wake-worker` を呼べなかった
+- 止めたいとき: `select cron.unschedule('lara-wake');` と `update public.ai_worker_wakes set ok = false;`（アプリの案内が時刻に戻る）
+- `lara-push` は、合言葉を確かめる部分を `_shared/server.ts` に移しただけ（動きは同じ）。入れ替えはお客さんを入れる前のデプロイのときでよい
+
+手元で確かめたこと: `supabase/tests/wake_access.sql`（仕事が無ければ起こさない・間のあけ方・だれを起こすか・アプリからは呼べない）、単体テスト（`src/features/ai/wake.test.ts`・`workerTime.test.ts`）、画面のテスト（`wake:`）、受け口をにせものの Claude につないで動かす。**本物の定期処理が起きるところは、まだ**（手順 4 で確かめる）

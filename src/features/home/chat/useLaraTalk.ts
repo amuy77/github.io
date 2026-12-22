@@ -8,8 +8,7 @@ import { useClips } from '@/features/clips/hooks'
 import { useOthersClips, useOthersRecipes, useWriterOf } from '@/features/shopBook/api'
 import { useMenuLogs } from '@/features/menu/hooks'
 import { notServedRecently } from '@/features/menu/aggregate'
-import { useEnqueueJob } from '@/features/ai/hooks'
-import { nextWorkerTime } from '@/features/ai/api'
+import { useEnqueueJob, useWhenRead } from '@/features/ai/hooks'
 import { askLara, isTalkOff } from '@/features/ask/api'
 import { refreshAfterTalk, useMemories, useMemoryActions, type MemoryNote } from '@/features/memory/api'
 import { markPlanAsked, planToAsk } from '@/features/memory/planAsk'
@@ -64,6 +63,7 @@ export function useLaraTalk({ counts, streak, active = true }: { counts: HomeCou
   const writerOf = useWriterOf()
   const logs = useMenuLogs(addDays(today(), -60), today(), active)
   const enqueue = useEnqueueJob()
+  const { when } = useWhenRead()
   const unseen = useUnseenAnswers()
   const memories = useMemories(active)
   const memory = useMemoryActions()
@@ -189,7 +189,7 @@ export function useLaraTalk({ counts, streak, active = true }: { counts: HomeCou
     if (!q) return
     try {
       await enqueue.mutateAsync({ kind: 'consult', payload: { question: q, recipe_id: null, compare_with_id: null } })
-      setLine({ text: chatLine('consulted', { time: nextWorkerTime() }), q, consulted: true, mood: 'happy' })
+      setLine({ text: chatLine('consulted', { time: when() }), q, consulted: true, mood: 'happy' })
     } catch { toast('預けられませんでした。もう一度試してね', 'error') }
   }
 

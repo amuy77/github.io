@@ -14,3 +14,7 @@ verify_jwt = false
 # ログイン前の人が LINE の帰りに呼ぶ。入口で自分で確かめる
 [functions.club-auth]
 verify_jwt = false
+
+# データベースの定期実行だけが呼ぶ（合言葉を関数の中で確かめる）
+[functions.wake-worker]
+verify_jwt = false

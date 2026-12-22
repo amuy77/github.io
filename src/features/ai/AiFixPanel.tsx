@@ -6,8 +6,7 @@ import { useToast } from '@/components/ui/Toast'
 import { friendlyError } from '@/lib/errors'
 import { IconSparkles } from '@/components/ui/icons'
 import type { ImageRef } from '@/lib/supabase/database.types'
-import { useEnqueueJob } from './hooks'
-import { nextWorkerTime, WORKER_REDO_MINUTE } from './api'
+import { useEnqueueJob, useWhenRead } from './hooks'
 import { cx } from '@/lib/cx'
 
 type Target = { type: 'clip'; id: string; images: ImageRef[] } | { type: 'recipe'; id: string; images: ImageRef[] }
@@ -31,6 +30,7 @@ const SUGGEST: Record<Target['type'], string[]> = {
 export function AiFixPanel({ target, onSent, compact, collapsible }: { target: Target; onSent?: () => void; compact?: boolean; collapsible?: boolean }) {
   const toast = useToast()
   const enqueue = useEnqueueJob()
+  const { when } = useWhenRead()
   const [text, setText] = useState('')
   const [remember, setRemember] = useState(true)
   const [open, setOpen] = useState(!collapsible)
@@ -48,7 +48,7 @@ export function AiFixPanel({ target, onSent, compact, collapsible }: { target: T
           ...(remember ? {} : { no_learn: true }),
         },
       })
-      toast(`LaRa に頼んだよ。${nextWorkerTime(new Date(), WORKER_REDO_MINUTE)} ごろ直して、トレイに届けるね`, 'success')
+      toast(`LaRa に頼んだよ。${when('deep')}直して、トレイに届けるね`, 'success')
       setText('')
       onSent?.()
     } catch (e) {

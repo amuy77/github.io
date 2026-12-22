@@ -19,8 +19,7 @@ import { parseRecipeText } from '@/lib/recipeParser'
 import { paths } from '@/app/routes'
 import { useSession } from '@/features/auth/useSession'
 import { celebrateFrom } from '@/features/game/celebrate'
-import { nextWorkerTime, WORKER_SCHEDULE_LABEL } from '@/features/ai/api'
-import { useEnqueueJob } from '@/features/ai/hooks'
+import { useEnqueueJob, useWhenRead } from '@/features/ai/hooks'
 import { useCreateRecipe, useRecipe, useRecipes, useUpdateRecipe } from './hooks'
 import { RatingInput } from '@/components/ui/Rating'
 import { familyKey, familyOf, nextTrialLabel, representativeOf } from './family'
@@ -64,6 +63,7 @@ function Editor({ recipe, from, initialTab, newPurpose }: { recipe: RecipeRow | 
   const create = useCreateRecipe()
   const update = useUpdateRecipe()
   const enqueue = useEnqueueJob()
+  const { when } = useWhenRead()
   const allRecipes = useRecipes()
   const [tab, setTab] = useState<Tab>(initialTab)
   const [form, setForm] = useState<FormState>(() => {
@@ -132,7 +132,7 @@ function Editor({ recipe, from, initialTab, newPurpose }: { recipe: RecipeRow | 
         if (!text.trim()) { toast('テキストを入れてね', 'error'); return }
         await enqueue.mutateAsync({ kind, payload: { text: text.trim(), hint: hint.trim() || undefined, genre_id: form.genreId } })
       }
-      toast(`トレイに入れたよ。次に読むのは ${nextWorkerTime()} ごろ`, 'success')
+      toast(`トレイに入れたよ。${when()}読んで、カードにするね`, 'success')
       nav(paths.inbox, { replace: true })
     } catch (e) {
       toast(friendlyError(e, '送れませんでした'), 'error')
@@ -199,7 +199,7 @@ function Editor({ recipe, from, initialTab, newPurpose }: { recipe: RecipeRow | 
           </div>
           <Card className="flex flex-col gap-2">
             <p className="text-[13px] font-bold">LaRa にきれいに整えてもらう</p>
-            <p className="text-xs text-muted">LaRa が {WORKER_SCHEDULE_LABEL}に見に来て（次は {nextWorkerTime()} ごろ）、読み取ってトレイに届けるよ。</p>
+            <p className="text-xs text-muted">預けてくれたら、{when()}読み取って、トレイに届けるよ。</p>
             {genreChips}
             <Input label="ヒント（任意）" placeholder="例: うちのメニュー。分量は 1 人前で" value={hint} onChange={(e) => setHint(e.target.value)} />
             <Button variant="mustard" icon={<IconSparkles size={16} />} loading={saving} onClick={() => sendToAi('recipe_from_text')} disabled={!text.trim()}>LaRa に読んでもらう</Button>
@@ -209,7 +209,7 @@ function Editor({ recipe, from, initialTab, newPurpose }: { recipe: RecipeRow | 
 
       {tab === 'photo' && (
         <div className="flex flex-col gap-4">
-          <MascotSays mood="thinking">レシピの写真やスクショを入れておくと、読み取ってカードにしてトレイに届けるよ。次の処理は {nextWorkerTime()} ごろ。</MascotSays>
+          <MascotSays mood="thinking">レシピの写真やスクショを入れておくと、{when()}読み取って、カードにしてトレイに届けるよ。</MascotSays>
           {photoFiles.length > 0 && (
             <div className="grid grid-cols-3 gap-2">
               {photoFiles.map((p, i) => (

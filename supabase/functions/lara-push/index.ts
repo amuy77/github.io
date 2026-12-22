@@ -4,9 +4,10 @@
 //  - アプリから（ログインした人が呼ぶ）: { action: 'test' } でその人の端末にためしの 1 通を送る。
 // 秘密（Edge Function Secrets）: LARA_VAPID_PUBLIC_KEY / LARA_VAPID_PRIVATE_KEY / LARA_PUSH_CRON_SECRET。任意で LARA_VAPID_SUBJECT。
 // 定期の呼び出しはユーザーの JWT を持たないので、この関数は verify_jwt = false。入口で自分で確かめる。
-import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.117.2'
+import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.117.2'
 import { cors, json, jsonError } from '../_shared/cors.ts'
 import { requireStaff } from '../_shared/auth.ts'
+import { admin, sameSecret } from '../_shared/server.ts'
 import { SHOP_PLACE, forecastUrl, parseDay, type WeatherDay } from '../_shared/jma.ts'
 import { TEST_MESSAGE, jstParts, morningDue, morningMessage, type PushMessage } from '../_shared/pushText.ts'
 import { rainEffect, weatherAverages, type RainEffect, type SkyKind, type SoldDay } from '../_shared/weatherSales.ts'
@@ -21,23 +22,6 @@ function vapid(): Vapid | null {
   const publicKey = Deno.env.get('LARA_VAPID_PUBLIC_KEY'), privateKey = Deno.env.get('LARA_VAPID_PRIVATE_KEY')
   if (!publicKey || !privateKey) return null
   return { publicKey, privateKey, subject: Deno.env.get('LARA_VAPID_SUBJECT') || 'https://amuy77.github.io/github.io/' }
-}
-
-/** RLS を越えて読むクライアント（全員の端末を見るのは定期の実行だけ） */
-function admin(): SupabaseClient | null {
-  let key = ''
-  try { const keys = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') ?? '{}') as Record<string, string>; key = keys.default ?? Object.values(keys)[0] ?? '' } catch { /* 下の古い名前へ */ }
-  key ||= Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
-  return key ? createClient(Deno.env.get('SUPABASE_URL')!, key, { auth: { persistSession: false } }) : null
-}
-
-/** 長さをそろえてから比べる（合言葉の長さや中身を、かかる時間から読まれないように） */
-async function sameSecret(a: string, b: string): Promise<boolean> {
-  const h = async (s: string) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))
-  const [x, y] = await Promise.all([h(a), h(b)])
-  let diff = 0
-  for (let i = 0; i < x.length; i++) diff |= x[i] ^ y[i]
-  return diff === 0
 }
 
 /** 1 台に送って、結果を行に残す。宛先が消えていたら行ごと消す */

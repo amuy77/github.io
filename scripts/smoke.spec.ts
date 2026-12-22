@@ -2903,6 +2903,68 @@ test('comfy: a finished job whose clip is already reviewed opens that clip', asy
   await expect(page).toHaveURL(/#\/clips\/c1000000-0000-4000-8000-000000000001$/)
 })
 
+// ---- 送ったらすぐ LaRa が起きる ----
+
+/** 裏方をすぐ起こせる状態にする（一次だけ・精読だけ、も選べる） */
+async function canWake(page: Page, ok: { first: boolean; deep: boolean }) {
+  await page.route(`https://${REF}.supabase.co/rest/v1/ai_worker_wakes**`, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ worker: 'first', ok: ok.first }, { worker: 'deep', ok: ok.deep }]) }))
+}
+/** 預けた仕事を差し替える（返した関数で、途中から中身を変えられる） */
+async function withJobs(page: Page, first: unknown[]) {
+  let rows = first
+  await page.route(`https://${REF}.supabase.co/rest/v1/ai_jobs**`, (route) => route.request().method() === 'GET'
+    ? route.fulfill({ status: 200, contentType: 'application/json', headers: { 'content-range': `0-0/${rows.length}`, 'access-control-expose-headers': 'content-range' }, body: JSON.stringify(rows) })
+    : route.fallback())
+  return (next: unknown[]) => { rows = next }
+}
+/** 確認待ちがひとつも無いトレイ（あると、LaRa は「○件読んでおいたよ」のほうを言う） */
+async function nothingToReview(page: Page) {
+  for (const t of ['clips', 'recipes']) await page.route(`https://${REF}.supabase.co/rest/v1/${t}**`, (route) => route.request().method() === 'GET'
+    ? route.fulfill({ status: 200, contentType: 'application/json', headers: { 'content-range': '*/0', 'access-control-expose-headers': 'content-range' }, body: '[]' })
+    : route.fallback())
+}
+const waitingJob = (minutesAgo: number, payload: object = { image_paths: ['x/w.jpg'] }) => ({ id: 'e1000000-0000-4000-8000-0000000000aa', user_id: USER_ID, kind: 'auto_from_image', status: 'pending', payload, result: null, error: null, attempts: 0, started_at: null, finished_at: null, created_at: new Date(Date.now() - minutesAgo * 60_000).toISOString() })
+
+test('wake: the tray says "in a few minutes" only while LaRa can really be woken', async ({ page }, info) => {
+  await stubSupabase(page)
+  await nothingToReview(page)
+  await canWake(page, { first: true, deep: false })
+  const setJobs = await withJobs(page, [waitingJob(1)])
+  await page.goto('#/inbox')
+  await expect(page.getByText('数分くらいで読みに来るね。届いたらここに並ぶよ。')).toBeVisible()
+  await expect(page.getByText('送ってくれたら、LaRa がすぐ読みに行くよ')).toBeVisible()
+  await page.screenshot({ path: `screenshots/${info.project.name}-wake-tray.png` })
+  // 精読のほうはまだ起こせないので、決まった時刻を言う
+  setJobs([waitingJob(1, { image_paths: ['x/w.jpg'], escalate: 'opus' })])
+  await page.reload()
+  await expect(page.getByText(/\d+:20 ごろ読みに来るね/)).toBeVisible()
+  // 20 分たっても読まれないときは、「数分で」とは言わない
+  setJobs([waitingJob(25)])
+  await page.reload()
+  await expect(page.getByText(/\d+:00 ごろ読みに来るね/)).toBeVisible()
+  await expect(page.getByText('数分くらいで')).toHaveCount(0)
+})
+
+test('wake: what LaRa read appears in the open tray without a reload', async ({ page }) => {
+  test.setTimeout(90_000)
+  await stubSupabase(page)
+  await nothingToReview(page)
+  await canWake(page, { first: true, deep: true })
+  const setJobs = await withJobs(page, [waitingJob(1)])
+  let arrived = false
+  const card = { ...fixtures.clips[0], id: 'c1000000-0000-4000-8000-0000000000aa', title: 'いま届いたタルト', needs_review: true }
+  await page.route(`https://${REF}.supabase.co/rest/v1/clips**`, (route) => arrived && route.request().method() === 'GET'
+    ? route.fulfill({ status: 200, contentType: 'application/json', headers: { 'content-range': '0-0/1', 'access-control-expose-headers': 'content-range' }, body: JSON.stringify([card]) })
+    : route.fallback())
+  await page.goto('#/inbox')
+  await expect(page.getByText('数分くらいで読みに来るね。届いたらここに並ぶよ。')).toBeVisible()
+  await expect(page.getByText('いま届いたタルト')).toHaveCount(0)
+  // 裏方が読み終わった。画面はさわらない（15 秒ごとに見に行く）
+  arrived = true
+  setJobs([{ ...waitingJob(2), status: 'done', result: { decided: 'clip', clip_id: card.id, summary: 'タルト' }, finished_at: new Date().toISOString() }])
+  await expect(page.getByText('いま届いたタルト')).toBeVisible({ timeout: 40_000 })
+})
+
 test('comfy: a sheet takes focus and gives it back when closed', async ({ page }) => {
   await stubSupabase(page)
   await page.goto('#/clips')

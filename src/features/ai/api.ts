@@ -1,5 +1,5 @@
 import { getSupabase } from '@/lib/supabase/client'
-import type { AiJobKind, AiJobRow, AiPreferenceRow, ImageRef, Json } from '@/lib/supabase/database.types'
+import type { AiJobKind, AiJobRow, AiPreferenceRow, AiWorkerWakeRow, ImageRef, Json } from '@/lib/supabase/database.types'
 
 /** Routine の実行時刻（JST）: 8:00〜23:00 の毎時。UI の案内に使う */
 export const WORKER_FIRST_HOUR = 8
@@ -18,6 +18,26 @@ export function nextWorkerTime(now = new Date(), minute = 0): string {
   if (h >= WORKER_LAST_HOUR && !(minute > 0 && h === WORKER_LAST_HOUR && jst.getMinutes() < minute)) return `明日の ${WORKER_FIRST_HOUR}:${mm}`
   if (minute > 0 && jst.getMinutes() < minute) return `${h}:${mm}`
   return `${h + 1}:${mm}`
+}
+
+/** 送ったらすぐ起こせる裏方。まだ用意していない・起こせなかったときは空（今まで通り、決まった時刻に読む） */
+export interface WakeState { first: boolean; deep: boolean }
+export const NOT_WAKING: WakeState = { first: false, deep: false }
+
+export async function getWakeState(): Promise<WakeState> {
+  const { data, error } = await getSupabase().from('ai_worker_wakes').select('worker, ok')
+  // 表がまだ無い（SQL を流す前）ときも、読めなかったときも、決まった時刻のほうを案内する
+  if (error) return NOT_WAKING
+  const ok = (w: AiWorkerWakeRow['worker']) => (data as Pick<AiWorkerWakeRow, 'worker' | 'ok'>[]).some((r) => r.worker === w && r.ok)
+  return { first: ok('first'), deep: ok('deep') }
+}
+
+/** すぐ起こせるはずなのに、これだけ待っても読まれない仕事があるときは、「数分で」とは言わない */
+export const SLOW_AFTER_MS = 20 * 60_000
+
+/** いつ読むか。「数分くらいで」か「15:00 ごろ」（続けて「読んで…」と言える形） */
+export function whenRead(wake: WakeState, worker: keyof WakeState = 'first', now = new Date()): string {
+  return wake[worker] ? '数分くらいで' : `${nextWorkerTime(now, worker === 'deep' ? WORKER_REDO_MINUTE : 0)} ごろ`
 }
 
 export interface RecipeFromImagePayload { image_paths: string[]; hint?: string; genre_id?: string | null; clip_id?: string | null }
