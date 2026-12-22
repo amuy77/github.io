@@ -2050,9 +2050,8 @@ test('LaRa grows: whoever asks, she answers from the whole family notebook, and 
   for (const name of ['編集', 'お気に入り', '削除']) await expect(page.getByRole('button', { name })).toHaveCount(0)
   await page.screenshot({ path: `screenshots/${info.project.name}-family-recipe.png`, fullPage: true })
   await page.getByRole('button', { name: /作るモード/ }).click()
-  await expect(page.getByRole('dialog', { name: /作るモード/ })).toBeVisible()
+  await page.getByRole('dialog', { name: /作るモード/ }).getByRole('button', { name: /とじる|閉じる|おわる|終わる/ }).click()
   // そのまま相談へ（どのレシピの話かも分かっている）
-  await page.goto('#/recipes/d1000000-0000-4000-8000-000000000005')
   await page.getByRole('button', { name: 'LaRa に相談' }).click()
   await expect(page.getByText('相談中:')).toContainText('BLT サンド')
   // 相手のネタも同じ
