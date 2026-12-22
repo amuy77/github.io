@@ -264,7 +264,11 @@ async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean
     if (rpc) {
       if (opts.noRpc) return route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ code: 'PGRST202', message: `Could not find the function public.${rpc[1]}`, details: null, hint: null }) })
       const own = opts.rpc?.[rpc[1]]
-      if (own) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(own(req.postDataJSON())) })
+      if (own) {
+        // 行を返す関数（shop_*）は、表と同じく id で 1 件に絞れる
+        const out = own(req.postDataJSON()), one = url.searchParams.get('id')
+        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(Array.isArray(out) && one ? out.filter((r) => (r as { id: string }).id === one.slice(3)) : out) })
+      }
       if (rpc[1] === 'save_menu_log') {
         const date = (req.postDataJSON() as { p_date: string }).p_date
         const log = (fixtures.menu_logs as { id: string; log_date: string }[]).find((l) => l.log_date === date)
@@ -2017,6 +2021,78 @@ test('LaRa grows: settings shows what she remembers by kind, and it can be added
   await page.getByRole('button', { name: '元に戻す' }).click()
   await expect(page.getByRole('region', { name: 'やりかけ' })).toContainText('1 月に日向夏のタルトを試作する')
   expect(writes).toHaveLength(2)
+})
+
+/** 相手のスマホ（彩加）で開いたところ: 自分のレシピとネタは 0 件。侑磨のものは、関数 shop_* からだけ読める */
+async function stubPartner(page: Page, opts: Parameters<typeof stubSupabase>[1] = {}) {
+  const theirs = (rows: object[]) => rows.map((r) => ({ ...r, user_id: 'u2000000-0000-4000-8000-000000000002' }))
+  await stubSupabase(page, { rpc: { shop_recipes: () => theirs(fixtures.recipes), shop_clips: () => theirs(fixtures.clips) }, ...opts })
+  const names = ['彩加', '侑磨']
+  await page.route(`https://${REF}.supabase.co/rest/v1/shop_members**`, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(fixtures.shop_members.map((m, i) => ({ ...m, display_name: names[i] }))) }))
+  // 1 件だけ読むとき（maybeSingle）も、一覧も、0 件
+  await page.route(new RegExp(`https://${REF}\\.supabase\\.co/rest/v1/(recipes|clips)\\?`), (route) => (route.request().method() === 'GET' ? route.fulfill({ status: 200, contentType: 'application/json', headers: { 'content-range': '*/0', 'access-control-expose-headers': 'content-range' }, body: '[]' }) : route.fallback()))
+}
+
+test('LaRa grows: whoever asks, she answers from the whole family notebook, and the other one\'s recipe opens read-only', async ({ page }, info) => {
+  await stubPartner(page)
+  await page.goto('#/ask')
+  const box = page.getByRole('textbox', { name: 'LaRa に聞く' })
+  // その場で探しても、だれのものか分かる
+  await box.fill('ベーコン')
+  await expect(page.getByRole('link', { name: /BLT サンド.*侑磨/ }).first()).toBeVisible()
+  await page.screenshot({ path: `screenshots/${info.project.name}-family-search.png` })
+  await box.fill('さっぱりしたい')
+  await page.getByRole('button', { name: '送る' }).click()
+  await page.getByRole('link', { name: /BLT サンド（試作2）/ }).click()
+  // 相手のレシピ: 中身は全部見える・作るモードも使える。直す・消すは無い
+  await expect(page.getByText(/^侑磨のレシピ ・/)).toBeVisible()
+  await expect(page.getByText('アボカド', { exact: true })).toBeVisible()
+  for (const name of ['編集', 'お気に入り', '削除']) await expect(page.getByRole('button', { name })).toHaveCount(0)
+  await page.screenshot({ path: `screenshots/${info.project.name}-family-recipe.png`, fullPage: true })
+  await page.getByRole('button', { name: /作るモード/ }).click()
+  await expect(page.getByRole('dialog', { name: /作るモード/ })).toBeVisible()
+  // そのまま相談へ（どのレシピの話かも分かっている）
+  await page.goto('#/recipes/d1000000-0000-4000-8000-000000000005')
+  await page.getByRole('button', { name: 'LaRa に相談' }).click()
+  await expect(page.getByText('相談中:')).toContainText('BLT サンド')
+  // 相手のネタも同じ
+  await page.goto('#/clips/c1000000-0000-4000-8000-000000000001')
+  await expect(page.getByText(/^侑磨のネタ ・/)).toBeVisible()
+  await expect(page.getByText('ベシャメル多め。パンは厚切り')).toBeVisible()
+  await expect(page.getByRole('button', { name: '編集' })).toHaveCount(0)
+  await page.screenshot({ path: `screenshots/${info.project.name}-family-clip.png`, fullPage: true })
+  // 図鑑は、今まで通り自分の分だけ
+  await page.goto('#/recipes')
+  await expect(page.getByRole('heading', { name: 'レシピ' }).first()).toBeVisible()
+  await expect(page.getByText('BLT サンド')).toHaveCount(0)
+  // 隠し方も書いてある
+  await page.goto('#/settings/rules')
+  await expect(page.getByText(/メモに「ないしょ」って書いておいてね/)).toBeVisible()
+})
+
+test('LaRa grows: before the database can share the notebook, a link to the other one\'s recipe just says not found', async ({ page }) => {
+  await stubPartner(page, { noRpc: true })
+  await page.goto('#/recipes/d1000000-0000-4000-8000-000000000005')
+  await expect(page.getByText('見つからなかったよ')).toBeVisible()
+  await page.goto('#/ask')
+  await page.getByRole('textbox', { name: 'LaRa に聞く' }).fill('さっぱりしたい')
+  await page.getByRole('button', { name: '送る' }).click()
+  await expect(page.getByRole('link', { name: /BLT サンド（試作2）/ })).toBeVisible()
+})
+
+test('home talk: she finds the other one\'s recipe too, and says whose it is', async ({ page }, info) => {
+  await stubPartner(page, { noKey: true })
+  await page.goto('#/')
+  await page.waitForFunction(() => (window as unknown as LaraW).__lara?.debugState().figure, null, { timeout: 20_000 })
+  await page.getByRole('button', { name: 'LaRa に聞く' }).click()
+  const bubble = page.getByRole('status', { name: 'LaRa の返事' })
+  const box = page.getByRole('textbox', { name: 'LaRa に聞く' })
+  await box.fill('エッグサラダある？')
+  await box.press('Enter')
+  await expect(bubble.getByRole('button', { name: /エッグサラダ（侑磨）/ })).toBeVisible()
+  await page.screenshot({ path: `screenshots/${info.project.name}-family-home.png` })
+  await bubble.getByRole('button', { name: /エッグサラダ（侑磨）/ }).click()
+  await expect(page.getByText(/^侑磨のレシピ ・/)).toBeVisible()
 })
 
 test('LaRa grows: before the database has the table, nothing about remembering is shown', async ({ page }) => {

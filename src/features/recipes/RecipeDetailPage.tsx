@@ -1,15 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { PageHeader, EmptyState, LoadError, Skeleton, SectionTitle } from '@/components/ui/Page'
+import { PageHeader, LoadError, Skeleton, SectionTitle } from '@/components/ui/Page'
 import { Button, IconButton } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { Tag } from '@/components/ui/Chip'
-import { ImageThumb } from '@/components/ui/ImageThumb'
 import { Confirm } from '@/components/ui/Sheet'
 import { RatingInput, RatingStars } from '@/components/ui/Rating'
 import { useToast } from '@/components/ui/Toast'
 import { IconCalendar, IconEdit, IconPlus, IconHeart, IconTrash } from '@/components/ui/icons'
-import { photoUrl } from '@/lib/images/upload'
 import { dateOf, formatMD, today } from '@/lib/dates'
 import { paths } from '@/app/routes'
 import type { RecipeRow } from '@/lib/supabase/database.types'
@@ -28,7 +26,8 @@ import { familyOf, latestOf, versionName } from './family'
 import { cx } from '@/lib/cx'
 import { PurposeBadge, PurposePicker } from './purpose'
 import { CostCard } from './CostCard'
-import { CookMode } from './CookMode'
+import { RecipeBody } from './RecipeBody'
+import { SharedRecipe } from './SharedRecipe'
 import { useIngredientPrices } from './priceHooks'
 import { PURPOSE_NAME, PURPOSE_TAB_LABEL, readListView } from './listView'
 import { RecipeMenuCard } from '@/features/publicMenu/RecipeMenuCard'
@@ -50,8 +49,6 @@ export function RecipeDetailPage() {
   const del = useDeleteRecipe()
   const [confirm, setConfirm] = useState(false)
   const [review, setReview] = useState(false)
-  const [lightbox, setLightbox] = useState(false)
-  const [cooking, setCooking] = useState(false)
   // 原価を開いたレシピの id（同じ画面のまま別のレシピへ移ったら、また閉じた状態から）
   const [costFor, setCostFor] = useState<string | null>(null)
   const prices = useIngredientPrices()
@@ -73,7 +70,8 @@ export function RecipeDetailPage() {
   if (recipe.isLoading) return <><PageHeader title="レシピ" back={paths.recipes} /><Skeleton className="aspect-[4/3]" /></>
   // 通信の失敗と「本当に無い」は分ける
   if (recipe.isError) return <><PageHeader title="レシピ" back={paths.recipes} /><LoadError onRetry={() => void recipe.refetch()} /></>
-  if (!r) return <><PageHeader title="レシピ" back={paths.recipes} /><EmptyState emoji="🤔" title="見つからなかったよ" /></>
+  // 自分の図鑑に無ければ、お店のほかの人のものかもしれない（LaRa の答えから開いたとき）
+  if (!r) return <SharedRecipe key={id} id={id} />
   const genre = genres.data?.find((g) => g.id === r.genre_id) ?? null
   const latest = fam.length > 1 ? latestOf(fam) : null
   const isLatest = latest?.id === r.id
@@ -101,40 +99,7 @@ export function RecipeDetailPage() {
           </div>
         )}
 
-        {r.hero_image && (
-          <button type="button" onClick={() => setLightbox(true)} className="overflow-hidden rounded-card border border-line"><ImageThumb src={photoUrl(r.hero_image, 'full')} className="aspect-[4/3]" /></button>
-        )}
-        {/* 作るとき: 材料と作り方だけを大きな字で。倍量・画面が消えない */}
-        {(r.ingredients.length > 0 || r.steps.length > 0) && (
-          <Button full size="lg" variant="secondary" icon={<span aria-hidden>👩‍🍳</span>} onClick={() => setCooking(true)}>作るモード（大きな字・倍量）</Button>
-        )}
-        <Card className="flex flex-col gap-3">
-          <SectionTitle className="mt-0">材料</SectionTitle>
-          {r.ingredients.length === 0 ? <p className="text-sm text-muted">材料はまだ書いてないよ</p> : (
-            <ul className="flex flex-col">
-              {r.ingredients.map((ing, i) => (
-                <li key={i} className="flex items-baseline gap-2 border-b border-dashed border-line py-2 text-[15px] last:border-b-0">
-                  <span className="flex-1">{ing.name}</span>
-                  <span className="font-bold tabular-nums">{ing.amount}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-        <Card className="flex flex-col gap-3">
-          <SectionTitle className="mt-0">作り方</SectionTitle>
-          {r.steps.length === 0 ? <p className="text-sm text-muted">手順はまだ書いてないよ</p> : (
-            <ol className="flex flex-col gap-3">
-              {r.steps.map((s, i) => (
-                <li key={i} className="flex gap-3 text-[15px] leading-relaxed">
-                  <span className="font-display grid size-7 shrink-0 place-items-center rounded-full bg-green-600 text-[13px] font-bold text-white">{i + 1}</span>
-                  <span className="pt-0.5">{s}</span>
-                </li>
-              ))}
-            </ol>
-          )}
-        </Card>
-        {r.notes && <Card><SectionTitle className="mt-0">メモ</SectionTitle><p className="mt-2 whitespace-pre-wrap text-[15px] leading-relaxed">{r.notes}</p></Card>}
+        <RecipeBody recipe={r} />
         {/* ここから下は「くわしく」: 版・種類・評価・原価・元ネタ（毎日は見ないもの） */}
         <SectionTitle>くわしく</SectionTitle>
         <div className="flex flex-wrap items-center gap-2">
@@ -207,12 +172,6 @@ export function RecipeDetailPage() {
           })
         }} />
       <RecipeReviewSheet recipe={review ? r : null} onClose={() => setReview(false)} />
-      {cooking && <CookMode recipe={r} onClose={() => setCooking(false)} />}
-      {lightbox && r.hero_image && (
-        <button type="button" className="fixed inset-0 z-[80] grid place-items-center bg-espresso-900/90 p-4" onClick={() => setLightbox(false)} aria-label="閉じる">
-          <img src={photoUrl(r.hero_image, 'full') ?? ''} alt="" className="max-h-full max-w-full rounded-card object-contain" />
-        </button>
-      )}
     </>
   )
 }

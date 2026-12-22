@@ -202,6 +202,8 @@ export type Database = {
       delete_clip_category: { Args: { p_id: string }; Returns: null }
       reorder_genres: { Args: { p_ids: string[] }; Returns: null }
       reorder_clip_categories: { Args: { p_ids: string[] }; Returns: null }
+      shop_recipes: { Args: Record<string, never>; Returns: RecipeRow[] }
+      shop_clips: { Args: Record<string, never>; Returns: ClipRow[] }
     }
     Enums: { [_ in never]: never }
     CompositeTypes: { [_ in never]: never }

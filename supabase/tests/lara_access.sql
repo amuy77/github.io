@@ -1,4 +1,5 @@
--- LaRa がおぼえたこと（lara_memories）と使った分（lara_chat_usage）の「だれが何にさわれるか」を、本物の Postgres で確かめる。
+-- LaRa がおぼえたこと（lara_memories）・使った分（lara_chat_usage）・相談のときに見るお店のノート（shop_*）の
+-- 「だれが何にさわれるか」を、本物の Postgres で確かめる。
 --   使い方: scripts/db-check.sh（マイグレーションを全部当ててから、これを流す）
 -- 1 つでも期待とちがえば、そこでエラーになって止まる。最後まで行けば "LARA ACCESS: ALL PASSED"。
 \set ON_ERROR_STOP on
@@ -64,6 +65,18 @@ select t.fails($$update public.lara_memories set shop_id = '99999999-9999-4999-8
 -- 使った分は、直せない・消せない
 select t.fails($$update public.lara_chat_usage set cost_usd = 0$$, '42501');
 select t.fails($$delete from public.lara_chat_usage$$, '42501');
+-- レシピとネタ: 1 件ずつは、ふつうのもの。もう 1 件ずつは、ほかの人には見せないもの
+insert into public.genres (id, name) values ('d0000000-0000-4000-8000-000000000001', 'テスト用のジャンル');
+insert into public.recipes (id, title, genre_id, notes) values
+  ('d0000000-0000-4000-8000-000000000011', '秘密のソースのサンド', 'd0000000-0000-4000-8000-000000000001', '黒胡椒が合う'),
+  ('d0000000-0000-4000-8000-000000000012', '誕生日のケーキ', null, '2 人目には、ないしょ');
+insert into public.clips (id, type, title, note) values
+  ('d0000000-0000-4000-8000-000000000021', 'photo', '日向夏のタルト', ''),
+  ('d0000000-0000-4000-8000-000000000022', 'photo', '開店のサプライズ', '');
+insert into public.menu_logs (id, log_date) values ('d0000000-0000-4000-8000-000000000031', '2026-12-01'), ('d0000000-0000-4000-8000-000000000032', '2026-12-20');
+insert into public.menu_log_items (menu_log_id, recipe_id) values
+  ('d0000000-0000-4000-8000-000000000031', 'd0000000-0000-4000-8000-000000000011'), ('d0000000-0000-4000-8000-000000000032', 'd0000000-0000-4000-8000-000000000011');
+select t.eq('the writer sees their own secrets', (select count(*) from public.shop_recipes()) + (select count(*) from public.shop_clips()), 4::bigint);
 reset role;
 
 -- ===== 2 人目（同じお店）: LaRa は共通なので、全部見える・直せる・忘れさせられる =====
@@ -79,6 +92,17 @@ select t.eq('new words are shared', (select say from public.lara_lines), array['
 delete from public.lara_lines;
 select t.eq('new words can be forgotten by either', (select count(*) from public.lara_lines), 0::bigint);
 insert into public.lara_lines (shop_id, say) values (:'shop', array['ひるね日和']);
+-- 相談のとき: 1 人目のレシピとネタが読める（ないしょ・サプライズは読めない）。だれのものかも分かる
+select t.eq('LaRa reads the other owner''s recipes', (select string_agg(title, ',') from public.shop_recipes()), '秘密のソースのサンド');
+select t.eq('and clips', (select string_agg(title, ',') from public.shop_clips()), '日向夏のタルト');
+select t.eq('and whose they are', (select user_id from public.shop_recipes()), 'b0000000-0000-4000-8000-000000000001'::uuid);
+select t.eq('and the genre name', (select g.name from public.shop_recipes() r join public.shop_genres() g on g.id = r.genre_id), 'テスト用のジャンル');
+select t.eq('and the last day it was served', (select last_date from public.shop_last_served('2026-11-01')), '2026-12-20'::date);
+select t.eq('but not older than asked', (select count(*) from public.shop_last_served('2026-12-21')), 0::bigint);
+-- 図鑑・ネタ帳は、今まで通り自分の分だけ。人のものは直せない・消せない
+select t.eq('lists stay personal', (select count(*) from public.recipes) + (select count(*) from public.clips), 0::bigint);
+with u as (update public.recipes set title = 'x' returning 1), d as (delete from public.clips returning 1)
+select t.eq('nothing of the other owner can be changed', (select count(*) from u) + (select count(*) from d), 0::bigint);
 reset role;
 
 -- ===== よそのお店の人には、何も見えない =====
@@ -86,6 +110,8 @@ select t.as_user('authenticated', 'b0000000-0000-4000-8000-000000000003');
 select t.eq('another shop sees no memories', (select count(*) from public.lara_memories), 0::bigint);
 select t.eq('another shop sees no usage', (select count(*) from public.lara_chat_usage), 0::bigint);
 select t.eq('another shop sees no words', (select count(*) from public.lara_lines), 0::bigint);
+select t.eq('another shop reads no recipes', (select count(*) from public.shop_recipes()) + (select count(*) from public.shop_clips()) + (select count(*) from public.shop_last_served('2026-01-01')), 0::bigint);
+select t.eq('another shop reads no genres of ours', (select count(*) from public.shop_genres() where name = 'テスト用のジャンル'), 0::bigint);
 reset role;
 
 -- ===== お客さん・ログインしていない人は、表にさわれない =====
@@ -93,11 +119,19 @@ select t.as_user('club_member', 'b0000000-0000-4000-8000-000000000001');
 select t.fails($$select 1 from public.lara_memories$$, '42501');
 select t.fails($$select 1 from public.lara_chat_usage$$, '42501');
 select t.fails($$select 1 from public.lara_lines$$, '42501');
+select t.fails($$select 1 from public.shop_recipes()$$, '42501');
+select t.fails($$select 1 from public.shop_clips()$$, '42501');
+select t.fails($$select 1 from public.shop_genres()$$, '42501');
+select t.fails($$select 1 from public.shop_last_served('2026-01-01')$$, '42501');
 reset role;
 select t.as_user('anon', null);
 select t.fails($$select 1 from public.lara_memories$$, '42501');
 select t.fails($$select 1 from public.lara_chat_usage$$, '42501');
 select t.fails($$select 1 from public.lara_lines$$, '42501');
+select t.fails($$select 1 from public.shop_recipes()$$, '42501');
+select t.fails($$select 1 from public.shop_clips()$$, '42501');
+select t.fails($$select 1 from public.shop_genres()$$, '42501');
+select t.fails($$select 1 from public.shop_last_served('2026-01-01')$$, '42501');
 reset role;
 
 rollback;

@@ -18,8 +18,11 @@ export interface LaraContext {
   counts: HomeCounts
   streak: number
   todayLogged: boolean
+  /** 自分の分と、お店のほかの人の分 */
   recipes: RecipeRow[]
   clips: ClipRow[]
+  /** だれが書いたか（自分のものなら空） */
+  writerOf?: (x: { user_id: string }) => string
   /** しばらく出していないお店のメニュー（古い順） */
   notServed: RecipeRow[]
   /** 聞かれた日の Planner の予定と ToDo（plannerDateOf の日）。読めなければ agenda は null で、error にわけ */
@@ -57,6 +60,8 @@ export function localReply(input: string, ctx: LaraContext): LaraReply {
   const t = input.trim().toLowerCase()
   const r = ctx.random ?? Math.random
   const { counts, streak } = ctx
+  // ボタンの名前。ほかの人のものなら、だれのかも添える
+  const label = (name: string, x: { user_id: string }) => { const w = ctx.writerOf?.(x); return w ? `${name}（${w}）` : name }
   const say = (slot: Parameters<typeof chatLine>[0], vars?: Record<string, string | number>) => chatLine(slot, vars, r)
 
   // --- おぼえる・思い出す（Claude を呼ばずに、その場で）
@@ -124,7 +129,7 @@ export function localReply(input: string, ctx: LaraContext): LaraReply {
     const top = [...menu].sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0))[0]
     const old = ctx.notServed.find((x) => x.id !== top.id)
     const lines = [say('recommendTop', { title: top.title }), old ? say('recommendOld', { title: old.title }) : ''].filter(Boolean)
-    return { text: lines.join('\n'), links: [{ label: top.title, to: paths.recipe(top.id) }, ...(old ? [{ label: old.title, to: paths.recipe(old.id) }] : [])] }
+    return { text: lines.join('\n'), links: [{ label: label(top.title, top), to: paths.recipe(top.id) }, ...(old ? [{ label: old.title, to: paths.recipe(old.id) }] : [])] }
   }
 
   // --- ネタちょうだい
@@ -133,7 +138,7 @@ export function localReply(input: string, ctx: LaraContext): LaraReply {
     const src = pool.length ? pool : ctx.clips
     if (!src.length) return { text: say('ideaEmpty') }
     const c = pick(src, r)
-    return { text: say('idea', { title: clipTitle(c), shop: c.shop_name ? `（${c.shop_name}）` : '' }), links: [{ label: 'ネタを開く', to: paths.clip(c.id) }] }
+    return { text: say('idea', { title: clipTitle(c), shop: c.shop_name ? `（${c.shop_name}）` : '' }), links: [{ label: label('ネタを開く', c), to: paths.clip(c.id) }] }
   }
 
   // --- 相談（その場では答えず預かる）
@@ -144,7 +149,7 @@ export function localReply(input: string, ctx: LaraContext): LaraReply {
   const q = input.trim().replace(/(の)?(レシピ|ネタ)?(って|は)?(ある|あった|ない|探して|さがして|どこ|教えて|見せて)[?？!！。]*$/, '').replace(/[?？!！。]/g, '').trim()
   if (q && q.length <= 20) {
     const hits = searchLocal(q, ctx.recipes, ctx.clips).slice(0, 3)
-    if (hits.length) return { text: say('found', { q }), links: hits.map((h) => h.type === 'recipe' ? { label: `📖 ${h.item.title}${h.item.variant_label ? `（${h.item.variant_label}）` : ''}`, to: paths.recipe(h.item.id) } : { label: `📌 ${clipTitle(h.item)}`, to: paths.clip(h.item.id) }) }
+    if (hits.length) return { text: say('found', { q }), links: hits.map((h) => h.type === 'recipe' ? { label: label(`📖 ${h.item.title}${h.item.variant_label ? `（${h.item.variant_label}）` : ''}`, h.item), to: paths.recipe(h.item.id) } : { label: label(`📌 ${clipTitle(h.item)}`, h.item), to: paths.clip(h.item.id) }) }
     if (has(t, 'ある', '探', 'さが', 'どこ', 'レシピ', 'ネタ')) return { text: say('notFound', { q }) }
   }
 

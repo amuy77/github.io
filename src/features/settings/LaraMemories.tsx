@@ -20,6 +20,7 @@ const EXAMPLE: Record<MemoryKind, string> = { shop: '例: 席は 24 席', plan: 
 export function LaraMemories() {
   const { data } = useMemories()
   const { add, canWrite } = useMemoryActions()
+  const together = (useShopMembers().data?.length ?? 0) > 1
   const toast = useToast()
   const [draft, setDraft] = useState('')
   const [kind, setKind] = useState<MemoryKind>('shop')
@@ -36,6 +37,7 @@ export function LaraMemories() {
       <div className="flex flex-col gap-1">
         <h2 className="text-[16px] font-bold">話しておぼえたこと</h2>
         <p className="text-[13px] leading-relaxed text-muted">LaRa と話すほど、ここが増えていくよ。お店のみんなで、同じ LaRa。だれと話しても、ここを思い出しながら答えるね。ちがっていたら、書き直すか忘れさせてね。</p>
+        {together && <p className="text-[13px] leading-relaxed text-muted">レシピとネタも、みんなの分を見て答えるよ。ほかの人に見せたくないものは、メモに「ないしょ」って書いておいてね。</p>}
       </div>
       {data.rows.length === 0 && <p className="rounded-[10px] bg-oat-50 px-3 py-3 text-center text-sm text-muted">まだ何もおぼえてないよ。「〜って覚えて」って話しかけてもいいよ</p>}
       {ORDER.map((k) => {

@@ -1,5 +1,6 @@
 // LaRa に相談する（検索・提案・味の相談）。Claude API を呼ぶ。
-// 呼び出したユーザーのレシピとネタだけを RLS 越しに読む。渡し方・節約のしくみは _shared/laraChat.ts、目次は _shared/laraBook.ts、
+// レシピとネタは、同じお店のみんなの分を読む（LaRa は家族共通なので、だれが相談しても同じノートを見て答える。
+// 読めるのは DB の関数 shop_* が返すものだけ。20261223000000_lara_shop_book.sql）。渡し方・節約のしくみは _shared/laraChat.ts、目次は _shared/laraBook.ts、
 // 会話でおぼえるしくみは _shared/laraMemory.ts。回答中の [[R1]] などはアプリ側でカードへのリンクになる。
 // 秘密: ANTHROPIC_API_KEY（Supabase の Edge Function Secrets）。無ければ 503 NO_API_KEY を返し、アプリは定期処理に回す。
 import Anthropic from 'npm:@anthropic-ai/sdk@0.128.0'
@@ -60,25 +61,21 @@ Deno.serve(async (req) => {
   const sb = user.supabase
   const since = new Date(Date.now() - 90 * 86_400_000).toISOString().slice(0, 10)
   const [rs, cs, gs, logs, ms, memories] = await Promise.all([
-    // PostgREST は 1000 行で切るので、ページを回して全部読む
-    fetchAll(sb.from('recipes').select('id,title,genre_id,ingredients,steps,notes,rating,family_id,variant_label,is_main,status,purpose,price,created_at').order('created_at').order('id')),
-    fetchAll(sb.from('clips').select('id,type,title,note,shop_name,genre_id,tags,rating,purpose,created_at').order('created_at').order('id')),
-    sb.from('genres').select('id,name'),
-    fetchAll(sb.from('menu_log_items').select('recipe_id, menu_logs!inner(log_date)').gte('menu_logs.log_date', since).order('recipe_id')),
+    // PostgREST は 1000 行で切るので、ページを回して全部読む（as never: 型の無い rpc は、1 件か配列かが決まらない）
+    fetchAll<BookRecipe>(sb.rpc('shop_recipes', {}, { get: true }).select('id,user_id,title,genre_id,ingredients,steps,notes,rating,family_id,variant_label,is_main,status,purpose,price,created_at').order('created_at').order('id') as never),
+    fetchAll<BookClip>(sb.rpc('shop_clips', {}, { get: true }).select('id,user_id,type,title,note,shop_name,genre_id,tags,rating,purpose,created_at').order('created_at').order('id') as never),
+    sb.rpc('shop_genres', {}, { get: true }),
+    fetchAll(sb.rpc('shop_last_served', { p_since: since }, { get: true }).order('recipe_id')),
     sb.from('shop_members').select('shop_id,user_id,display_name'),
     readMemories(sb),
   ])
   if (rs.error || cs.error) return jsonError(req, 500, 'DB_ERROR', 'データを読めませんでした')
   const genres = new Map(((gs.data ?? []) as { id: string; name: string }[]).map((g) => [g.id, g.name]))
-  const lastServed = new Map<string, string>()
-  for (const row of (logs.data ?? []) as unknown as { recipe_id: string; menu_logs: { log_date: string } | { log_date: string }[] }[]) {
-    const d = Array.isArray(row.menu_logs) ? row.menu_logs[0]?.log_date : row.menu_logs?.log_date
-    if (d && (lastServed.get(row.recipe_id) ?? '') < d) lastServed.set(row.recipe_id, d)
-  }
-  const book = makeBook(rs.data as unknown as BookRecipe[], cs.data as unknown as BookClip[], genres, lastServed)
+  const lastServed = new Map((logs.data as { recipe_id: string; last_date: string }[]).map((x) => [x.recipe_id, x.last_date]))
   const members = (ms.data ?? []) as Member[]
   const me = members.find((m) => m.user_id === user.userId)
   const names = new Map(members.filter((m) => m.display_name).map((m) => [m.user_id, m.display_name]))
+  const book = makeBook(rs.data, cs.data, genres, lastServed, names)
   const memory = memories && me ? memoryPrompt(memories, names) : null
 
   // その日・その相談のこと。相談中のレシピは、はじめから中身も渡す（開きに行く 1 往復をはぶく）
@@ -87,7 +84,7 @@ Deno.serve(async (req) => {
   if (me?.display_name) situation.push(`いま話しているのは「${me.display_name}」。`)
   const focus = body.recipe_id ? book.codeOf.get(body.recipe_id) : undefined
   const versus = body.compare_with_id ? book.codeOf.get(body.compare_with_id) : undefined
-  if (focus) situation.push(`店主はいま、このレシピについて相談しています（中身はこれで全部。もう一度開かなくてよい）。\n${book.entry(focus)}`)
+  if (focus) situation.push(`いま、このレシピについて相談しています（中身はこれで全部。もう一度開かなくてよい）。\n${book.entry(focus)}`)
   if (versus) situation.push(`比べている相手の版はこれです。違いを踏まえて答えてください。\n${book.entry(versus)}`)
 
   const client = new Anthropic({ apiKey, timeout: 60_000, maxRetries: 1 })
