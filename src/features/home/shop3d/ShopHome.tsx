@@ -22,6 +22,7 @@ import { useSettings } from '@/features/settings/useSettings'
 import { outfitFor } from './outfit'
 import { TalkBar, TalkBubbleBody, TalkButton } from '@/features/home/chat/LaraTalk'
 import { useLaraTalk } from '@/features/home/chat/useLaraTalk'
+import { useLaraVoice } from '@/features/memory/lines'
 import { useUnseenAnswers } from '@/features/home/chat/unseenAnswers'
 import { useMenuLogs } from '@/features/menu/hooks'
 import { useAgendaLine } from '@/features/planner/api'
@@ -100,6 +101,8 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
   // 話しかけている間: LaRa はこっちを向いて立ち止まり、頭の上の吹き出しで答える
   const [talking, setTalking] = useState(false)
   const [head, setHead] = useState<{ x: number; y: number; w: number; hx: number } | null>(null)
+  // 新しいことばと、呼び名
+  useLaraVoice()
   const talk = useLaraTalk({ counts, streak, active: talking })
   const talkingRef = useRef(talking)
   talkingRef.current = talking

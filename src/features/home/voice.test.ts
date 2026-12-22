@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { CHAT_LINES, chatLine } from './chat/chatVoice'
 import { VOICE_LINES } from './shop3d/voiceLines'
-import { eventLine, findHintLine, gardenGrewLine, gardenTapLine, greetLine, lookHintLine, monologue, placeLine, setVoiceGuest, tapLine, terraceHintLine, terraceNewLine, weatherReport, youName, type VoiceCtx } from './shop3d/laraVoice'
+import { eventLine, findHintLine, gardenGrewLine, gardenTapLine, greetLine, lookHintLine, monologue, placeLine, setLearnedLines, setVoiceFamily, setVoiceGuest, tapLine, terraceHintLine, terraceNewLine, weatherReport, youName, type VoiceCtx } from './shop3d/laraVoice'
 import { TERRACE_ITEMS } from './terrace'
 import { SHOP_PLACE, buildWeather } from '@/features/weather/jma'
 import forecast from '@/features/weather/fixtures/forecast-450000.json'
@@ -55,7 +55,7 @@ describe('LaRa のセリフ', () => {
       'look.hint',
       // 桟橋で釣りができることを教えるとき（どちらも同じ言葉）
       'fish.hint',
-      'shell.hint', 'room.hint',
+      'shell.hint', 'room.hint', 'family.greet',
     ]
     expect(need.filter((k) => !VOICE_LINES[k]?.length), 'scenes without lines').toEqual([])
     const withN = new Set(['data.inbox', 'data.recipes', 'data.clips', 'data.streak', 'guest.stamps', 'guest.left'])
@@ -66,7 +66,7 @@ describe('LaRa のセリフ', () => {
         expect([...b.replaceAll('{n}', 'NN')].length, `${key}: 「${b}」 is too long`).toBeLessThanOrEqual(22)
         if (!withN.has(key)) expect(b.includes('{n}'), `${key}: {n} only where a number goes`).toBe(false)
         // {you}（お客さんの呼び方）は、お客さん向けのセリフにだけ
-        if (!key.startsWith('guest.')) expect(b.includes('{you}'), `${key}: {you} only in guest lines`).toBe(false)
+        if (!/^(guest|family)\./.test(key)) expect(b.includes('{you}'), `${key}: {you} only in guest and family lines`).toBe(false)
         expect(b.replaceAll('{n}', '').replaceAll('{you}', ''), `${key}: 「${b}」 has an unknown {var}`).not.toMatch(/[{}]/)
       }
       if (withN.has(key)) expect(seq.some((b) => b.includes('{n}')), `${key}: needs {n}`).toBe(true)
@@ -113,6 +113,48 @@ describe('LaRa のセリフ', () => {
     expect(weatherReport({ ...w, today: null, tomorrow: null })).toEqual(['いまの宮崎は くもり、14.5℃だよ'])
     expect(weatherReport({ ...w, now: { ...w.now, sky: 'clear', temp: null }, today: { ...w.today!, pop: 10 }, tomorrow: null })).toEqual(['いまの宮崎は 晴れだよ', 'このあとは「くもり 夜 雨」', '雨の心配は、なさそう'])
   })
+  it('LaRa voice: the more new words she has, the more often she says them; expired ones and sunny ones on a rainy day stay unsaid', () => {
+    const word = (say: string[], over: object = {}) => ({ say, scene: 'any' as const, until_date: null, created_at: '2026-12-10T03:00:00Z', ...over })
+    const rate = (n: number, c = ctx()) => {
+      setLearnedLines(Array.from({ length: n }, (_, i) => word([`ことば${i}`])), '2026-12-22')
+      let hit = 0
+      for (let i = 0; i < 2000; i++) if (monologue(c)[0].startsWith('ことば')) hit++
+      return hit / 2000
+    }
+    try {
+      expect(rate(0)).toBe(0)
+      const few = rate(3), many = rate(60)
+      expect(few).toBeGreaterThan(0.02); expect(many).toBeGreaterThan(few + 0.1); expect(many).toBeLessThan(0.6)
+      setLearnedLines([word(['もうおわった話'], { until_date: '2026-12-21' }), word(['きょうまで'], { until_date: '2026-12-22' }), word(['ひなたのタルト']), word(['タルトの夢…'], { scene: 'sleep' }), word(['くすぐったい'], { scene: 'tap' })], '2026-12-22')
+      const said = new Set<string>(), asleep = new Set<string>(), tapped = new Set<string>()
+      for (let i = 0; i < 1500; i++) {
+        for (const b of monologue(ctx({ weather: { sky: 'rain', temp: 12 } }))) said.add(b)
+        for (const b of monologue(ctx({ sleeping: true }))) asleep.add(b)
+        for (const b of tapLine(ctx(), 1, false)) tapped.add(b)
+      }
+      expect(said.has('きょうまで')).toBe(true)
+      for (const no of ['もうおわった話', 'ひなたのタルト', 'タルトの夢…', 'くすぐったい']) expect(said.has(no), no).toBe(false)
+      expect(asleep.has('タルトの夢…')).toBe(true); expect(tapped.has('くすぐったい')).toBe(true)
+      // お店の中の話なので、お客さんには言わない
+      setVoiceGuest('ゆうま')
+      const club = new Set<string>()
+      for (let i = 0; i < 1500; i++) for (const b of monologue(ctx())) club.add(b)
+      expect([...club].filter((b) => /きょうまで|ひなたのタルト/.test(b))).toEqual([])
+    } finally { setVoiceGuest(null); setLearnedLines([]) }
+  })
+
+  it('LaRa voice: family is called by name instead of 店主さん', () => {
+    const hear = () => { const s = new Set<string>(); for (let i = 0; i < 1500; i++) for (const b of [...greetLine(ctx(), 'normal'), ...tapLine(ctx(), 1 + (i % 5), false), ...monologue(ctx())]) s.add(b); return [...s] }
+    try {
+      setVoiceFamily('はな')
+      const named = hear()
+      expect(named.some((b) => b.includes('はな'))).toBe(true)
+      expect(named.filter((b) => /店主さん|\{you\}/.test(b))).toEqual([])
+      setVoiceFamily('')
+      expect(hear().filter((b) => /はな、|\{you\}/.test(b))).toEqual([])
+    } finally { setVoiceFamily('') }
+  })
+
   it('LaRa voice (LaRa Club): to a customer she uses their name, and never talks shop', () => {
     expect(youName('ゆうま')).toBe('ゆうまさん')
     expect(youName(' あやちゃん ')).toBe('あやちゃん')

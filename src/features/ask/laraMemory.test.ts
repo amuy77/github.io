@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { goodSay, sayOf } from '../../../supabase/functions/_shared/laraLines'
 import { isSecretLike, MEMORY_MAX, memoryOps, memoryPrompt, splitMemo, type Memory } from '../../../supabase/functions/_shared/laraMemory'
 
 const mem = (n: number, text: string, over: Partial<Memory> = {}): Memory => ({ id: `m${n}`, kind: 'shop', text, user_id: 'me', created_at: '2026-12-01T00:00:00Z', ...over })
-const list = [mem(1, '開店は 2027 年 3 月'), mem(2, '深煎りが好き', { kind: 'taste' }), mem(3, '1 月に日向夏のタルトを試作する', { kind: 'plan', user_id: 'other' })]
+const list = [mem(1, '開店は 2027 年 3 月'), mem(2, '侑磨は深煎りが好き', { kind: 'person' }), mem(3, '1 月に日向夏のタルトを試作する', { kind: 'plan', user_id: 'other' })]
 
 describe('LaRa の記憶: 返事から読み取る', () => {
   it('<memo> は店主に見せる文から外す。閉じ忘れていても外す', () => {
@@ -11,8 +12,8 @@ describe('LaRa の記憶: 返事から読み取る', () => {
     expect(splitMemo('ふつうの返事だよ')).toEqual({ text: 'ふつうの返事だよ', memo: '' })
   })
   it('おぼえる・なおす・わすれる を読む', () => {
-    expect(memoryOps('おぼえる お店: 日向夏は山田農園から\n- おぼえる 好み：苦いのが好き\nなおす M1: 開店は 4 月になった', list, '開店、4 月にした')).toEqual([
-      { op: 'add', kind: 'shop', text: '日向夏は山田農園から' }, { op: 'add', kind: 'taste', text: '苦いのが好き' }, { op: 'fix', target: list[0], text: '開店は 4 月になった' },
+    expect(memoryOps('おぼえる お店: 日向夏は山田農園から\n- おぼえる ふたり：苦いのが好き\nなおす M1: 開店は 4 月になった', list, '開店、4 月にした')).toEqual([
+      { op: 'add', kind: 'shop', text: '日向夏は山田農園から' }, { op: 'add', kind: 'person', text: '苦いのが好き' }, { op: 'fix', target: list[0], text: '開店は 4 月になった' },
     ])
     expect(memoryOps('わすれる M3', list, 'タルトの試作、終わったよ')).toEqual([{ op: 'drop', target: list[2] }])
   })
@@ -28,11 +29,23 @@ describe('LaRa の記憶: 返事から読み取る', () => {
   it('いっぱいのときは、足さずに直すだけ', () => {
     const full = Array.from({ length: MEMORY_MAX }, (_, i) => mem(i + 1, `こと${i + 1}`))
     expect(memoryOps('おぼえる お店: あたらしい\nなおす M2: まとめたこと', full, 'x')).toEqual([{ op: 'fix', target: full[1], text: 'まとめたこと' }])
-    expect(memoryPrompt(full, new Map(), 'me')).toContain('いっぱい')
+    expect(memoryPrompt(full, new Map())).toContain('いっぱい')
   })
-  it('だれが言ったことかを書いて渡す', () => {
-    const p = memoryPrompt(list, new Map([['other', 'はな']]), 'me')
-    expect(p).toContain('M1 [お店] 開店は 2027 年 3 月（いま話している人・2026-12-01）')
-    expect(p).toContain('M3 [やりかけ] 1 月に日向夏のタルトを試作する（はな・2026-12-01）')
+  it('ないしょの話をしているときは、何もおぼえない（ふたりとも見えるので）', () => {
+    expect(memoryOps('おぼえる ふたり: 5/3 にケーキを焼く', list, '5/3 に焼くケーキ、彩加にはないしょね')).toEqual([])
+    expect(memoryOps('おぼえる ふたり: 5/3 はサプライズの日', list, '5/3 のこと考えてる')).toEqual([])
+    expect(memoryOps('おぼえる 思い出: はじめて生地がさくさくに焼けた', list, '焼けた！')).toEqual([{ op: 'add', kind: 'moment', text: 'はじめて生地がさくさくに焼けた' }])
+  })
+  it('ひとりごと: 吹き出しに分ける。長すぎる・ないしょ・記号入りは言わない', () => {
+    expect(sayOf('おぼえる お店: A\nひとりごと: タルト、さくさくだって／…LaRa のぶんは？', 'x')).toEqual(['タルト、さくさくだって', '…LaRa のぶんは？'])
+    expect(sayOf('おぼえる お店: A', 'x')).toBeNull()
+    expect(sayOf('ひとりごと: ケーキ、たのしみ', '彩加にはないしょでケーキ焼くの')).toBeNull()
+    for (const bad of [['あ'.repeat(23)], ['a', 'b', 'c', 'd'], [], ['[[R1]] おいしい'], ['https://example.com'], ['サプライズ、たのしみ'], 'x', null]) expect(goodSay(bad), String(bad)).toBeNull()
+    expect(goodSay([' ひるね  日和 ', ''])).toEqual(['ひるね 日和'])
+  })
+  it('だれが言ったことかを書いて渡す（だれと話していても同じ。家族でひとつの LaRa）', () => {
+    const p = memoryPrompt(list, new Map([['me', 'ゆま'], ['other', 'はな']]))
+    expect(p).toContain('M1 [お店] 開店は 2027 年 3 月（ゆまから・2026-12-01）')
+    expect(p).toContain('M3 [やりかけ] 1 月に日向夏のタルトを試作する（はなから・2026-12-01）')
   })
 })

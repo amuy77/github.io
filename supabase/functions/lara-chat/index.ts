@@ -8,6 +8,7 @@ import { requireStaff, type Caller } from '../_shared/auth.ts'
 import { fetchAll } from '../_shared/fetchAll.ts'
 import { makeBook, type BookClip, type BookRecipe, type Ref } from '../_shared/laraBook.ts'
 import { MEMORY_MAX, memoryOps, memoryPrompt, splitMemo, type Memory, type MemoryChange } from '../_shared/laraMemory.ts'
+import { sayOf } from '../_shared/laraLines.ts'
 import { buildRequest, cleanTurns, costUsd, MODEL, runChat, type ModelReply, type Usage } from '../_shared/laraChat.ts'
 
 type Member = { shop_id: string; user_id: string; display_name: string }
@@ -78,10 +79,11 @@ Deno.serve(async (req) => {
   const members = (ms.data ?? []) as Member[]
   const me = members.find((m) => m.user_id === user.userId)
   const names = new Map(members.filter((m) => m.display_name).map((m) => [m.user_id, m.display_name]))
-  const memory = memories && me ? memoryPrompt(memories, names, user.userId) : null
+  const memory = memories && me ? memoryPrompt(memories, names) : null
 
   // その日・その相談のこと。相談中のレシピは、はじめから中身も渡す（開きに行く 1 往復をはぶく）
   const situation = [`今日は ${new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10)}（日本時間）。`]
+  if (names.size > 1) situation.push(`家族: ${[...names.values()].map((n) => `「${n}」`).join('')}。`)
   if (me?.display_name) situation.push(`いま話しているのは「${me.display_name}」。`)
   const focus = body.recipe_id ? book.codeOf.get(body.recipe_id) : undefined
   const versus = body.compare_with_id ? book.codeOf.get(body.compare_with_id) : undefined
@@ -96,9 +98,12 @@ Deno.serve(async (req) => {
     })
     const { text, memo } = splitMemo(raw)
     const ops = memo && memories && me ? memoryOps(memo, memories, turns.at(-1)!.content) : []
+    const say = memo && me && !refused ? sayOf(memo, turns.at(-1)!.content) : null
     const [changes] = await Promise.all([
       ops.length ? applyMemory(user, me!.shop_id, ops).catch((e) => { console.error('memory failed', e); return [] }) : Promise.resolve([] as MemoryChange[]),
       saveUsage(user, me?.shop_id, usage).catch((e) => console.error('usage failed', e)),
+      // 思いついたひとりごと。あとで、お店でつぶやく（表がまだ無ければ、何も起きない）
+      say ? sb.from('lara_lines').insert({ shop_id: me!.shop_id, say, scene: 'any', source: 'talk' }) : null,
     ])
     if (refused) return json(req, 200, { text: 'ごめんね、その相談にはうまく答えられなかった。言い方を変えてもう一度聞いてみて。', refs: {}, memory: [] })
     const used: Record<string, Ref> = {}

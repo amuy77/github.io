@@ -64,6 +64,7 @@ export function localReply(input: string, ctx: LaraContext): LaraReply {
     const rem = parseRemember(input)
     if (rem === 'ask') return { text: say('rememberWhat') }
     if (rem === 'secret') return { text: say('rememberSecret') }
+    if (rem === 'private') return { text: say('rememberPrivate') }
     if (rem) return { text: say('remembered'), remember: rem }
     if (asksMemory(input)) {
       if (!ctx.memories.length) return { text: say('recallNone') }

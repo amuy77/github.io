@@ -1,8 +1,8 @@
 -- LaRa が会話で成長する: 話しておぼえたこと（lara_memories）と、話すのに使った分の記録（lara_chat_usage）。
 --
 -- だれに見えるか:
---   お店のこと（shop）・やりかけ（plan）… 同じお店の 2 人とも見える・直せる・消せる（LaRa は 1 人なので、どちらと話しても成長する）
---   好み（taste）… 話した本人だけ。サプライズやないしょの話も、ここに入る
+--   同じお店の人は、全部見える・直せる・消せる（LaRa は 1 匹の家族なので、だれと話しても同じように育つ）
+--   お店のこと（shop）・やりかけ（plan）・ふたりのこと（person）・思い出（moment）。ないしょの話は、そもそもおぼえない
 -- お客さん（club_member）とログインしていない人（anon）は、どちらの表にもさわれない。
 -- 写真を読むときのルール（ai_preferences）とは別の表（あちらは「かならず守るルール」、こちらは「会話の背景」）。
 -- 何度流しても同じ結果になる。DELETE はしない。
@@ -17,7 +17,7 @@ create table if not exists public.lara_memories (
   shop_id     uuid not null references public.shops(id) on delete cascade,
   -- だれと話しておぼえたか
   user_id     uuid not null references auth.users(id) on delete cascade default auth.uid(),
-  kind        text not null check (kind in ('shop', 'taste', 'plan')),
+  kind        text not null check (kind in ('shop', 'plan', 'person', 'moment')),
   text        text not null check (length(btrim(text)) between 1 and 200),
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now()
@@ -38,14 +38,13 @@ drop policy if exists "lara_memories_insert" on public.lara_memories;
 drop policy if exists "lara_memories_update" on public.lara_memories;
 drop policy if exists "lara_memories_delete" on public.lara_memories;
 create policy "lara_memories_select" on public.lara_memories for select to authenticated
-  using (shop_id in (select public.my_shop_ids()) and (user_id = (select auth.uid()) or kind <> 'taste'));
+  using (shop_id in (select public.my_shop_ids()));
 create policy "lara_memories_insert" on public.lara_memories for insert to authenticated
   with check (shop_id in (select public.my_shop_ids()) and user_id = (select auth.uid()));
 create policy "lara_memories_update" on public.lara_memories for update to authenticated
-  using (shop_id in (select public.my_shop_ids()) and (user_id = (select auth.uid()) or kind <> 'taste'))
-  with check (shop_id in (select public.my_shop_ids()) and (user_id = (select auth.uid()) or kind <> 'taste'));
+  using (shop_id in (select public.my_shop_ids())) with check (shop_id in (select public.my_shop_ids()));
 create policy "lara_memories_delete" on public.lara_memories for delete to authenticated
-  using (shop_id in (select public.my_shop_ids()) and (user_id = (select auth.uid()) or kind <> 'taste'));
+  using (shop_id in (select public.my_shop_ids()));
 
 -- ===== 2) 話すのに使った分（数だけ。会話の中身は残さない） =====
 create table if not exists public.lara_chat_usage (

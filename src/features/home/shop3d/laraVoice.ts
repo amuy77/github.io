@@ -1,7 +1,8 @@
 import type { LifePart, ResidentActivity, ResidentEvent } from './shopScene'
 import type { LaraOutfit } from './outfit'
 import { VOICE_LINES } from './voiceLines'
-import { dayPartOfHour } from '@/lib/dates'
+import { addDays, dateOf, dayPartOfHour, today } from '@/lib/dates'
+import type { LaraLineRow } from '@/lib/supabase/database.types'
 import type { Weather } from '@/features/weather/jma'
 import type { GardenLook, GardenNews } from '@/features/home/garden'
 import type { TerraceItem } from '@/features/home/terrace'
@@ -56,6 +57,26 @@ export const youName = (name: string) => { const n = name.trim(); return !n ? '�
 /** 話す相手を決める（LaRa Club が、3D のお店を開くときに呼び名を渡す。null で店主に戻す） */
 export function setVoiceGuest(name: string | null) { guest = name == null ? null : youName(name) }
 
+/** お店側: いま話している家族の呼び名（設定の「あなたの名前」）。「店主さん」のかわりに、これで呼ぶ。決めていなければ '' */
+let family = ''
+export function setVoiceFamily(name: string) { family = name.trim() }
+
+/**
+ * LaRa の新しいことば（表 lara_lines）: 話したことや毎日のできごとから増えた、お店だけのセリフ。key は learned.<場面>。
+ * 増えるほど、よく言うようになる。ここ 3 日のものは learned.new にも入る。お店の中の話なので、お客さんには言わない
+ */
+let learned: Record<string, Say[]> = {}
+export function setLearnedLines(rows: Pick<LaraLineRow, 'say' | 'scene' | 'until_date' | 'created_at'>[], day = today()) {
+  learned = {}
+  const fresh = addDays(day, -2)
+  for (const r of rows) {
+    if (r.until_date && r.until_date < day) continue
+    for (const k of [r.scene, ...(dateOf(r.created_at) >= fresh && r.scene === 'any' ? ['new'] : [])]) (learned[`learned.${k}`] ??= []).push(r.say)
+  }
+}
+/** 新しいことばの重み: 1 つ増えるごとに少しずつ、max まで */
+const grown = (scene: string, max: number) => (guest ? 0 : Math.min(max, (learned[`learned.${scene}`]?.length ?? 0) * 0.4))
+
 /** くもり・雨・雪の日には言わないセリフ（ひなた・お日さま・きらきら・お月さま・星の話） */
 const SUNNY = /ひなた|日なた|お日さま|まぶし|きらきら|キラキラ|青空|お月さま|月が|星/
 /** いま空がくもっているか（セリフを選ぶたびに、そのときの天気で決める） */
@@ -63,7 +84,7 @@ let dull = false
 const noteSky = (ctx: VoiceCtx) => { dull = !!ctx.weather && ctx.weather.sky !== 'clear' }
 /** 場面のセリフの一覧。くもり・雨・雪の日は、晴れた空の話を外す（天気のセリフ自身は外さない。全部外れるときはそのまま） */
 const lines = (key: string): Say[] => {
-  const all = VOICE_LINES[key] ?? []
+  const all = key.startsWith('learned.') ? (guest ? [] : learned[key] ?? []) : VOICE_LINES[key] ?? []
   // お客さんには、お店の人向けの話をしない（その場面のセリフが全部そうなら、その場面は言わない）
   const pool = guest ? all.filter((s) => !STAFF_TALK.test(s.join(''))) : all
   if (!dull || key.startsWith('weather.')) return pool
@@ -89,7 +110,7 @@ function pickFrom(pool: Say[], n?: number): Say | null {
   const src = fresh.length ? fresh : pool.length > 1 ? byAge().slice(0, Math.ceil(pool.length / 2)) : pool
   const say = src[Math.floor(Math.random() * src.length)]
   remember(say)
-  const you = guest
+  const you = guest ?? family
   return say.map((x) => {
     const withN = n == null ? x : x.replaceAll('{n}', String(n))
     return you ? withN.replaceAll('{you}', you).replaceAll('店主さん', you) : withN
@@ -152,7 +173,7 @@ const wakeKey = (ctx: VoiceCtx) => (ctx.activity === 'nap' ? 'nap.wake' : 'sleep
 export function monologue(ctx: VoiceCtx): Say {
   noteSky(ctx)
   if (ctx.waking) return pickFrom(lines(wakeKey(ctx))) ?? ['ん…']
-  if (ctx.sleeping) return pickFrom(lines(ctx.activity === 'nap' ? 'activity.nap' : 'sleep.talk')) ?? ['むにゃ…']
+  if (ctx.sleeping) return pickWeighted([{ key: ctx.activity === 'nap' ? 'activity.nap' : 'sleep.talk', w: 3 }, { key: 'learned.sleep', w: grown('sleep', 3) }]) ?? ['むにゃ…']
   if (!guest) {
     if (ctx.worried && Math.random() < 0.3) return pickFrom(lines('worried')) ?? []
     if (ctx.answers > 0 && Math.random() < 0.3) return pickFrom(lines('data.answers')) ?? []
@@ -162,6 +183,10 @@ export function monologue(ctx: VoiceCtx): Say {
     { key: activityKey(ctx), w: 5 },
     { key: 'musing.any', w: 3 },
     { key: `musing.${ctx.life}`, w: 2 },
+    // 新しいことば: 増えるほど、もとのセリフより多くなっていく
+    { key: 'learned.any', w: grown('any', 7) },
+    { key: 'learned.new', w: grown('new', 3) },
+    { key: `learned.${ctx.life}`, w: grown(ctx.life, 3) },
     { key: `month.${ctx.month}`, w: 0.8 },
     { key: `weekday.${ctx.weekday}`, w: 0.6 },
     { key: `outfit.${ctx.outfit}`, w: 0.6 },
@@ -183,6 +208,8 @@ export function tapLine(ctx: VoiceCtx, taps: number, walking: boolean): Say {
     { key: activityKey(ctx), w: 3 },
     { key: `outfit.${ctx.outfit}`, w: 1 },
     { key: 'musing.any', w: 1 },
+    { key: 'learned.tap', w: grown('tap', 4) },
+    { key: 'learned.new', w: grown('new', 1.5) },
     ...weatherCands(ctx).map((c) => ({ ...c, w: c.w * 0.6 })),
   ]) ?? ['ん？']
 }
@@ -193,6 +220,8 @@ export function greetLine(ctx: VoiceCtx, away: 'long' | 'soon' | 'normal'): Say 
   if (ctx.sleeping) return pickFrom(lines('sleep.talk')) ?? ['むにゃ…']
   // お客さんは、呼び名で迎える（久しぶり・さっきも来た、のときはそっちを言う）
   if (guest && away === 'normal') return pickFrom(lines('guest.greet')) ?? ['いらっしゃい']
+  // 家族は、名前で迎えることもある
+  if (!guest && family && away === 'normal' && Math.random() < 0.4) return pickFrom(lines('family.greet')) ?? ['おかえり']
   const key = away === 'long' ? 'greet.longAway' : away === 'soon' ? 'greet.soon' : `greet.${ctx.life}`
   return pickFrom(lines(key)) ?? pickFrom(lines(`counter.${ctx.life}`)) ?? ['やあ']
 }

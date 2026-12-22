@@ -11,15 +11,13 @@ import type { MemoryChange, MemoryKind } from '../../../supabase/functions/_shar
 
 /**
  * LaRa が会話でおぼえたこと。ふだんは Edge Function lara-chat が、返事のついでにおぼえる。
- * ここはアプリからの読み書き（一覧・書き直す・忘れさせる・「覚えて」・元に戻す）。だれに見えるかはデータベース（RLS）が決める
+ * ここはアプリからの読み書き（一覧・書き直す・忘れさせる・「覚えて」・元に戻す）。LaRa は 1 匹の家族なので、同じお店の人は全部見える（お客さんには見えない。データベースの RLS で止める）
  */
 export type { MemoryChange, MemoryKind }
 /** 返事の下に出す「おぼえたよ」。undone は、元に戻したあと */
 export type MemoryNote = MemoryChange & { undone?: boolean }
 
-export const KIND_LABEL: Record<MemoryKind, string> = { shop: 'お店のこと', plan: 'やりかけ', taste: 'あなたのこと' }
-/** だれに見えるか */
-export const KIND_SCOPE: Record<MemoryKind, string> = { shop: 'お店のみんな', plan: 'お店のみんな', taste: 'あなただけ' }
+export const KIND_LABEL: Record<MemoryKind, string> = { shop: 'お店のこと', plan: 'やりかけ', person: 'ふたりのこと', moment: '思い出' }
 
 /** 本番にマイグレーション（20261222000000）を当てる前は表が無いので、ready: false（おぼえるしくみごと出さない） */
 async function listMemories(): Promise<{ rows: LaraMemoryRow[]; ready: boolean }> {
@@ -39,6 +37,7 @@ export function useMemories(enabled = true) {
 export function refreshAfterTalk(qc: QueryClient, notes: MemoryNote[]) {
   if (notes.length) void qc.invalidateQueries({ queryKey: qk.laraMemories })
   void qc.invalidateQueries({ queryKey: ['lara-usage'] })
+  void qc.invalidateQueries({ queryKey: qk.laraLines })
 }
 
 export function useMemoryActions() {

@@ -6,8 +6,10 @@ describe('「覚えて」と言われたとき', () => {
     for (const q of ['日向夏は山田農園から仕入れるって覚えて', '日向夏は山田農園から仕入れる、覚えといてね', '日向夏は山田農園から仕入れるっておぼえておいて！', '覚えて：日向夏は山田農園から仕入れる', '覚えておいてね、日向夏は山田農園から仕入れる', 'LaRa、覚えて 日向夏は山田農園から仕入れる'])
       expect(parseRemember(q), q).toEqual({ kind: 'shop', text: '日向夏は山田農園から仕入れる' })
   })
-  it('好みやないしょの話は、本人だけの記憶にする', () => {
-    for (const q of ['深煎りのコーヒーが好きって覚えて', '覚えて：5/3 は誕生日のサプライズ']) expect(parseRemember(q)).toMatchObject({ kind: 'taste' })
+  it('好みや誕生日は、ふたりのこと。ないしょの話は、ふたりとも見えるのでおぼえない', () => {
+    for (const q of ['深煎りのコーヒーが好きって覚えて', '覚えて：5/3 は彩加の誕生日']) expect(parseRemember(q)).toMatchObject({ kind: 'person' })
+    for (const q of ['5/3 はサプライズでケーキを焼くって覚えて', '覚えて：これは彩加にはないしょの話']) expect(parseRemember(q), q).toBe('private')
+    expect(parseRemember('プレゼント用の箱は 3 種類って覚えて')).toMatchObject({ kind: 'shop' })
   })
   it('何のことか分からなければ聞き返す。パスワードや番号はおぼえない', () => {
     for (const q of ['覚えて', 'これ覚えて', 'それをおぼえといて']) expect(parseRemember(q), q).toBe('ask')
