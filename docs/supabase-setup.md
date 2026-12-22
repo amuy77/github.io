@@ -415,11 +415,11 @@ LaRa Club に「LaRa のメニュー」を出す。**会員でなくても（ロ
 - アプリ: 「LaRa に聞く」の手元の検索と、ホームの話しかけでも、ほかの人の分が見つかる（だれのものかを添える）。開くと見るだけの画面（`SharedRecipe`・`SharedClip`）。作るモードと、そのレシピの相談は使える
 - お店の人を増やすと（`allowed_emails` に足すと）、その人にも、みんなのレシピとネタが LaRa から見えるようになる。アルバイトの人を入れる前に、見せる範囲を決める
 
-本番に入れる手順（**まだ。店主の OK をもらってから**。上から順に）:
+本番に入れる手順（上から順に。1〜3 は店主の OK で済み）:
 
-1. マイグレーション `20261223000000_lara_shop_book.sql` を当てる
-2. `npx supabase functions deploy lara-chat --use-api --remote=bzwwprtctvwinkesdfks --yes`（1 の関数を使うので、必ず 1 のあと）
-3. 定期処理（AI ワーカー 一次・精読）のプロンプトを、`routines/ai-worker.md` の新しい版に入れ替える（相談のところだけ変わる）
+1. **済み（2026-12-22）** マイグレーション `20261223000000_lara_shop_book.sql` を当てる。確かめたこと: お店の 2 人とも同じ件数が読める・関係ない人は 0 件・ログインなしは 401・呼べるのは `authenticated`（と管理用の役）だけ
+2. **済み（2026-12-22）** `npx supabase functions deploy lara-chat --use-api --remote=bzwwprtctvwinkesdfks --yes`（1 の関数を使うので、必ず 1 のあと）→ v7（`ACTIVE`・`verify_jwt = true`・ログインなしは 401）
+3. **済み（2026-12-22）** 定期処理（AI ワーカー 一次・精読）のプロンプトを、`routines/ai-worker.md` の新しい版に入れ替える（変わるのは、相談のところと、ひとりごとで使わない言葉。入れたあと、ファイルと 1 文字ずつ照合して同じだった）
 4. アプリを公開する（1 より先に公開しても壊れない。ほかの人の分が見つからないだけ）
 
 手元で確かめたこと: `supabase/tests/lara_access.sql`（同じお店の 2 人は全部見える・直せる・忘れさせられる／ほかのお店・お客さん・ログインなしからは何も見えない）、単体テスト（`src/features/ask/lara*.test.ts`・`src/features/memory/*.test.ts`・`src/features/home/voice.test.ts`）、画面のテスト（`LaRa grows`・`home voice`）、受け口をにせものの Supabase と Claude につないで通しで動かす。**本物の Claude とは、まだ 1 回もつないでいない**（API キーがまだ無い）
