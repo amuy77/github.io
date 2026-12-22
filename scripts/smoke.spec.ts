@@ -2438,29 +2438,37 @@ test('home talk: 覚えて is remembered on the spot, and LaRa asks about an old
 })
 
 test('home voice: LaRa says the new words she learned, and calls the family by name', async ({ page }, info) => {
+  test.setTimeout(150_000)
   await stubSupabase(page)
   const word = (say: string[], scene: string) => ({ id: say[0], shop_id: SHOP_ID, say, scene, source: 'daily', until_date: null, created_at: ts(9) })
   // 増えるほどよく言うので、たくさん入れておく。22 文字より長いものは言わない
   const lines = Array.from({ length: 20 }, (_, i) => word([`タルトのゆめ ${i}`, '…店主さんもいた'], 'tap'))
   await page.route(`https://${REF}.supabase.co/rest/v1/lara_lines**`, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(lines) }))
   const loaded = page.waitForResponse((r) => r.url().includes('/rest/v1/lara_lines'))
+  // 吹き出しは数秒で次に変わる。重い機械では、写真を撮る間に消えてしまうので、言ったことを順に覚えておいて確かめる
+  await watchSays(page)
   await page.goto('#/')
-  type W = { __lara?: { debugState(): { figure: boolean }; debugSetHour(h: number): void; residentScreenPos(): { x: number; y: number } | null } }
+  type W = { __lara?: { debugState(): { figure: boolean }; debugSetHour(h: number): void; debugGoto(a: string): void; residentScreenPos(): { x: number; y: number } | null } }
   await page.waitForFunction(() => (window as unknown as W).__lara?.debugState().figure, null, { timeout: 20_000 })
   await loaded
   await page.evaluate(() => (window as unknown as W).__lara!.debugSetHour(14))
-  const bubble = page.getByRole('status', { name: 'LaRa のひとこと' }).last()
-  // くじ引きを、さわられたときの新しいことばに当たる目に固定して、LaRa をさわる
+  // 歩いている間は、歩いているときのことばになるので、立ち止まらせてからさわる。くじ引きを、さわられたときの新しいことばに当たる目に固定する
   await expect(async () => {
-    const at = await page.evaluate(() => (window as unknown as W).__lara!.residentScreenPos())
+    const at = await page.evaluate(async () => {
+      const l = (window as unknown as W).__lara!
+      l.debugGoto('counter')
+      await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))
+      return l.residentScreenPos()
+    })
     await page.evaluate(() => { const w = window as unknown as { __rnd?: () => number }; w.__rnd ??= Math.random; Math.random = () => 0.7 })
     await page.mouse.click(at!.x, at!.y + 24)
     await page.evaluate(() => { Math.random = (window as unknown as { __rnd: () => number }).__rnd })
-    await expect(bubble).toHaveText(/タルトのゆめ \d+/, { timeout: 1500 })
-  }).toPass({ timeout: 45_000, intervals: [5200] })
+    await expectSaid(page, /タルトのゆめ \d+/, 3000)
+  }).toPass({ timeout: 90_000, intervals: [5200] })
   await page.screenshot({ path: `screenshots/${info.project.name}-home-newword.png` })
   // 「店主さん」ではなく、設定の名前で呼ぶ
-  await expect(bubble).toHaveText('…侑磨もいた', { timeout: 15_000 })
+  await expectSaid(page, '…侑磨もいた')
+  expect((await saidSoFar(page)).join('\n')).not.toContain('店主さん')
 })
 
 test('home talk: the easygoing voice still says the facts (counts, names, buttons)', async ({ page }) => {
