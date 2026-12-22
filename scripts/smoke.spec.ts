@@ -53,12 +53,12 @@ function session() {
 const G = { coffee: 'aaaaaaaa-0000-4000-8000-000000000001', american: 'aaaaaaaa-0000-4000-8000-000000000002', croissant: 'aaaaaaaa-0000-4000-8000-000000000003', bev: 'aaaaaaaa-0000-4000-8000-000000000004' }
 const SHOP_ID = 's1000000-0000-4000-8000-000000000001'
 const base = { user_id: USER_ID, created_at: ts(3), updated_at: ts(3) }
-/** 日本時間の今日（スタンプは日本時間で数える） */
-const jstToday = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10)
+/** 日本時間の今日（スタンプは日本時間で数える）。テストの途中で 0 時をまたいでもずれないように、使うときに数える */
+const jstToday = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10)
 const fixtures: Record<string, object[]> = {
   club_visits: [
-    { id: 'e1000000-0000-4000-8000-000000000001', user_id: '22222222-2222-4222-8222-222222222222', shop_id: 's1', day: jstToday, staff_id: USER_ID, created_at: ts(0) },
-    { id: 'e1000000-0000-4000-8000-000000000002', user_id: '22222222-2222-4222-8222-222222222223', shop_id: 's1', day: jstToday, staff_id: USER_ID, created_at: ts(0) },
+    { id: 'e1000000-0000-4000-8000-000000000001', user_id: '22222222-2222-4222-8222-222222222222', shop_id: 's1', get day() { return jstToday() }, staff_id: USER_ID, created_at: ts(0) },
+    { id: 'e1000000-0000-4000-8000-000000000002', user_id: '22222222-2222-4222-8222-222222222223', shop_id: 's1', get day() { return jstToday() }, staff_id: USER_ID, created_at: ts(0) },
   ],
   genres: [
     { ...base, id: G.coffee, name: 'コーヒー', color: 'wood', emoji: '', sort_order: 1 },
@@ -1699,6 +1699,11 @@ async function fakePush(page: Page, permission: 'default' | 'denied' = 'default'
     Object.defineProperty(navigator.serviceWorker, 'getRegistration', { value: async () => reg })
   }, permission)
 }
+/**
+ * 「お知らせを受け取る」のスイッチを、見えている部分の真ん中で押す。
+ * 中の input は読み上げ用の 1px で、スイッチの左はしの外にある。それを force で押すと、少しずれただけで空振りする
+ */
+const pressNotifySwitch = (page: Page) => page.locator('label').filter({ has: page.getByRole('switch', { name: 'お知らせを受け取る' }) }).click()
 /** push_subscriptions の 1 行を覚えておく、にせものの表。送られた書き込みも残す */
 async function stubPushTable(page: Page) {
   const state: { row: Record<string, unknown> | null; writes: { method: string; body: Record<string, unknown> | null }[]; tests: unknown[] } = { row: null, writes: [], tests: [] }
@@ -1771,7 +1776,7 @@ test('notify: お知らせ can be turned on for this device, tuned, tried, and t
   await page.getByRole('link', { name: /お知らせ/ }).click()
 
   // オフにする: 行を消して、宛先も手放す
-  await page.getByRole('switch', { name: 'お知らせを受け取る' }).click({ force: true })
+  await pressNotifySwitch(page)
   await expect(page.getByText('お知らせをオフにしたよ')).toBeVisible()
   expect(db.writes.at(-1)).toEqual({ method: 'DELETE', body: null })
   await expect(page.getByRole('region', { name: '知らせること' })).toHaveCount(0)
@@ -1784,7 +1789,7 @@ test('notify: logging out turns お知らせ off on this device, so the next per
   await stubSupabase(page)
   const db = await stubPushTable(page)
   await page.goto('#/settings/notify')
-  await page.getByRole('switch', { name: 'お知らせを受け取る' }).click({ force: true })
+  await pressNotifySwitch(page)
   await expect(page.getByText('お知らせをオンにしたよ')).toBeVisible()
   await page.getByRole('button', { name: '戻る' }).click()
   await page.getByRole('button', { name: 'ログアウト' }).click()
@@ -1800,7 +1805,7 @@ test('notify: when the phone says no, or cannot take notifications, LaRa explain
   const db = await stubPushTable(page)
   await page.goto('#/settings/notify')
   await expect(page.getByTestId('push-denied')).toContainText('「設定」→「通知」→「LaRa」')
-  await page.getByRole('switch', { name: 'お知らせを受け取る' }).click({ force: true })
+  await pressNotifySwitch(page)
   await expect(page.getByText('お知らせが「許可しない」になってるみたい')).toBeVisible()
   expect(db.writes).toEqual([])
   await expect(page.getByRole('switch', { name: 'お知らせを受け取る' })).not.toBeChecked()
