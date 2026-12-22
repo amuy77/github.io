@@ -342,7 +342,9 @@ LaRa Club に「LaRa のメニュー」を出す。**会員でなくても（ロ
 - マイグレーション `20260928010000_review_rating_versions.sql` を適用済み（`clips.rating` / `clips.needs_review`、`recipes.rating` / `family_id` / `variant_label` / `is_main`、`ai_jobs.kind` に `consult`）
 - Edge Function `lara-chat` をデプロイ済み（`verify_jwt = true`）。Claude API で、呼び出した本人のレシピとネタだけを読んで答える（いまの作りは、下の「追加（2026-12-22）」）
 - **リアルタイムの「LaRa に聞く」には Claude API キーが必要（未設定）。** 未設定のあいだは、アプリが相談を `ai_jobs`（`consult`）に預け、定期処理（8:00〜23:00 の毎時）が答えて受信トレイに返す
-- キーを入れる手順: Anthropic Console（https://console.anthropic.com）で API キーを作る → Supabase ダッシュボード → Edge Functions → Secrets に `ANTHROPIC_API_KEY` を追加。再デプロイ不要
+- キーを入れる手順: Claude Console（https://platform.claude.com）で API キーを作る → Supabase ダッシュボード → Edge Functions → Secrets に `ANTHROPIC_API_KEY` を追加。再デプロイ不要
+  - 料金の用意（2026-12-22 に公式ページで確認）: Claude の Max / Ultra プランには、毎月の API クレジットが付く（Max 100 ドル・Ultra 200 ドル。Pro と無料には付かない）。Claude の 設定 › Billing の「API credits」で Console の組織をつなぐ（つなぎ先は自分では変えられない。入って 7 日たってから）。使い切ると止まるだけで、請求はされない。付かないプランは、Console の Billing でクレジットを買う（1 年で期限切れ・返金なし）
+  - 参考: https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers
 - 料金の目安: 下の「追加（2026-12-22）」。Console で月の上限を設定しておくと安心
 
 ## 追加（2026-12-22）: LaRa との会話（Opus 5.6・目次方式）と、話すほど育つしくみ
@@ -404,7 +406,7 @@ LaRa Club に「LaRa のメニュー」を出す。**会員でなくても（ロ
 2. **済み（2026-12-22）** `npx supabase functions deploy lara-chat --use-api --remote=bzwwprtctvwinkesdfks --yes` → v6（`ACTIVE`・`verify_jwt = true`）。ログインなし・公開の鍵だけ → 401
 3. **済み（2026-12-22）** 定期処理（AI ワーカー 一次・精読）のプロンプトを、`routines/ai-worker.md` の新しい版に入れ替える（API キーが無いあいだの相談でも、おぼえる・思い出すようになる）
 4. **済み（2026-12-22、店主の OK で）** マイグレーション `20261222010000_lara_lines.sql` を当てる（表を 1 つ足すだけ）。当てた日から、ひとりごとが増え始める
-5. アプリを公開する（main に入れる。PR #18 は 2026-12-22 にマージ済み。ただし main の画面テスト 1 件が GitHub の機械の遅さで落ちて、**公開は止まっている**。テストを直した次の PR が入ると、いっしょに公開される）。1〜4 と順番が前後しても、アプリは壊れない
+5. **済み（2026-12-22）** アプリを公開する（main に入れる。PR #18 はマージ後の画面テストが落ちて公開が飛ばされ、テストを直した PR #19 といっしょに公開された）。1〜4 と順番が前後しても、アプリは壊れない
 
 ### だれが相談しても、家族みんなのノートから答える
 
@@ -420,6 +422,6 @@ LaRa Club に「LaRa のメニュー」を出す。**会員でなくても（ロ
 1. **済み（2026-12-22）** マイグレーション `20261223000000_lara_shop_book.sql` を当てる。確かめたこと: お店の 2 人とも同じ件数が読める・関係ない人は 0 件・ログインなしは 401・呼べるのは `authenticated`（と管理用の役）だけ
 2. **済み（2026-12-22）** `npx supabase functions deploy lara-chat --use-api --remote=bzwwprtctvwinkesdfks --yes`（1 の関数を使うので、必ず 1 のあと）→ v7（`ACTIVE`・`verify_jwt = true`・ログインなしは 401）
 3. **済み（2026-12-22）** 定期処理（AI ワーカー 一次・精読）のプロンプトを、`routines/ai-worker.md` の新しい版に入れ替える（変わるのは、相談のところと、ひとりごとで使わない言葉。入れたあと、ファイルと 1 文字ずつ照合して同じだった）
-4. アプリを公開する（1 より先に公開しても壊れない。ほかの人の分が見つからないだけ）
+4. **済み（2026-12-22、PR #19）** アプリを公開する（1 より先に公開しても壊れない。ほかの人の分が見つからないだけ）
 
 手元で確かめたこと: `supabase/tests/lara_access.sql`（同じお店の 2 人は全部見える・直せる・忘れさせられる／ほかのお店・お客さん・ログインなしからは何も見えない）、単体テスト（`src/features/ask/lara*.test.ts`・`src/features/memory/*.test.ts`・`src/features/home/voice.test.ts`）、画面のテスト（`LaRa grows`・`home voice`）、受け口をにせものの Supabase と Claude につないで通しで動かす。**本物の Claude とは、まだ 1 回もつないでいない**（API キーがまだ無い）
