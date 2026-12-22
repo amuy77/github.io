@@ -426,7 +426,7 @@ LaRa Club に「LaRa のメニュー」を出す。**会員でなくても（ロ
 
 手元で確かめたこと: `supabase/tests/lara_access.sql`（同じお店の 2 人は全部見える・直せる・忘れさせられる／ほかのお店・お客さん・ログインなしからは何も見えない）、単体テスト（`src/features/ask/lara*.test.ts`・`src/features/memory/*.test.ts`・`src/features/home/voice.test.ts`）、画面のテスト（`LaRa grows`・`home voice`）、受け口をにせものの Supabase と Claude につないで通しで動かす。**本物の Claude とは、まだ 1 回もつないでいない**（API キーがまだ無い）
 
-## 追加（2026-12-22）: 送ったらすぐ、LaRa の裏方が起きる — **本番にはまだ入れていない**
+## 追加（2026-12-22）: 送ったらすぐ、LaRa の裏方が起きる — **本番に入れた。動き出すのは、合言葉（手順 2）を入れてから**
 
 今までは、写真を送っても、次の毎時の回まで待っていた（調べたら、待ち時間の真ん中の値は 74 分。読むのにかかるのは 2 分くらい）。定期処理は 1 時間より短くできない（Claude の決まり）ので、間隔を縮めるかわりに、仕事が来たら起こす。
 
@@ -437,12 +437,13 @@ LaRa Club に「LaRa のメニュー」を出す。**会員でなくても（ロ
 - 動かしているのは Claude のプランの使用量（API の料金ではない）。試験中の機能なので、決まりが変わることがある。止まっても、定期の回が拾う
 - 合言葉: `wake-worker` は `verify_jwt = false`。入口で `x-lara-cron`（`lara-push` と同じ `LARA_PUSH_CRON_SECRET`）を確かめる。アプリからは呼べない
 
-本番に入れる手順（**1 と 3 と 4 は、店主の OK をもらってから**）:
+本番に入れる手順（1・3・4 は店主の OK で済み）:
 
-1. マイグレーション `20261224000000_wake_workers.sql` を当てる（表と関数だけ。まだ何も動かない）
-2. 店主が、Claude の定期処理の画面（https://claude.ai/code/routines）で `LaRa AI ワーカー` と `LaRa AI ワーカー（Opus 精読）3` に API トリガーを足し、出てきた合言葉（1 回しか出ない）を Supabase の Edge Functions › Secrets に入れる: `LARA_WORKER_FIRST_TOKEN`（一次）・`LARA_WORKER_DEEP_TOKEN`（精読）。チャットや GitHub には貼らない
-3. 宛先（秘密ではない）を同じ場所に入れる: `LARA_WORKER_FIRST_URL`・`LARA_WORKER_DEEP_URL`（`https://api.anthropic.com/v1/claude_code/routines/<trig_…>/fire`）。続けて `npx supabase functions deploy wake-worker --use-api --remote=bzwwprtctvwinkesdfks --yes`
-4. マイグレーション `20261224000100_wake_workers_cron.sql` を当てる（ここから動き出す）。写真を 1 枚送って、`ai_worker_wakes.status` が `OK` になり、数分でトレイに届くのを確かめる
+1. **済み（2026-12-22）** マイグレーション `20261224000000_wake_workers.sql` を当てる（表と関数だけ。まだ何も動かない）
+2. 店主が、Claude の定期処理の画面（https://claude.ai/code/routines）で `LaRa AI ワーカー` と `LaRa AI ワーカー（Opus 精読）3` に API トリガーを足し（エージェントが作った定期処理は、一覧の下の「非表示のスケジュール済みタスク ・ 表示」の中にある）、出てきた合言葉（1 回しか出ない）を Supabase の Edge Functions › Secrets に入れる: `LARA_WORKER_FIRST_TOKEN`（一次）・`LARA_WORKER_DEEP_TOKEN`（精読）。チャットや GitHub には貼らない
+3. **済み（2026-12-22）** 宛先（秘密ではない）を同じ場所に入れる: `LARA_WORKER_FIRST_URL`・`LARA_WORKER_DEEP_URL`（`https://api.anthropic.com/v1/claude_code/routines/<trig_…>/fire`）。続けて `npx supabase functions deploy wake-worker --use-api --remote=bzwwprtctvwinkesdfks --yes`
+4. **済み（2026-12-22）** マイグレーション `20261224000100_wake_workers_cron.sql` を当てる。確かめたこと: 1 分ごとに動いている・データベースから呼ぶと `NO_TOKEN` が記録される・合言葉なし／ちがいは 401・GET は 405・`wake_ai_workers()` は API の役からは呼べない
+   - **まだ**: 2 のあとで、写真を 1 枚送って、`ai_worker_wakes.status` が `OK` になり、数分でトレイに届くのを確かめる
 5. アプリを公開する（1〜4 より先に公開しても、後でも、壊れない）
 6. しばらく動いているのを見てから、定期の回を 1 日数回に減らす（一次の「毎日のひとりごと」があるので、一次は 1 日 1 回は残す）。減らすときは `src/features/ai/api.ts` の時刻の案内もいっしょに直す
 
