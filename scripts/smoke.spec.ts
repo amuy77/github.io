@@ -51,6 +51,7 @@ function session() {
 }
 
 const G = { coffee: 'aaaaaaaa-0000-4000-8000-000000000001', american: 'aaaaaaaa-0000-4000-8000-000000000002', croissant: 'aaaaaaaa-0000-4000-8000-000000000003', bev: 'aaaaaaaa-0000-4000-8000-000000000004' }
+const SHOP_ID = 's1000000-0000-4000-8000-000000000001'
 const base = { user_id: USER_ID, created_at: ts(3), updated_at: ts(3) }
 /** 日本時間の今日（スタンプは日本時間で数える） */
 const jstToday = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10)
@@ -130,6 +131,13 @@ const fixtures: Record<string, object[]> = {
   ai_preferences: [
     { ...base, id: 'h1000000-0000-4000-8000-000000000001', rule: '手書きのレシピノートの写真は、写っているレシピを 1 つずつすべてレシピの下書きにする', example: 'レシピが書いてあるので、1つずつ文字起こししてレシピとして保存して', source_job_id: null, active: true },
   ],
+  // LaRa が話しておぼえたこと（新しい順）。やりかけは今日おぼえたばかりなので、LaRa のほうからはまだ聞かない
+  lara_memories: [
+    { ...base, id: 'i1000000-0000-4000-8000-000000000001', shop_id: SHOP_ID, kind: 'plan', text: '1 月に日向夏のタルトを試作する', created_at: ts(0), updated_at: ts(0) },
+    { ...base, id: 'i1000000-0000-4000-8000-000000000002', shop_id: SHOP_ID, kind: 'person', text: '深煎りの苦いコーヒーが好き', created_at: ts(2), updated_at: ts(2) },
+    { ...base, id: 'i1000000-0000-4000-8000-000000000003', user_id: 'u2000000-0000-4000-8000-000000000002', shop_id: SHOP_ID, kind: 'shop', text: '開店は 2027 年 3 月。子連れでも来やすいお店にする', created_at: ts(9), updated_at: ts(9) },
+  ],
+  lara_chat_usage: [{ cost_usd: 1.5 }, { cost_usd: '0.62' }],
   ai_insights: [
     { id: 'g1000000-0000-4000-8000-000000000001', user_id: USER_ID, week_start: iso(daysAgo(7)), model: 'claude-code', created_at: ts(0), insights: [
       { kind: 'praise', emoji: '👏', title: '6日記録できた', body: '先週は 6 日ぶんのメニューを記録してたよ。ちゃんと続いてるね。' },
@@ -236,7 +244,9 @@ async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean
     if (p.startsWith('/auth/v1/user')) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(s.user) })
     if (p.endsWith('/functions/v1/lara-chat')) {
       if (opts.noKey) return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'NO_API_KEY', message: 'Claude API キーが未設定です' } }) })
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ text: 'さっぱりなら [[R2]] がおすすめ。ネタ帳の [[C1]] の見せ方も合いそう！', refs: { R2: { type: 'recipe', id: 'd1000000-0000-4000-8000-000000000005', title: 'BLT サンド（試作2）' }, C1: { type: 'clip', id: 'c1000000-0000-4000-8000-000000000001', title: 'クロックムッシュ ¥980' } } }) })
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ text: 'さっぱりなら [[R2]] がおすすめ。ネタ帳の [[C1]] の見せ方も合いそう！', refs: { R2: { type: 'recipe', id: 'd1000000-0000-4000-8000-000000000005', title: 'BLT サンド（試作2）' }, C1: { type: 'clip', id: 'c1000000-0000-4000-8000-000000000001', title: 'クロックムッシュ ¥980' } },
+        // 仕入れの話をしたら、返事のついでにおぼえる
+        memory: JSON.stringify(req.postDataJSON()).includes('山田農園') ? [{ op: 'add', id: 'i1000000-0000-4000-8000-0000000000aa', kind: 'shop', text: '日向夏は山田農園から仕入れる' }] : [] }) })
     }
     // リンクのプレビュー: Google マップの短縮リンクは、たどった先と og:title を返す
     if (p.endsWith('/functions/v1/link-preview')) {
@@ -1940,6 +1950,86 @@ test('ask LaRa: local search, chat answer links, and no-key fallback', async ({ 
   await expect(p2.getByRole('button', { name: 'トレイに入れて答えてもらう' })).toBeVisible()
 })
 
+test('LaRa grows: a chat reply says what she remembered, and one tap takes it back', async ({ page }, info) => {
+  await stubSupabase(page)
+  const deleted: string[] = []
+  page.on('request', (r) => { if (r.method() === 'DELETE' && r.url().includes('/rest/v1/lara_memories')) deleted.push(new URL(r.url()).searchParams.get('id') ?? '') })
+  await page.goto('#/ask')
+  const box = page.getByRole('textbox', { name: 'LaRa に聞く' })
+  await box.fill('日向夏は山田農園から仕入れることにしたよ。合いそうなのある？')
+  await page.getByRole('button', { name: '送る' }).click()
+  const notes = page.getByRole('list', { name: 'おぼえたこと' })
+  await expect(notes).toContainText('おぼえたよ「日向夏は山田農園から仕入れる」')
+  expect((await notes.getByRole('button', { name: '元に戻す' }).boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await page.screenshot({ path: `screenshots/${info.project.name}-ask-memory.png` })
+  await notes.getByRole('button', { name: '元に戻す' }).click()
+  await expect(notes).toHaveText('元に戻したよ')
+  expect(deleted).toEqual(['eq.i1000000-0000-4000-8000-0000000000aa'])
+  // 画面を開き直しても、元に戻したまま（もう一度は戻せない）
+  await page.reload()
+  await expect(page.getByRole('list', { name: 'おぼえたこと' })).toHaveText('元に戻したよ')
+  // おぼえることが無い返事には、何も出ない
+  await page.getByRole('button', { name: '新しい相談' }).click()
+  await box.fill('さっぱりしたい')
+  await page.getByRole('button', { name: '送る' }).click()
+  await expect(page.getByRole('link', { name: /BLT サンド（試作2）/ })).toBeVisible()
+  await expect(page.getByRole('list', { name: 'おぼえたこと' })).toHaveCount(0)
+})
+
+test('LaRa grows: settings shows what she remembers by kind, and it can be added, fixed and forgotten', async ({ page }, info) => {
+  await stubSupabase(page)
+  const writes: { method: string; body: unknown }[] = []
+  page.on('request', (r) => { if (r.method() !== 'GET' && r.method() !== 'OPTIONS' && r.url().includes('/rest/v1/lara_memories')) writes.push({ method: r.method(), body: r.method() === 'DELETE' ? null : r.postDataJSON() }) })
+  const says = [['ひゅうがなつ、いいにおい', '…まだかな'], ['24 席、ぜんぶすわってみた'], ['深煎り、LaRa にはにがい'], ['タルト、ゆめに出てきた'], ['侑磨と彩加、きょうもなかよし'], ['3月、もうすこしだね'], ['これは長すぎることばなので、ぜったいに言わせてはいけません']]
+  await page.route(`https://${REF}.supabase.co/rest/v1/lara_lines**`, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(says.map((say, i) => ({ id: `w100000${i}-0000-4000-8000-000000000001`, shop_id: SHOP_ID, say, scene: 'any', source: 'daily', until_date: null, created_at: ts(i) }))) }))
+  await page.goto('#/settings')
+  // 今月使った分（2.12 ドル × 150 円）
+  await expect(page.getByText('約 318 円')).toBeVisible()
+  await expect(page.getByRole('link', { name: /LaRa が覚えたこと/ })).toContainText('4 件')
+  await page.getByRole('link', { name: /LaRa が覚えたこと/ }).click()
+  // ふたりで同じ LaRa。だれから聞いたかも分かる
+  await expect(page.getByRole('region', { name: 'お店のこと' })).toContainText('彩加から')
+  await expect(page.getByRole('region', { name: 'やりかけ' })).toContainText('1 月に日向夏のタルトを試作する')
+  await expect(page.getByRole('region', { name: 'ふたりのこと' })).toContainText('深煎りの苦いコーヒーが好き')
+  // 新しいことば: 5 個まで見せて、残りは「全部見る」。忘れさせると、すぐ消える
+  const words = page.getByRole('list', { name: '新しいことば' })
+  await expect(words.getByRole('listitem')).toHaveCount(5)
+  await page.getByRole('button', { name: '全部見る' }).click()
+  await expect(words.getByRole('listitem')).toHaveCount(6)
+  await expect(words).not.toContainText('長すぎる')
+  // 写真を読むときのルールは、下に分けて今まで通り
+  await expect(page.getByRole('heading', { name: '写真を読むときのルール' })).toBeVisible()
+  await page.screenshot({ path: `screenshots/${info.project.name}-memories.png`, fullPage: true })
+  await page.getByRole('radio', { name: 'ふたりのこと' }).click()
+  await page.getByRole('textbox', { name: 'おぼえてほしいこと' }).fill('甘さはひかえめが好き')
+  await page.getByRole('button', { name: '追加' }).first().click()
+  await expect(page.getByText('おぼえたよ', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '「深煎りの苦いコーヒーが好き」を書き直す' }).click()
+  await page.getByRole('textbox', { name: 'おぼえたことを書き直す' }).fill('中煎りが好き')
+  await page.getByRole('button', { name: '保存する' }).click()
+  await expect.poll(() => writes).toEqual([
+    { method: 'POST', body: { shop_id: SHOP_ID, kind: 'person', text: '甘さはひかえめが好き' } },
+    { method: 'PATCH', body: { text: '中煎りが好き' } },
+  ])
+  // 忘れさせる: すぐ消えて、元に戻せる
+  await page.getByRole('button', { name: /「1 月に日向夏のタルトを試作する」を忘れさせる/ }).click()
+  await expect(page.getByRole('region', { name: 'やりかけ' })).toHaveCount(0)
+  await page.getByRole('button', { name: '元に戻す' }).click()
+  await expect(page.getByRole('region', { name: 'やりかけ' })).toContainText('1 月に日向夏のタルトを試作する')
+  expect(writes).toHaveLength(2)
+})
+
+test('LaRa grows: before the database has the table, nothing about remembering is shown', async ({ page }) => {
+  await stubSupabase(page)
+  await page.route(`https://${REF}.supabase.co/rest/v1/lara_*`, (route) => route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ code: 'PGRST205', message: 'not found' }) }))
+  await page.goto('#/settings')
+  await expect(page.getByRole('link', { name: /LaRa が覚えたこと/ })).toContainText('1 件')
+  await expect(page.getByText('LaRa と話した分')).toHaveCount(0)
+  await page.getByRole('link', { name: /LaRa が覚えたこと/ }).click()
+  await expect(page.getByRole('heading', { name: '写真を読むときのルール' })).toBeVisible()
+  await expect(page.getByText('話しておぼえたこと')).toHaveCount(0)
+})
+
 test('AI fix: review sheet sends a redo, settings lists learned rules', async ({ page }, info) => {
   await stubSupabase(page)
   const sent: unknown[] = []
@@ -2234,6 +2324,68 @@ test('home talk: LaRa turns around and answers in her bubble, and a consult is h
   await page.getByRole('button', { name: '確認待ちある？' }).click()
   await bubble.getByRole('button', { name: 'トレイを開く →' }).click()
   await expect(page).toHaveURL(/#\/inbox$/)
+})
+
+test('home talk: 覚えて is remembered on the spot, and LaRa asks about an old plan herself', async ({ page }, info) => {
+  await stubSupabase(page, { noKey: true })
+  const plan = { ...base, id: 'i1000000-0000-4000-8000-0000000000bb', shop_id: SHOP_ID, kind: 'plan', text: 'カヌレの型を見に行く', created_at: ts(3), updated_at: ts(3) }
+  const writes: { method: string; body: unknown }[] = []
+  await page.route(`https://${REF}.supabase.co/rest/v1/lara_memories**`, (route) => {
+    const m = route.request().method()
+    if (m === 'GET') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([plan]) })
+    if (m !== 'OPTIONS') writes.push({ method: m, body: m === 'DELETE' ? null : route.request().postDataJSON() })
+    return route.fallback()
+  })
+  await page.goto('#/')
+  await page.waitForFunction(() => (window as unknown as LaraW).__lara?.debugState().figure, null, { timeout: 20_000 })
+  await page.getByRole('button', { name: 'LaRa に聞く' }).click()
+  const bubble = page.getByRole('status', { name: 'LaRa の返事' })
+  // 3 日前に言っていたことを、LaRa のほうから聞く
+  await expect(bubble).toContainText('「カヌレの型を見に行く」')
+  await page.screenshot({ path: `screenshots/${info.project.name}-home-plan.png` })
+  await bubble.getByRole('button', { name: '終わったよ' }).click()
+  await expect(bubble).toContainText('わすれたよ「カヌレの型を見に行く」')
+  const box = page.getByRole('textbox', { name: 'LaRa に聞く' })
+  await box.fill('席は 24 席って覚えて')
+  await box.press('Enter')
+  await expect(bubble).toContainText('おぼえたよ「席は 24 席」')
+  await page.screenshot({ path: `screenshots/${info.project.name}-home-remember.png` })
+  await box.fill('なに覚えてる？')
+  await box.press('Enter')
+  await expect(bubble).toContainText('1 個')
+  expect(writes).toEqual([{ method: 'DELETE', body: null }, { method: 'POST', body: { shop_id: SHOP_ID, kind: 'shop', text: '席は 24 席' } }])
+  // 同じ日に、同じことをもう一度は聞かない
+  await page.getByRole('button', { name: '話すのをやめる' }).click()
+  await page.getByRole('button', { name: 'LaRa に聞く' }).click()
+  await expect(bubble).toBeVisible()
+  await page.waitForTimeout(500)
+  await expect(bubble).not.toContainText('カヌレ')
+})
+
+test('home voice: LaRa says the new words she learned, and calls the family by name', async ({ page }, info) => {
+  await stubSupabase(page)
+  const word = (say: string[], scene: string) => ({ id: say[0], shop_id: SHOP_ID, say, scene, source: 'daily', until_date: null, created_at: ts(9) })
+  // 増えるほどよく言うので、たくさん入れておく。22 文字より長いものは言わない
+  const lines = Array.from({ length: 20 }, (_, i) => word([`タルトのゆめ ${i}`, '…店主さんもいた'], 'tap'))
+  await page.route(`https://${REF}.supabase.co/rest/v1/lara_lines**`, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(lines) }))
+  const loaded = page.waitForResponse((r) => r.url().includes('/rest/v1/lara_lines'))
+  await page.goto('#/')
+  type W = { __lara?: { debugState(): { figure: boolean }; debugSetHour(h: number): void; residentScreenPos(): { x: number; y: number } | null } }
+  await page.waitForFunction(() => (window as unknown as W).__lara?.debugState().figure, null, { timeout: 20_000 })
+  await loaded
+  await page.evaluate(() => (window as unknown as W).__lara!.debugSetHour(14))
+  const bubble = page.getByRole('status', { name: 'LaRa のひとこと' }).last()
+  // くじ引きを、さわられたときの新しいことばに当たる目に固定して、LaRa をさわる
+  await expect(async () => {
+    const at = await page.evaluate(() => (window as unknown as W).__lara!.residentScreenPos())
+    await page.evaluate(() => { const w = window as unknown as { __rnd?: () => number }; w.__rnd ??= Math.random; Math.random = () => 0.7 })
+    await page.mouse.click(at!.x, at!.y + 24)
+    await page.evaluate(() => { Math.random = (window as unknown as { __rnd: () => number }).__rnd })
+    await expect(bubble).toHaveText(/タルトのゆめ \d+/, { timeout: 1500 })
+  }).toPass({ timeout: 45_000, intervals: [5200] })
+  await page.screenshot({ path: `screenshots/${info.project.name}-home-newword.png` })
+  // 「店主さん」ではなく、設定の名前で呼ぶ
+  await expect(bubble).toHaveText('…侑磨もいた', { timeout: 15_000 })
 })
 
 test('home talk: the easygoing voice still says the facts (counts, names, buttons)', async ({ page }) => {
@@ -4265,9 +4417,9 @@ test('public menu: the shop sees the whole customer menu, reorders it, and check
   await expect(page).toHaveURL(/\/github\.io\/club\/#\/menu$/)
   const bar = page.getByTestId('club-staff-bar')
   await expect(bar).toContainText('お客さんに見えているメニューだよ')
-  await expect(page.getByTestId('menu-item-name')).toHaveText(['BLT サンド', 'LaRa ブレンド'])
-  await expect(page.getByTestId('menu-item-price')).toHaveText(['¥980', '¥500'])
-  await expect(page.getByTestId('menu-item-allergy')).toHaveText(['小麦・卵 を使っているよ', '特定原材料（8 品目）は使っていないよ'])
+  await expect(page.getByTestId('menu-item-name')).toHaveText(['LaRa ブレンド', 'BLT サンド'])
+  await expect(page.getByTestId('menu-item-price')).toHaveText(['¥500', '¥980'])
+  await expect(page.getByTestId('menu-item-allergy')).toHaveText(['特定原材料（8 品目）は使っていないよ', '小麦・卵 を使っているよ'])
   await page.screenshot({ path: `screenshots/${info.project.name}-club-preview-menu.png`, fullPage: true })
   // お店にもどる: 来たところ（お客さんのメニュー）へ
   await bar.getByRole('button', { name: 'お店にもどる' }).click()

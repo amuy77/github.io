@@ -11,7 +11,7 @@ import { cx } from '@/lib/cx'
 import { Toggle } from '@/components/ui/Toggle'
 import { Confirm } from '@/components/ui/Sheet'
 
-/** 「LaRa が覚えたこと」— 直してほしいと伝えたことから覚えたルール。写真を読むときに毎回守る */
+/** 「LaRa が覚えたこと」の下半分、写真を読むときのルール — 直してほしいと伝えたことから覚えたルール。写真を読むときに毎回守る */
 export function LearnedRules() {
   const prefs = usePreferences()
   const { add } = usePreferenceActions()
@@ -21,6 +21,7 @@ export function LearnedRules() {
 
   return (
     <Card className="flex flex-col gap-3">
+      <h2 className="text-[16px] font-bold">写真を読むときのルール</h2>
       <p className="text-[13px] leading-relaxed text-muted">直してほしいと伝えたことを、LaRa は次から守るよ。違うと思ったら、スイッチで止めたり書き直したりしてね。</p>
       {list.length === 0 ? (
         <p className="rounded-[10px] bg-oat-50 px-3 py-3 text-center text-sm text-muted">まだ何も覚えてないよ</p>
@@ -28,7 +29,7 @@ export function LearnedRules() {
         <ul className="flex flex-col gap-2">{list.map((p) => <Rule key={p.id} pref={p} />)}</ul>
       )}
       <div className="flex gap-2">
-        <Input placeholder="自分でルールを足す（例: 価格は税込で書く）" value={draft} onChange={(e) => setDraft(e.target.value)} aria-label="ルールを追加" />
+        <div className="min-w-0 flex-1"><Input placeholder="例: 価格は税込で書く" value={draft} onChange={(e) => setDraft(e.target.value)} aria-label="ルールを追加" /></div>
         <Button variant="secondary" loading={add.isPending} onClick={async () => { const t = draft.trim(); if (!t) return; try { await add.mutateAsync(t); setDraft(''); toast('覚えたよ', 'success') } catch { /* 失敗は global のトーストが知らせる。入力は残す */ } }}>追加</Button>
       </div>
     </Card>

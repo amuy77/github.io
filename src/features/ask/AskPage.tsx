@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router'
 import { PageHeader, SectionTitle } from '@/components/ui/Page'
 import { Button } from '@/components/ui/Button'
@@ -16,11 +17,12 @@ import { useClips } from '@/features/clips/hooks'
 import { clipTitle } from '@/features/clips/ClipCard'
 import { useEnqueueJob } from '@/features/ai/hooks'
 import { nextWorkerTime } from '@/features/ai/api'
-import { FunctionError } from '@/features/clips/api'
-import { askLara, searchLocal, type ChatRef, type ChatTurn } from './api'
+import { refreshAfterTalk, type MemoryNote } from '@/features/memory/api'
+import { MemoryNotes } from '@/features/memory/MemoryNotes'
+import { askLara, isTalkOff, searchLocal, type ChatRef, type ChatTurn } from './api'
 import { cx } from '@/lib/cx'
 
-type Msg = ChatTurn & { refs?: Record<string, ChatRef> }
+type Msg = ChatTurn & { refs?: Record<string, ChatRef>; memory?: MemoryNote[] }
 const STORE = 'lara-ask-chat-v1'
 const load = (): Msg[] => { try { return JSON.parse(sessionStorage.getItem(STORE) ?? '[]') as Msg[] } catch { return [] } }
 const save = (m: Msg[]) => { try { sessionStorage.setItem(STORE, JSON.stringify(m.slice(-30))) } catch { /* private mode など */ } }
@@ -40,6 +42,7 @@ export function AskPage() {
   const recipes = useRecipes()
   const clips = useClips()
   const enqueue = useEnqueueJob()
+  const qc = useQueryClient()
   const [input, setInput] = useState(params.get('q') ?? '')
   const [msgs, setMsgs] = useState<Msg[]>(load)
   const [busy, setBusy] = useState(false)
@@ -60,9 +63,10 @@ export function AskPage() {
     setMsgs(next); setInput(''); setBusy(true); setNoKey(null)
     try {
       const reply = await askLara(next.map(({ role, content }) => ({ role, content })), { recipeId, compareWithId: vsId })
-      setMsgs([...next, { role: 'assistant', content: reply.text, refs: reply.refs }])
+      setMsgs([...next, { role: 'assistant', content: reply.text, refs: reply.refs, memory: reply.memory }])
+      refreshAfterTalk(qc, reply.memory)
     } catch (e) {
-      if (e instanceof FunctionError && e.code === 'NO_API_KEY') { setNoKey(q); setMsgs(msgs) }
+      if (isTalkOff(e)) { setNoKey(q); setMsgs(msgs) }
       else { toast(friendlyError(e, 'LaRa に届きませんでした'), 'error'); setMsgs(msgs); setInput(q) }
     } finally { setBusy(false) }
   }
@@ -105,7 +109,9 @@ export function AskPage() {
         ) : (
           <div key={i} className="mr-4 flex items-start gap-2">
             <Mascot size={36} />
-            <div className="min-w-0 flex-1 rounded-card rounded-tl-[4px] border border-line bg-paper px-4 py-3 text-[15px] leading-relaxed shadow-card"><Answer text={m.content} refs={m.refs ?? {}} /></div>
+            <div className="min-w-0 flex-1 rounded-card rounded-tl-[4px] border border-line bg-paper px-4 py-3 text-[15px] leading-relaxed shadow-card"><Answer text={m.content} refs={m.refs ?? {}} />
+              <MemoryNotes notes={m.memory ?? []} onUndone={(id) => setMsgs((all) => all.map((x) => (x === m ? { ...x, memory: x.memory?.map((n) => (n.id === id ? { ...n, undone: true } : n)) } : x)))} />
+            </div>
           </div>
         ))}
         {busy && <div className="flex items-center gap-2"><Mascot size={36} mood="thinking" /><span className="animate-pulse text-sm font-bold text-muted">考え中…</span></div>}
@@ -135,7 +141,7 @@ export function AskPage() {
         className="fixed inset-x-0 bottom-[calc(var(--tabbar-h)+var(--safe-bottom))] z-20 flex items-end gap-2 border-t border-line bg-oat-50/95 px-4 py-2 backdrop-blur md:bottom-0 md:pl-[104px]">
         <label className="flex min-h-11 flex-1 items-center gap-2 rounded-card border border-line bg-paper px-3">
           <Mascot size={26} className="shrink-0" />
-          <textarea value={input} onChange={(e) => setInput(e.target.value)} rows={1} placeholder="LaRa に聞く（料理名・気分・味の相談）"
+          <textarea value={input} onChange={(e) => setInput(e.target.value)} rows={1} placeholder="料理名・気分・味の相談"
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send() } }}
             className="max-h-32 min-h-6 w-full resize-none bg-transparent py-2.5 text-[16px] outline-none placeholder:text-muted/70" aria-label="LaRa に聞く" />
         </label>

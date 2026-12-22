@@ -65,6 +65,12 @@ export type AiJobRow = {
   attempts: number; started_at: string | null; finished_at: string | null; created_at: string
 }
 export type AiPreferenceRow = Timestamps & { id: string; user_id: string; rule: string; example: string; source_job_id: string | null; active: boolean }
+/** LaRa が会話でおぼえたこと。同じお店の人は全部見える（LaRa は 1 匹の家族） */
+export type LaraMemoryRow = Timestamps & { id: string; shop_id: string; user_id: string; kind: 'shop' | 'plan' | 'person' | 'moment'; text: string }
+/** LaRa の新しいことば（お店でつぶやくひとりごと）。say は吹き出しの並び */
+export type LaraLineRow = { id: string; shop_id: string; say: string[]; scene: 'any' | 'morning' | 'day' | 'evening' | 'late' | 'tap' | 'sleep'; source: 'talk' | 'daily'; until_date: string | null; created_at: string }
+/** LaRa と話すのに使った分（数だけ）。cost_usd は PostgREST の設定しだいで文字列で来ることがある */
+export type LaraChatUsageRow = { id: string; shop_id: string; user_id: string; model: string; rounds: number; input_tokens: number; cache_write_tokens: number; cache_read_tokens: number; output_tokens: number; cost_usd: number | string; created_at: string }
 export type AiInsightRow = { id: string; user_id: string; week_start: string; insights: Insight[]; model: string; created_at: string }
 
 /** お店（段階 1）。データは人ごとのまま、同じお店の人を表すだけ */
@@ -172,6 +178,9 @@ export type Database = {
       ai_jobs: Table<AiJobRow, 'kind'>
       ai_insights: Table<AiInsightRow, 'week_start' | 'insights' | 'model'>
       ai_preferences: Table<AiPreferenceRow, 'rule'>
+      lara_memories: Table<LaraMemoryRow, 'shop_id' | 'kind' | 'text'>
+      lara_lines: Table<LaraLineRow, 'shop_id' | 'say'>
+      lara_chat_usage: Table<LaraChatUsageRow, 'shop_id' | 'model'>
       shops: Table<ShopRow, 'name'>
       ingredient_prices: Table<IngredientPriceRow, 'name' | 'buy_amount' | 'buy_unit' | 'buy_price'>
       shop_members: Table<ShopMemberRow, 'shop_id'>

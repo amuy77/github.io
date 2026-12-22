@@ -18,6 +18,7 @@ import { FRIENDS, VISIT_FREQS } from '@/characters'
 import { useGenres } from '@/features/genres/hooks'
 import { useIngredientPrices } from '@/features/recipes/priceHooks'
 import { usePreferences } from '@/features/ai/hooks'
+import { useMemories, useMonthlyCost } from '@/features/memory/api'
 import { resetOnboarding } from '@/features/home/onboardingState'
 import { outfitFor, outfitInfo } from '@/features/home/shop3d/outfit'
 import { updateSettings, useSettings } from './useSettings'
@@ -39,6 +40,8 @@ export function SettingsPage() {
   const genres = useGenres().data
   const prices = useIngredientPrices().data
   const rules = usePreferences().data
+  const memories = useMemories().data
+  const cost = useMonthlyCost().data
   const [leaving, setLeaving] = useState(false)
   const today = outfitInfo(outfitFor(outfit))
   const friendValue = FRIENDS.map((f) => `${f.name}: ${VISIT_FREQS.find((v) => v.value === (friends[f.id] ?? 'sometimes'))?.label ?? ''}`).join('、')
@@ -79,7 +82,8 @@ export function SettingsPage() {
           {pushConfigured && <SettingsRow icon="🔔" title="お知らせ" value={push.device.isLoading ? undefined : push.on ? 'オン' : 'オフ'} to={paths.settingsNotify} />}
           <SettingsRow icon="👗" title="LaRa の服" value={outfit === 'auto' ? `おまかせ（今日: ${today.label}）` : today.label} to={paths.settingsOutfit} />
           <SettingsRow icon="🐾" title="LaRa の友達" value={friendValue} to={paths.settingsFriends} />
-          <SettingsRow icon="💡" title="LaRa が覚えたこと" value={rules ? `${rules.length} 件` : undefined} to={paths.settingsRules} />
+          <SettingsRow icon="💡" title="LaRa が覚えたこと" value={rules && memories ? `${rules.length + memories.rows.length} 件` : undefined} to={paths.settingsRules} />
+          {!!cost && <SettingsRow icon="💬" title="LaRa と話した分" sub="今月の Claude の利用料。1 ドル 150 円で計算" value={`約 ${cost.toLocaleString()} 円`} />}
         </SettingsGroup>
 
         <SettingsGroup title="ネタ帳・レシピ" footer="ジャンルは、ネタ帳とレシピで同じものを使います。仕入れ値を入れると、レシピの原価と利益が出ます">

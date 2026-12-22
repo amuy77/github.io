@@ -5,6 +5,7 @@ import { openExternal } from '@/features/planner/api'
 import { Mascot } from '@/components/mascot/Mascot'
 import { Link } from 'react-router'
 import { paths } from '@/app/routes'
+import { MemoryNotes } from '@/features/memory/MemoryNotes'
 
 const isExternal = (to: string) => /^https?:\/\//.test(to)
 
@@ -16,6 +17,13 @@ export function TalkBubbleBody({ talk, onLink }: { talk: LaraTalk; onLink: (to: 
     <>
       {l.q && <p className="mb-1 truncate text-[11px] font-bold text-muted">「{l.q}」</p>}
       <p className="whitespace-pre-wrap">{l.text}</p>
+      <MemoryNotes notes={l.memory ?? []} onUndone={talk.undone} />
+      {l.plan && (
+        <div className="mt-2 flex flex-wrap gap-2">
+          <button type="button" disabled={talk.busy} onClick={() => void talk.answerPlan(true)} className="min-h-11 rounded-chip border border-green-600/40 bg-paper px-4 text-[14px] font-bold text-green-700">終わったよ</button>
+          <button type="button" disabled={talk.busy} onClick={() => void talk.answerPlan(false)} className="min-h-11 rounded-chip border border-line bg-paper px-4 text-[14px] font-bold">まだだよ</button>
+        </div>
+      )}
       {(!!l.links?.length || l.consultOf || !!l.more) && (
         <div className="mt-2 flex flex-wrap gap-1.5">
           {l.links?.map((x) => <button key={x.to + x.label} type="button" onClick={() => (isExternal(x.to) ? openExternal(x.to) : onLink(x.to))} className="rounded-chip border border-green-600/40 bg-paper px-2.5 py-1 text-[12px] font-bold text-green-700">{x.label} →</button>)}

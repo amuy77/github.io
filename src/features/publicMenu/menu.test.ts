@@ -67,10 +67,11 @@ describe('menu order', () => {
     { id: 'c', name: 'レモネード', section: 'drink' as const, sort: 0 },
     { id: 'd', name: 'ハムサンド', section: 'sandwich' as const, sort: 1 },
   ]
-  it('groups in the fixed section order and skips empty sections', () => {
+  it('groups in the fixed section order (sweets first) and skips empty sections', () => {
     const g = groupMenu(items)
-    expect(g.map((s) => s.key)).toEqual(['sandwich', 'drink'])
-    expect(g[0].items.map((i) => i.id)).toEqual(['b', 'a', 'd'])
+    expect(g.map((s) => s.key)).toEqual(['drink', 'sandwich'])
+    expect(g[1].items.map((i) => i.id)).toEqual(['b', 'a', 'd'])
+    expect(groupMenu([...items, { id: 'e', name: 'チーズケーキ', section: 'sweets' as const, sort: 0 }]).map((s) => s.key)).toEqual(['sweets', 'drink', 'sandwich'])
   })
   it('adds new items at the end of their section', () => {
     expect(nextSort(items, 'sandwich')).toBe(2)

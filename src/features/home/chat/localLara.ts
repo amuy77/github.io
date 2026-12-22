@@ -8,9 +8,10 @@ import { chatLine } from './chatVoice'
 import { agendaReply, type Agenda } from '@/features/planner/agendaLine'
 import { PLANNER_URL } from '@/features/planner/api'
 import { parseAgendaDate } from '@/features/planner/parseDate'
+import { asksMemory, parseRemember, type Remember } from '@/features/memory/remember'
 
-/** LaRa の返事 1 つ。links はタップで開ける画面、consult は「預ける」ボタンを出す */
-export interface LaraReply { text: string; links?: { label: string; to: string }[]; consult?: boolean }
+/** LaRa の返事 1 つ。links はタップで開ける画面、consult は「預ける」ボタンを出す、remember はおぼえること（書きこむのは呼んだ側） */
+export interface LaraReply { text: string; links?: { label: string; to: string }[]; consult?: boolean; remember?: Exclude<Remember, string> }
 
 export interface LaraContext {
   hour: number
@@ -23,6 +24,8 @@ export interface LaraContext {
   notServed: RecipeRow[]
   /** 聞かれた日の Planner の予定と ToDo（plannerDateOf の日）。読めなければ agenda は null で、error にわけ */
   planner?: { date: string; agenda: Agenda | null; error?: 'login' | 'network' }
+  /** LaRa がおぼえていること（新しい順）。まだ使えない（SQL の前）なら undefined */
+  memories?: { text: string }[]
   /** 乱数（テストで固定できるように） */
   random?: () => number
 }
@@ -55,6 +58,19 @@ export function localReply(input: string, ctx: LaraContext): LaraReply {
   const r = ctx.random ?? Math.random
   const { counts, streak } = ctx
   const say = (slot: Parameters<typeof chatLine>[0], vars?: Record<string, string | number>) => chatLine(slot, vars, r)
+
+  // --- おぼえる・思い出す（Claude を呼ばずに、その場で）
+  if (ctx.memories) {
+    const rem = parseRemember(input)
+    if (rem === 'ask') return { text: say('rememberWhat') }
+    if (rem === 'secret') return { text: say('rememberSecret') }
+    if (rem === 'private') return { text: say('rememberPrivate') }
+    if (rem) return { text: say('remembered'), remember: rem }
+    if (asksMemory(input)) {
+      if (!ctx.memories.length) return { text: say('recallNone') }
+      return { text: `${say('recallHead', { n: ctx.memories.length })}\n・${ctx.memories.slice(0, 3).map((m) => m.text).join('\n・')}`, links: [{ label: '全部見る', to: paths.settingsRules }] }
+    }
+  }
 
   // --- あいさつ・お礼・ねぎらい
   // 朝ごはんや起きたばかりの話は、朝（6〜10 時）だけ

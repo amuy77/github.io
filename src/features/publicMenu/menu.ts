@@ -5,11 +5,11 @@ import type { Allergen, Ingredient, MenuSection, PublicMenuItem } from '@/lib/su
  * お店側の「メニューに出す」シートと、お客さんの「メニュー」画面の両方で使う
  */
 
-/** 分け方（この順に並べる）。サンドイッチ & ドリンクカフェなので、サンドイッチから */
+/** 分け方（この順に並べる）。LaRa Cafe & Sweets Lab なので、スイーツから。次に本格的なコーヒー（ドリンク）、ランチのサンドイッチ */
 export const MENU_SECTIONS: readonly { key: MenuSection; label: string; emoji: string }[] = [
-  { key: 'sandwich', label: 'サンドイッチ', emoji: '🥪' },
-  { key: 'drink', label: 'ドリンク', emoji: '☕' },
   { key: 'sweets', label: 'スイーツ', emoji: '🍰' },
+  { key: 'drink', label: 'ドリンク', emoji: '☕' },
+  { key: 'sandwich', label: 'サンドイッチ', emoji: '🥪' },
   { key: 'other', label: 'そのほか', emoji: '🍽️' },
 ]
 export const sectionLabel = (s: MenuSection) => MENU_SECTIONS.find((x) => x.key === s)?.label ?? 'そのほか'
