@@ -19,11 +19,11 @@ import { paths } from '@/app/routes'
 import { useRecipes } from '@/features/recipes/hooks'
 import { useGenres } from '@/features/genres/hooks'
 import { genreEmoji } from '@/features/genres/api'
-import { isStuck, nextWorkerTime, WORKER_SCHEDULE_LABEL, type AutoResult } from './api'
-import { useAiJobs, useJobActions } from './hooks'
+import { isStuck, nextWorkerTime, SLOW_AFTER_MS, WORKER_SCHEDULE_LABEL, type AutoResult } from './api'
+import { useAiJobs, useJobActions, useWhenRead } from './hooks'
 import { cx } from '@/lib/cx'
 
-const KIND_LABEL: Record<AiJobRow['kind'], string> = { recipe_from_image: '📷 写真 → レシピ', recipe_from_text: '📋 テキスト → レシピ', clip_from_image: '📌 写真 → ネタ書き起こし', auto_from_image: '✨ 写真 → AI におまかせ', redo: '✏️ AI に修正を依頼', consult: '💬 LaRa に相談', weekly_insights: '📊 週次レポート' }
+const KIND_LABEL: Record<AiJobRow['kind'], string> = { recipe_from_image: '📷 写真 → レシピ', recipe_from_text: '📋 テキスト → レシピ', clip_from_image: '📌 写真 → ネタ書き起こし', auto_from_image: '✨ 写真をおまかせ', redo: '✏️ 直してもらう', consult: '💬 LaRa に相談', weekly_insights: '📊 週次レポート' }
 
 type ReviewItem = { kind: 'clip'; clip: ClipRow; at: string } | { kind: 'recipe'; recipe: RecipeRow; at: string }
 const STATUS: Record<AiJobRow['status'], { label: string; cls: string }> = {
@@ -42,6 +42,7 @@ export function InboxPage() {
   const genres = useGenres()
   const jobs = useAiJobs()
   const { cancel, retry } = useJobActions()
+  const { wake, when } = useWhenRead()
   const [clipOpen, setClipOpen] = useState<ClipRow | null>(null)
   const [recipeOpen, setRecipeOpen] = useState<RecipeRow | null>(null)
 
@@ -52,6 +53,10 @@ export function InboxPage() {
   }, [clips.data, recipes.data])
   const active = useMemo(() => (jobs.data ?? []).filter((j) => j.status === 'pending' || j.status === 'processing' || j.status === 'failed'), [jobs.data])
   const recent = useMemo(() => (jobs.data ?? []).filter((j) => j.status === 'done' || j.status === 'cancelled').slice(0, 10), [jobs.data])
+  // 待っているのは一次か、精読（「直してもらう」と、一次から回ったもの）か
+  const waitingFor = active.some((j) => j.status === 'pending' && !(j.payload as { escalate?: string }).escalate) ? 'first' : 'deep'
+  const slow = active.some((j) => j.status === 'pending' && jobs.dataUpdatedAt - new Date(j.created_at).getTime() > SLOW_AFTER_MS)
+  const soon = wake.first && !slow
   const loading = recipes.isLoading || jobs.isLoading || clips.isLoading
 
   // 開いているシートの中身は常に最新のキャッシュから引く
@@ -71,12 +76,12 @@ export function InboxPage() {
 
   return (
     <>
-      <PageHeader title="トレイ" back={paths.home} sub={`LaRa が ${WORKER_SCHEDULE_LABEL}に見に来るよ（次は ${nextWorkerTime()} ごろ）`} />
+      <PageHeader title="トレイ" back={paths.home} sub={soon ? '送ってくれたら、LaRa がすぐ読みに行くよ' : `LaRa が ${WORKER_SCHEDULE_LABEL}に見に来るよ（次は ${nextWorkerTime()} ごろ）`} />
       <div className="flex flex-col gap-4">
         {reviews.length > 0 ? (
           <MascotSays mood="party">{reviews.length} 件読んでおいたよ！タップして中身を確認してね。</MascotSays>
         ) : active.length > 0 ? (
-          <MascotSays mood="thinking">{active.some((j) => j.status === 'processing') ? 'いま読み取り中…' : `${nextWorkerTime()} ごろに読みに来るね。届いたらここに並ぶよ。`}</MascotSays>
+          <MascotSays mood="thinking">{active.some((j) => j.status === 'processing') ? 'いま読み取り中…' : `${slow ? `${nextWorkerTime()} ごろ` : when(waitingFor)}読みに来るね。届いたらここに並ぶよ。`}</MascotSays>
         ) : (
           <MascotSays mood="idle">「＋」から写真を送ると、ネタ帳かレシピかに分けて、ここに届けるよ。</MascotSays>
         )}

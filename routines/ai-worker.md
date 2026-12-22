@@ -2,6 +2,7 @@
 
 > このファイルの `---` より下を、そのまま Routine `LaRa AI ワーカー` のプロンプトにしている。
 > スケジュール: `CRON_TZ=Asia/Tokyo 0 8-23 * * *`（毎日 8:00〜23:00 の毎時。実際は数分ずれることがある）。変えたら `src/features/ai/api.ts` の `WORKER_FIRST_HOUR` / `WORKER_LAST_HOUR` も直す
+> 定期の回のほかに、待っている仕事があるときは `wake-worker` が API トリガーで起こす（`docs/supabase-setup.md` の「送ったらすぐ、LaRa の裏方が起きる」）。**待っている仕事の選び方（下の SQL の `status` / `attempts` / `escalate`）を変えたら、DB の関数 `wake_ai_workers()` も同じに直す**
 > Supabase へのアクセスは、環境変数 `SUPABASE_ACCESS_TOKEN`（プロジェクト `lara` 限定のアクセストークン）と Management API の `curl` で行う。Supabase MCP は使わない。
 > プロンプトを変えたら、`update_trigger` で Routine 側も更新すること。
 > Routine は 2 つ。どちらも下の本文をそのまま使い、最後に 1 行だけ足している:

@@ -1,11 +1,34 @@
+import { useCallback, useEffect, useRef } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { qk } from '@/lib/supabase/queryKeys'
 import { isSupabaseConfigured } from '@/lib/supabase/client'
-import type { AiJobKind } from '@/lib/supabase/database.types'
-import { addPreference, cancelJob, deletePreference, enqueueJob, listJobs, listPreferences, retryJob, updatePreference } from './api'
+import type { AiJobKind, AiJobRow } from '@/lib/supabase/database.types'
+import { NOT_WAKING, addPreference, cancelJob, deletePreference, enqueueJob, getWakeState, listJobs, listPreferences, retryJob, updatePreference, whenRead, type WakeState } from './api'
 
+const isWaiting = (j: AiJobRow) => j.status === 'pending' || j.status === 'processing'
+
+/** 預けた仕事。待っているものがあるあいだは、こまめに見に行く。読み終わったら、届いたカードもその場で読み直す */
 export function useAiJobs() {
-  return useQuery({ queryKey: qk.aiJobs, queryFn: listJobs, enabled: isSupabaseConfigured, refetchInterval: 60_000 })
+  const qc = useQueryClient()
+  const jobs = useQuery({
+    queryKey: qk.aiJobs, queryFn: listJobs, enabled: isSupabaseConfigured,
+    refetchInterval: (q) => ((q.state.data as AiJobRow[] | undefined)?.some(isWaiting) ? 15_000 : 60_000),
+  })
+  const waiting = useRef<Set<string>>(new Set())
+  useEffect(() => {
+    if (!jobs.data) return
+    const arrived = jobs.data.some((j) => j.status === 'done' && waiting.current.has(j.id))
+    waiting.current = new Set(jobs.data.filter(isWaiting).map((j) => j.id))
+    if (arrived) for (const queryKey of [qk.recipes, qk.clips, qk.counts, qk.aiPreferences]) void qc.invalidateQueries({ queryKey })
+  }, [jobs.data, qc])
+  return jobs
+}
+
+/** いつ読んでもらえるかの言い方（「数分くらいで」か「15:00 ごろ」） */
+export function useWhenRead() {
+  const wake = useQuery({ queryKey: qk.aiWake, queryFn: getWakeState, enabled: isSupabaseConfigured, staleTime: 60_000 }).data ?? NOT_WAKING
+  const when = useCallback((worker: keyof WakeState = 'first') => whenRead(wake, worker), [wake])
+  return { wake, when }
 }
 
 export function useEnqueueJob() {

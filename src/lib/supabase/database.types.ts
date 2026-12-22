@@ -64,6 +64,8 @@ export type AiJobRow = {
   id: string; user_id: string; kind: AiJobKind; status: AiJobStatus; payload: Json; result: Json | null; error: string | null
   attempts: number; started_at: string | null; finished_at: string | null; created_at: string
 }
+/** 裏方（first = 一次、deep = 精読）を最後に起こしたときの様子。ok なら、送ったらすぐ読みに行ける */
+export type AiWorkerWakeRow = { worker: 'first' | 'deep'; woke_at: string | null; tries: number; ok: boolean; status: string }
 export type AiPreferenceRow = Timestamps & { id: string; user_id: string; rule: string; example: string; source_job_id: string | null; active: boolean }
 /** LaRa が会話でおぼえたこと。同じお店の人は全部見える（LaRa は 1 匹の家族） */
 export type LaraMemoryRow = Timestamps & { id: string; shop_id: string; user_id: string; kind: 'shop' | 'plan' | 'person' | 'moment'; text: string }
@@ -178,6 +180,7 @@ export type Database = {
       ai_jobs: Table<AiJobRow, 'kind'>
       ai_insights: Table<AiInsightRow, 'week_start' | 'insights' | 'model'>
       ai_preferences: Table<AiPreferenceRow, 'rule'>
+      ai_worker_wakes: Table<AiWorkerWakeRow, 'worker'>
       lara_memories: Table<LaraMemoryRow, 'shop_id' | 'kind' | 'text'>
       lara_lines: Table<LaraLineRow, 'shop_id' | 'say'>
       lara_chat_usage: Table<LaraChatUsageRow, 'shop_id' | 'model'>

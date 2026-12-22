@@ -15,8 +15,7 @@ import { paths } from '@/app/routes'
 import { useRecipes } from '@/features/recipes/hooks'
 import { useClips } from '@/features/clips/hooks'
 import { clipTitle } from '@/features/clips/ClipCard'
-import { useEnqueueJob } from '@/features/ai/hooks'
-import { nextWorkerTime } from '@/features/ai/api'
+import { useEnqueueJob, useWhenRead } from '@/features/ai/hooks'
 import { refreshAfterTalk, type MemoryNote } from '@/features/memory/api'
 import { MemoryNotes } from '@/features/memory/MemoryNotes'
 import { useJoined, useOthersClips, useOthersRecipes, useWriterOf } from '@/features/shopBook/api'
@@ -45,6 +44,7 @@ export function AskPage() {
   const clips = useJoined(useClips().data, useOthersClips().data)
   const writerOf = useWriterOf()
   const enqueue = useEnqueueJob()
+  const { when } = useWhenRead()
   const qc = useQueryClient()
   const [input, setInput] = useState(params.get('q') ?? '')
   const [msgs, setMsgs] = useState<Msg[]>(load)
@@ -78,7 +78,7 @@ export function AskPage() {
     if (!noKey) return
     try {
       await enqueue.mutateAsync({ kind: 'consult', payload: { question: noKey, recipe_id: recipeId ?? null, compare_with_id: vsId ?? null } })
-      toast(`預かったよ。${nextWorkerTime()} ごろ、トレイに返事が届くね`, 'success')
+      toast(`預かったよ。${when()}考えて、トレイに返事を届けるね`, 'success')
       setNoKey(null)
     } catch { /* 失敗は global のトーストが知らせる。質問は残す */ }
   }
@@ -122,7 +122,7 @@ export function AskPage() {
         {noKey && (
           <Card className="flex flex-col gap-2 border-mustard-300 bg-mustard-300/15">
             <p className="text-sm font-bold">いまはすぐに返事ができないの。</p>
-            <p className="text-xs text-muted">トレイに入れてくれたら、{nextWorkerTime()} ごろに考えて返事を届けるね。</p>
+            <p className="text-xs text-muted">トレイに入れてくれたら、{when()}考えて返事を届けるね。</p>
             <Button variant="mustard" icon={<IconSparkles size={16} />} loading={enqueue.isPending} onClick={queueConsult}>トレイに入れて答えてもらう</Button>
           </Card>
         )}

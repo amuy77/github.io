@@ -14,6 +14,7 @@ export const qk = {
   clubToday: (day: string) => ['club-today', day] as const,
   activityDays: (since: string) => ['activity-days', since] as const,
   aiJobs: ['ai-jobs'] as const,
+  aiWake: ['ai-wake'] as const,
   aiInsights: ['ai-insights'] as const,
   counts: ['counts'] as const,
   aiPreferences: ['ai-preferences'] as const,

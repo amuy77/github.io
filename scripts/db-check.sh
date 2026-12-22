@@ -8,8 +8,8 @@ run() { if [ -n "${PGHOST:-}" ]; then psql "$@"; else su postgres -c "psql $(pri
 run -q -d postgres -c 'drop database if exists lara_test' -c 'create database lara_test' 2>&1 | grep -v NOTICE || true
 run -q -v ON_ERROR_STOP=1 -d lara_test -f supabase/tests/00_stub.sql 2>&1 | grep -v NOTICE || true
 for f in supabase/migrations/*.sql; do
-  # 定期の呼び出し（pg_cron / pg_net / Vault）は Supabase にしか無いので、ここでは当てない
-  case "$f" in *push_cron*) continue ;; esac
+  # 定期の呼び出し（pg_cron / pg_net / Vault）は Supabase にしか無いので、ここでは当てない（名前が _cron.sql で終わるもの）
+  case "$f" in *_cron.sql) continue ;; esac
   out=$(run -q -v ON_ERROR_STOP=1 -d lara_test -f "$f" 2>&1 | grep -E 'ERROR|FATAL' || true)
   if [ -n "$out" ]; then echo "migration failed: $f"; echo "$out"; exit 1; fi
 done
