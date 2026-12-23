@@ -18,6 +18,16 @@ const CLUB_UNUSED = [
   'icons/pwa-192.png', 'icons/pwa-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon-180.png', 'icons/favicon.svg',
 ]
 
+/** 公開しているところ。独自のアドレスに引っこすときは、ここと BASE を替える */
+const SITE = 'https://amuy77.github.io'
+const CLUB_ABOUT = '子連れでもいける、本格的な cafe &amp; sweets lab。メニュー・ねだん・アレルギーが見られます。'
+/** お客さんがアドレスを LINE などで送ったときに出る、絵と説明（絵は 1200×630。アドレスは https:// から書かないと出ない） */
+const CLUB_SHARE = [
+  ['og:type', 'website'], ['og:site_name', 'LaRa Cafe &amp; Sweets Lab'], ['og:locale', 'ja_JP'],
+  ['og:title', 'LaRa Cafe &amp; Sweets Lab'], ['og:description', CLUB_ABOUT], ['og:url', SITE + BASE],
+  ['og:image', `${SITE}${BASE}brand/club-share.jpg`], ['og:image:width', '1200'], ['og:image:height', '630'], ['og:image:alt', 'LaRa Cafe &amp; Sweets Lab のロゴ'],
+].map(([k, v]) => `<meta property="${k}" content="${v}" />`).concat('<meta name="twitter:card" content="summary_large_image" />').join('\n    ')
+
 /** Club のとき: index.html の入口・名前・アイコンを差し替え、使わないものを出力から外す */
 const clubHtml = (): Plugin => ({
   name: 'lara-club-html',
@@ -27,7 +37,9 @@ const clubHtml = (): Plugin => ({
       .replace('/src/main.tsx', '/src/club/main.tsx')
       .replace(/<title>[^<]*<\/title>/, '<title>LaRa Club</title>')
       .replace(/(<meta name="apple-mobile-web-app-title" content=")[^"]*/, '$1LaRa Club')
-      .replace(/(<meta name="description" content=")[^"]*/, '$1LaRa Cafe &amp; Sweets Lab の会員証。来店でスタンプがたまります。')
+      .replace(/(<meta name="description" content=")[^"]*/, `$1LaRa Cafe &amp; Sweets Lab。${CLUB_ABOUT}`)
+      // お店のアプリは、検索に出さない（お店の名前で探したお客さんが、ログインの画面に来てしまう）。お客さんのほうは出す
+      .replace('<meta name="robots" content="noindex" />', CLUB_SHARE)
       .replace('/icons/apple-touch-icon-180.png', '/icons/club-apple-touch-icon-180.png')
       .replace('/icons/favicon.svg', '/icons/club-favicon.svg'),
   },

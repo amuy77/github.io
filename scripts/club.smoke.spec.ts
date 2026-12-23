@@ -279,6 +279,26 @@ test('club: the welcome screen says what the card is and what LINE login takes, 
   expect(errors, errors.join('\n')).toEqual([])
 })
 
+test('club: a shared link shows the shop with a picture, and only the staff app stays out of search results', async ({ page }) => {
+  // LINE や検索は、画面を動かさずに HTML だけを読む
+  const html = await (await page.request.get(CLUB)).text()
+  const tag = (k: string) => new RegExp(`<meta property="${k}" content="([^"]*)"`).exec(html)?.[1] ?? ''
+  expect(tag('og:title')).toBe('LaRa Cafe &amp; Sweets Lab')
+  expect(tag('og:description')).toContain('子連れでもいける')
+  const image = new URL(tag('og:image')) // https:// から書いてあること
+  expect(image.protocol).toBe('https:')
+  const got = await page.request.get(image.pathname)
+  expect(got.status()).toBe(200)
+  expect(got.headers()['content-type']).toBe('image/jpeg')
+  const size = await page.evaluate(async (b64) => { const i = new Image(); i.src = `data:image/jpeg;base64,${b64}`; await i.decode(); return [i.naturalWidth, i.naturalHeight] }, (await got.body()).toString('base64'))
+  expect(size).toEqual([Number(tag('og:image:width')), Number(tag('og:image:height'))])
+  expect(html).not.toContain('noindex')
+  // お店のアプリ: 検索に出さない。お客さん用の絵や説明も付けない
+  const staff = await (await page.request.get('./')).text()
+  expect(staff).toContain('<meta name="robots" content="noindex" />')
+  expect(staff).not.toContain('og:')
+})
+
 test('club: a customer phone never shows the sample card, even with the mark the shop app leaves', async ({ page }) => {
   await stubClub(page, { loggedIn: false })
   // 印だけあっても、この端末でお店のアプリにログインしていなければ、いつもの「ようこそ」
