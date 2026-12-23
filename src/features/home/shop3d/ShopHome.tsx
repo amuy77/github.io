@@ -7,9 +7,9 @@ import { cx } from '@/lib/cx'
 import { useNavigate } from 'react-router'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { noteRally } from './ballPlay'
-import { ShopScene, skyColor, type FriendEvent, type Hotspot, type ShopArea, type ShopWeather } from './shopScene'
+import { ShopScene, skyColor, type Hotspot, type ShopArea, type ShopWeather } from './shopScene'
 import { ballLine, eventLine, findHintLine, fishHintLine, roomHintLine, shellHintLine, gardenGrewLine, gardenTapLine, greetLine, lookHintLine, monologue, outHintLine, petLine, talkHintLine, tapLine, terraceHintLine, terraceNewLine, visitorHintLine, visitorThanksLine, weatherReport, type Say, type VoiceCtx } from './laraVoice'
-import { bubbleLines } from './bubbleLines'
+import { bubbleLines, bubbleMs } from './bubbleLines'
 import { paths } from '@/app/routes'
 import { IconChat, IconFish, IconHome, IconPalm, IconSofa, IconTurnBack, IconX } from '@/components/ui/icons'
 import { dayPart, formatMD, today } from '@/lib/dates'
@@ -50,11 +50,11 @@ import { useToast } from '@/components/ui/Toast'
 import { sound } from '@/features/home/sound'
 import { useWeather } from '@/features/weather/api'
 import { WeatherChip } from '@/features/weather/WeatherChip'
-import { FRIENDS, VISIT_CHANCE, getCharacter, markVisited, planVisit, takeFriendCall, type CharacterDef, type CharacterId } from '@/characters'
+import { FRIENDS, VISIT_CHANCE, planVisit, takeFriendCall, type CharacterId } from '@/characters'
+import { friendHours, useFriend } from '@/features/home/useFriend'
+import { FriendBubble } from '@/features/home/FriendUI'
 
 type Place = Exclude<Hotspot, 'resident' | 'friend' | 'door' | 'garden' | 'treasure' | 'pier' | 'guest' | 'drift' | 'ball'>
-/** 友達の声の高さ（LaRa より低め） */
-const FRIEND_VOICE = 380
 const HOT: Record<Place, { em: string; name: string; sub: string; to: string }> = {
   clips: { em: '📌', name: 'ネタ帳', sub: '気になったお店・SNS・ワインやビールのメモ', to: paths.clips },
   recipes: { em: '📖', name: 'レシピ', sub: 'ジャンル別のレシピカード', to: paths.recipes },
@@ -73,8 +73,6 @@ const skyHaze = (part: ReturnType<typeof dayPart>, sky: ShopWeather['sky']) => {
 const AREA_BTN = 'flex h-11 shrink-0 items-center gap-1 rounded-chip border border-line bg-paper/95 px-3.5 text-[14px] font-bold shadow-card backdrop-blur'
 /** 吹き出しの最大の幅（px）。短いセリフは 1 行に収まる */
 const BUBBLE_MAX = 240
-/** 吹き出し 1 つを出しておく時間（短いセリフほど早く次へ） */
-const bubbleMs = (text: string) => 1600 + text.length * 90
 /** 前にアプリを開いていた時刻（「ひさしぶり」「またすぐ来た」のあいさつに使う） */
 const SEEN_KEY = 'lara.lastSeen'
 /** LaRa のほうからさそった記録（chat/askOut.ts）と、手のあいたときのひとことが、さそいになる割合・タップの返事がさそいになる割合 */
@@ -84,9 +82,6 @@ const ASK_CHANCE = 0.45, TAP_ASK_CHANCE = 0.25
 const WELCOME_GAP = 60 * 60_000
 /** LaRa をタップして始まった会話を、何もしないまま置いておける時間（読む分は足す） */
 const CASUAL_MS = 15_000
-const pickLine = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)]
-/** 友達が遊びに来るのは昼間だけ（LaRa が寝ている夜・朝早くは来ない） */
-const friendHours = (h: number) => h >= 10 && h < 20
 const readSeen = () => { try { return Number(localStorage.getItem(SEEN_KEY)) || 0 } catch { return 0 } }
 const writeSeen = () => { try { localStorage.setItem(SEEN_KEY, String(Date.now())) } catch { /* private mode */ } }
 
@@ -106,12 +101,7 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
   const [area, setArea] = useState<ShopArea>('inside')
   /** ask があれば、LaRa からのさそい（「いいよ！」「あとでね」が付く） */
   const [bubble, setBubble] = useState<{ text: string; x: number; y: number; ask?: LaraAct } | null>(null)
-  // 遊びに来た友達（LuRu など）と、その吹き出し
-  const [friendBubble, setFriendBubble] = useState<{ text: string; x: number; y: number } | null>(null)
-  const friendRef = useRef<CharacterDef | null>(null)
-  const friendTimers = useRef<number[]>([])
-  /** 友達（と掛け合いの LaRa）がしゃべり終わる時刻・LaRa がひとりでしゃべり終わる時刻。吹き出しが 2 つ重ならないように、ゆずりあう */
-  const friendSaying = useRef(0)
+  /** LaRa がひとりでしゃべり終わる時刻（友達と、吹き出しをゆずりあう） */
   const laraSaying = useRef(0)
   /** LaRa がさいごに自分から言ったこと（言っている途中に話しかけたら、その話のつづきになる） */
   const saidRef = useRef('')
@@ -181,6 +171,21 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
   /** 島のお客さんに頼まれている魚（釣りで出やすくする） */
   const wishRef = useRef<() => string | null>(() => null)
   pickedRef.current = picked; bubbleRef.current = bubble; dataRef.current = { counts, streak, leaves, decor, menuToday }
+  // 遊びに来る友達（LuRu など）。LaRa のひとりごと・会話とは、吹き出しをゆずりあう
+  const friend = useFriend(sceneRef, ref, {
+    max: BUBBLE_MAX, wet: () => weatherRef.current?.now.sky === 'rain' && weatherRef.current.now.fall > 0,
+    talking: () => talkingRef.current, quiet: () => skyOnRef.current || roomEditRef.current || guestOpenRef.current,
+    lara: {
+      left: () => (bubbleRef.current ? Math.max(0, laraSaying.current - Date.now()) : 0),
+      cut: () => {
+        for (const id of seqRef.current) window.clearTimeout(id)
+        seqRef.current = []; window.clearTimeout(hideRef.current); laraSaying.current = 0; bubbleRef.current = null; setBubble(null)
+      },
+      show: (speech) => { if (speech) { window.clearTimeout(hideRef.current); saidRef.current = speech.text } setBubble(speech) },
+    },
+  })
+  const friendRef = useRef(friend)
+  friendRef.current = friend
   // 服: 設定（おまかせ / 固定）と今日の日付で決まる。開いたまま日付が変わっても着替えるよう、日付はときどき見直す
   const { outfit: outfitPref } = useSettings()
   const outfit = outfitFor(outfitPref, day)
@@ -238,8 +243,7 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
           return
         }
         if (h === 'friend') {
-          const lines = friendRef.current?.lines
-          if (lines && !talkingRef.current) friendRefs.current.duet(scene, [{ who: 'friend', say: pickLine(lines.tap) }])
+          friendRef.current.tap(scene)
           return
         }
         // 外のお店のドア: LaRa にお店へ戻ってもらう
@@ -285,12 +289,12 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
       onArea: (a) => { setArea(a); if (a === 'outside' || a === 'going-out') setPicked(null) },
       onLook, onCall: learnOut,
       onSound: (e) => sound.play(e),
-      onFriend: (e) => friendRefs.current.onEvent(scene, e),
+      onFriend: (e) => friendRef.current.onEvent(scene, e),
       onContextLost: () => onContextLostRef.current?.(),
       onDrift: (id) => driftRef.current(id),
       // くしゃみ・つまずく・寝落ちから起きる・本を見つけた・カモメ・流れ星 などの直後に、ときどきひとこと
       onSay: (e) => {
-        if (fishOnRef.current || skyOnRef.current || guestOpenRef.current || talkingRef.current || pickedRef.current || bubbleRef.current || Date.now() < friendSaying.current || Math.random() > 0.8) return
+        if (fishOnRef.current || skyOnRef.current || guestOpenRef.current || talkingRef.current || pickedRef.current || bubbleRef.current || friendRef.current.saying() || Math.random() > 0.8) return
         const l = eventLine(e, weatherRef.current?.now.sky === 'rain')
         if (l) say(scene, l)
       },
@@ -304,9 +308,7 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
     const d = dataRef.current
     scene.setCounts({ books: Math.min(24, d.counts.recipes), cards: Math.min(12, d.counts.clips), leaves: d.leaves, decor: d.decor, chalk: Math.min(30, d.counts.menuLogs), inbox: d.counts.inbox, garden: garden(), terrace: terrace.shown() })
     scene.setResidentMood(worriedRef.current ? 'worried' : 'idle')
-    friendRef.current = null
-    for (const id of friendTimers.current) window.clearTimeout(id)
-    friendTimers.current = []
+    friendRef.current.forget()
     sceneRef.current = scene
     const w = window as unknown as { __lara?: ShopScene }
     w.__lara = scene   // デバッグ用
@@ -470,8 +472,7 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
     for (const id of seqRef.current) window.clearTimeout(id)
     seqRef.current = []
     // 友達がしゃべっている途中なら、そちらは切り上げる（タップの返事などは、すぐ言いたいので）
-    for (const id of friendTimers.current) window.clearTimeout(id)
-    friendTimers.current = []; friendSaying.current = 0; setFriendBubble(null)
+    friendRef.current.hush()
     const start = () => {
       window.clearTimeout(hideRef.current)
       const show = (text: string, last: boolean) => {
@@ -504,74 +505,6 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
     else start()
   }
 
-  /** 画面の中の座標に直し、画面の端で切れないよう左右を寄せる */
-  function bubbleAt(pos: { x: number; y: number } | null, text: string) {
-    const box = ref.current?.getBoundingClientRect()
-    if (!pos || !box) return null
-    const half = Math.min(BUBBLE_MAX / 2 + 16, box.width / 2)
-    return { text, x: Math.min(Math.max(pos.x - box.left, half), box.width - half), y: pos.y - box.top }
-  }
-  /** 友達の吹き出し: 外では画面のはしの方から呼ぶことがあるので、上下も画面の中へ寄せる */
-  function friendBubbleAt(pos: { x: number; y: number } | null, text: string) {
-    const at = bubbleAt(pos, text), h = ref.current?.clientHeight ?? 0
-    return at && { ...at, y: Math.min(Math.max(at.y, 130), Math.max(130, h - 110)) }
-  }
-  /**
-   * 友達と LaRa の掛け合い。順番に、それぞれの頭の上に吹き出しを出す（友達のセリフは並びを 1 つずつ）。
-   * LaRa がひとりでしゃべっている途中のとき: cut = 切り上げて始める / wait = 言い終わるのを待つ / skip = 今回は言わない
-   */
-  function duet(scene: ShopScene, parts: { who: 'friend' | 'lara'; say: string[] }[], busy: 'cut' | 'wait' | 'skip' = 'cut') {
-    const left = talkingRef.current || !bubbleRef.current ? 0 : Math.max(0, laraSaying.current - Date.now())
-    if (left && busy === 'skip') return
-    for (const id of friendTimers.current) window.clearTimeout(id)
-    friendTimers.current = []
-    if (left && busy === 'cut') {
-      for (const id of seqRef.current) window.clearTimeout(id)
-      seqRef.current = []; window.clearTimeout(hideRef.current); laraSaying.current = 0; bubbleRef.current = null; setBubble(null)
-    }
-    let at = left && busy === 'wait' ? left + 150 : 0, laraUntil = 0
-    for (const part of parts) for (const text of part.say) {
-      const who = part.who
-      friendTimers.current.push(window.setTimeout(() => {
-        if (who === 'friend') { setFriendBubble(friendBubbleAt(scene.friendScreenPos(), text)); sound.voice(text, FRIEND_VOICE) }
-        else if (!talkingRef.current) { window.clearTimeout(hideRef.current); saidRef.current = text; setBubble(bubbleAt(scene.residentScreenPos(), text)); sound.voice(text) }
-      }, at))
-      at += bubbleMs(text)
-      if (who === 'lara') laraUntil = at
-      friendTimers.current.push(window.setTimeout(() => (who === 'friend' ? setFriendBubble(null) : !talkingRef.current && setBubble(null)), at))
-    }
-    friendSaying.current = Date.now() + at
-    if (laraUntil) scene.holdResident(laraUntil / 1000 + 0.5)
-  }
-  function onFriendEvent(scene: ShopScene, e: FriendEvent) {
-    const f = friendRef.current
-    if (e === 'gone') { friendRef.current = null; setFriendBubble(null); return }
-    const l = f?.lines
-    // LaRa と話している間は、友達のひとりごとは出さない（吹き出しが重なるので）
-    if (!l || (e === 'idle' && talkingRef.current)) return
-    const out = scene.friendStatus()?.area === 'outside'
-    if (e === 'arrive') duet(scene, [{ who: 'friend', say: pickLine(out ? l.outside.arrive : l.arrive) }])
-    else if (e === 'prank') duet(scene, [{ who: 'friend', say: pickLine(l.prank) }, { who: 'lara', say: pickLine(l.prankReply) }])
-    else if (e === 'oops') duet(scene, [{ who: 'friend', say: pickLine(l.oops) }, { who: 'lara', say: pickLine(l.oopsReply) }])
-    else if (e === 'idle') duet(scene, [{ who: 'friend', say: pickLine(!out ? l.idle : sky === 'rain' && fall > 0 ? l.outside.rain : l.outside.idle) }], 'skip')
-    else if (e === 'invite') duet(scene, [{ who: 'friend', say: pickLine(l.outside.invite) }, { who: 'lara', say: pickLine(l.outside.inviteReply) }])
-    else if (e === 'follow') duet(scene, [{ who: 'friend', say: pickLine(l.outside.follow) }], 'wait')
-    else if (e === 'comeIn') duet(scene, [{ who: 'friend', say: pickLine(l.outside.comeIn) }], 'wait')
-    else if (e === 'leave') duet(scene, [{ who: 'friend', say: pickLine(l.leave) }, { who: 'lara', say: pickLine(l.leaveReply) }])
-  }
-  // シーンのコールバックからは最新の関数を呼ぶ
-  const friendRefs = useRef({ duet, onEvent: onFriendEvent })
-  friendRefs.current = { duet, onEvent: onFriendEvent }
-  /** 友達を呼ぶ（もう誰か来ていれば何もしない） */
-  function visit(id: CharacterId) {
-    const scene = sceneRef.current, c = getCharacter(id)
-    if (!scene || friendRef.current || c.role !== 'friend') return
-    friendRef.current = c
-    scene.visitFriend(c.figure)
-    if (!scene.friendStatus()) friendRef.current = null
-    else markVisited(id, today())
-  }
-
   /** いま LaRa といっしょにできること（さそわれたら、本当に始める） */
   function canDo(): LaraAct[] {
     const scene = sceneRef.current
@@ -580,7 +513,7 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
       ...scene.playable(),
       ...(fishing.on ? [] : ['fish' as const]),
       ...(seasons.sky.open ? ['sky' as const] : []),
-      ...(!reduced && !friendRef.current && FRIENDS.length && friendHours(new Date().getHours()) ? ['friend' as const] : []),
+      ...(!reduced && !friendRef.current.here() && FRIENDS.length && friendHours(new Date().getHours()) ? ['friend' as const] : []),
     ]
   }
   /** LaRa のほうからさそうこと（さそっていいときだけ。選んだら、さそったことにする） */
@@ -616,7 +549,7 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
     else if (a === 'fish') startFishing()
     else if (a === 'sky') startSky()
     else if (a === 'treasure') scene.fetchTreasure()
-    else if (a === 'friend') visit(FRIENDS[0].id)
+    else if (a === 'friend') friendRef.current.visit(FRIENDS[0].id)
     else if (a === 'ball') scene.askBall()
     else scene.askDance()
   }
@@ -627,10 +560,11 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
     const said = on ? saidRef.current : tapped, ask = on ? on.ask : tappedAsk
     window.clearTimeout(askTimer.current)
     window.clearTimeout(hideRef.current)
-    for (const id of [...seqRef.current, ...friendTimers.current]) window.clearTimeout(id)
-    seqRef.current = []; friendTimers.current = []; friendSaying.current = 0; laraSaying.current = 0
+    for (const id of seqRef.current) window.clearTimeout(id)
+    seqRef.current = []; laraSaying.current = 0
+    friendRef.current.hush()
     bubbleRef.current = null; draftRef.current = ''; nextAct.current = null
-    setBubble(null); setFriendBubble(null); setPicked(null); setCasual(tapped !== undefined); setTalking(true)
+    setBubble(null); setPicked(null); setCasual(tapped !== undefined); setTalking(true)
     talkingRef.current = true
     greetedRef.current = true
     sceneRef.current?.setListening(true)
@@ -728,7 +662,7 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
       const st = scene?.residentStatus()
       // ふだんは止まっているときだけ話す。開いたときのあいさつと予定は、歩いている途中でも立ち止まって言う（郵便受けへ歩いていくと言いそびれるので）
       const firstWords = (!greetedRef.current && Date.now() - opened < 12_000) || (!agendaSaidRef.current && !!agendaRef.current && Date.now() - opened < 60_000)
-      if (!scene || !st || document.hidden || fishOnRef.current || skyOnRef.current || guestOpenRef.current || pickedRef.current || talkingRef.current || bubbleRef.current || Date.now() < friendSaying.current || !(st.arrived || st.sleeping || firstWords)) { id = window.setTimeout(speak, firstWords ? 1000 : 4000); return }
+      if (!scene || !st || document.hidden || fishOnRef.current || skyOnRef.current || guestOpenRef.current || pickedRef.current || talkingRef.current || bubbleRef.current || friendRef.current.saying() || !(st.arrived || st.sleeping || firstWords)) { id = window.setTimeout(speak, firstWords ? 1000 : 4000); return }
       const ctx = voiceCtx(st)
       // あいさつは開いてすぐのときだけ（遅れて出ると、来たばかりのように聞こえる）
       const greet = !greetedRef.current && Date.now() - opened < 12_000
@@ -754,20 +688,19 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
   // 友達が遊びに来る: 設定画面の「今すぐ呼ぶ」ならすぐ。そうでなければ昼間に、設定の頻度で日に 1 回だけ抽選（来る日は開いてから 15〜45 秒後）
   useEffect(() => {
     const called = takeFriendCall()
-    if (called) { const id = window.setTimeout(() => visit(called), 1500); return () => window.clearTimeout(id) }
+    if (called) { const id = window.setTimeout(() => friendRef.current.visit(called), 1500); return () => window.clearTimeout(id) }
     if (reduced || !friendHours(new Date().getHours())) return
     const c = FRIENDS.find((f) => planVisit(f.id, VISIT_CHANCE[friendPrefs[f.id] ?? 'sometimes'], today()))
     if (!c) return
-    const id = window.setTimeout(() => visit(c.id), 15_000 + Math.random() * 30_000)
+    const id = window.setTimeout(() => friendRef.current.visit(c.id), 15_000 + Math.random() * 30_000)
     return () => window.clearTimeout(id)
   // 開いたときに 1 回だけ決める
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-  useEffect(() => () => { for (const id of friendTimers.current) window.clearTimeout(id) }, [])
   // デバッグ・確認用: window.__laraVisit('luru')・window.__laraAsk('fish')（LaRa がさそう）。画面を離れたら消す
   useEffect(() => {
     const w = window as unknown as { __laraVisit?: (id: CharacterId) => void; __laraAsk?: (a: LaraAct) => void }
-    w.__laraVisit = visit
+    w.__laraVisit = friend.visit
     w.__laraAsk = (a) => { if (sceneRef.current) say(sceneRef.current, [chatLine(`ask_${a}`)], a) }
     return () => { delete w.__laraVisit; delete w.__laraAsk }
   })
@@ -866,17 +799,8 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
         )}
       </AnimatePresence>
 
-      {/* 遊びに来た友達の吹き出し（名前つき、緑のふち） */}
-      <AnimatePresence>
-        {friendBubble && (
-          <motion.div key={friendBubble.text + friendBubble.x} role="status" aria-label={`${friendRef.current?.name ?? '友達'} のセリフ`}
-            initial={{ opacity: 0, y: 6, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0 }}
-            className="pointer-events-none absolute w-max -translate-x-1/2 -translate-y-full rounded-card border-2 border-green-600/50 bg-paper px-3 py-2 text-[13px] font-bold shadow-card"
-            style={{ left: friendBubble.x, top: friendBubble.y - 8, maxWidth: BUBBLE_MAX }}>
-            <span className="mr-1 text-[11px] text-green-700">{friendRef.current?.name}</span>{friendBubble.text}
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* 遊びに来た友達（LuRu など）の吹き出し */}
+      <FriendBubble bubble={friend.bubble} max={BUBBLE_MAX} />
 
       {/* 話しかけたときの返事の吹き出し。出るときだけふわっと。消えるときはすぐ消す
           （消えるアニメーションは、次の返事や「やめる」が重なると途中で止まって吹き出しが残ることがあるので使わない） */}
