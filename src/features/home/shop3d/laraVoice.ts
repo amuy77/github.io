@@ -220,6 +220,12 @@ export function tapLine(ctx: VoiceCtx, taps: number, walking: boolean): Say {
   ]) ?? ['ん？']
 }
 
+/** ボールをこっちへけったとき（n: 続けて何回目か・best: いままででいちばん続いた）。はじめの 1 回・5 回ごと・記録を抜いたときだけ、ひとこと */
+export function ballLine(n: number, best: boolean): Say | null {
+  const key = best ? 'ball.best' : n === 1 ? 'ball.catch' : n % 5 === 0 ? 'ball.rally' : null
+  return key && pickFrom(lines(key), n)
+}
+
 /** 指でなでられたとき（お店側もお客さん側も同じ言葉）。asleep: 寝ている LaRa をなでた（起きずに、寝言） */
 export function petLine(asleep: boolean): Say {
   return pickFrom(lines(asleep ? 'pet.asleep' : 'pet.awake')) ?? (asleep ? ['むにゃ…'] : ['えへへ…'])

@@ -29,13 +29,14 @@ export type LaraProp = 'none' | 'cup' | 'watering' | 'book' | 'broom' | 'cloth' 
  * daze: ぼーっとする / eat: つまみ食い / lie: 床に寝ころんでごろごろ / strum: 座ってウクレレ / crouch: しゃがんで植物に話しかける /
  * chase: しっぽを追いかけてくるくる / doze: 立ったまま寝落ちしかける / sneeze: くしゃみ / trip: つまずく / peek: のぞきこむ /
  * swing: 座って足をぶらぶら / scratch: 頭をかく /
+ * kick: 右足を引いて、前のボールをける（0.6 秒で 1 回）/
  * バランスボール（小物 'ball' と一緒に）: ballBounce: 座ってぽよんぽよん / ballBelly: おなかを乗せてゆらゆら / ballBalance: 上でバランス（ときどき落ちそう） /
  * ballRoll: 転がして追いかけ、引っぱって元の場所へ戻す（BALL_ROLL_CYCLE 秒で 1 周）
  */
 export type LaraPose = 'stand' | 'sit' | 'read' | 'rest' | 'water' | 'sweep' | 'gaze' | 'stretch' | 'lookaround' | 'hop'
   | 'wipe' | 'write' | 'browse' | 'peruse' | 'dance' | 'wake' | 'yawn'
   | 'daze' | 'eat' | 'lie' | 'strum' | 'crouch' | 'chase' | 'doze' | 'sneeze' | 'trip' | 'peek' | 'swing' | 'scratch'
-  | 'pet' | 'ballBounce' | 'ballBelly' | 'ballBalance' | 'ballRoll'
+  | 'pet' | 'kick' | 'ballBounce' | 'ballBelly' | 'ballBalance' | 'ballRoll'
 export interface LaraExpression { blink?: boolean; worried?: boolean; sleeping?: boolean }
 export interface LaraMotion {
   /** 歩行中（体の揺れ・腕振り・足踏み） */
@@ -1372,6 +1373,19 @@ export function buildLaraFigure(kind: FigureKind = 'lara'): LaraFigure {
             root.scale.set(1.02, 0.97, 1.02)
             for (const a of arms) { a.pivot.rotation.x = -0.75; a.tilt.rotation.z = a.side * 0.3 }
             wantSway = reduced ? 0 : Math.sin(t * 7) * 0.35
+            break
+          }
+          case 'kick': {
+            // 右足を後ろへ引いて（0〜0.16 秒）、前へ振り抜いて（〜0.3）、戻す（〜0.6）。両手は横でバランス。振り抜くときに小さくはねる
+            const ease = (x: number) => { const c = Math.min(1, Math.max(0, x)); return c * c * (3 - 2 * c) }
+            const pull = ease(u / 0.16), hit = ease((u - 0.16) / 0.14), back = ease((u - 0.34) / 0.26)
+            if (!reduced) {
+              legs[0].hip.rotation.x = 0.85 * pull - 2.05 * hit + 1.2 * back
+              root.rotation.x = 0.1 * pull - 0.24 * hit + 0.14 * back
+              root.position.y = jump + 0.07 * hit * (1 - back)
+            }
+            for (const a of arms) { a.tilt.rotation.z = a.side * 1.55; a.pivot.rotation.x = -0.15 }
+            wantSway = 0.3 * hit * (1 - back)
             break
           }
           case 'daze':

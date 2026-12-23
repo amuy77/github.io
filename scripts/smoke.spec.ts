@@ -2821,6 +2821,46 @@ test('home welcome: after a while away, LaRa runs up to you and waves', async ({
   await expect.poll(() => page.evaluate(() => { const d = (window as unknown as W).__lara!.debugState(); return d.arrived && Math.hypot(d.resident[0] + 0.9, d.resident[2] - 3.4) < 0.1 && d.state }), { timeout: 60_000 }).toBe('wander')
 })
 
+test('home ball: poke the balance ball, LaRa runs over and kicks it to you, and it goes on as a rally', async ({ page }) => {
+  test.setTimeout(120_000)
+  await page.clock.setFixedTime(new Date(2026, 11, 10, 14, 0))
+  await stubSupabase(page)
+  await page.goto('#/')
+  type Ball = { phase: string; at: number[]; shown: boolean; rally: number }
+  type Scene = { debugState(): { figure: boolean; state: string; arrived: boolean; ball: Ball }; debugGoto(a: string): void; debugSetHour(h: number): void; debugHotspotScreenPos(h: string): { x: number; y: number } | null }
+  type W = { __lara?: Scene }
+  await page.waitForFunction(() => (window as unknown as W).__lara?.debugState().figure, null, { timeout: 20_000 })
+  const now = () => page.evaluate(() => { const { state, arrived, ball } = (window as unknown as W).__lara!.debugState(); return { state, arrived, ...ball } })
+  const goto = (a: string) => page.evaluate((x) => (window as unknown as W).__lara!.debugGoto(x), a)
+  const poke = async () => {
+    const at = await page.evaluate(() => (window as unknown as W).__lara!.debugHotspotScreenPos('ball'))
+    expect(at, 'the ball is on screen').not.toBeNull()
+    await page.mouse.click(at!.x, at!.y)
+  }
+  await goto('waterBanana')
+  const home = (await now()).at
+  // つつく: 家具のページは開かずに、LaRa がやってきて、こっち（画面の手前）へけってくれる
+  await poke()
+  expect(await now()).toMatchObject({ state: 'ballCatch', shown: true })
+  await expect.poll(async () => (await now()).rally, { timeout: 40_000 }).toBe(1)
+  await expect.poll(async () => (await now()).phase, { timeout: 30_000 }).toBe('you')
+  expect((await now()).at[2]).toBeGreaterThan(home[2] + 3)
+  await expect(page).toHaveURL(/#\/$/)
+  // 手前のボールをつつくと、LaRa に返って、2 回目
+  await poke()
+  await expect.poll(async () => (await now()).rally, { timeout: 40_000 }).toBe(2)
+  await expect.poll(async () => (await now()).phase, { timeout: 30_000 }).toBe('you')
+  // LaRa がほかの用事に行ったら、ボールはひとりでに元の場所へ戻る（ころがっている間につついても、何も起きない）
+  await goto('dance')
+  await expect.poll(async () => (await now()).phase, { timeout: 30_000 }).toBe('rest')
+  expect(await now()).toMatchObject({ state: 'dance', rally: 2, at: home })
+  // 寝ている間は、ボールがその場ではずむだけ。LaRa は起こさない
+  await page.evaluate(() => { const l = (window as unknown as W).__lara!; l.debugSetHour(2); l.debugGoto('sleep') })
+  await poke()
+  await expect.poll(async () => (await now()).phase, { timeout: 30_000 }).toBe('rest')
+  expect(await now()).toMatchObject({ state: 'sleep', rally: 2, at: home })
+})
+
 test('home talk: the easygoing voice still says the facts (counts, names, buttons)', async ({ page }) => {
   await stubSupabase(page, { noKey: true })
   await page.goto('#/')

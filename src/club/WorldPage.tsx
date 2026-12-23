@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { ShopScene, skyColor, type ShopArea, type ShopWeather } from '@/features/home/shop3d/shopScene'
-import { eventLine, findHintLine, fishHintLine, shellHintLine, roomHintLine, lookHintLine, petLine, terraceHintLine, terraceNewLine, gardenGrewLine, gardenTapLine, greetLine, monologue, placeLine, setVoiceGuest, tapLine, visitorHintLine, visitorThanksLine, weatherReport, type Say, type VoiceCtx } from '@/features/home/shop3d/laraVoice'
+import { noteRally } from '@/features/home/shop3d/ballPlay'
+import { ballLine, eventLine, findHintLine, fishHintLine, shellHintLine, roomHintLine, lookHintLine, petLine, terraceHintLine, terraceNewLine, gardenGrewLine, gardenTapLine, greetLine, monologue, placeLine, setVoiceGuest, tapLine, visitorHintLine, visitorThanksLine, weatherReport, type Say, type VoiceCtx } from '@/features/home/shop3d/laraVoice'
 import { bubbleLines } from '@/features/home/shop3d/bubbleLines'
 import { outfitFor } from '@/features/home/shop3d/outfit'
 import { sound } from '@/features/home/sound'
@@ -165,6 +166,7 @@ function World({ onContextLost }: { onContextLost: () => void }) {
       reducedMotion: !!reduced,
       assets: { wordmark: WORDMARK, poster: LOGO_FULL },
       onTap: (h) => {
+        if (h === 'ball') { greetedRef.current = true; return }   // ボール: 3D の側で、LaRa がやってきて、こっちへける（onBall）
         if (h === 'friend' || h === 'treasure' || h === 'drift') return   // 浜辺に落ちているものは、3D の側で LaRa が拾いに行く（onFind）。流れついたものは onDrift
         // 外のお店のドア: LaRa にお店へ戻ってもらう
         if (h === 'door') { scene.goInside(); return }
@@ -185,6 +187,8 @@ function World({ onContextLost }: { onContextLost: () => void }) {
       },
       // なでた: 気持ちよさそうにひとこと
       onPet: (asleep) => { greetedRef.current = true; if (!guestOpenRef.current) say(scene, petLine(asleep)) },
+      // ボールをこっちへけった: はじめの 1 回と、続いたとき・記録を抜いたときに、ひとこと
+      onBall: (n) => { const words = ballLine(n, noteRally('lara.club.ballBest', n)); if (words && !guestOpenRef.current) say(scene, words) },
       // 浜辺に落ちていたものを拾った: この端末に覚えて（会員証のページに並ぶ）、LaRa が拾ってきたときはひとこと
       onFind: (byLara) => {
         const no = memberNoRef.current

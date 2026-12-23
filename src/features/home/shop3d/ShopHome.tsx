@@ -6,8 +6,9 @@ import { AgendaChip } from '@/features/planner/AgendaChip'
 import { cx } from '@/lib/cx'
 import { useNavigate } from 'react-router'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { noteRally } from './ballPlay'
 import { ShopScene, skyColor, type FriendEvent, type Hotspot, type ShopArea, type ShopWeather } from './shopScene'
-import { eventLine, findHintLine, fishHintLine, roomHintLine, shellHintLine, gardenGrewLine, gardenTapLine, greetLine, lookHintLine, monologue, petLine, tapLine, terraceHintLine, terraceNewLine, visitorHintLine, visitorThanksLine, weatherReport, type Say, type VoiceCtx } from './laraVoice'
+import { ballLine, eventLine, findHintLine, fishHintLine, roomHintLine, shellHintLine, gardenGrewLine, gardenTapLine, greetLine, lookHintLine, monologue, petLine, tapLine, terraceHintLine, terraceNewLine, visitorHintLine, visitorThanksLine, weatherReport, type Say, type VoiceCtx } from './laraVoice'
 import { bubbleLines } from './bubbleLines'
 import { paths } from '@/app/routes'
 import { IconFish, IconHome, IconPalm, IconSofa, IconTurnBack, IconX } from '@/components/ui/icons'
@@ -50,7 +51,7 @@ import { useWeather } from '@/features/weather/api'
 import { WeatherChip } from '@/features/weather/WeatherChip'
 import { FRIENDS, VISIT_CHANCE, getCharacter, markVisited, planVisit, takeFriendCall, type CharacterDef, type CharacterId } from '@/characters'
 
-type Place = Exclude<Hotspot, 'resident' | 'friend' | 'door' | 'garden' | 'treasure' | 'pier' | 'guest' | 'drift'>
+type Place = Exclude<Hotspot, 'resident' | 'friend' | 'door' | 'garden' | 'treasure' | 'pier' | 'guest' | 'drift' | 'ball'>
 /** 友達の声の高さ（LaRa より低め） */
 const FRIEND_VOICE = 380
 const HOT: Record<Place, { em: string; name: string; sub: string; to: string }> = {
@@ -244,6 +245,7 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
           return
         }
         if (h === 'treasure' || h === 'drift') return   // 浜辺に落ちているもの: 3D の側で LaRa が拾いに行く（onFind）。流れついたものは onDrift
+        if (h === 'ball') { greetedRef.current = true; return }   // ボール: 3D の側で、LaRa がやってきて、こっちへける（onBall）
         // 島のお客さん: 3D の側で LaRa があいさつに行く。こちらはお願いのシートを開く
         if (h === 'guest') { openGuestRef.current(); return }
         // 桟橋の釣り竿: 釣りを始める
@@ -258,6 +260,11 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
         const words = petLine(asleep)
         if (talkingRef.current) talkRefs.current.tap(words.join('\n'))
         else if (!pickedRef.current && !bubbleRef.current?.ask) say(scene, words)
+      },
+      // ボールをこっちへけった: はじめの 1 回と、続いたとき・記録を抜いたときに、ひとこと
+      onBall: (n) => {
+        const words = ballLine(n, noteRally('lara.home.ballBest', n))
+        if (words && !talkingRef.current && !pickedRef.current) say(scene, words)
       },
       // 浜辺に落ちていたものを拾った: アルバムへ。LaRa が拾ってきたときは、ひとこと
       onFind: (byLara) => {
