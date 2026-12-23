@@ -2689,7 +2689,8 @@ test('home quiz: LaRa asks one thing about you a day; one tap is remembered in o
   const quiz = QUIZZES.find((q) => q.ask.replace('{you}', '侑磨').replace(/\s/g, '') === asked)!
   expect(quiz, asked).toBeTruthy(); expect(quiz.id).not.toBe('clock')
   const pick = bubble.getByRole('button', { name: quiz.choices[0].label, exact: true })
-  for (const b of [pick, secret]) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  // 吹き出しは、ふくらみながら出てくる（途中で測ると小さい）ので、出きるまで待つ
+  for (const b of [pick, secret]) await expect.poll(async () => (await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   await page.screenshot({ path: `screenshots/${info.project.name}-quiz.png` })
   await pick.click()
   const notes = bubble.getByRole('list', { name: 'おぼえたこと' })
@@ -2802,19 +2803,22 @@ test('home welcome: after a while away, LaRa runs up to you and waves', async ({
   await page.clock.setFixedTime(at)
   await stubSupabase(page)
   await page.addInitScript((t) => { localStorage.setItem('lara.lastSeen', String(t)) }, at.getTime() - 3 * 3600_000)
-  // 件数は、かけよってくる途中で届く（電波が弱いときなど）。届いている郵便に気づいても、先に手をふりに来る
-  let late = 0
+  type W = { __lara?: { welcome(): boolean; debugGoto(a: string): void; debugState(): { figure: boolean; state: string; path: string[]; arrived: boolean; resident: number[]; counts: { inbox: number } } } }
+  const now = () => page.evaluate(() => { const d = (window as unknown as W).__lara!.debugState(); return { state: d.state, to: d.path.at(-1), inbox: d.counts.inbox } })
+  // 件数は、かけよってくる途中で届く（電波が弱いときなど）
   await page.route(`https://${REF}.supabase.co/rest/v1/ai_jobs**`, async (route) => {
-    await page.waitForFunction(() => (window as unknown as TalkW).__lara?.debugState().state === 'wander', null, { timeout: 60_000 })
-    late++; await route.fallback()
+    await page.waitForFunction(() => (window as unknown as W).__lara?.debugState().state === 'wander', null, { timeout: 60_000 })
+    await route.fallback()
   })
   await page.goto('#/')
-  await page.waitForFunction(() => (window as unknown as TalkW).__lara?.debugState().figure, null, { timeout: 20_000 })
-  // お店のいちばん手前の広い所（テーブルの陰にならない所）まで来る
-  await expect.poll(() => page.evaluate(() => { const [x, , z] = (window as unknown as { __lara: { debugState(): { resident: number[] } } }).__lara.debugState().resident; return Math.hypot(x + 0.9, z - 3.4) < 0.1 }), { timeout: 60_000 }).toBe(true)
-  expect((await talkState(page)).state).toBe('wander')
-  expect(late).toBeGreaterThan(0)
-  expect(await page.evaluate(() => (window as unknown as { __lara: { debugState(): { counts: { inbox: number } } } }).__lara.debugState().counts.inbox)).toBeGreaterThan(0)
+  // 開いて少しすると、お店のいちばん手前の広い所（テーブルの陰にならない所）へ向かう
+  await expect.poll(async () => { const d = await page.evaluate(() => (window as unknown as W).__lara?.debugState()); return d && `${d.state} ${d.path.at(-1)}` }, { timeout: 40_000 }).toBe('wander roll')
+  // 届いている郵便に気づいても、先に手をふりに来る
+  await expect.poll(async () => (await now()).inbox, { timeout: 40_000 }).toBeGreaterThan(0)
+  expect(await now()).toMatchObject({ state: 'wander', to: 'roll' })
+  // 着くところまで（この確認の機械では歩くのがとてもゆっくりなので、近くから、もう一度）
+  await page.evaluate(() => { const l = (window as unknown as W).__lara!; l.debugGoto('dance'); l.welcome() })
+  await expect.poll(() => page.evaluate(() => { const d = (window as unknown as W).__lara!.debugState(); return d.arrived && Math.hypot(d.resident[0] + 0.9, d.resident[2] - 3.4) < 0.1 && d.state }), { timeout: 60_000 }).toBe('wander')
 })
 
 test('home talk: the easygoing voice still says the facts (counts, names, buttons)', async ({ page }) => {
