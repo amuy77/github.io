@@ -5052,6 +5052,46 @@ test('public menu: an item already on the menu can be left as is, or taken off w
   expect(errors, errors.join('\n')).toEqual([])
 })
 
+test('public menu: the shop sees the whole customer menu, reorders it, and checks it on the customer screen', async ({ page }, info) => {
+  test.setTimeout(90_000)
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const patches: { url: string; body: unknown }[] = []
+  page.on('request', (r) => { if (r.method() === 'PATCH' && r.url().includes('/rest/v1/menu_items')) patches.push({ url: r.url(), body: r.postDataJSON() }) })
+  await stubSupabase(page)
+  await page.goto('#/shop-menu')
+  const link = page.getByTestId('public-menu-link')
+  await expect(link).toContainText('LaRa Club に 2品 出しているよ')
+  await link.click()
+  await expect(page).toHaveURL(/#\/shop-menu\/public$/)
+  await expect(page.getByText('3品（お客さんに見せている 2品）')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'サンドイッチ' }).getByTestId('public-menu-row')).toHaveText(['BLT サンド'])
+  const drinks = page.getByRole('region', { name: 'ドリンク' })
+  await expect(drinks.getByTestId('public-menu-row')).toHaveText(['LaRa ブレンド', '栗のカフェラテ'])
+  await expect(drinks.getByText('いまは休み')).toBeVisible()
+  await expect(drinks.getByText('アレルギーまだ')).toBeVisible()
+  await page.screenshot({ path: `screenshots/${info.project.name}-public-menu.png`, fullPage: true })
+  // 並べ替え: LaRa ブレンドを下へ（変わった 2 品だけ書く）。押してすぐ並びが変わる
+  await drinks.getByRole('button', { name: '下へ' }).first().click()
+  await expect(drinks.getByTestId('public-menu-row')).toHaveText(['栗のカフェラテ', 'LaRa ブレンド'])
+  await expect.poll(() => patches.map((p) => `${p.url.replace(/^.*id=eq\./, '')} ${JSON.stringify(p.body)}`).sort()).toEqual([
+    'm1000000-0000-4000-8000-000000000002 {"sort":1}', 'm1000000-0000-4000-8000-000000000003 {"sort":0}',
+  ])
+  // お客さんの画面で見る: LaRa Club のメニューを、見本の帯つきで。休みの品は出ない
+  await page.getByTestId('public-menu-open-club').click()
+  await expect(page).toHaveURL(/\/github\.io\/club\/#\/menu$/)
+  const bar = page.getByTestId('club-staff-bar')
+  await expect(bar).toContainText('お客さんに見えているメニューだよ')
+  await expect(page.getByTestId('menu-item-name')).toHaveText(['LaRa ブレンド', 'BLT サンド'])
+  await expect(page.getByTestId('menu-item-price')).toHaveText(['¥500', '¥980'])
+  await expect(page.getByTestId('menu-item-allergy')).toHaveText(['特定原材料（8 品目）は使っていないよ', '小麦・卵 を使っているよ'])
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-preview-menu.png`, fullPage: true })
+  // お店にもどる: 来たところ（お客さんのメニュー）へ
+  await bar.getByRole('button', { name: 'お店にもどる' }).click()
+  await expect(page).toHaveURL(/\/github\.io\/#\/shop-menu\/public$/)
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
 test('public menu: the card for the tables is saved as a picture whose QR opens the customer menu', async ({ page }, info) => {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
@@ -5106,45 +5146,5 @@ test('public menu: the card for the tables is saved as a picture whose QR opens 
     expect((await download).suggestedFilename()).toBe('lara-menu-card-a4.png')
     await expect(page.getByRole('status').filter({ hasText: '画像を保存したよ' })).toBeVisible()
   } else await expect.poll(() => page.evaluate(() => (window as unknown as { __shared: string[] }).__shared)).toEqual(['lara-menu-card-a4.png image/png true'])
-  expect(errors, errors.join('\n')).toEqual([])
-})
-
-test('public menu: the shop sees the whole customer menu, reorders it, and checks it on the customer screen', async ({ page }, info) => {
-  test.setTimeout(90_000)
-  const errors: string[] = []
-  page.on('pageerror', (e) => errors.push(e.message))
-  const patches: { url: string; body: unknown }[] = []
-  page.on('request', (r) => { if (r.method() === 'PATCH' && r.url().includes('/rest/v1/menu_items')) patches.push({ url: r.url(), body: r.postDataJSON() }) })
-  await stubSupabase(page)
-  await page.goto('#/shop-menu')
-  const link = page.getByTestId('public-menu-link')
-  await expect(link).toContainText('LaRa Club に 2品 出しているよ')
-  await link.click()
-  await expect(page).toHaveURL(/#\/shop-menu\/public$/)
-  await expect(page.getByText('3品（お客さんに見せている 2品）')).toBeVisible()
-  await expect(page.getByRole('region', { name: 'サンドイッチ' }).getByTestId('public-menu-row')).toHaveText(['BLT サンド'])
-  const drinks = page.getByRole('region', { name: 'ドリンク' })
-  await expect(drinks.getByTestId('public-menu-row')).toHaveText(['LaRa ブレンド', '栗のカフェラテ'])
-  await expect(drinks.getByText('いまは休み')).toBeVisible()
-  await expect(drinks.getByText('アレルギーまだ')).toBeVisible()
-  await page.screenshot({ path: `screenshots/${info.project.name}-public-menu.png`, fullPage: true })
-  // 並べ替え: LaRa ブレンドを下へ（変わった 2 品だけ書く）。押してすぐ並びが変わる
-  await drinks.getByRole('button', { name: '下へ' }).first().click()
-  await expect(drinks.getByTestId('public-menu-row')).toHaveText(['栗のカフェラテ', 'LaRa ブレンド'])
-  await expect.poll(() => patches.map((p) => `${p.url.replace(/^.*id=eq\./, '')} ${JSON.stringify(p.body)}`).sort()).toEqual([
-    'm1000000-0000-4000-8000-000000000002 {"sort":1}', 'm1000000-0000-4000-8000-000000000003 {"sort":0}',
-  ])
-  // お客さんの画面で見る: LaRa Club のメニューを、見本の帯つきで。休みの品は出ない
-  await page.getByTestId('public-menu-open-club').click()
-  await expect(page).toHaveURL(/\/github\.io\/club\/#\/menu$/)
-  const bar = page.getByTestId('club-staff-bar')
-  await expect(bar).toContainText('お客さんに見えているメニューだよ')
-  await expect(page.getByTestId('menu-item-name')).toHaveText(['LaRa ブレンド', 'BLT サンド'])
-  await expect(page.getByTestId('menu-item-price')).toHaveText(['¥500', '¥980'])
-  await expect(page.getByTestId('menu-item-allergy')).toHaveText(['特定原材料（8 品目）は使っていないよ', '小麦・卵 を使っているよ'])
-  await page.screenshot({ path: `screenshots/${info.project.name}-club-preview-menu.png`, fullPage: true })
-  // お店にもどる: 来たところ（お客さんのメニュー）へ
-  await bar.getByRole('button', { name: 'お店にもどる' }).click()
-  await expect(page).toHaveURL(/\/github\.io\/#\/shop-menu\/public$/)
   expect(errors, errors.join('\n')).toEqual([])
 })
