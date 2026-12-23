@@ -10,3 +10,7 @@ playwright-report
 screenshots
 *.log
 .DS_Store
+
+# 「データを保存する」のファイルと、そこから作った SQL（お店の中身が入っている。公開のリポジトリに入れない）
+lara-backup-*.json
+restore*.sql

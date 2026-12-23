@@ -18,3 +18,5 @@ for t in supabase/tests/*_access.sql; do
   echo "$out"
   grep -q 'ALL PASSED' <<<"$out" || { echo "access test failed: $t"; exit 1; }
 done
+# 「データを保存する」のファイルから、元どおりに戻せるか
+node supabase/tests/restore_check.mjs
