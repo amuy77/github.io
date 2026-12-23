@@ -4278,12 +4278,11 @@ test('places: the map shows a pin per place, 傾向 sums up the taste, and a pla
   await expect(page.getByText('このお店のネタ')).toBeVisible()
   await expect(page.getByText('クロックムッシュ ¥980')).toBeVisible()
   await page.screenshot({ path: `screenshots/${info.project.name}-place-detail.png`, fullPage: true })
-  // 開いた直後は、アドレスがまだ空のことがある。行き先は本物へ出ずに、ここで受ける
-  await page.context().route('https://maps.app.goo.gl/**', (route) => route.fulfill({ contentType: 'text/html', body: 'ok' }))
+  // 開いた直後の画面は、まだ URL が空のことがある（読み込みが始まるまで）。Google には行かせず、こちらで返して、着いた先を見る
+  await page.context().route('https://maps.app.goo.gl/**', (r) => r.fulfill({ contentType: 'text/html', body: '<title>map</title>' }))
   const popup = page.waitForEvent('popup')
   await page.getByRole('button', { name: /Google マップで開く/ }).click()
-  const map = await popup
-  await expect.poll(() => map.url()).toBe('https://maps.app.goo.gl/smokeY')
+  await expect(await popup).toHaveURL('https://maps.app.goo.gl/smokeY')
 })
 
 test('places: before the SQL is run, the page says so instead of breaking', async ({ page }) => {
