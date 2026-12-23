@@ -3653,6 +3653,41 @@ test('wake: what LaRa read appears in the open tray without a reload', async ({ 
   await expect(page.getByText('いま届いたタルト')).toBeVisible({ timeout: 40_000 })
 })
 
+test('comfy: on a slow line the opening screen is there at once, a stuck line is explained, and the app takes its place', async ({ page }, info) => {
+  await stubSupabase(page)
+  let go = () => {}
+  const wait = new Promise<void>((r) => { go = r })
+  await page.route(/\/assets\/index-[^/]*\.js$/, async (r) => { await wait; await r.continue() })
+  await page.goto('#/clips', { waitUntil: 'commit' })
+  await expect(page.getByRole('img', { name: 'LaRa' })).toBeVisible()
+  await expect(page.getByText('いま、お店をあけてるよ')).toBeVisible()
+  // つながらないときのひとことは、しばらく待ってから（はじめは見えない）
+  const slow = page.locator('.boot .slow'), again = page.getByRole('button', { name: 'もう一度ひらく' })
+  await expect(slow).toBeHidden()
+  await expect(again).toHaveCount(0)   // 見えないあいだは、読み上げにも出さない
+  await slow.evaluate((el) => el.getAnimations().forEach((a) => a.finish()))
+  await expect(slow).toContainText('うまくひらけないみたい')
+  expect((await again.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  // 画面のふちまで、同じ色（白いふちを出さない）
+  expect(await page.locator('.boot').evaluate((el) => [el.getBoundingClientRect().x, el.getBoundingClientRect().y])).toEqual([0, 0])
+  await page.screenshot({ path: `screenshots/${info.project.name}-opening.png` })
+  go()
+  await expect(page.getByRole('heading', { name: 'ネタ帳' })).toBeVisible()
+  await expect(page.locator('.boot')).toHaveCount(0)
+})
+
+test('comfy: when the app could not be read, the button on the opening screen opens it again', async ({ page }) => {
+  await stubSupabase(page)
+  let broken = true
+  await page.route(/\/assets\/index-[^/]*\.js$/, (r) => (broken ? r.fulfill({ status: 404, body: '' }) : r.continue()))
+  await page.goto('#/clips')
+  const again = page.getByRole('button', { name: 'もう一度ひらく' })
+  await page.locator('.boot .slow').evaluate((el) => el.getAnimations().forEach((a) => a.finish()))
+  broken = false
+  await again.click()
+  await expect(page.getByRole('heading', { name: 'ネタ帳' })).toBeVisible({ timeout: 15_000 })
+})
+
 test('comfy: a sheet takes focus and gives it back when closed', async ({ page }) => {
   await stubSupabase(page)
   await page.goto('#/clips')
@@ -4495,11 +4530,13 @@ test('theme2: a failure toast stays until you tap it', async ({ page }) => {
 test('theme4: the home chips have words, the furniture card closes and keeps 今日を記録, and the home badge opens the tray', async ({ page }, info) => {
   await stubSupabase(page)
   await page.goto('#/')
+  // 3D のお店が出るまで待つ（それまでは 2D の画面が代わりに出ていて、「2Dへ」がまだ無い）
+  await page.waitForFunction(() => (window as unknown as { __lara?: { debugState(): { figure: boolean } } }).__lara?.debugState().figure, null, { timeout: 20_000 })
   // 右上の 4 つに文字（予定は Planner がつながっていないと出ない）
-  await expect(page.getByRole('button', { name: 'LaRa のアルバム', exact: true })).toContainText('アルバム')
+  // 手紙が先に届くと、名前は「LaRa のアルバム（新しい手紙）」になる。どちらでもよい
+  await expect(page.getByRole('button', { name: /^LaRa のアルバム/ })).toContainText('アルバム')
   await expect(page.getByRole('button', { name: '2D のホームにする' })).toContainText('2Dへ')
   if (info.project.name === 'phone') await expect(page.getByRole('link', { name: '設定' })).toContainText('設定')
-  await page.waitForFunction(() => (window as unknown as { __lara?: { debugState(): { figure: boolean } } }).__lara?.debugState().figure, null, { timeout: 20_000 })
   await page.evaluate(() => (window as unknown as { __lara: { setResident(v: boolean): void } }).__lara.setResident(false))
   const pos = await page.evaluate(() => (window as unknown as { __lara: { debugHotspotScreenPos(h: string): { x: number; y: number } | null } }).__lara.debugHotspotScreenPos('clips'))
   await page.mouse.click(pos!.x, pos!.y)

@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { fileURLToPath, URL } from 'node:url'
-import { rmSync } from 'node:fs'
+import { readFileSync, rmSync } from 'node:fs'
 
 // GitHub Pages のプロジェクトサイト: https://amuy77.github.io/github.io/
 // 同じリポジトリから 2 つのアプリを作る。VITE_APP_ROLE=club のときは、お客さん用の「LaRa Club」（/github.io/club/）。
@@ -14,9 +14,34 @@ const BASE = CLUB ? '/github.io/club/' : '/github.io/'
 /** public にあるが、Club では使わないもの */
 const CLUB_UNUSED = [
   'tabs', 'push-sw.js',
-  'brand/luru-lara.png', 'brand/luru-comic.jpg', 'brand/luru-source.jpg', 'brand/luru.png',
+  'brand/luru-comic.jpg', 'brand/luru.png',
   'icons/pwa-192.png', 'icons/pwa-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon-180.png', 'icons/favicon.svg',
 ]
+
+/** どちらのアプリも使わない、もとの絵（置いておくだけ）。配ると、入れるときに 1.7MB よけいに読む */
+const SOURCE_ART = ['brand/luru-lara.png', 'brand/luru-source.jpg']
+const dropSourceArt = (): Plugin => ({
+  name: 'lara-drop-source-art',
+  writeBundle(options) { if (options.dir) for (const f of SOURCE_ART) rmSync(`${options.dir}/${f}`, { force: true }) },
+})
+
+/**
+ * 開いた瞬間の画面（index.html の .boot）を、ほかの読み込みを待たずに出す:
+ * ロゴは HTML に入れてしまい、アプリの CSS は .boot のあとに置く（head にあると、届くまで何も描かれない。あとに置いても、アプリの JS は CSS を待ってから動く）
+ */
+const firstPaint = (): Plugin => ({
+  name: 'lara-first-paint',
+  apply: 'build',
+  transformIndexHtml: {
+    order: 'post',
+    handler: (html) => {
+      const css: string[] = []
+      const rest = html.replace(/\s*<link rel="stylesheet"[^>]*href="[^"]*\/assets\/[^"]*\.css"[^>]*>/g, (l) => { css.push(l.trim()); return '' })
+      const logo = readFileSync('public/brand/wordmark.png').toString('base64')
+      return rest.replace(/src="[^"]*brand\/wordmark\.png"/, `src="data:image/png;base64,${logo}"`).replace('</body>', `  ${css.join('\n    ')}\n  </body>`)
+    },
+  },
+})
 
 /** Club のとき: index.html の入口・名前・アイコンを差し替え、使わないものを出力から外す */
 const clubHtml = (): Plugin => ({
@@ -44,6 +69,8 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
+    dropSourceArt(),
+    firstPaint(),
     ...(CLUB ? [clubHtml()] : []),
     VitePWA({
       registerType: 'prompt',
@@ -78,7 +105,10 @@ export default defineConfig({
         // public/tabs/ は別アプリ「タブ置き場」、club/ はお客さん用アプリ（自分のサービスワーカーを持つ）。お店側の SW でキャッシュも横取りもしない
         globIgnores: ['tabs/**', 'club/**', ...(CLUB ? [] : ['icons/club-*'])],
         navigateFallback: 'index.html',
-        navigateFallbackDenylist: [/\/tabs\//, /\/club\//],
+        navigateFallbackDenylist: CLUB ? [] : [/\/tabs\//, /\/club\//],
+        // 「古い置き場所の片づけ」は使わない: 名前に /github.io/ が入っている置き場所を消すので、お店のアプリを更新するたびに、LaRa Club（/github.io/club/）の中身まで消えて、
+        // 同じスマホの会員証が圏外で開けなくなる。自分の置き場所の古いファイルは、これが無くても入れかわる
+        cleanupOutdatedCaches: false,
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         runtimeCaching: [
           {
