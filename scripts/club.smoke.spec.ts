@@ -107,6 +107,7 @@ async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[];
   if (!opts.freshShells) await page.addInitScript(() => localStorage.setItem('lara.club.shellHint', '1'))
   // 島のお客さんとは、今日はもう話したことにしておく（話していないと「!」の吹き出しが芝生の上に出て、LaRa が 1 回教えてくれる）。そのテスト（freshGuest）では、まだ話していないところから
   if (!opts.freshGuest) await page.addInitScript((guest: Record<string, string>) => {
+    if (sessionStorage.getItem('club.smoke.out')) return   // ログアウト・退会のあとは、書き足さない
     if (localStorage.getItem('lara.club.guests:1001')) return
     const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
     localStorage.setItem('lara.club.guestHint', day)
@@ -115,6 +116,7 @@ async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[];
   // 季節と行事は、今日（今夜）の分はもう教わったことにしておく（行事の日・特別な夜だと、LaRa が 1 回教えてくれて、おくりものの知らせも出る）。
   // そのテスト（freshSeasons）では、覚えていないところから
   if (!opts.freshSeasons) await page.addInitScript(() => {
+    if (sessionStorage.getItem('club.smoke.out')) return
     if (localStorage.getItem('lara.club.events:1001')) return
     const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
     const d = new Date(), day = iso(d), night = iso(new Date(d.getTime() - (d.getHours() < 5 ? 86_400_000 : 0)))
@@ -122,6 +124,7 @@ async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[];
   })
   // 浜辺に落ちているものは、今日はもう拾ったことにしておく（地面や家具のタップの邪魔をしないように）。そのテスト（freshFinds）では、まだ拾っていないところから
   if (!opts.freshFinds) await page.addInitScript(() => {
+    if (sessionStorage.getItem('club.smoke.out')) return
     if (localStorage.getItem('lara.club.finds:1001')) return
     const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
     localStorage.setItem('lara.club.finds:1001', JSON.stringify({ treasures: {}, pickedOn: day }))

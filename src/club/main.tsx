@@ -10,6 +10,7 @@ import { AuthProvider } from '../features/auth/AuthProvider'
 import { ToastProvider, toastBus } from '../components/ui/Toast'
 import { ErrorBoundary } from '../app/ErrorBoundary'
 import { friendlyError } from '../lib/errors'
+import { CLUB_CACHE_KEY } from '../lib/queryCache'
 
 // LaRa Club（お客さん用アプリ）の入口。お店側（src/main.tsx）とは別の入口・別の置き場所。
 // 会員証（会員番号・合言葉のもと・スタンプ）は端末に残して、圏外でも会員証を出せるようにする。ログアウト・退会で消す
@@ -22,7 +23,7 @@ const queryClient = new QueryClient({
 })
 let storage: Storage | undefined
 try { storage = window.localStorage } catch { storage = undefined }
-const persister = createSyncStoragePersister({ storage: storage ?? null, key: 'lara-club.query-cache', throttleTime: 1000 })
+const persister = createSyncStoragePersister({ storage: storage ?? null, key: CLUB_CACHE_KEY, throttleTime: 1000 })
 const persistOptions = {
   persister,
   maxAge: CACHE_DAYS * 86_400_000,

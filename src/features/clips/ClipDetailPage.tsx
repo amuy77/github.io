@@ -5,7 +5,7 @@ import { Button, IconButton } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { Confirm } from '@/components/ui/Sheet'
 import { useUndoableDelete } from '@/lib/useUndoableDelete'
-import { useQueryClient } from '@tanstack/react-query'
+import { onlineManager, useQueryClient } from '@tanstack/react-query'
 import type { ClipRow } from '@/lib/supabase/database.types'
 import { qk } from '@/lib/supabase/queryKeys'
 import { useToast } from '@/components/ui/Toast'
@@ -23,7 +23,7 @@ import { ClipReviewSheet } from '@/features/ai/ReviewSheet'
 import { AskLaraButton } from '@/features/ask/AskLaraButton'
 import { AiFixButton } from '@/features/ai/AiFixPanel'
 import { useClip, useDeleteClip, useUpdateClip } from './hooks'
-import { isFailed, isWaiting } from '@/lib/query'
+import { isFailed, isWaiting, useEditGate } from '@/lib/query'
 
 export function ClipDetailPage() {
   const { id } = useParams()
@@ -37,6 +37,12 @@ export function ClipDetailPage() {
   const [edit, setEdit] = useState(false)
   const [confirm, setConfirm] = useState(false)
   const [review, setReview] = useState(false)
+  const gate = useEditGate(clip, id)
+  /** 書く画面は、いま読めたものからだけ開く（古い中身で本物を上書きしない）。まだなら、読んでから開く */
+  const openFresh = async (show: (v: boolean) => void) => {
+    if (gate === 'open' || (onlineManager.isOnline() && (await clip.refetch({ cancelRefetch: false })).isSuccess)) show(true)
+    else toast('いまの中身を読めなかったよ。電波のいいところで、もう一度ためしてね。', 'error')
+  }
 
   if (isWaiting(clip)) return <><PageHeader title="ネタ" back={paths.clips} /><Skeleton className="aspect-[4/3]" /></>
   const c = clip.data
@@ -50,7 +56,7 @@ export function ClipDetailPage() {
       <PageHeader title={clipTitle(c)} sub={`${TYPE_LABEL[c.type].emoji} ${TYPE_LABEL[c.type].label} ・ ${formatMD(dateOf(c.created_at))}`} back={paths.clips}
         actions={<>
           <IconButton label="お気に入り" onClick={() => update.mutate({ id: c.id, patch: { favorite: !c.favorite } })} className={c.favorite ? 'text-brick-400' : ''}><IconHeart filled={c.favorite} /></IconButton>
-          <IconButton label="編集" onClick={() => setEdit(true)}><IconEdit /></IconButton>
+          <IconButton label="編集" onClick={() => void openFresh(setEdit)}><IconEdit /></IconButton>
         </>} />
       <div className="flex flex-col gap-4">
         <ClipPhotos clip={c} />
@@ -58,7 +64,7 @@ export function ClipDetailPage() {
           <div className="flex items-center gap-3 rounded-card border border-mustard-300 bg-mustard-300/20 p-3 text-sm">
             <span className="text-xl" aria-hidden>📬</span>
             <p className="flex-1 font-bold">LaRa が入れたネタだよ。中身を確認してね。</p>
-            <Button size="sm" onClick={() => setReview(true)}>確認する</Button>
+            <Button size="sm" onClick={() => void openFresh(setReview)}>確認する</Button>
           </div>
         )}
         <Card className="flex flex-col gap-4">
