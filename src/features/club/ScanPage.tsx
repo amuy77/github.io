@@ -13,7 +13,7 @@ import { qk } from '@/lib/supabase/queryKeys'
 // 会員証の数字の読み方・スタンプカードの数え方は、お客さん用アプリ（src/club）と同じものを使う
 import { parseClubCode } from '@/club/code'
 import { CARD_SIZE, jstDay } from '@/club/stamps'
-import { checkin, outcomeText, type CheckinOutcome } from './checkin'
+import { checkin, outcomeText, undoCheckin, type CheckinOutcome } from './checkin'
 import { useQrCamera } from './useQrCamera'
 
 /** 同じお客さんの会員証が映ったままでも、この間はもう一度押そうとしない */
@@ -85,6 +85,17 @@ export function ClubScanPage() {
     void send(p.memberNo, p.code)
   }
 
+  /** 押しまちがい: 今日の 1 個を取り消す。同じ会員証を、すぐ読みなおせるようにする */
+  const undo = async (memberNo: number) => {
+    setBusy(true)
+    const o = await undoCheckin(memberNo)
+    setBusy(false)
+    setOutcome(o)
+    if (o.kind !== 'undone') return
+    last.current = null
+    void qc.invalidateQueries({ queryKey: qk.clubToday(jstDay(Date.now())) })
+  }
+
   const text = outcome ? outcomeText(outcome) : null
   const says = outcome?.kind === 'stamped' ? 'ありがとう。また来てくれるといいな。'
     : camera === 'on' ? 'お客さんの会員証の QR を、カメラに映してね。'
@@ -128,6 +139,7 @@ export function ClubScanPage() {
               <p className="text-[20px] font-bold leading-snug">{text.title}</p>
               <p className="text-[16px] leading-relaxed text-espresso-700">{text.body}</p>
               <Button className="mt-1" icon={<IconCamera size={18} />} onClick={next}>{text.tone === 'warn' ? 'もう一度読む' : 'つぎの人を読む'}</Button>
+              {(outcome.kind === 'stamped' || outcome.kind === 'already') && <Button variant="ghost" size="sm" onClick={() => void undo(outcome.memberNo)}>今日のスタンプを取り消す</Button>}
             </div>
           )}
         </section>

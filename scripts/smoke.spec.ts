@@ -4582,8 +4582,14 @@ test('club scan: typing the numbers from a member card stamps it, once a day', a
   page.on('pageerror', (e) => errors.push(e.message))
   const calls: unknown[] = []
   const stamped = new Set<number>()
+  const undone: unknown[] = []
   let stamps = 2
-  await stubSupabase(page, { rpc: { club_checkin: (a) => {
+  await stubSupabase(page, { rpc: { club_checkin_undo: (a) => {
+    undone.push(a)
+    const removed = stamped.delete((a as { p_member_no: number }).p_member_no)
+    if (removed) stamps--
+    return { ok: true, removed, member_no: 1001, name: 'はな', stamps }
+  }, club_checkin: (a) => {
     calls.push(a)
     const { p_member_no: no, p_code: code } = a as { p_member_no: number; p_code: string }
     if (no !== 1001) return { ok: false, reason: 'no_member' }
@@ -4630,7 +4636,21 @@ test('club scan: typing the numbers from a member card stamps it, once a day', a
   await expect(result).toHaveAttribute('data-kind', 'already')
   await expect(result).toContainText('はな さんは、今日はもう押してあるよ')
   await expect(result).toContainText('いま 3 個だよ。')
+
+  // 押しまちがい: 今日の 1 個を取り消して、もう一度押せる
+  await result.getByRole('button', { name: '今日のスタンプを取り消す' }).click()
+  await expect(result).toHaveAttribute('data-kind', 'undone')
+  await expect(result).toContainText('今日のスタンプを取り消したよ')
+  await expect(result).toContainText('はな さんは、いま 2 個だよ。')
+  expect(undone).toEqual([{ p_member_no: 1001 }])
+  await expect(result.getByRole('button', { name: '今日のスタンプを取り消す' })).toHaveCount(0)
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-scan-undone.png`, fullPage: true })
   await result.getByRole('button', { name: 'つぎの人を読む' }).click()
+  await press.click()
+  await expect(result).toHaveAttribute('data-kind', 'stamped')
+  await expect(result).toContainText('これで 3 個だよ。')
+  await result.getByRole('button', { name: 'つぎの人を読む' }).click()
+  await page.getByLabel('会員番号').fill('1001')
 
   // 古い数字・知らない会員番号
   await page.getByLabel('6 けたの数字').fill('000000')
@@ -4642,7 +4662,7 @@ test('club scan: typing the numbers from a member card stamps it, once a day', a
   await press.click()
   await expect(result).toHaveAttribute('data-kind', 'no_member')
   await expect(result).toContainText('この会員番号は見つからなかったよ')
-  expect(calls).toHaveLength(4)
+  expect(calls).toHaveLength(5)
   expect(errors, errors.join('\n')).toEqual([])
 })
 

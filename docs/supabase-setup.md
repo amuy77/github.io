@@ -154,7 +154,7 @@ Dashboard で確認したい場合: <https://supabase.com/dashboard/project/bzww
      確かめたこと: ログインなし → 401（入口で断る）／ログインしていない鍵（anon）→ 関数が起動して 401「ログインが必要です」。
      このとき（12-22 の昼）Edge Function Secrets に `ANTHROPIC_API_KEY` はまだ無かったので、お店のメンバーが呼ぶと今まで通り 503 `NO_API_KEY` → アプリが相談を預けて、AI ワーカー（定期処理）が答える
    - `link-preview`・`lara-push` は、まだ（お客さんを入れる前にやる）
-4. マイグレーション `20261221000000_club.sql` と `20261225000000_club_play.sql`（遊んだ記録。前のほうが先）を当てる → `supabase/tests/club_inventory.sql` を流して、お客さんにさわれるものが想定どおりか見る
+4. マイグレーション `20261221000000_club.sql`・`20261225000000_club_play.sql`（遊んだ記録）・`20261228000000_club_undo.sql`（スタンプの取り消し）を、この順に当てる → `supabase/tests/club_inventory.sql` を流して、お客さんにさわれるものが想定どおりか見る
 5. `npx supabase functions deploy club-auth --use-api --remote=bzwwprtctvwinkesdfks --yes`
 6. `.env` に `VITE_LINE_CHANNEL_ID=<チャネル ID>` を書く（公開してよい値。これが入ると、Club に「LINE でログイン」、お店側の設定に「会員証を読む」が出る）→ main に入れて公開
 7. 本物の LINE でログインして確かめる: 会員証が出る／ログインの証明の役割が `club_member` ／その証明で `recipes` などお店の表を読もうとしても読めない・`lara-chat` を呼んでも断られる／お店側「会員証を読む」でスタンプが押せて、2 回目は「今日はもう押してあるよ」
@@ -167,7 +167,7 @@ Dashboard で確認したい場合: <https://supabase.com/dashboard/project/bzww
 - 新しい Edge Function を足すときの決まり: お店側のものは `requireStaff` を使う。`requireUser` は「お客さんも通す」入口（いまは `club-auth` の退会だけ）
 - やめたいとき: `.env` から `VITE_LINE_CHANNEL_ID` を消して公開し直せば、入口が閉じる（表と会員は残る）。お客さんを全員消すなら、`auth.users` から `role = 'club_member'` の行を消す（会員・スタンプも一緒に消える）
 - お店が 2 つ以上になったら: いまは「最初のお店」の会員として作る。`club_members.shop_id` があるので、そのとき選べるようにする
-- スタンプを取り消したいとき（押しまちがい）: いまは画面が無い。`delete from club_visits where id = …`（サーバーの鍵で）
+- スタンプを取り消したいとき（押しまちがい）: 押したあとの「今日のスタンプを取り消す」（関数 `club_checkin_undo`。お店の人だけ・今日の 1 個だけ）。前の日までの分は画面からは消えないので、`delete from club_visits where id = …`（サーバーの鍵で）
 
 ## 追加（2026-12-21）: お客さんのメニュー（公開メニュー）— **本番に入れた（2026-12-21）**
 
