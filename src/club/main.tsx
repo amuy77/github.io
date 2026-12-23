@@ -15,7 +15,9 @@ import { friendlyError } from '../lib/errors'
 // 会員証（会員番号・合言葉のもと・スタンプ）は端末に残して、圏外でも会員証を出せるようにする。ログアウト・退会で消す
 const CACHE_DAYS = 30
 const queryClient = new QueryClient({
-  defaultOptions: { queries: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: true, gcTime: CACHE_DAYS * 86_400_000 } },
+  // gcTime に 30 日と書かない: ブラウザの setTimeout は約 24.8 日までしか待てず、こえると「いますぐ」になって、端末から戻した会員証をその場で捨ててしまう。
+  // 開いている間は捨てないで、古いものは下の maxAge（30 日）で落とす
+  defaultOptions: { queries: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: true, gcTime: Infinity } },
   mutationCache: new MutationCache({ onError: (e) => toastBus.error(friendlyError(e)) }),
 })
 let storage: Storage | undefined

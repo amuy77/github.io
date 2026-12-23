@@ -355,6 +355,36 @@ test('club menu: with no signal and nothing read yet, LaRa says so instead of an
   await expect(page.getByTestId('club-menu-says').or(page.getByTestId('club-menu-soon'))).toBeVisible()
 })
 
+test('club: opened without a signal after the login key ran out, the member card and the last menu are still there', async ({ page }, info) => {
+  test.setTimeout(120_000)
+  await stubClub(page)
+  await page.goto(`${CLUB}#/menu`)
+  await expect(page.getByTestId('menu-item')).toHaveCount(MENU.length)
+  await page.goto(`${CLUB}#/`)
+  await expect(page.getByTestId('club-name')).toHaveText('はな さん')
+  await expect(page.getByTestId('club-no')).toHaveText('No. 1001')
+  await page.waitForTimeout(1500)   // 端末への書き出しは 1 秒おき
+  // 1 時間で切れるログインの鍵が切れていて、電波も無い（メニューも、読んでから時間がたっている）
+  await page.addInitScript(() => {
+    const s = JSON.parse(localStorage.getItem('lara-club-auth') ?? 'null')
+    if (s) localStorage.setItem('lara-club-auth', JSON.stringify({ ...s, expires_at: Math.floor(Date.now() / 1000) - 3600 }))
+    const c = JSON.parse(localStorage.getItem('lara-club.query-cache') ?? 'null')
+    for (const q of c?.clientState.queries ?? []) q.state.dataUpdatedAt = Date.now() - 3600_000
+    if (c) localStorage.setItem('lara-club.query-cache', JSON.stringify(c))
+  })
+  await page.route(`https://${REF}.supabase.co/**`, (route) => route.abort('internetdisconnected'))
+  await page.reload()
+  await expect(page.getByTestId('club-name')).toHaveText('はな さん')
+  await expect(page.getByTestId('club-code')).toContainText('1001')
+  // メニューは前に見たもの。アレルギーは変わっているかもしれないので、お店の人に聞いてもらう
+  await page.getByTestId('club-menu-link').click()
+  await expect(page.getByTestId('menu-item')).toHaveCount(MENU.length)
+  await expect(page.getByTestId('club-menu-old')).toHaveText('いま、電波がとどいていないみたい。前に見たメニューを出しているよ。アレルギーは、お店の人に聞いてね。', { timeout: 60_000 })
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-menu-old.png` })
+  await page.getByRole('link', { name: 'もどる' }).click()
+  await expect(page.getByTestId('club-name')).toHaveText('はな さん')
+})
+
 test('club: logging in with LINE lands on a member card the shop can read', async ({ page }, info) => {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))

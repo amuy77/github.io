@@ -3683,6 +3683,47 @@ test('gaps: when the network is gone, the last-read lists still open from the de
   await expect(page.getByText('クロックムッシュ ¥980')).toBeVisible()
 })
 
+/** 1 時間で切れるログインの鍵が、もう切れている端末（このあとの読みこみから） */
+async function expireLogin(page: Page) {
+  await page.addInitScript((key) => {
+    const s = JSON.parse(localStorage.getItem(key) ?? 'null')
+    if (s) localStorage.setItem(key, JSON.stringify({ ...s, expires_at: Math.floor(Date.now() / 1000) - 3600 }))
+  }, `sb-${REF}-auth-token`)
+}
+
+test('gaps: opened without a signal after the login key ran out, the shop still opens with what was read before', async ({ page }) => {
+  test.setTimeout(120_000)
+  await stubSupabase(page)
+  await page.goto('#/shop-menu')
+  await expect(page.getByText('エッグサラダ')).toBeVisible()
+  await page.waitForTimeout(2500)   // 端末への書き出しは 2 秒おき
+  await expireLogin(page)
+  await page.route(`https://${REF}.supabase.co/auth/v1/token**`, (route) => route.abort('internetdisconnected'))
+  // 鍵を新しくできないまま、「ログインしていない人」として読みにいかない（空っぽが返ってきて、残した中身を上書きしてしまう）
+  const asGuest: string[] = []
+  page.on('request', (r) => { if (r.url().includes('/rest/v1/') && !(r.headers().authorization ?? '').startsWith('Bearer ey')) asGuest.push(r.url()) })
+  await page.reload()
+  await expect(page.getByText('エッグサラダ')).toBeVisible()
+  await expect(page).toHaveURL(/#\/shop-menu$/)
+  // 確かめるのをあきらめたあとも（30 秒近くためす）、ログイン画面に戻さない
+  await page.waitForTimeout(32_000)
+  await expect(page.getByText('エッグサラダ')).toBeVisible()
+  expect(asGuest).toEqual([])
+})
+
+test('gaps: when the login really ended, the shop asks to log in again and forgets what it had kept', async ({ page }) => {
+  await stubSupabase(page)
+  await page.goto('#/shop-menu')
+  await expect(page.getByText('エッグサラダ')).toBeVisible()
+  await page.waitForTimeout(2500)
+  expect(await page.evaluate(() => localStorage.getItem('lara.query-cache'))).toContain('エッグサラダ')
+  await expireLogin(page)
+  await page.route(`https://${REF}.supabase.co/auth/v1/token**`, (route) => route.fulfill({ status: 400, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: JSON.stringify({ code: 'refresh_token_not_found', message: 'Invalid Refresh Token: Refresh Token Not Found' }) }))
+  await page.reload()
+  await expect(page).toHaveURL(/#\/login$/)
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('lara.query-cache') ?? '')).not.toContain('エッグサラダ')
+})
+
 // ---- タブバー: ノート（ネタ帳＋レシピ）と Planner、ホームの下は「話す」「今日を記録」だけ ----
 
 test('tabs: ノート opens the side you saw last, switches between clips and recipes, and Planner is an outside link', async ({ page }, info) => {

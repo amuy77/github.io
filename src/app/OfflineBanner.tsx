@@ -19,7 +19,7 @@ export function OfflineBanner() {
       {!online && (
         <motion.div role="status" initial={{ y: -HEIGHT }} animate={{ y: 0 }} exit={{ y: -HEIGHT }} data-testid="offline"
           style={{ height: `calc(env(safe-area-inset-top, 0px) + ${HEIGHT}px)`, paddingTop: 'env(safe-area-inset-top, 0px)' }}
-          className="fixed inset-x-0 top-0 z-40 flex items-center justify-center whitespace-nowrap bg-espresso-900 px-3 text-[13px] font-bold text-oat-50 md:left-[88px]">
+          className="fixed inset-x-0 top-0 z-40 flex items-center justify-center whitespace-nowrap bg-espresso-900 px-3 text-[13px] font-bold text-oat-50 md:left-[var(--rail-w,88px)]">
           {waiting ? '圏外だよ。ここは、つながったら見られるよ' : '圏外だよ。保存は、つながってからね'}
         </motion.div>
       )}
