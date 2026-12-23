@@ -2602,7 +2602,8 @@ test('home talk: tapping LaRa makes her speak and opens the chat at the same tim
   await page.mouse.click(ground.x, ground.y)
   await expect(box).toHaveCount(0)
   expect((await talkState(page)).listening).toBe(false)
-  // しまっただけなので、続きから話せる
+  // しまっただけなので、続きから話せる（しまったあとに LaRa がひとりごとを言っていたら、そのひとことの続きになるので、言い終わるのを待つ）
+  await expect(page.getByRole('status', { name: 'LaRa のひとこと' })).toHaveCount(0, { timeout: 20_000 })
   await startTalk(page)
   await expect(bubble.getByText('「えっ、それってどういうこと？」')).toBeVisible()
   await expect(box).toBeFocused()
