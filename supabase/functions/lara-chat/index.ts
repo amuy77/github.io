@@ -14,7 +14,8 @@ import { sayOf } from '../_shared/laraLines.ts'
 import { actLine, cleanActs, splitAct } from '../_shared/laraActs.ts'
 import { cleanNotes, jstDay, lifeNow, todayLine, type LineRow, type WeatherRow } from '../_shared/laraLife.ts'
 import { buildRequest, cleanTurns, costUsd, type Kind, type ModelReply, type Usage } from '../_shared/laraChat.ts'
-import { CARE_MODEL, safeReply, soundsUrgent, TALK_A_DAY, TALK_MODEL, WATCH_MODEL } from '../_shared/laraRules.ts'
+import { soundsDangerous, soundsUrgent } from '../_shared/laraDanger.ts'
+import { CARE_MODEL, safeReply, TALK_A_DAY, TALK_MODEL, WATCH_MODEL } from '../_shared/laraRules.ts'
 import { CLOSED_TOPIC, pickReply, type StockReply } from '../_shared/laraStock.ts'
 import { laraTalk, type TalkOut, type Via } from '../_shared/laraTalk.ts'
 
@@ -53,7 +54,9 @@ async function saveUsage(user: Caller, shopId: string | undefined, { via, used }
   const cost = Number(used.reduce((n, x) => n + costUsd(x.usage, x.model), 0).toFixed(5))
   console.log(JSON.stringify({ lara_chat_usage: { via, models: used.map((x) => ({ model: x.model, ...x.usage })), usd: cost } }))
   if (!shopId) return
-  await user.supabase.from('lara_chat_usage').insert({ shop_id: shopId, user_id: user.userId, model: MODEL_OF[via], rounds: Math.max(1, sum('rounds')), input_tokens: sum('input'), cache_write_tokens: sum('cache_write'), cache_read_tokens: sum('cache_read'), output_tokens: sum('output'), cost_usd: cost })
+  // 書けなかったら、記録に残す（supabase-js は投げずに error で返す）
+  const { error } = await user.supabase.from('lara_chat_usage').insert({ shop_id: shopId, user_id: user.userId, model: MODEL_OF[via], rounds: Math.max(1, sum('rounds')), input_tokens: sum('input'), cache_write_tokens: sum('cache_write'), cache_read_tokens: sum('cache_read'), output_tokens: sum('output'), cost_usd: cost })
+  if (error) throw new Error(`usage: ${error.code ?? '?'}`)
 }
 
 /** 今日（日本時間）、もう何回話したか。お店のふたりの合計（LaRa は 1 匹なので） */
@@ -149,7 +152,7 @@ Deno.serve(async (req) => {
     const { text, act } = splitAct(said, can)
     const asked = turns.at(-1)!.content
     // あぶない話は、何もおぼえない・つぶやかない（ふたりとも見るところに残さない）。気になる話も、つぶやかない
-    const memories = memo && me && level < 2 ? (await ready()).memories : null
+    const memories = memo && me && level < 2 && !soundsDangerous(asked) ? (await ready()).memories : null
     const ops = memories ? memoryOps(memo, memories, asked) : []
     const say = memo && me && !out.refused && level === 0 ? sayOf(memo, asked) : null
     const mayCount = topic && me && ![...names.values()].some((n) => topic.includes(n))
@@ -168,7 +171,8 @@ Deno.serve(async (req) => {
       const { book } = await ready()
       for (const m of text.matchAll(/\[\[([RC]\d+)\]\]/g)) if (book.refs[m[1]]) used[m[1]] = book.refs[m[1]]
     }
-    const doing = out.act ?? act
+    // あぶない話のとちゅうで、遊びをはじめない
+    const doing = level >= 2 ? undefined : out.act ?? act
     return json(req, 200, { text: text || (doing ? 'うん、いこ。' : '（うまく言葉にできなかった。もう一回話してみて）'), refs: used, memory: changes, act: doing, ...count })
   } catch (e) {
     if (e instanceof Anthropic.RateLimitError) return jsonError(req, 429, 'RATE_LIMITED', '混み合っています。少し待ってからもう一度どうぞ')
