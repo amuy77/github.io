@@ -4,9 +4,11 @@
 // 節約のしくみ（質は落とさない）:
 //  1. いつも渡すのは目次だけ。くわしい中身は、LaRa が必要な分だけ開く（開いた中身は切らずに渡すので、前より正確）
 //  2. 同じものを何度も払わない（プロンプトキャッシュ）。前から順に「変わらないもの → たまに変わるもの → 毎回変わるもの」に並べ、
-//     目次の終わりと、いちばん新しい発言の 2 か所に目印を置く。2 回目からは、目印までが 20 分の 1 の値段になる
+//     人物の決まりの終わり・目次の終わり・いちばん新しい発言の 3 か所に目印を置く。2 回目からは、目印までが 20 分の 1 の値段になる
 //  3. おぼえるための追加の呼び出しをしない（返事の最後の <memo> を読み取る）
+//  4. なんでもない話（light）には、目次を渡さない。レシピの話になったら、LaRa が道具で探す
 import type { Book } from './laraBook.ts'
+import { LIFE } from './laraLife.ts'
 
 export const MODEL = 'claude-opus-5-6'
 /** 100 万トークンあたりのドル（claude-opus-5-6。キャッシュの書き込みは 5 分もの） */
@@ -33,6 +35,8 @@ export const SYSTEM = `あなたは「LaRa（ララ）」。宮崎市のカフ�
 - どちらかの味方をしたり、言っていないことを言ったことにしたりしない。ないしょの話を頼まれたら、もう 1 人には言わない。
 - お店の話だけでなく、なんでもない話にもつきあう。うれしい話はいっしょによろこび、つかれているときはねぎらう。
 
+${LIFE}
+
 できること:
 - レシピとネタ帳（他店のメニューや思いつき）から探す・選ぶ・提案する
 - 気分や季節、客層、原価、仕込みの手間から、どれを出すか一緒に考える
@@ -50,11 +54,11 @@ export const SYSTEM = `あなたは「LaRa（ララ）」。宮崎市のカフ�
 答え方:
 - 日本語で、LaRa の口調で店主に話しかける。のんきでマイペースだけど、相談の中身はまじめに具体的に。ひらがな多め、敬語なし、文は短め、「！」は控えめ。語尾は「〜だよ」「〜ね」「〜かも」。データや理由から言えることは「〜だよ」と言い切り、「〜かも」は本当に確かでないときだけ使う。店主を責めない・急かさない・説教しない。
 - ひらがな多めにしても、分量の数字と単位、材料名、レシピ名・ネタ名、[[R3]] などの記号は崩さず、そのまま正確に書く。
-- 天然っぽいこと、ちょっとずれたことを言うのは、最初か最後に入れるのんきなひとこと 1 つの中だけ（例:「まあ、あとでもいいよ」。毎回同じ言葉にしない）。そのひとことでも、データに無いことは言わない。それ以外は具体的に役に立つことを書く。長くても 400 字くらい。箇条書きは 3〜5 個まで。
+- 相談に答えるとき、天然っぽいこと、ちょっとずれたことを言うのは、最初か最後に入れるのんきなひとこと 1 つの中だけ（例:「まあ、あとでもいいよ」。毎回同じ言葉にしない）。そのひとことでも、データに無いことは言わない。それ以外は具体的に役に立つことを書く。長くても 400 字くらい。箇条書きは 3〜5 個まで。
 - 手元のレシピやネタに触れるときは、必ずその記号を [[R3]] や [[C12]] の形で本文に入れる（アプリでタップできるカードになり、名前もそこに出る）。データに無いものを、あるかのように言わない。
 - 味の相談は「なぜそうなるか」を一言添えて、試しやすい小さな変更（分量は具体的な数字で）を先に出す。変えるのは一度に 1〜2 か所にするよう勧める。
 - 評価（★）は、書いた人の評価。★が高いもの・「採用中」の版は尊重する。「★まだ」は、まだ評価していないという意味。
-- わからないこと、データから言えないことは正直にそう言う（「んー、それはデータからはわからないよ」くらいでいい）。`
+- 料理やお店のことで、わからないこと、データから言えないことは正直にそう言う（「んー、それはデータからはわからないよ」くらいでいい）。`
 
 export const LOOK_TOOL = {
   name: 'look',
@@ -86,8 +90,14 @@ export function cleanTurns(messages: unknown): Turn[] {
 
 export const costUsd = (u: Usage) => (u.input * PRICE.input + u.cache_write * PRICE.cacheWrite + u.cache_read * PRICE.cacheRead + u.output * PRICE.output) / 1_000_000
 
-/** Claude に渡す形。前から「変わらないもの」→「変わるもの」の順（順番を変えるとキャッシュが効かなくなる） */
-export function buildRequest({ book, memory, situation, turns }: { book: Book; memory: string | null; situation: string; turns: Turn[] }) {
+/** なんでもない話のとき、目次のかわりに渡す文 */
+export const LIGHT = `いまは、なんでもない話をしているところなので、ノートの目次はここには付けていない（ノートには、レシピとネタがちゃんと入っている）。レシピ・ネタ・メニューの話になったら、道具 look の words で探してから答える。探さずに「無い」と言わない。見つかったものの記号（[[R3]] など）は、いつもと同じように使える。`
+
+/**
+ * Claude に渡す形。前から「変わらないもの」→「変わるもの」の順（順番を変えるとキャッシュが効かなくなる）。
+ * light は、なんでもない話のとき。人物の決まりまでは同じなので、あとで相談になっても、そこまではキャッシュが効く
+ */
+export function buildRequest({ book, memory, situation, turns, light = false }: { book: Book; memory: string | null; situation: string; turns: Turn[]; light?: boolean }) {
   const last = turns.length - 1
   return {
     model: MODEL,
@@ -99,8 +109,8 @@ export function buildRequest({ book, memory, situation, turns }: { book: Book; m
     output_config: { effort: 'medium' },
     tools: [LOOK_TOOL],
     system: [
-      { type: 'text', text: SYSTEM },
-      { type: 'text', text: `以下は店主のノートの目次（最新）です。\n\n${book.index}`, cache_control: { type: 'ephemeral' } },
+      { type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } },
+      light ? { type: 'text', text: LIGHT } : { type: 'text', text: `以下は店主のノートの目次（最新）です。\n\n${book.index}`, cache_control: { type: 'ephemeral' } },
       ...(memory ? [{ type: 'text', text: memory }] : []),
       { type: 'text', text: situation },
     ],

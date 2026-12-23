@@ -44,7 +44,7 @@ function PrepBody({ date, initial, menu }: { date: string; initial: PrepItem[]; 
         ))}
         {addable.length > 0 && (
           <select aria-label="品を足す" value="" onChange={(e) => { const r = menu.find((x) => x.id === e.target.value); if (r) setItems((xs) => [...xs, { recipe: r, count: 1 }]) }}
-            className="h-11 rounded-chip border border-dashed border-line bg-paper px-3 text-[15px] font-bold text-espresso-700">
+            className="h-11 rounded-chip border border-dashed border-line bg-paper px-3 text-[16px] font-bold text-espresso-700">
             <option value="">＋ 品を足す</option>
             {addable.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}
           </select>

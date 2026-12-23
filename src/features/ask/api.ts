@@ -3,6 +3,7 @@ import { FunctionError } from '@/features/clips/api'
 import type { ClipRow, RecipeRow } from '@/lib/supabase/database.types'
 import { clipTitle } from '@/features/clips/ClipCard'
 import type { MemoryNote } from '@/features/memory/api'
+import { lifeNotes } from '@/features/home/chat/lifeNotes'
 
 export interface ChatTurn { role: 'user' | 'assistant'; content: string }
 /** 回答の中の [[R3]] / [[C12]] が指すレシピ・ネタ */
@@ -13,10 +14,19 @@ export interface ChatReply { text: string; refs: Record<string, ChatRef>; memory
 /** いまは Claude API が使えない（キーがまだ・前払いの残高が無い）。相談は預かって、定期処理が答える */
 export const isTalkOff = (e: unknown) => e instanceof FunctionError && (e.code === 'NO_API_KEY' || e.code === 'NO_CREDIT')
 
-/** Edge Function lara-chat（Claude API）に相談する */
-export async function askLara(messages: ChatTurn[], opts: { recipeId?: string; compareWithId?: string } = {}): Promise<ChatReply> {
+/** 最後に、目次を渡した時刻。5 分以内なら Anthropic 側に残っていて、渡してもほとんどお金がかからない（_shared/laraChat.ts） */
+let bookAt = 0
+const BOOK_WARM = 5 * 60_000
+
+/**
+ * Edge Function lara-chat（Claude API）に話しかける。light は、なんでもない話（ノートの目次を渡さないので安い。レシピの話になれば LaRa が探す）。
+ * 目次を渡したばかりなら、light でも渡したまま続ける（相談のつづきを、目次を見ながら話せる）
+ */
+export async function askLara(messages: ChatTurn[], opts: { recipeId?: string; compareWithId?: string; light?: boolean } = {}): Promise<ChatReply> {
+  const light = !!opts.light && Date.now() - bookAt > BOOK_WARM
+  if (!light) bookAt = Date.now()
   const { data, error } = await getSupabase().functions.invoke<ChatReply & { error?: { code: string; message: string } }>('lara-chat', {
-    body: { messages, recipe_id: opts.recipeId, compare_with_id: opts.compareWithId },
+    body: { messages, recipe_id: opts.recipeId, compare_with_id: opts.compareWithId, light, life: lifeNotes() },
   })
   if (error) {
     const ctx = (error as { context?: Response }).context

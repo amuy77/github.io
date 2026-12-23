@@ -2406,6 +2406,50 @@ test('home talk: LaRa turns around and answers in her bubble, and a consult is h
   await expect(page).toHaveURL(/#\/inbox$/)
 })
 
+test('home talk: small talk is answered by Claude with what happened on her island, not a canned line', async ({ page }, info) => {
+  await stubSupabase(page)
+  type Sent = { messages: { role: string; content: string }[]; light?: boolean; life?: string[] }
+  const sent: Sent[] = []
+  let down = false
+  await page.route(`https://${REF}.supabase.co/functions/v1/lara-chat`, (route) => {
+    if (route.request().method() === 'OPTIONS') return route.fallback()
+    if (down) return route.fulfill({ status: 502, contentType: 'application/json', body: JSON.stringify({ error: { code: 'AI_ERROR', message: 'LaRa に届きませんでした' } }) })
+    sent.push(route.request().postDataJSON() as Sent)
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ text: '昨日はね、桟橋で釣りしてたの。ヒラメ、ぺったんこだった…。ナギさんも見てたよ。侑磨は、なにしてたの？', refs: {}, memory: [] }) })
+  })
+  await page.goto('#/')
+  await page.waitForFunction(() => (window as unknown as LaraW).__lara?.debugState().figure, null, { timeout: 20_000 })
+  await page.getByRole('button', { name: 'LaRa に聞く' }).click()
+  const bubble = page.getByRole('status', { name: 'LaRa の返事' })
+  const box = page.getByRole('textbox', { name: 'LaRa に聞く' })
+  // iPhone は、16px より小さい入力欄を押すと画面を拡大したままにする
+  expect(await box.evaluate((e) => parseFloat(getComputedStyle(e).fontSize))).toBeGreaterThanOrEqual(16)
+  await box.fill('昨日は何してたの？')
+  await box.press('Enter')
+  await expect(bubble).toContainText('ヒラメ、ぺったんこだった')
+  await expect(bubble).not.toContainText('おすすめ教えて')
+  // 目次なし（安い）で、島であったことを添えて聞いている
+  expect(sent).toHaveLength(1)
+  expect(sent[0].light).toBe(true)
+  expect(sent[0].life?.join()).toContain('遊びに来た友だち')
+  await page.screenshot({ path: `screenshots/${info.project.name}-home-smalltalk.png` })
+  // つづきは、前の話もいっしょに渡す。ただのあいさつは Claude を呼ばない
+  await box.fill('いいなあ、つれた？')
+  await box.press('Enter')
+  await expect.poll(() => sent.length).toBe(2)
+  expect(sent[1].messages.map((m) => m.role)).toEqual(['user', 'assistant', 'user'])
+  await box.fill('ありがとう')
+  await box.press('Enter')
+  await expect(bubble.getByText('「ありがとう」')).toBeVisible()
+  expect(sent).toHaveLength(2)
+  // 届かなかったら、とんちんかんな返事をしないで、もう一回言ってもらう
+  down = true
+  await box.fill('海きれいだね')
+  await box.press('Enter')
+  await expect(bubble).toContainText('もう一回')
+  await expect(bubble).not.toContainText('おすすめ教えて')
+})
+
 test('home talk: 覚えて is remembered on the spot, and LaRa asks about an old plan herself', async ({ page }, info) => {
   await stubSupabase(page, { noKey: true })
   const plan = { ...base, id: 'i1000000-0000-4000-8000-0000000000bb', shop_id: SHOP_ID, kind: 'plan', text: 'カヌレの型を見に行く', created_at: ts(3), updated_at: ts(3) }
