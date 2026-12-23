@@ -80,8 +80,15 @@ export function startAllergens(item: Pick<MenuItemRow, 'allergens' | 'allergens_
   return sortAllergens(item?.allergens ?? [...(item?.allergens_before ?? []), ...guessed])
 }
 
+/** 出している品を、同じ料理のべつの版に替えるときの、はじめの形。材料がちがうかもしれないので、アレルギーはもう一度確かめるところから */
+export const forOtherVersion = (item: MenuItemRow): MenuItemRow => ({ ...item, allergens: null, allergens_before: item.allergens ?? item.allergens_before })
+
+/** 確かめたアレルギーが同じか（まだ確かめていない null と、確かめて何も使っていない [] は、べつのもの） */
+export const sameAllergens = (a: readonly Allergen[] | null, b: readonly Allergen[] | null) => (a && b ? sortAllergens([...a]).join() === sortAllergens([...b]).join() : a === b)
+
 /** シートの説明のひとこと */
-export function allergenHint(item: Pick<MenuItemRow, 'allergens' | 'allergens_before'> | null, guessed: readonly Allergen[], hasIngredients: boolean): string {
+export function allergenHint(item: Pick<MenuItemRow, 'allergens' | 'allergens_before'> | null, guessed: readonly Allergen[], hasIngredients: boolean, swap = false): string {
+  if (swap) return '版が変わると、材料も変わっているかも。前の版の印に、この版の材料から見つかったものを足したよ。もう一度、かならず確かめてね。'
   if (item && needsRecheck(item)) {
     const added = sortAllergens(guessed.filter((k) => !item.allergens_before?.includes(k))).map((k) => ALLERGENS.find((a) => a.key === k)?.label ?? k)
     return `レシピに新しい材料が入ったよ。${added.length ? `${added.join('・')} がふえたみたい（印をつけたよ）。` : ''}もう一度、かならず確かめてね。`

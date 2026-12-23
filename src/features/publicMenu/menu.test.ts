@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { allergenHint, ALLERGENS, allergenLine, groupMenu, guessAllergens, guessSection, moveInSection, needsRecheck, nextSort, priceLabel, sortAllergens, startAllergens } from './menu'
-import type { Allergen } from '@/lib/supabase/database.types'
+import { allergenHint, ALLERGENS, allergenLine, forOtherVersion, groupMenu, guessAllergens, guessSection, moveInSection, needsRecheck, nextSort, priceLabel, sameAllergens, sortAllergens, startAllergens } from './menu'
+import type { Allergen, MenuItemRow } from '@/lib/supabase/database.types'
 
 const ing = (...names: string[]) => names.map((name) => ({ name, amount: '' }))
 
@@ -117,6 +117,19 @@ describe('材料が変わったあとの、確かめ直し', () => {
     expect(startAllergens(waiting, ['wheat', 'milk'])).toEqual(['walnut', 'wheat', 'milk'])
     expect(startAllergens({ allergens: ['egg'], allergens_before: null }, ['milk'])).toEqual(['egg']) // 確かめたものは変えない
     expect(startAllergens(null, ['milk'])).toEqual(['milk'])
+  })
+  it('べつの版に替えるときは、前の印を残して、確かめ直すところから', () => {
+    const item = { id: 'a', allergens: ['wheat'], allergens_before: null } as unknown as MenuItemRow
+    expect(forOtherVersion(item)).toMatchObject({ id: 'a', allergens: null, allergens_before: ['wheat'] })
+    expect(startAllergens(forOtherVersion(item), ['walnut'])).toEqual(['walnut', 'wheat'])
+    expect(forOtherVersion({ ...item, allergens: null, allergens_before: ['egg'] }).allergens_before).toEqual(['egg'])
+    expect(allergenHint(forOtherVersion(item), [], true, true)).toMatch(/^版が変わると/)
+  })
+  it('アレルギーに触ったかどうか: 並びのちがいは同じ、「まだ」と「使っていない」はべつ', () => {
+    expect(sameAllergens(['egg', 'wheat'], ['wheat', 'egg'])).toBe(true)
+    expect(sameAllergens(['egg'], ['egg', 'milk'])).toBe(false)
+    expect(sameAllergens([], null)).toBe(false)
+    expect(sameAllergens(null, null)).toBe(true)
   })
   it('ふえたものを名前で言う', () => {
     expect(allergenHint(waiting, ['wheat', 'milk'], true)).toBe('レシピに新しい材料が入ったよ。乳 がふえたみたい（印をつけたよ）。もう一度、かならず確かめてね。')
