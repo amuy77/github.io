@@ -5096,12 +5096,14 @@ test('public menu: the card for the tables is saved as a picture whose QR opens 
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   // スマホの「共有」のかわり: 渡されたファイルの名前と形を覚える
-  await page.addInitScript(() => {
+  await page.addInitScript((touch) => {
+    // ページ全体の写真を撮ると、Chromium が「指でさわれる画面」のまねをやめてしまうことがあるので、ここで決めておく
+    Object.defineProperty(navigator, 'maxTouchPoints', { get: () => touch })
     const w = window as unknown as { __shared: string[] }
     w.__shared = []
     navigator.canShare = () => true
     navigator.share = async (d) => { for (const f of d?.files ?? []) w.__shared.push(`${f.name} ${f.type} ${f.size > 20_000}`) }
-  })
+  }, info.project.name === 'phone' ? 5 : 0)
   await stubSupabase(page)
   await page.goto('#/shop-menu/public')
   await page.getByRole('button', { name: 'お店に置くカード（QR）を作る' }).click()
