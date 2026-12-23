@@ -13,11 +13,25 @@
     <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon-180.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@700;800&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" />
+    <!-- 字の読み込みを待って画面を止めない（media を、読めてから all にする）。届くまでは、端末の字で出す -->
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@700;800&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" media="print" onload="this.media='all'" />
     <title>LaRa 店主ノート</title>
+    <style>
+      /* アプリの読み込みを待つあいだに、すぐ出す画面。React が描きはじめると、まるごと入れかわる */
+      .boot { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 0 24px; box-sizing: border-box; background: #F5F0E8; color: #6E6259; font: 14px/1.7 "Zen Kaku Gothic New", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif; text-align: center; }
+      .boot > * { margin: 0; animation: boot-in .25s .12s both; }
+      .boot > .slow { animation-delay: 12s; }
+      @keyframes boot-in { from { opacity: 0; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="boot">
+        <img src="/brand/wordmark.png" alt="LaRa" width="150" height="55" />
+        <p>いま、お店をあけてるよ</p>
+        <p class="slow">電波がよわいみたい。<br />すこし待ってから、もう一度ひらいてみてね</p>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

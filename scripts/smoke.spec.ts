@@ -3317,6 +3317,25 @@ test('comfy: inputs are 16px so iOS does not zoom, and tap targets are 40px or m
   expect(await fontSize(page.getByRole('textbox', { name: '手順 1' }))).toBe('16px')
 })
 
+test('comfy: on a slow line the opening screen is there at once, a stuck line is explained, and the app takes its place', async ({ page }, info) => {
+  await stubSupabase(page)
+  let go = () => {}
+  const wait = new Promise<void>((r) => { go = r })
+  await page.route(/\/assets\/index-[^/]*\.js$/, async (r) => { await wait; await r.continue() })
+  await page.goto('#/clips', { waitUntil: 'commit' })
+  await expect(page.getByRole('img', { name: 'LaRa' })).toBeVisible()
+  await expect(page.getByText('いま、お店をあけてるよ')).toBeVisible()
+  // つながらないときのひとことは、しばらく待ってから（はじめは見えない）
+  const slow = page.getByText('電波がよわいみたい')
+  expect(await slow.evaluate((el) => getComputedStyle(el).opacity)).toBe('0')
+  await slow.evaluate((el) => el.getAnimations().forEach((a) => a.finish()))
+  expect(await slow.evaluate((el) => getComputedStyle(el).opacity)).toBe('1')
+  await page.screenshot({ path: `screenshots/${info.project.name}-opening.png` })
+  go()
+  await expect(page.getByRole('heading', { name: 'ネタ帳' })).toBeVisible()
+  await expect(page.locator('.boot')).toHaveCount(0)
+})
+
 test('comfy: going back returns to where you were, opening a tab starts at the top', async ({ page }) => {
   await stubSupabase(page)
   await page.setViewportSize({ width: 390, height: 520 })
