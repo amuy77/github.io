@@ -17,6 +17,7 @@ import type { LaraMemoryRow } from '@/lib/supabase/database.types'
 import { localReply, plannerDateOf, type LaraContext, type LaraReply } from './localLara'
 import { AgendaError, agendaQuery, usePlannerAgenda } from '@/features/planner/api'
 import { chatLine } from './chatVoice'
+import { inviteOf, type LaraAct } from './acts'
 import { markAnswersSeen, useUnseenAnswers, type UnseenAnswer } from './unseenAnswers'
 
 // 会話は 30 分残す（シートを閉じたり画面を移ったりしても、戻ってきたら続きから）
@@ -43,10 +44,11 @@ export interface TalkLine {
   memory?: MemoryNote[]
   /** 「あれ、どうなった？」と聞いている、やりかけのこと */
   plan?: LaraMemoryRow
+  /** さそいにのって、LaRa がこれから始めること（始めるのは画面の側） */
+  act?: LaraAct
   mood: 'nod' | 'wave' | 'think' | 'happy'
 }
 
-export const SUGGEST = ['おはよう', '今日の予定は？', '今日なにしよう？', '確認待ちある？', 'おすすめ教えて', 'ネタちょうだい', '相談したい']
 const answerLine = (a: UnseenAnswer, more: number): TalkLine => ({
   text: `${chatLine('answerHead', { q: a.question.slice(0, 30) + (a.question.length > 30 ? '…' : '') })}\n\n${a.answer}`, more, mood: 'happy',
 })
@@ -54,9 +56,10 @@ const answerLine = (a: UnseenAnswer, more: number): TalkLine => ({
 /**
  * ホームで LaRa に話しかけるときのやりとり。あいさつ・件数・予定・探しものは、その場でアプリのデータから。
  * 相談となんでもない話は、Claude に考えてもらう。Claude が使えないときは、相談なら預かって（定期処理が答える）、なんでもない話なら決まったひとことで返す。
- * 返事に使うデータ（レシピ・ネタ・60 日分の記録・予定）は話しかけている間（active）だけ読む。ホームを開くたびに全部読まない
+ * 返事に使うデータ（レシピ・ネタ・60 日分の記録・予定）は話しかけている間（active）だけ読む。ホームを開くたびに全部読まない。
+ * can は、さそわれたら LaRa がいま本当に始められること（3D のホームだけ。ほかの画面では無し）
  */
-export function useLaraTalk({ counts, streak, active = true }: { counts: HomeCounts; streak: number; active?: boolean }) {
+export function useLaraTalk({ counts, streak, active = true, can }: { counts: HomeCounts; streak: number; active?: boolean; can?: () => LaraAct[] }) {
   const toast = useToast()
   const recipes = useRecipes(active)
   const clips = useClips(active)
@@ -80,6 +83,8 @@ export function useLaraTalk({ counts, streak, active = true }: { counts: HomeCou
   const noKey = useRef(false)
   // 話しかけ始めの「なあに？」のまま、まだ何も言われていない
   const waiting = useRef(false)
+  // LaRa のほうから言ったひとこと（まだ会話に入れていない）。返事をもらったら、その前の発言として会話に入れる
+  const lead = useRef<string | null>(null)
 
   const showAnswer = () => {
     const a = queue.current.shift()
@@ -89,17 +94,34 @@ export function useLaraTalk({ counts, streak, active = true }: { counts: HomeCou
     return true
   }
 
-  /** 話しかけ始め: 届いた相談の答えがあれば先に伝える。30 分以内の会話があれば続きから */
-  const start = () => {
+  /**
+   * 話しかけ始め: 届いた相談の答えがあれば先に伝える。30 分以内の会話があれば続きから。
+   * said は、LaRa がいま言ったひとこと（タップされて言ったこと・ちょうどつぶやいていたこと）。あれば「なあに？」のかわりに、それに返事ができる
+   */
+  const start = (said?: string) => {
     queue.current = [...unseen]
     waiting.current = false
+    lead.current = null
     if (showAnswer()) { history.current = []; return }
     const saved = loadTalk()
-    if (saved) { history.current = saved.history; setLine(saved.line); return }
-    history.current = []
-    setLine({ text: chatLine('opener'), mood: 'wave' })
+    history.current = saved?.history ?? []
+    if (said) lead.current = said
+    // 「うん、いこ」で終わっていたら、もう済んだこと。また「なあに？」から
+    else if (saved && !saved.line.act) { setLine(saved.line); return }
+    setLine(said ? { text: said, mood: 'happy' } : { text: chatLine('opener'), mood: 'wave' })
+    if (saved) return
     waiting.current = true
-    void askPlan()
+    // 言ったばかりのひとことは、読めるだけ待ってから
+    if (said) window.setTimeout(() => void askPlan(), 1500 + said.length * 90)
+    else void askPlan()
+  }
+
+  /** 話している間にもう一度タップされた: 別のひとこと。答え・考え中・聞いていることが出ているときは、消さない（false） */
+  const chatter = (said: string) => {
+    if (!line || thinking || line.q || line.plan || line.more !== undefined) return false
+    lead.current = said
+    setLine({ text: said, mood: 'happy' })
+    return true
   }
 
   /** 前に「これからやる」と言っていたことがあれば、LaRa のほうから聞く（1 日 1 つまで。Claude は呼ばない） */
@@ -130,12 +152,23 @@ export function useLaraTalk({ counts, streak, active = true }: { counts: HomeCou
     const q = raw.trim()
     if (!q || thinking) return
     waiting.current = false
+    if (lead.current) { history.current.push({ role: 'user', content: '（LaRa に話しかけた）' }, { role: 'assistant', content: lead.current }); lead.current = null }
     // 「どうなった？」への返事は、短くても会話として考える
     const aboutPlan = !!line?.plan
     // 送ったらすぐ「考え中」（データを読み終わるまで前の言葉のままにしない）
     setThinking(true)
     setLine({ text: chatLine('thinking'), q, mood: 'think' })
     try {
+    // 「釣りしよう」などのさそい: LaRa が本当に始める（Claude も、データも要らない）
+    const able = can?.() ?? []
+    const act = aboutPlan ? null : inviteOf(q, able)
+    if (act) {
+      const text = chatLine(`act_${act}`)
+      history.current.push({ role: 'user', content: q }, { role: 'assistant', content: text })
+      const next: TalkLine = { text, q, act, mood: 'happy' }
+      setLine(next); saveTalk(next, history.current)
+      return
+    }
     // 話しかけ始めてすぐだと、まだ読み終わっていないことがある。無ければ待つ（あればキャッシュからすぐ）
     const rs = recipes.data ?? (await recipes.refetch()).data ?? []
     const cs = clips.data ?? (await clips.refetch()).data ?? []
@@ -170,12 +203,12 @@ export function useLaraTalk({ counts, streak, active = true }: { counts: HomeCou
       setThinking(true)
       setLine({ text: chatLine('thinking'), q, mood: 'think' })
       try {
-        const ans = await askLara([...history.current.slice(-KEEP), { role: 'user', content: q }], { light: reply.light })
+        const ans = await askLara([...history.current.slice(-KEEP), { role: 'user', content: q }], { light: reply.light, can: able })
         const text = ans.text.replace(/\[\[([RC]\d+)\]\]/g, (_, k: string) => `「${ans.refs[k]?.title ?? k}」`)
         history.current.push({ role: 'user', content: q }, { role: 'assistant', content: text })
         // 話に出たレシピ・ネタは、すぐ開けるように（3 つまで）
         const links = Object.values(ans.refs).slice(0, 3).map((x) => ({ label: `${x.type === 'recipe' ? '📖' : '📌'} ${x.title}`, to: x.type === 'recipe' ? paths.recipe(x.id) : paths.clip(x.id) }))
-        const next: TalkLine = { text, q, links, memory: ans.memory, mood: 'nod' }
+        const next: TalkLine = { text, q, links, memory: ans.memory, act: ans.act, mood: ans.act ? 'happy' : 'nod' }
         setLine(next); saveTalk(next, history.current)
         refreshAfterTalk(qc, ans.memory)
         return
@@ -208,7 +241,7 @@ export function useLaraTalk({ counts, streak, active = true }: { counts: HomeCou
     return next
   })
 
-  // やめる（×）は会話も消す。シートを閉じるだけ・画面を移るだけなら残る
-  return { line, thinking, busy: thinking || enqueue.isPending, start, send, consult, answerPlan, undone, next: showAnswer, stop: () => { waiting.current = false; setLine(null); saveTalk(null, []) } }
+  // やめる（×）は会話も消す。シートを閉じるだけ・画面を移るだけ・ほかの所をタップしてしまっただけ（leave）なら残る
+  return { line, thinking, busy: thinking || enqueue.isPending, start, chatter, send, consult, answerPlan, undone, next: showAnswer, leave: () => { waiting.current = false; lead.current = null; setLine(null) }, stop: () => { waiting.current = false; lead.current = null; setLine(null); saveTalk(null, []) } }
 }
 export type LaraTalk = ReturnType<typeof useLaraTalk>

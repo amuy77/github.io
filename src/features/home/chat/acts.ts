@@ -1,0 +1,37 @@
+import type { LaraAct } from '../../../../supabase/functions/_shared/laraActs'
+
+export { LARA_ACTS, type LaraAct } from '../../../../supabase/functions/_shared/laraActs'
+
+/** さそっている・頼んでいる言い方（「昨日、釣りしたよ」「釣りって楽しい？」では始めない） */
+const INVITE = /(しよ|やろ|行こ|いこ|遊ぼ|あそぼ|見よ|みよ|拾お|ひろお|探そ|さがそ|出よ|でよ|帰ろ|かえろ|戻ろ|もどろ|入ろ|はいろ|おどろ|踊ろ|呼ぼ|よぼ)(う|っ|ー|〜)?(か|よ|ね|な)?$|((釣り|つり|ダンス|さんぽ|散歩)して|行って|いって|戻って|もどって|帰って|かえって|入って|はいって|踊って|おどって|拾って|ひろって|探して|さがして|呼んで|よんで|来て|きて|見せて|みせて)(よ|ね|ほしい|欲しい|くれる|ください|みて)?$|(し|行き|いき|見|み|あそび|遊び|拾い|ひろい|会い|あい|おどり|踊り)たい(な|なあ|なー|ね|よ)?$/
+
+/** 何にさそっているか。上から順に見る（「外で釣りしよう」は釣り） */
+const TOPICS: [LaraAct, RegExp][] = [
+  ['fish', /釣り|つり(しよ|やろ|行|い|し|を|に)|魚(釣|つ)/],
+  ['friend', /luru|ルル|るる/],
+  ['sky', /夜空|星|花火|月(を|が)?(見|み)|流れ星/],
+  ['treasure', /たからもの|宝物|宝探し|たからさがし|貝(がら|殻)?.{0,3}(拾|ひろ|探|さが)/],
+  ['dance', /踊|おど[りろっ]|ダンス/],
+  ['inside', /(お店|おみせ|中|なか|家|おうち)(の中)?(に|へ)?(戻|もど|帰|かえ|入|はい)/],
+  ['outside', /外|そと|浜辺|砂浜|海|庭|テラス|さんぽ|散歩/],
+]
+
+/**
+ * 話しかけた言葉が「いっしょに◯◯しよう」なら、することの名前。いまできないこと（can に無いもの）や、さそいに見えないものは null
+ * （null なら、いつもの返事へ。言い回しがもっと自由なさそいは、Claude が <do> で答える）
+ */
+export function inviteOf(input: string, can: readonly LaraAct[]): LaraAct | null {
+  const t = input.trim().toLowerCase().normalize('NFKC').replace(/[\s\p{P}\p{S}]+/gu, '')
+  if (!t || t.length > 20 || !INVITE.test(t)) return null
+  const hit = TOPICS.find(([, re]) => re.test(t))?.[0]
+  // ただの「あそぼう」は、外にいればそのまま遊べることへ、お店の中なら外へ
+  const act = hit ?? (/^(lara|ララ|らら)?(ちゃん)?(いっしょに|一緒に|なにか|何か)?(遊ぼ|あそぼ|遊びたい|あそびたい)/.test(t) ? (['outside', 'treasure', 'fish'] as const).find((a) => can.includes(a)) : undefined)
+  return act && can.includes(act) ? act : null
+}
+
+/** すぐ送れる言葉。時間帯のあいさつ → いまいっしょにできること → いつものお願い、の順 */
+export function suggestions(hour: number, can: readonly LaraAct[]): string[] {
+  const greet = hour < 4 ? 'おやすみ' : hour < 11 ? 'おはよう' : hour < 17 ? '今なにしてたの？' : hour < 22 ? 'おつかれさま' : 'おやすみ'
+  const play: [LaraAct, string][] = [['outside', '外で遊ぼう'], ['sky', '夜空を見よう'], ['fish', '釣りしよう'], ['treasure', 'たからもの探そう'], ['friend', 'LuRu を呼んで'], ['dance', 'おどって'], ['inside', 'お店に戻ろう']]
+  return [greet, ...play.filter(([a]) => can.includes(a)).slice(0, 3).map(([, s]) => s), '今日の予定は？', '今日なにしよう？', '確認待ちある？', 'おすすめ教えて', 'ネタちょうだい', '相談したい']
+}

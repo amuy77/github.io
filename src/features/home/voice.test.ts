@@ -159,7 +159,7 @@ describe('LaRa のセリフ', () => {
     expect(youName('ゆうま')).toBe('ゆうまさん')
     expect(youName(' あやちゃん ')).toBe('あやちゃん')
     expect(youName('')).toBe('お客さん')
-    const staffTalk = /トレイ|「聞く」|ネタ帳|相談|何出した|今日のメニュー|店主|件ある|品になった|記録|いっしょにねる|いっしょ…むにゃ/
+    const staffTalk = /トレイ|「話す」|ネタ帳|相談|何出した|今日のメニュー|店主|件ある|品になった|記録|いっしょにねる|いっしょ…むにゃ/
     const guest = (over: Partial<VoiceCtx> = {}) => ctx({ inbox: 0, answers: 0, recipes: 0, clips: 0, streak: 0, menuToday: false, stamps: { total: 7, left: 3, today: true }, ...over })
     setVoiceGuest('ゆうま')
     try {

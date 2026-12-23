@@ -9,12 +9,12 @@ import { useLaraTalk } from './useLaraTalk'
 const EMPTY = { clips: 0, recipes: 0, menuLogs: 0, inbox: 0, drafts: 0, pendingJobs: 0 }
 
 /**
- * どの画面からでも開ける「LaRa に聞く」。ホームの「聞く」と同じ会話（同じ答え方・すぐ送れる言葉・「くわしく探す」）を下から出すシートで。
+ * どの画面からでも開ける「LaRa と話す」。ホームの「話す」と同じ会話（同じ答え方・すぐ送れる言葉・「くわしく探す」）を下から出すシートで。
  * 開いている間だけデータを読む
  */
 export function AskSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
-    <Sheet open={open} onClose={onClose} title="LaRa に聞く">
+    <Sheet open={open} onClose={onClose} title="LaRa と話す">
       {open && <AskBody onClose={onClose} />}
     </Sheet>
   )
@@ -25,7 +25,7 @@ function AskBody({ onClose }: { onClose: () => void }) {
   const counts = useCounts().data ?? EMPTY
   const streak = useStreak().data?.streak ?? 0
   const talk = useLaraTalk({ counts, streak, active: true })
-  // 開いたら最初のひとこと（ホームの「聞く」を押したときと同じ）
+  // 開いたら最初のひとこと（ホームの「話す」を押したときと同じ）
   useEffect(() => { talk.start() }, []) // eslint-disable-line react-hooks/exhaustive-deps
   // 画面を移るときは閉じるだけ（会話は 30 分残るので、戻ってきたら続きから）
   const go = (to: string) => { onClose(); nav(to) }

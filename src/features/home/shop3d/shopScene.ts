@@ -17,6 +17,8 @@ export type ShopArea = 'inside' | 'outside' | 'going-out' | 'going-in'
 export interface ShopCounts { books: number; cards: number; leaves: number; chalk: number; inbox: number; decor?: number; garden?: number[]; terrace?: number }
 export interface ShopSceneOptions {
   onTap: (h: Hotspot) => void
+  /** 話しかけられている間に、LaRa 以外の所がタップされた（会話をしまって、そっちへ） */
+  onAway?: () => void
   /** 浜辺に落ちていたものを拾った（byLara: LaRa が歩いていって拾った。false は、寝ている・話している などで、その場で拾ったとき） */
   onFind?: (byLara: boolean) => void
   onHover?: (h: Hotspot | null) => void
@@ -324,6 +326,8 @@ export class ShopScene {
   private season: string | null = null
   /** 郵便受けで知らせ終わった未読の数（これより増えたら郵便受けへ行く） */
   private mailSeen = 0
+  /** さそわれて遊んでいる間は、もう届いている郵便はあとで（さそったときの数。遊びおわったら 0 に戻す） */
+  private mailHeld = 0
   /** 確認用に時刻を固定する（null なら今の時刻） */
   private hourOverride: number | null = null
   private nextScheduleCheck = 0
@@ -621,6 +625,9 @@ export class ShopScene {
     if (this.listening === on) return
     this.listening = on
     const spot = SPOTS[this.residentState], arrived = this.arrivedAt >= 0
+    // カメラは LaRa のそばへ寄る（camMode の talk）。終わったら、いつもの眺めへ
+    this.camBackUntil = this.clock.elapsedTime + 1.8
+    if (this.look.panX || this.look.panZ) this.panBack = true
     if (on) { this.gesture = null; this.react = null; this.setResidentProp('none'); this.showEmote('!') }
     else { if (arrived) this.setResidentProp(this.phase2 && spot.then?.prop ? spot.then.prop : spot.prop ?? 'none'); this.holdResident(4) }
     this.invalidate()
@@ -634,6 +641,31 @@ export class ShopScene {
     else if (kind === 'think') { this.react = { pose: 'lookaround', until: t + 60 }; this.showEmote('…') }
     else { this.react = { pose: 'stand', until: t + 0.1 }; this.showEmote('♡') }
     this.invalidate()
+  }
+  /** さそわれたら、いま LaRa がすぐできること（寝ている時間は、外へは行かない） */
+  playable(): ('outside' | 'inside' | 'treasure' | 'dance')[] {
+    if (!this.resident) return []
+    const at = this.currentArea(), up = lifePart(this.hourNow()) !== 'sleep', moves = up && !this.opts.reducedMotion
+    return [
+      ...(up && (at === 'inside' || at === 'going-in') ? ['outside' as const] : []),
+      ...(at === 'outside' || at === 'going-out' ? ['inside' as const] : []),
+      ...(moves && this.treasure?.at && this.treasure.goneAt < 0 ? ['treasure' as const] : []),
+      ...(moves ? ['dance' as const] : []),
+    ]
+  }
+  /** 浜辺のたからものを拾いに行ってもらう（タップしたときと同じ） */
+  fetchTreasure() { this.tapTreasure() }
+  /** おどってもらう: 中ならいつもの広い所、外なら砂浜へ行っておどる */
+  askDance() {
+    if (!this.resident) return
+    if (this.area === 'inside') { this.mailHeld = this.counts.inbox; this.goTo('dance') }
+    else {
+      if (this.out.home === 'walk') { this.out.home = false; this.notifyArea() }
+      if (this.out.home) return
+      this.out.left = Math.max(this.out.left, 1)
+      this.outWalk(OUT_SPOTS.dance.at, OUT_SPOTS.dance)
+    }
+    this.showEmote('♪'); this.invalidate()
   }
   /** しゃべっている間など、しばらく次の場所へ歩き出さない */
   holdResident(sec: number) {
@@ -2701,7 +2733,7 @@ export class ShopScene {
    */
   private forcedActivity(): ResidentActivity | null {
     if (lifePart(this.hourNow()) === 'sleep') return 'sleep'
-    if (this.counts.inbox > this.mailSeen) return 'mailbox'
+    if (this.counts.inbox > Math.max(this.mailSeen, this.mailHeld)) return 'mailbox'
     return null
   }
   /** 気ままに動かないときの居場所（朝はコーヒーマシン、それ以外はカウンター） */
@@ -2780,6 +2812,7 @@ export class ShopScene {
   }
   /** 次の行動を 1 日の区分ごとの選ばれやすさで選ぶ（今と同じ行動は選ばない）。未読があれば郵便受け、心配なときはカウンターと黒板に寄りやすい */
   private pickNext() {
+    this.mailHeld = 0
     const w = new Map(PLAN[lifePart(this.hourNow())])
     const add = (a: ResidentActivity, n: number) => w.set(a, (w.get(a) ?? 0) + n)
     if (this.counts.inbox > 0) add('mailbox', 2)
@@ -3028,9 +3061,9 @@ export class ShopScene {
     const [a, b] = [...this.pointers.values()]
     return { dist: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
   }
-  /** カメラが追いかけているもの: 家具へ寄っている（focus）・釣りの桟橋の先（fish）・外の LaRa（follow）・お店の中の部屋全体（room） */
-  private camMode(): 'focus' | 'sky' | 'fish' | 'follow' | 'room' {
-    return this.focus ? 'focus' : this.skyWatch ? 'sky' : this.fishOn ? 'fish' : this.area === 'outside' && this.resident && this.out.home !== 'enter' && !this.roomView() ? 'follow' : 'room'
+  /** カメラが追いかけているもの: 家具へ寄っている（focus）・話している LaRa（talk）・釣りの桟橋の先（fish）・外の LaRa（follow）・お店の中の部屋全体（room） */
+  private camMode(): 'focus' | 'sky' | 'fish' | 'talk' | 'follow' | 'room' {
+    return this.focus ? 'focus' : this.skyWatch ? 'sky' : this.fishOn ? 'fish' : this.listening && this.resident && !this.opts.reducedMotion && !this.roomView() ? 'talk' : this.area === 'outside' && this.resident && this.out.home !== 'enter' && !this.roomView() ? 'follow' : 'room'
   }
   /** いつもの見下ろす角（指で動かす前）: お店の中は fit が決めた角、外では少し高めから */
   private basePitch() { const m = this.camMode(); return this.roomCam.pitch - (m === 'follow' || m === 'fish' ? 0.08 : 0) }
@@ -3116,6 +3149,7 @@ export class ShopScene {
   }
   private tap(g: THREE.Group) {
     if (this.roomEdit) return   // 模様替えの間は、家具をさわっても何も開かない
+    if (this.listening && g !== this.resident) this.opts.onAway?.()   // 先に会話をしまう（拾いに行く・LuRu に話しかけるなどが、すぐできるように）
     if (g.userData.hot === 'treasure') { this.tapTreasure(); return }
     if (g.userData.hot === 'drift') { this.tapDrift(g); return }
     if (g.userData.hot === 'guest') this.meetGuest()
@@ -3352,6 +3386,7 @@ export class ShopScene {
     if (this.residentState === 'outside') { if (dest) this.out.then = dest; return }
     // 寝ている時間は出かけない（Zz のまま）
     if (lifePart(this.hourNow()) === 'sleep') { this.showEmote('z'); return }
+    this.mailHeld = this.counts.inbox
     if (this.opts.reducedMotion) { this.residentState = 'outside'; this.out.then = null; this.stepOut(true); return }
     this.goTo('outside'); this.out.then = dest ?? null
     this.showEmote('♪'); this.emitSay('goOut'); this.notifyArea()
@@ -3360,7 +3395,7 @@ export class ShopScene {
   goInside() {
     if (!this.resident) return
     if (this.area === 'inside') {
-      if (this.residentState === 'outside') { this.goTo(this.forcedActivity() ?? this.baseActivity()); this.notifyArea() }
+      if (this.residentState === 'outside') { this.mailHeld = 0; this.goTo(this.forcedActivity() ?? this.baseActivity()); this.notifyArea() }
       return
     }
     if (this.out.home) return
@@ -3388,7 +3423,7 @@ export class ShopScene {
   }
   /** お店の中の見え方に戻す（壁と屋根を外す）。snap なら LaRa を玄関マットに置き、カメラもすぐ戻す */
   private showInside(snap = true) {
-    this.area = 'inside'
+    this.area = 'inside'; this.mailHeld = 0
     this.out = { spot: null, path: [], left: 0, home: false, seat: null, dest: null, then: null }
     if (this.umbrellaUp()) this.setResidentProp('none')   // 傘は玄関でたたむ
     if (this.resident) this.resident.position.fromArray(NODES.door)
@@ -3636,6 +3671,12 @@ export class ShopScene {
         // 釣り: 桟橋の先と、うきの間を見る（LaRa が見に来ていても、いなくても同じ）
         goal.set((PIER.x0 + PIER.x1) / 2 + 0.3, 0.45, PIER.z1 + 0.9)
         rad = THREE.MathUtils.clamp(rc.radius * 0.66, 8, 16) * l.zoom
+      } else if (mode === 'talk') {
+        // 話している間: LaRa のそばへ寄る。頭の上に吹き出し、下に入力欄が入るように、画面のまん中より少し下に立たせる
+        const p = this.resident!.position
+        rad = THREE.MathUtils.clamp(rc.radius * 0.6, 7.5, 14)
+        goal.set(p.x, p.y + 0.5 + 0.1 * 2 * rad * Math.tan(THREE.MathUtils.degToRad(this.fovBase) / 2), p.z)
+        rad *= l.zoom
       } else if (mode === 'follow') {
         const p = this.resident!.position
         // 桟橋の上では、海の方までついていく（ふだんは、砂浜の手前まで）
@@ -4216,8 +4257,10 @@ export class ShopScene {
    * 建物や家具・木の向こう側の地面は数えない（手前にある物をタップしたことにする）
    */
   private tapGround(e: PointerEvent) {
+    // 話している間に、ほかの所をタップ: 会話をしまうだけ（LaRa は、自分のしていたことに戻る）
+    if (this.listening) { this.opts.onAway?.(); return }
     // 釣りの間は、海や地面に触れても LaRa を呼ばない（うきを見ている LaRa が、歩いていってしまわないように）
-    if (!this.resident || this.listening || this.focus || this.fishOn) return
+    if (!this.resident || this.focus || this.fishOn) return
     const r = this.el.getBoundingClientRect()
     this.ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1)
     this.ray.setFromCamera(this.ndc, this.camera)

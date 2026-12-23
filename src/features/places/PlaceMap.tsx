@@ -44,7 +44,7 @@ export function PlaceMap({ places = [], selectedId = null, onSelect, pick = null
     const m = L.map(box.current, { center: start.current, zoom: 12, zoomControl: true, attributionControl: true })
     L.tileLayer(TILE, { attribution: ATTR, maxZoom: 18, minZoom: 4 }).addTo(m)
     m.attributionControl.setPrefix(false)
-    // 右下は「聞く」ボタンと重なるので、出典は左下に
+    // 右下は「話す」ボタンと重なるので、出典は左下に
     m.attributionControl.setPosition('bottomleft')
     layer.current = L.layerGroup().addTo(m)
     m.on('click', (e: L.LeafletMouseEvent) => cb.current.onPick?.(e.latlng.lat, e.latlng.lng))
