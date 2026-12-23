@@ -4,6 +4,7 @@ import { PageHeader, SectionTitle } from '@/components/ui/Page'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Field'
 import { IconCamera, IconCheck, IconMoon, IconX } from '@/components/ui/icons'
+import { useToast } from '@/components/ui/Toast'
 import { MascotSays } from '@/components/mascot/Mascot'
 import { celebrate } from '@/features/game/celebrate'
 import { paths } from '@/app/routes'
@@ -36,6 +37,7 @@ function useTodayCount(day: string) {
  * 数字が正しいかは、データベースが確かめる（この画面は、読んだ数字を渡すだけ）
  */
 export function ClubScanPage() {
+  const toast = useToast()
   const qc = useQueryClient()
   // 日本時間の今日。開いたまま日付が変わっても、次に押したときに数え直す
   const [day, setDay] = useState(() => jstDay(Date.now()))
@@ -90,8 +92,9 @@ export function ClubScanPage() {
     setBusy(true)
     const o = await undoCheckin(memberNo)
     setBusy(false)
+    // 取り消せなかったときは、結果の画面をそのまま残す（消すと「取り消す」も消えて、押しまちがいを直せなくなる）
+    if (o.kind !== 'undone' && o.kind !== 'nothing') { const t = outcomeText(o); toast(`取り消せなかったよ。${t.body}`, 'error'); return }
     setOutcome(o)
-    if (o.kind !== 'undone') return
     last.current = null
     void qc.invalidateQueries({ queryKey: qk.clubToday(jstDay(Date.now())) })
   }

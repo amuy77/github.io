@@ -4,7 +4,7 @@ import { CARD_SIZE } from '@/club/stamps'
 
 /** スタンプを押そうとした結果（画面に出す形） */
 export type CheckinOutcome =
-  | { kind: 'stamped' | 'already' | 'undone'; name: string; memberNo: number; stamps: number }
+  | { kind: 'stamped' | 'already' | 'undone' | 'nothing'; name: string; memberNo: number; stamps: number }
   | { kind: 'expired' | 'no_member' | 'bad_code' | 'not_card' | 'not_ready' | 'not_staff' | 'offline' | 'failed' }
 
 /** データベースの返事（club_checkin）を、画面に出す形に */
@@ -14,10 +14,10 @@ export function outcomeOfResult(r: ClubCheckinResult | null | undefined): Checki
   return r.reason === 'expired' || r.reason === 'no_member' || r.reason === 'bad_code' ? { kind: r.reason } : { kind: 'failed' }
 }
 
-/** データベースの返事（club_checkin_undo）を、画面に出す形に。もう消えていたときも、いまの数を見せる */
+/** データベースの返事（club_checkin_undo）を、画面に出す形に。今日の分が無かったとき（もう消えていた・日付が変わった）は nothing */
 export function outcomeOfUndo(r: ClubUndoResult | null | undefined): CheckinOutcome {
   if (!r || typeof r !== 'object') return { kind: 'failed' }
-  if (r.ok) return { kind: 'undone', name: r.name ?? '', memberNo: r.member_no, stamps: r.stamps }
+  if (r.ok) return { kind: r.removed ? 'undone' : 'nothing', name: r.name ?? '', memberNo: r.member_no, stamps: r.stamps }
   return r.reason === 'no_member' ? { kind: 'no_member' } : { kind: 'failed' }
 }
 
@@ -41,6 +41,7 @@ export function outcomeText(o: CheckinOutcome): { tone: 'good' | 'info' | 'warn'
     case 'stamped': return { tone: 'good', title: `${who(o)}に、スタンプを押したよ`, body: o.stamps % CARD_SIZE === 0 ? `これで ${o.stamps} 個。カードがいっぱいになったよ！` : `これで ${o.stamps} 個だよ。` }
     case 'already': return { tone: 'info', title: `${who(o)}は、今日はもう押してあるよ`, body: `スタンプは 1 日 1 個。いま ${o.stamps} 個だよ。` }
     case 'undone': return { tone: 'info', title: '今日のスタンプを取り消したよ', body: `${who(o)}は、いま ${o.stamps} 個だよ。押しなおすときは、もう一度読んでね。` }
+    case 'nothing': return { tone: 'info', title: '今日のスタンプは、もう無いみたい', body: `${who(o)}は、いま ${o.stamps} 個だよ。取り消せるのは、今日押した分だけなんだ。` }
     case 'expired': return { tone: 'warn', title: '数字が古いか、ちがうみたい', body: '会員証の数字は 30 秒ごとに変わるよ。いまの画面を、もう一度見せてもらってね。' }
     case 'no_member': return { tone: 'warn', title: 'この会員番号は見つからなかったよ', body: '会員番号を、もう一度たしかめてね。' }
     case 'bad_code': return { tone: 'warn', title: '会員番号と 6 けたの数字を入れてね', body: '会員証の QR の下に出ている数字だよ（例: 1001-123 456）。' }

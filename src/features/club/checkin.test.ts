@@ -18,7 +18,7 @@ describe('outcomeOfResult', () => {
 describe('outcomeOfUndo', () => {
   it('shows how many stamps are left, also when today’s was already gone', () => {
     expect(outcomeOfUndo({ ok: true, removed: true, member_no: 1001, name: 'はな', stamps: 2 })).toEqual({ kind: 'undone', name: 'はな', memberNo: 1001, stamps: 2 })
-    expect(outcomeOfUndo({ ok: true, removed: false, member_no: 1001, name: null, stamps: 2 })).toEqual({ kind: 'undone', name: '', memberNo: 1001, stamps: 2 })
+    expect(outcomeOfUndo({ ok: true, removed: false, member_no: 1001, name: null, stamps: 2 })).toEqual({ kind: 'nothing', name: '', memberNo: 1001, stamps: 2 })
     expect(outcomeOfUndo({ ok: false, reason: 'no_member' })).toEqual({ kind: 'no_member' })
     expect(outcomeOfUndo(null)).toEqual({ kind: 'failed' })
   })

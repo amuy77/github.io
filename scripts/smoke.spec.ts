@@ -4637,6 +4637,14 @@ test('club scan: typing the numbers from a member card stamps it, once a day', a
   await expect(result).toContainText('はな さんは、今日はもう押してあるよ')
   await expect(result).toContainText('いま 3 個だよ。')
 
+  // 押しまちがいを取り消そうとしたら、電波が切れた: 取り消せなかったと言って、ボタンはそのまま残る
+  await page.route('**/rest/v1/rpc/club_checkin_undo', (route) => route.abort('internetdisconnected'))
+  await result.getByRole('button', { name: '今日のスタンプを取り消す' }).click()
+  await expect(page.getByRole('alert').filter({ hasText: '取り消せなかったよ。電波のいいところで、もう一度ためしてね。' })).toBeVisible({ timeout: 15_000 })
+  await expect(result).toHaveAttribute('data-kind', 'already')
+  expect(undone).toEqual([])
+  await page.unroute('**/rest/v1/rpc/club_checkin_undo')
+
   // 押しまちがい: 今日の 1 個を取り消して、もう一度押せる
   await result.getByRole('button', { name: '今日のスタンプを取り消す' }).click()
   await expect(result).toHaveAttribute('data-kind', 'undone')
