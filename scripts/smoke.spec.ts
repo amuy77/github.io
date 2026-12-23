@@ -4238,7 +4238,7 @@ test('places: the map shows a pin per place, 傾向 sums up the taste, and a pla
   await page.screenshot({ path: `screenshots/${info.project.name}-place-detail.png`, fullPage: true })
   const popup = page.waitForEvent('popup')
   await page.getByRole('button', { name: /Google マップで開く/ }).click()
-  expect((await popup).url()).toBe('https://maps.app.goo.gl/smokeY')
+  await expect(await popup).toHaveURL('https://maps.app.goo.gl/smokeY')
 })
 
 test('places: before the SQL is run, the page says so instead of breaking', async ({ page }) => {
