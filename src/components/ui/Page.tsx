@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router'
 import { IconArrowLeft } from './icons'
 import { IconButton } from './Button'
 import { cx } from '@/lib/cx'
+import { friendlyError } from '@/lib/errors'
 import { holdPlace } from '@/lib/online'
 
 /**
@@ -47,10 +48,10 @@ export function EmptyState({ emoji, title, body, action }: { emoji: string; titl
   )
 }
 
-/** 読み込みに失敗したとき。「無い」と区別して、やり直せるようにする */
-export function LoadError({ onRetry, body }: { onRetry: () => void; body?: string }) {
+/** 読み込みに失敗したとき。「無い」と区別して、やり直せるようにする。error の英語は、そのまま出さない */
+export function LoadError({ onRetry, body, error }: { onRetry: () => void; body?: string; error?: unknown }) {
   return (
-    <EmptyState emoji="📡" title="読み込めませんでした" body={body ?? 'つながりが悪いのかも。もう一度試してみてね'}
+    <EmptyState emoji="📡" title="読み込めませんでした" body={body ?? friendlyError(error, 'つながりが悪いのかも。もう一度試してみてね')}
       action={<button type="button" onClick={onRetry} className="h-10 rounded-chip border border-line bg-paper px-4 text-sm font-bold">もう一度</button>} />
   )
 }

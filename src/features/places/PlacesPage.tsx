@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
-import { PageHeader, EmptyState, Skeleton, SegmentedTabs } from '@/components/ui/Page'
+import { PageHeader, EmptyState, LoadError, Skeleton, SegmentedTabs } from '@/components/ui/Page'
 import { Button } from '@/components/ui/Button'
 import { Chip } from '@/components/ui/Chip'
 import { IconPlus, IconSearch } from '@/components/ui/icons'
@@ -73,7 +73,7 @@ export function PlacesPage() {
         {isWaiting(places) ? (
           <div className="flex flex-col gap-2">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-[72px]" />)}</div>
         ) : isFailed(places) ? (
-          <EmptyState emoji="😵" title="読み込めませんでした" body={(places.error as Error).message} action={<Button size="sm" variant="secondary" onClick={() => places.refetch()}>もう一度</Button>} />
+          <LoadError error={places.error} onRetry={() => void places.refetch()} />
         ) : !ready ? (
           <EmptyState emoji="🛠️" title="お店リストの準備がまだだよ" body="Supabase の SQL Editor で「20261012000000_places.sql」を流すと使えるようになるよ。" />
         ) : all.length === 0 ? (

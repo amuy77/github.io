@@ -3187,6 +3187,10 @@ test('safe: a failed load shows a retry, not an empty editor or "not found"', as
   await page.goto('#/clips/c1000000-0000-4000-8000-000000000001')
   await expect(page.getByText('読み込めませんでした')).toBeVisible({ timeout: 15_000 })
   await expect(page.getByText('見つかりませんでした')).toHaveCount(0)
+  // 一覧も、わけの英語をそのまま出さない
+  await page.goto('#/clips')
+  await expect(page.getByText('つながりが悪いのかも')).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText('boom')).toHaveCount(0)
 })
 
 test('safe: a failed save is announced and the star goes back', async ({ page }) => {

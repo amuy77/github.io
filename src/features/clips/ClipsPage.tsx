@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
-import { PageHeader, EmptyState, SectionTitle, Skeleton } from '@/components/ui/Page'
+import { PageHeader, EmptyState, LoadError, SectionTitle, Skeleton } from '@/components/ui/Page'
 import { Button } from '@/components/ui/Button'
 import { Chip } from '@/components/ui/Chip'
 import { IconPlus, IconSearch, IconHeart } from '@/components/ui/icons'
@@ -99,7 +99,7 @@ export function ClipsPage() {
         {isWaiting(clips) ? (
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="aspect-[4/5]" />)}</div>
         ) : isFailed(clips) ? (
-          <EmptyState emoji="😵" title="読み込めませんでした" body={(clips.error as Error).message} action={<Button size="sm" variant="secondary" onClick={() => clips.refetch()}>もう一度</Button>} />
+          <LoadError error={clips.error} onRetry={() => void clips.refetch()} />
         ) : list.length === 0 ? (
           (clips.data?.length ?? 0) === 0
             ? <EmptyState emoji="📌" title="まだネタがありません" body="気になったお店のメニュー写真、SNS の投稿、ワインやビールのメモをここに集めよう。" action={<Button onClick={() => setEditorOpen(true)} icon={<IconPlus size={16} />}>最初のネタを追加</Button>} />

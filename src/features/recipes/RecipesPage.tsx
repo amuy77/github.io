@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { PageHeader, EmptyState, SectionTitle, Skeleton } from '@/components/ui/Page'
+import { PageHeader, EmptyState, LoadError, SectionTitle, Skeleton } from '@/components/ui/Page'
 import { Button } from '@/components/ui/Button'
 import { Chip } from '@/components/ui/Chip'
 import { IconPlus, IconSearch, IconHeart } from '@/components/ui/icons'
@@ -109,7 +109,7 @@ export function RecipesPage({ side = 'recipes' }: { side?: RecipesSide }) {
         {isWaiting(recipes) || isWaiting(genres) ? (
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="aspect-[4/5]" />)}</div>
         ) : isFailed(recipes) ? (
-          <EmptyState emoji="😵" title="読み込めませんでした" body={(recipes.error as Error).message} action={<Button size="sm" variant="secondary" onClick={() => recipes.refetch()}>もう一度</Button>} />
+          <LoadError error={recipes.error} onRetry={() => void recipes.refetch()} />
         ) : total === 0 ? (
           isMenu
             ? <EmptyState emoji="🍽️" title="お店のメニューはまだありません" body="レシピを開いて「お店のメニュー」を選ぶか、新しく作ってね。確定したレシピや写真をここにためて、ブラッシュアップしていこう。" action={<Button onClick={() => nav(newPath)} icon={<IconPlus size={16} />}>メニューを作る</Button>} />
