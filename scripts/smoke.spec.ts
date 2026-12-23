@@ -5480,6 +5480,111 @@ test('public menu: an item already on the menu can be left as is, or taken off w
   expect(errors, errors.join('\n')).toEqual([])
 })
 
+test('public menu: a new ingredient takes back the allergy check until the shop looks again', async ({ page }, info) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await stubSupabase(page)
+  // データベースのかわり: 材料がふえたら「確かめた」をはずして前の印を残す・確かめ直したら前の印を消す（20261227010000）
+  const blt: Record<string, unknown> = { ...fixtures.menu_items[0], allergens_before: null }
+  const known = ['食パン', 'ベーコン', 'レタス', 'アボカド']
+  const saved: unknown[] = []
+  await page.route('**/rest/v1/recipes?*', (route) => {
+    const body = route.request().method() === 'PATCH' ? route.request().postDataJSON() as { ingredients?: { name: string }[] } : {}
+    if (body.ingredients?.some((i) => i.name && !known.includes(i.name)) && blt.allergens) Object.assign(blt, { allergens: null, allergens_before: blt.allergens })
+    return route.fallback()
+  })
+  await page.route('**/rest/v1/menu_items?*', (route) => {
+    const req = route.request()
+    if (req.method() === 'PATCH') {
+      saved.push((req.postDataJSON() as { allergens: unknown }).allergens)
+      Object.assign(blt, req.postDataJSON())
+      if (blt.allergens) blt.allergens_before = null
+    } else if (req.method() !== 'GET') return route.fallback()
+    return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify([blt, ...fixtures.menu_items.slice(1)]) })
+  })
+  await page.goto('#/recipes/d1000000-0000-4000-8000-000000000005')
+  const card = page.getByTestId('recipe-menu-card')
+  await expect(card.getByTestId('menu-item-allergy')).toHaveText('小麦・卵 を使っているよ')
+  await expect(card.getByTestId('recipe-menu-recheck')).toHaveCount(0)
+  // レシピにチーズを足して保存すると、お客さんには「お店の人に聞いてね」になって、見直してと言う
+  await page.goto('#/recipes/d1000000-0000-4000-8000-000000000005/edit')
+  await page.getByRole('textbox', { name: '材料 4' }).fill('クリームチーズ')
+  await page.getByRole('button', { name: '保存する' }).click()
+  // 保存が終わると、アプリが自分でレシピの画面へ移る（作りものの Supabase は別の id を返す）。それを待ってから、このレシピを開く
+  await expect(page).not.toHaveURL(/\/edit$/)
+  await page.goto('#/recipes/d1000000-0000-4000-8000-000000000005')
+  await expect(card.getByTestId('recipe-menu-recheck')).toBeVisible()
+  await expect(card.getByTestId('menu-item-allergy')).toHaveText('アレルギーは、お店の人に聞いてね')
+  await card.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: `screenshots/${info.project.name}-recipe-menu-recheck.png` })
+  // 一覧でも分かる
+  await page.goto('#/shop-menu/public')
+  await expect(page.getByText('アレルギーを見直す')).toBeVisible()
+  await expect(page.getByText('材料が変わった品が 1 品あるよ。アレルギーを、もう一度確かめてね。')).toBeVisible()
+  await page.screenshot({ path: `screenshots/${info.project.name}-public-menu-recheck.png` })
+  // 前の印が残っていて、チーズの乳に印が足してある。確かめて保存すると、もとどおり
+  await page.goto('#/recipes/d1000000-0000-4000-8000-000000000005')
+  await card.getByRole('button', { name: 'アレルギーを確かめる' }).click()
+  const sheet = page.getByRole('dialog', { name: 'お客さんのメニューを直す' })
+  await expect(sheet.getByTestId('allergen-hint')).toHaveText('レシピに新しい材料が入ったよ。乳 がふえたみたい（印をつけたよ）。もう一度、かならず確かめてね。')
+  for (const [name, on] of [['小麦', 'true'], ['卵', 'true'], ['乳', 'true'], ['えび', 'false']]) await expect(sheet.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', on)
+  // 開いたらすぐ、アレルギーの欄が見えている（名前の欄にキーボードを出さない）
+  await expect(sheet.getByTestId('allergen-hint')).toBeInViewport()
+  await expect(sheet.getByText('9 品目を確かめた', { exact: true })).toBeInViewport()
+  await expect(sheet.getByLabel('名前（お客さんに見える名前）')).not.toBeFocused()
+  await expect(page.getByRole('status').filter({ hasText: '保存したよ' })).toHaveCount(0, { timeout: 10_000 })
+  await page.screenshot({ path: `screenshots/${info.project.name}-public-menu-sheet-recheck.png` })
+  await sheet.getByRole('switch', { name: '9 品目を確かめた' }).check({ force: true })
+  await sheet.getByRole('button', { name: '保存する' }).click()
+  await expect(card.getByTestId('menu-item-allergy')).toHaveText('小麦・卵・乳 を使っているよ')
+  await expect(card.getByTestId('recipe-menu-recheck')).toHaveCount(0)
+  expect(saved).toEqual([['wheat', 'egg', 'milk']])
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
+test('public menu: fixing the price leaves the allergy marks alone, and a dish can be moved to another version after checking them again', async ({ page }, info) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const patches: { id: string; body: Record<string, unknown> }[] = []
+  page.on('request', (r) => { if (r.method() === 'PATCH' && r.url().includes('/rest/v1/menu_items')) patches.push({ id: r.url().replace(/^.*id=eq\./, ''), body: r.postDataJSON() as Record<string, unknown> }) })
+  await stubSupabase(page)
+  // ひとことだけ直す: アレルギーは送らない（開いているあいだに材料がふえて「確かめた」がはずれていても、古い印で確かめ直したことにしない）
+  await page.goto('#/recipes/d1000000-0000-4000-8000-000000000005')
+  const card = page.getByTestId('recipe-menu-card')
+  await card.getByRole('button', { name: '直す' }).click()
+  const fix = page.getByRole('dialog', { name: 'お客さんのメニューを直す' })
+  await fix.getByLabel('ひとこと').fill('カリカリのベーコン')
+  await fix.getByRole('button', { name: '保存する' }).click()
+  await expect(fix).toHaveCount(0)
+  expect(patches).toHaveLength(1)
+  expect(patches[0].body).toMatchObject({ blurb: 'カリカリのベーコン' })
+  expect(patches[0].body).not.toHaveProperty('allergens')
+
+  // 同じ料理のべつの版: 2 つめの品を足すのではなく、いま出している品を、この版に替える
+  await page.goto('#/recipes/d1000000-0000-4000-8000-000000000001')
+  await expect(card.getByTestId('recipe-menu-state')).toContainText('この版で作るようになったら、替えてね。')
+  await expect(card.getByRole('button', { name: 'お客さんのメニューに出す' })).toHaveCount(0)
+  await card.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: `screenshots/${info.project.name}-recipe-menu-version.png` })
+  await card.getByRole('button', { name: 'この版に替える' }).click()
+  const sheet = page.getByRole('dialog', { name: 'この版に替える' })
+  // 名前やひとことはそのまま。アレルギーは、前の印を残して、確かめ直すところから
+  await expect(sheet.getByLabel('名前（お客さんに見える名前）')).toHaveValue('BLT サンド')
+  await expect(sheet.getByTestId('allergen-hint')).toContainText('版が変わると、材料も変わっているかも。')
+  await expect(sheet.getByRole('button', { name: '小麦', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  const check = sheet.getByRole('switch', { name: '9 品目を確かめた' })
+  await expect(check).not.toBeChecked()
+  await expect(sheet.getByTestId('menu-item-allergy')).toHaveText('アレルギーは、お店の人に聞いてね')
+  await page.waitForTimeout(400)
+  await page.screenshot({ path: `screenshots/${info.project.name}-public-menu-sheet-version.png` })
+  await check.check({ force: true })
+  await sheet.getByRole('button', { name: '保存する' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'お客さんのメニューを、この版に替えたよ' })).toBeVisible()
+  expect(patches[1]).toMatchObject({ id: 'm1000000-0000-4000-8000-000000000001', body: { recipe_id: 'd1000000-0000-4000-8000-000000000001', name: 'BLT サンド', allergens: ['wheat', 'egg'] } })
+  await expect(card.getByTestId('recipe-menu-state')).toHaveText('LaRa Club のメニューに出しているよ')
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
 test('public menu: the shop sees the whole customer menu, reorders it, and checks it on the customer screen', async ({ page }, info) => {
   test.setTimeout(90_000)
   const errors: string[] = []

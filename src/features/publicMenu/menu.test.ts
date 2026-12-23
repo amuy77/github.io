@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { ALLERGENS, allergenLine, groupMenu, guessAllergens, guessSection, moveInSection, nextSort, priceLabel, sortAllergens } from './menu'
+import { allergenHint, ALLERGENS, allergenLine, forOtherVersion, groupMenu, guessAllergens, guessSection, moveInSection, needsRecheck, nextSort, priceLabel, sameAllergens, sortAllergens, startAllergens } from './menu'
+import type { Allergen, MenuItemRow } from '@/lib/supabase/database.types'
 
 const ing = (...names: string[]) => names.map((name) => ({ name, amount: '' }))
 
@@ -100,5 +101,42 @@ describe('menu order', () => {
     expect(priceLabel(680)).toBe('¥680')
     expect(priceLabel(1200)).toBe('¥1,200')
     expect(priceLabel(null)).toBeNull()
+  })
+})
+
+describe('材料が変わったあとの、確かめ直し', () => {
+  const waiting = { allergens: null, allergens_before: ['wheat', 'walnut'] as Allergen[] }
+  it('見直し待ちは、「まだ確かめていない」とは別', () => {
+    expect(needsRecheck(waiting)).toBe(true)
+    expect(needsRecheck({ allergens: null, allergens_before: null })).toBe(false)
+    expect(needsRecheck({ allergens: null })).toBe(false) // データベースの更新の前（列が無い）
+    expect(needsRecheck({ allergens: [], allergens_before: null })).toBe(false)
+    expect(needsRecheck({ allergens: null, allergens_before: [] })).toBe(true) // 「どれも使っていない」と確かめた品に、材料が増えた
+  })
+  it('前の印を残して、いまの材料から見つかったものを足す', () => {
+    expect(startAllergens(waiting, ['wheat', 'milk'])).toEqual(['walnut', 'wheat', 'milk'])
+    expect(startAllergens({ allergens: ['egg'], allergens_before: null }, ['milk'])).toEqual(['egg']) // 確かめたものは変えない
+    expect(startAllergens(null, ['milk'])).toEqual(['milk'])
+  })
+  it('べつの版に替えるときは、前の印を残して、確かめ直すところから', () => {
+    const item = { id: 'a', allergens: ['wheat'], allergens_before: null } as unknown as MenuItemRow
+    expect(forOtherVersion(item)).toMatchObject({ id: 'a', allergens: null, allergens_before: ['wheat'] })
+    expect(startAllergens(forOtherVersion(item), ['walnut'])).toEqual(['walnut', 'wheat'])
+    expect(forOtherVersion({ ...item, allergens: null, allergens_before: ['egg'] }).allergens_before).toEqual(['egg'])
+    expect(allergenHint(forOtherVersion(item), [], true, true)).toMatch(/^版が変わると/)
+  })
+  it('アレルギーに触ったかどうか: 並びのちがいは同じ、「まだ」と「使っていない」はべつ', () => {
+    expect(sameAllergens(['egg', 'wheat'], ['wheat', 'egg'])).toBe(true)
+    expect(sameAllergens(['egg'], ['egg', 'milk'])).toBe(false)
+    expect(sameAllergens([], null)).toBe(false)
+    expect(sameAllergens(null, null)).toBe(true)
+  })
+  it('ふえたものを名前で言う', () => {
+    expect(allergenHint(waiting, ['wheat', 'milk'], true)).toBe('レシピに新しい材料が入ったよ。乳 がふえたみたい（印をつけたよ）。もう一度、かならず確かめてね。')
+    expect(allergenHint(waiting, ['wheat'], true)).toBe('レシピに新しい材料が入ったよ。もう一度、かならず確かめてね。')
+    expect(allergenHint({ allergens: ['egg'] }, ['egg'], true)).toBe('使っているものに、印をつけてね。')
+    expect(allergenHint(null, ['egg'], true)).toMatch(/^材料から、入っていそうなものに/)
+    expect(allergenHint(null, [], true)).toMatch(/^材料からは見つからなかったよ/)
+    expect(allergenHint(null, [], false)).toBe('使っているものに、印をつけてね。')
   })
 })
