@@ -74,6 +74,8 @@ export function PublicMenuPage() {
             ))}
           </section>
         ))}
+        {/* 1 品も出していないうちは、置いても見るものが無いので出さない */}
+        {rows.length > 0 && <Button variant="secondary" full onClick={() => nav(paths.publicMenuCard)}>お店に置くカード（QR）を作る</Button>}
       </div>
       <MenuItemSheet open={!!editing} onClose={() => setEditing(null)} recipe={editing ? recipeOf(editing.recipe_id) : null} recipeId={editing?.recipe_id ?? ''} item={editing} items={rows}
         shopId={editing?.shop_id ?? ''} own={!!editing && recipeOf(editing.recipe_id)?.user_id === user?.id}

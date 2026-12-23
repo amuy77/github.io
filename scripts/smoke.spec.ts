@@ -1,5 +1,6 @@
 import { test, expect, type Locator, type Page, type Route } from '@playwright/test'
 import { readFileSync } from 'node:fs'
+import jsQR from 'jsqr'
 import qrcode from 'qrcode-generator'
 import { GARDEN_PLANTED, shopGarden } from '../src/features/home/garden'
 import { dayPartOfHour } from '../src/lib/dates'
@@ -5048,6 +5049,63 @@ test('public menu: an item already on the menu can be left as is, or taken off w
   await expect(page.getByRole('status').filter({ hasText: 'メニューの品を削除したよ' })).toBeVisible()
   await expect(card.getByTestId('recipe-menu-state')).toHaveText('LaRa Club のメニューには、まだ出していないよ')
   await expect.poll(() => deletes, { timeout: 15_000 }).toEqual(['https://lara-smoke.supabase.co/rest/v1/menu_items?id=eq.m1000000-0000-4000-8000-000000000001'])
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
+test('public menu: the card for the tables is saved as a picture whose QR opens the customer menu', async ({ page }, info) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  // スマホの「共有」のかわり: 渡されたファイルの名前と形を覚える
+  await page.addInitScript(() => {
+    const w = window as unknown as { __shared: string[] }
+    w.__shared = []
+    navigator.canShare = () => true
+    navigator.share = async (d) => { for (const f of d?.files ?? []) w.__shared.push(`${f.name} ${f.type} ${f.size > 20_000}`) }
+  })
+  await stubSupabase(page)
+  await page.goto('#/shop-menu/public')
+  await page.getByRole('button', { name: 'お店に置くカード（QR）を作る' }).click()
+  await expect(page).toHaveURL(/#\/shop-menu\/public\/card$/)
+  const card = page.getByTestId('shop-card')
+  /** 出来た絵の大きさと、（x, y）から 1 枚ぶんの所にある QR の中身 */
+  const read = async (x: number, y: number) => {
+    const r = await card.evaluate(async (el, [x, y]) => {
+      const img = el as HTMLImageElement
+      await img.decode()
+      const c = document.createElement('canvas')
+      c.width = 620; c.height = 874
+      const g = c.getContext('2d')!
+      g.drawImage(img, x * 1240, y * 1748, 1240, 1748, 0, 0, 620, 874)
+      const d = g.getImageData(0, 0, 620, 874).data
+      let s = ''
+      for (let i = 0; i < d.length; i += 4) s += d[i] > 127 ? '1' : '0'
+      return { w: img.naturalWidth, h: img.naturalHeight, s }
+    }, [x, y])
+    const px = new Uint8ClampedArray(r.s.length * 4)
+    for (let i = 0; i < r.s.length; i++) px.fill(r.s[i] === '1' ? 255 : 0, i * 4, i * 4 + 4)
+    return { size: `${r.w}x${r.h}`, text: jsQR(px, 620, 874)?.data }
+  }
+  const menuUrl = new URL('club/#/menu', page.url().replace(/#.*$/, '')).href
+  await expect(card).toBeVisible()
+  expect(await read(0, 0)).toEqual({ size: '1240x1748', text: menuUrl })
+  await page.screenshot({ path: `screenshots/${info.project.name}-shop-card.png`, fullPage: true })
+  // 会員証のカード（LINE ログインの準備ができているビルドだけ選べる。テストのビルドは準備ずみ）
+  await page.getByRole('group', { name: '開くもの' }).getByRole('button', { name: '会員証' }).click()
+  await expect(card).toHaveAttribute('alt', 'カードの見本。会員証は、ここだよ')
+  expect(await read(0, 0)).toEqual({ size: '1240x1748', text: menuUrl.replace('#/menu', '') })
+  await page.screenshot({ path: `screenshots/${info.project.name}-shop-card-club.png`, fullPage: true })
+  await page.getByRole('group', { name: '開くもの' }).getByRole('button', { name: 'メニュー' }).click()
+  // A4 に 4 枚: 4 つとも読める
+  await page.getByRole('button', { name: 'A4 に 4 枚' }).click()
+  await expect(card).toHaveAttribute('width', '2480')
+  for (const [x, y] of [[0, 0], [1, 0], [0, 1], [1, 1]]) expect(await read(x, y)).toEqual({ size: '2480x3496', text: menuUrl })
+  // 保存する: スマホは共有、パソコンはファイルに
+  const download = info.project.name === 'desktop' ? page.waitForEvent('download') : null
+  await page.getByRole('button', { name: '画像を保存する' }).click()
+  if (download) {
+    expect((await download).suggestedFilename()).toBe('lara-menu-card-a4.png')
+    await expect(page.getByRole('status').filter({ hasText: '画像を保存したよ' })).toBeVisible()
+  } else await expect.poll(() => page.evaluate(() => (window as unknown as { __shared: string[] }).__shared)).toEqual(['lara-menu-card-a4.png image/png true'])
   expect(errors, errors.join('\n')).toEqual([])
 })
 
