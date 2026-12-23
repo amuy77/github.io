@@ -31,7 +31,7 @@ export function useForgetReply() {
     undoable('返事', {
       key: r.id,
       hide: () => qc.setQueryData<ReplyRow[]>(qk.laraReplies, (d) => { if (!d) return d; was = d.findIndex((x) => x.id === r.id); return d.filter((x) => x.id !== r.id) }),
-      restore: () => qc.setQueryData<ReplyRow[]>(qk.laraReplies, (d) => (!d || d.some((x) => x.id === r.id) ? d : d.toSpliced(was < 0 ? d.length : was, 0, r))),
+      restore: () => qc.setQueryData<ReplyRow[]>(qk.laraReplies, (d) => (!d || d.some((x) => x.id === r.id) ? d : was < 0 ? [...d, r] : [...d.slice(0, was), r, ...d.slice(was)])),
       run: async () => { const { error } = await getSupabase().from('lara_replies').delete().eq('id', r.id); if (error) throw error },
     })
   }
