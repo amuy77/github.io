@@ -261,6 +261,7 @@ test('club: the welcome screen says what the card is and what LINE login takes, 
   await expect(page).toHaveTitle('LaRa Club')
   await expect(page.getByRole('heading', { name: 'LaRa Club' })).toBeVisible()
   await expect(page.getByTestId('club-says')).toHaveText('いらっしゃい。ここは LaRa の会員証だよ。')
+  await expect(page.getByRole('main')).toHaveCount(1)   // 読み上げで、本文までとべる目印
   await expect(page.getByText('スタンプは 1 日 1 個')).toBeVisible()
   await expect(page.getByRole('button', { name: 'LINE でログイン' })).toBeVisible()
   await expect(page.getByTestId('club-consent')).toContainText('メールアドレスやトークは見ないよ')

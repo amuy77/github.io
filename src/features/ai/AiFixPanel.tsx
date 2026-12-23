@@ -67,14 +67,14 @@ export function AiFixPanel({ target, onSent, compact, collapsible }: { target: T
   return (
     <div className={cx('flex flex-col gap-2', !compact && 'rounded-card border border-mustard-400 bg-mustard-400/10 p-3')}>
       {!compact && <p className="text-[13px] font-bold text-espresso-700">✏️ LaRa に直してもらう</p>}
-      <div className="flex flex-wrap gap-1.5">
+      <div className="flex flex-wrap gap-2">
         {SUGGEST[target.type].map((s) => (
-          <button key={s} type="button" onClick={() => setText(s)} className={cx('rounded-chip border px-2.5 py-1 text-left text-[12px] font-bold', text === s ? 'border-plum-400 bg-plum-400 text-white' : 'border-line bg-paper')}>{s}</button>
+          <button key={s} type="button" onClick={() => setText(s)} className={cx('hit min-h-9 rounded-[18px] border px-3 py-1.5 text-left text-[13px] font-bold', text === s ? 'border-plum-600 bg-plum-600 text-white' : 'border-line bg-paper')}>{s}</button>
         ))}
       </div>
       <Textarea placeholder="例: 見開きに 6 つカクテルがあるので、全部レシピにして" value={text} onChange={(e) => setText(e.target.value)} className="min-h-20" aria-label="修正の指示" />
-      <label className="flex items-start gap-2 text-[12px] text-espresso-700">
-        <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="mt-0.5 size-4 accent-[var(--color-green-600)]" />
+      <label className="flex min-h-11 items-start gap-2 text-[13px] text-espresso-700">
+        <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="mt-0.5 size-5 shrink-0 accent-[var(--color-green-600)]" />
         <span>次から同じような写真でも、この指示を守るよう LaRa に覚えさせる（設定の「LaRa が覚えたこと」で確認・取り消しできます）</span>
       </label>
       <Button variant="secondary" icon={<IconSparkles size={16} />} loading={enqueue.isPending} onClick={send}>この指示で直してもらう</Button>

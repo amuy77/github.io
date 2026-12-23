@@ -38,7 +38,7 @@ export function GenreManager() {
         <ReorderRow key={g.id} name={g.name} index={i} count={list.length} onMove={(dir) => move(i, dir)} onEdit={() => setEditing(g)}>
           <span className="size-2.5 shrink-0 rounded-full" style={{ background: hexOf(g.color) }} aria-hidden />
           <span className="text-xl" aria-hidden>{genreEmoji(g)}</span>
-          <span className="truncate font-bold">{g.name}</span>
+          <span className="line-clamp-2 min-w-0 font-bold">{g.name}</span>
         </ReorderRow>
       ))}
       <Button variant="secondary" icon={<IconPlus size={16} />} onClick={() => setEditing('new')}>ジャンルを追加</Button>

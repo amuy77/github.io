@@ -14,7 +14,7 @@ export function useListLayout(key: string): [ListLayout, (v: ListLayout) => void
 export function LayoutToggle({ value, onChange }: { value: ListLayout; onChange: (v: ListLayout) => void }) {
   const opt = (v: ListLayout, label: string, icon: string) => (
     <button type="button" role="radio" aria-checked={value === v} aria-label={label} title={label} onClick={() => onChange(v)}
-      className={cx('grid h-9 w-10 place-items-center rounded-[10px] text-[15px] leading-none', value === v ? 'bg-green-600 text-white' : 'text-muted')}>
+      className={cx('hit grid h-9 w-10 place-items-center rounded-[10px] text-[15px] leading-none', value === v ? 'bg-green-600 text-white' : 'text-muted')}>
       <span aria-hidden>{icon}</span>
     </button>
   )

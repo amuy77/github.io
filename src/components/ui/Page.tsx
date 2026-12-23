@@ -17,7 +17,7 @@ export function PageHeader({ title, sub, back, onBack, actions, className }: { t
     <header className={cx('sticky top-0 z-20 -mx-4 mb-3 flex items-center gap-2 bg-oat-50/90 px-4 pb-2 pt-[calc(10px+var(--safe-top))] backdrop-blur', className)}>
       {(back || onBack) && <IconButton label="戻る" className="-ml-2" onClick={goBack}><IconArrowLeft /></IconButton>}
       <div className="min-w-0 flex-1">
-        <h1 className="font-display truncate text-[22px] font-extrabold leading-tight">{title}</h1>
+        <h1 className="font-display line-clamp-3 text-[22px] font-extrabold leading-tight">{title}</h1>
         {sub && <p className="text-xs text-muted">{sub}</p>}
       </div>
       {actions}
@@ -29,7 +29,7 @@ export function SectionTitle({ children, count, right, className }: { children: 
   return (
     <div className={cx('mt-2 flex items-baseline gap-2', className)}>
       <h2 className="font-display text-[17px] font-bold">{children}</h2>
-      {count !== undefined && <span className="text-xs text-muted">{count}</span>}
+      {count !== undefined && <span className="shrink-0 text-xs text-muted">{count}</span>}
       <div className="ml-auto">{right}</div>
     </div>
   )

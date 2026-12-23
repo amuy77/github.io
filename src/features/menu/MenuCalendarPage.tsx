@@ -59,7 +59,7 @@ export function MenuCalendarPage() {
   return (
     <>
       <PageHeader title="きろく" sub={`${formatYM(month)} ・ ${loggedDays}日分`}
-        actions={<Link to={paths.menuStats} className="inline-flex h-9 items-center gap-1 rounded-chip border border-line bg-paper px-3 text-[13px] font-bold"><IconChart size={16} /> 分析・仕込み</Link>} />
+        actions={<Link to={paths.menuStats} className="hit inline-flex h-9 items-center gap-1 rounded-chip border border-line bg-paper px-3 text-[13px] font-bold"><IconChart size={16} /> 分析・仕込み</Link>} />
       <div className="flex flex-col gap-4">
         <MascotSays mood={todayLogged ? 'happy' : 'idle'}>{todayLine}</MascotSays>
         {!todayLogged && <Button size="lg" full icon={<IconPlus />} onClick={() => nav(paths.menuDay(t))}>今日を記録する</Button>}
@@ -85,7 +85,7 @@ export function MenuCalendarPage() {
                     className={cx('relative flex aspect-square flex-col items-center justify-center gap-0.5 rounded-[10px] text-[13px] tabular-nums', d === t && 'ring-2 ring-green-600', future ? 'text-line' : log ? 'bg-oat-50 font-bold' : 'text-espresso-700 hover:bg-oat-50')}>
                     {sky && <SkyIcon sky={sky} size={12} className="absolute right-0.5 top-0.5" />}
                     <span>{parseIso(d).getDate()}</span>
-                    {log ? <span className="flex items-center gap-0.5"><span className="size-2 rounded-full" style={{ background: color }} /><span className="text-[10px] text-muted">{n}</span></span> : <span className="h-2" />}
+                    {log ? <span className="flex items-center gap-0.5"><span className="size-2 rounded-full" style={{ background: color }} /><span className="text-[11px] text-muted">{n}</span></span> : <span className="h-2" />}
                   </button>
                 )
               })}

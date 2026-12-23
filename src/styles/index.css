@@ -16,9 +16,13 @@
   --color-mustard-300: #EFC978;
   --color-mustard-400: #D9A441;
   --color-mustard-500: #B9872A;
+  --color-mustard-700: #7D560C;
   --color-brick-400: #CC7A63;
   --color-brick-500: #B8573E;
+  --color-brick-600: #94402B;
   --color-plum-400: #8A7BB0;
+  /* 小さい字に使う濃い色（うすい地の上でも読める 4.5:1 以上）: mustard-700・brick-600・plum-600 */
+  --color-plum-600: #63548C;
   --color-espresso-700: #4A3F37;
   --color-espresso-900: #1F1A16;
   --color-muted: #6E6259;
@@ -55,9 +59,18 @@ button, a, [role="button"] { touch-action: manipulation; -webkit-user-select: no
 /* base 層に入れる: 層の外に書くと Tailwind のユーティリティ（text-[16px] など）より強くなって、入力欄の文字サイズ指定が効かない */
 @layer base { input, textarea { font: inherit; } }
 
+/* 見た目の大きさはそのままで、押せる範囲だけを上下に広げる（小さいボタンも、指で 44px ぶん押せるように） */
+@layer components {
+  .hit { position: relative; }
+  .hit::after { content: ''; position: absolute; inset: -4px 0; }
+  .hit-lg::after { inset: -9px 0; }
+}
+
 /* 見出しは明朝 */
 .font-display { font-family: var(--font-display); }
-h1, h2, h3 { text-wrap: balance; }
+h1, h2, h3 { text-wrap-style: balance; }
+/* 空白の無い長い字（リンクなど）が、カードの外へ出ないように */
+body { overflow-wrap: break-word; }
 
 /* スタンプ（破線の円） */
 .stamp {
