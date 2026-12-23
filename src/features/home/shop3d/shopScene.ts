@@ -37,8 +37,10 @@ export interface ShopSceneOptions {
   onContextLost?: () => void
   /** ブランド素材（無ければ文字看板だけ） */
   assets?: { wordmark?: string; poster?: string }
-  /** LaRa がお店の外へ出た・中へ戻った（出入りの途中も知らせる）。「そと / おみせ」のボタンの表示に使う */
+  /** LaRa がお店の外へ出た・中へ戻った（出入りの途中も知らせる）。「おみせ」のボタンの表示に使う */
   onArea?: (a: ShopArea) => void
+  /** 外の地面をタップして、LaRa をそこへ呼んだ（お店の中からなら、おでかけ） */
+  onCall?: () => void
   /** 音のきっかけ（足音・家具のぽん・気持ちマーク・ウクレレ など）。鳴らすのは呼び出し側（sound/engine） */
   onSound?: (e: SoundEvent) => void
   /** 指で見まわして、いつもの向きから動いた（true）・戻った（false）。「向きを戻す」のボタンの表示に使う */
@@ -3189,7 +3191,7 @@ export class ShopScene {
       }
       const wasDrag = this.dragging
       this.dragging = false
-      if (tap && had && wasDrag && !this.panDrag && this.moved < 6) { if (this.pressed) this.tap(this.pressed); else this.tapGround(e) }
+      if (tap && had && wasDrag && !this.panDrag && this.moved < 6) { this.tap(this.pressed ?? (this.resident && this.onLara(e.clientX, e.clientY) ? this.resident : null), e) }
       this.pressed = null; this.pet = null; this.panDrag = false
     }
     el.addEventListener('contextmenu', (e) => e.preventDefault())
@@ -3207,6 +3209,7 @@ export class ShopScene {
     const top = this.residentScreenPos()
     if (!top || !this.resident) return false
     const r = this.el.getBoundingClientRect(), f = this.tmp.copy(this.resident.position).project(this.camera)
+    if (f.z > 1) return false   // カメラのうしろ（飾りを見に出かけている間など）
     const feet = r.top + ((1 - f.y) / 2) * r.height, h = Math.max(40, feet - top.y)
     return Math.abs(x - (r.left + ((f.x + 1) / 2) * r.width)) < h * 0.5 + 14 && y > top.y - 20 && y < feet + 14
   }
@@ -3321,7 +3324,9 @@ export class ShopScene {
       this.stepCamera(this.opts.reducedMotion ? 1 : 0); this.updateCamera(); this.noteLook(); this.invalidate()
     }
   }
-  private tap(g: THREE.Group) {
+  /** タップ: 物の上ならその物（LaRa は小さいので、すぐそばでも LaRa）。何も無ければ、地面かお店 */
+  private tap(g: THREE.Group | null, e: PointerEvent) {
+    if (!g) { this.tapGround(e); return }
     if (this.roomEdit) return   // 模様替えの間は、家具をさわっても何も開かない
     if (this.listening && g !== this.resident) this.opts.onAway?.()   // 先に会話をしまう（拾いに行く・LuRu に話しかけるなどが、すぐできるように）
     if (g.userData.hot === 'treasure') { this.tapTreasure(); return }
@@ -3554,7 +3559,7 @@ export class ShopScene {
   }
   private notifyArea() { if (this.look.panX || this.look.panZ) this.panBack = true; this.opts.onArea?.(this.currentArea()) }
   /**
-   * 「そと」: 玄関マットまで歩いて、ドアからそのまま庭へ出る（dest があれば、出たあとそこへ向かう）。
+   * おでかけ: 玄関マットまで歩いて、ドアからそのまま庭へ出る（dest があれば、出たあとそこへ向かう）。
    * 友達が来ていたら、いっしょに出かける（friendFollow）。省エネ設定なら歩かずにドアの前へ
    */
   goOutside(dest?: [number, number]) {
@@ -4436,6 +4441,7 @@ export class ShopScene {
   }
   /**
    * 何もない所をタップ: 外の地面（庭・浜辺・テラス・海）なら、LaRa がそこへ歩いていく（お店の中にいたら、ドアから出て向かう）。
+   * 外にいるときにお店（壁・屋根・中の床）をタップしたら、お店へ帰る。
    * 建物や家具・木の向こう側の地面は数えない（手前にある物をタップしたことにする）
    */
   private tapGround(e: PointerEvent) {
@@ -4447,14 +4453,21 @@ export class ShopScene {
     this.ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1)
     this.ray.setFromCamera(this.ndc, this.camera)
     const hit = this.ray.intersectObjects([...this.outGround, ...this.blockers()], true)[0]
-    if (!hit || !this.outGround.includes(hit.object) || inRoom(hit.point.x, hit.point.z)) return
+    if (!hit) return
+    if (!this.outGround.includes(hit.object) || inRoom(hit.point.x, hit.point.z)) {
+      if (this.area !== 'outside' || this.out.home) return
+      this.opts.onSound?.({ kind: 'mark' }); this.showEmote('!')
+      this.goInside()
+      try { navigator.vibrate?.(8) } catch { /* noop */ }
+      return
+    }
     if (this.area === 'outside' && this.out.home) return
     const [x, z] = nearestFree(hit.point.x, hit.point.z)
     if (this.area === 'inside') { if (lifePart(this.hourNow()) === 'sleep') { this.showEmote('z'); return } this.goOutside([x, z]) }
     else this.outWalk([x, z], { id: 'stroll', at: [x, z], face: this.yaw, pose: 'lookaround', emote: '♪', stay: [6, 9] })
     if (this.tapMarker) { this.tapMarker.position.set(x, groundY(x, z) + 0.02, z); this.tapMarker.visible = true; this.tapMarkerT = 0 }
     if (this.look.panX || this.look.panZ) this.panBack = true   // LaRa を呼んだ: カメラは LaRa についていく
-    this.opts.onSound?.({ kind: 'mark' })
+    this.opts.onSound?.({ kind: 'mark' }); this.opts.onCall?.()
     if (this.area === 'outside') this.showEmote('!')
     try { navigator.vibrate?.(8) } catch { /* noop */ }
   }

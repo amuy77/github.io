@@ -245,7 +245,7 @@ export function greetLine(ctx: VoiceCtx, away: 'long' | 'soon' | 'normal'): Say 
 
 /**
  * タイル版ホーム（3D のお店を出さないとき）の LaRa のひとこと。お店の場面のセリフから、お店の絵が無くても通じるものだけ選ぶ
- * （黒板・チョークの話は除く。「話す」ボタンはタイル版にもあるので、その話は残す）。吹き出しは 1 つにつなげる
+ * （黒板・チョークの話は除く。タイル版でも LaRa をタップすれば話せるので、その話は残す）。吹き出しは 1 つにつなげる
  */
 export function tileLine(kind: 'answers' | 'worried' | 'greet', hour: number): string {
   const part = voicePart(hour)
@@ -294,6 +294,14 @@ export function terraceNewLine(arrived: TerraceItem[]): Say {
 /** 指でなぞると見まわせることを、まだ回したことがない人に教える（はじめの 1 回だけ。お店側もお客さん側も同じ） */
 export function lookHintLine(): Say {
   return pickFrom(lines('look.hint')) ?? ['指でなぞると、ぐるっと見まわせるよ']
+}
+/** LaRa をタップすると話せることを、まだ話しかけたことがない人に教える（はじめの 1 回だけ。お店側だけ） */
+export function talkHintLine(): Say {
+  return pickFrom(lines('talk.hint')) ?? ['LaRaをタップすると、お話できるよ']
+}
+/** 外をタップすると、LaRa がそこへおでかけすることを、まだしたことがない人に教える（はじめの 1 回だけ。お店側もお客さん側も同じ） */
+export function outHintLine(): Say {
+  return pickFrom(lines('out.hint')) ?? ['外をタップすると、おさんぽに行くよ']
 }
 /** 桟橋で釣りができることを、まだ釣りをしたことがない人に教える（はじめの 1 回だけ。お店側もお客さん側も同じ） */
 export function fishHintLine(): Say {

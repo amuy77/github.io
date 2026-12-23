@@ -56,6 +56,8 @@ describe('LaRa のセリフ', () => {
       'terrace.hint', ...['terrace', 'guest.terrace'].flatMap((g) => [...TERRACE_ITEMS, 'many'].map((n) => `${g}.new.${n}`)),
       // 指で見まわせることを教えるとき（どちらも同じ言葉）
       'look.hint',
+      // ボタンの無い操作（LaRa をタップして話す・外をタップしておでかけ）を教えるとき
+      'talk.hint', 'out.hint',
       // 桟橋で釣りができることを教えるとき（どちらも同じ言葉）
       'ball.catch', 'ball.rally', 'ball.best', 'fish.hint', 'pet.awake', 'pet.asleep',
       'shell.hint', 'room.hint', 'family.greet',
@@ -248,8 +250,8 @@ describe('LaRa のセリフ', () => {
     // はじめのひとつ（ランタン）のときに、どうすると増えるかを言う: お店側は「記録」、お客さんには「来てくれると」
     for (const l of VOICE_LINES['terrace.new.lantern']) expect(l.join('')).toMatch(/記録(をつづけると|した日がふえると)/)
     for (const l of VOICE_LINES['guest.terrace.new.lantern']) expect(l.join('')).toMatch(/\{you\}が来(ると|てくれると)/)
-    // 見えていないときのひとことは、どこから見にいくかも言う（下の「そと」のボタン）
-    for (const l of VOICE_LINES['terrace.hint']) expect(l.join('')).toMatch(/テラス.*「そと」/)
+    // 見えていないときのひとことは、どうすれば見にいけるかも言う（外をタップ）
+    for (const l of VOICE_LINES['terrace.hint']) expect(l.join('')).toMatch(/テラス.*外をタップ/)
     // お店側のセリフは、お客さんの話をしない。お客さん向けは、記録の話をしない
     for (const key of Object.keys(VOICE_LINES).filter((k) => k.startsWith('terrace.'))) for (const b of VOICE_LINES[key].flat()) expect(b, `${key}: 「${b}」`).not.toMatch(/スタンプ|会員証|来てくれた/)
     for (const key of Object.keys(VOICE_LINES).filter((k) => k.startsWith('guest.terrace.'))) for (const b of VOICE_LINES[key].flat()) expect(b, `${key}: 「${b}」`).not.toMatch(/記録|店主|お客さん/)

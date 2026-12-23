@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { ShopScene, skyColor, type ShopArea, type ShopWeather } from '@/features/home/shop3d/shopScene'
 import { noteRally } from '@/features/home/shop3d/ballPlay'
-import { ballLine, eventLine, findHintLine, fishHintLine, shellHintLine, roomHintLine, lookHintLine, petLine, terraceHintLine, terraceNewLine, gardenGrewLine, gardenTapLine, greetLine, monologue, placeLine, setVoiceGuest, tapLine, visitorHintLine, visitorThanksLine, weatherReport, type Say, type VoiceCtx } from '@/features/home/shop3d/laraVoice'
+import { ballLine, eventLine, findHintLine, fishHintLine, shellHintLine, roomHintLine, lookHintLine, outHintLine, petLine, terraceHintLine, terraceNewLine, gardenGrewLine, gardenTapLine, greetLine, monologue, placeLine, setVoiceGuest, tapLine, visitorHintLine, visitorThanksLine, weatherReport, type Say, type VoiceCtx } from '@/features/home/shop3d/laraVoice'
 import { bubbleLines } from '@/features/home/shop3d/bubbleLines'
 import { outfitFor } from '@/features/home/shop3d/outfit'
 import { sound } from '@/features/home/sound'
@@ -24,6 +24,7 @@ import { pickFind, readFinds } from './finds'
 import { usePlaySync } from './playSyncContext'
 import { useBeachFind } from '@/features/home/useBeachFind'
 import { useLookAround } from '@/features/home/useLookAround'
+import { useFirstHint } from '@/features/home/useFirstHint'
 import { useFishing } from '@/features/home/useFishing'
 import { FishingPanel } from '@/features/home/FishingUI'
 import { useShells } from '@/features/home/useShells'
@@ -161,6 +162,12 @@ function World({ onContextLost }: { onContextLost: () => void }) {
     onHint: (scene) => say(scene, lookHintLine()),
   })
   const { onLook } = look
+  // ボタンの無い操作: 外をタップするとおでかけすることも、はじめの 1 回だけ教える（自分でできた人には言わない）
+  const learnOut = useFirstHint(sceneRef, {
+    hintKey: 'lara.club.outHint', after: 20_000, remake: reduced,
+    busy: () => { const st = sceneRef.current?.residentStatus(); return fishOnRef.current || skyOnRef.current || roomEditRef.current || guestOpenRef.current || !!bubbleRef.current || !greetedRef.current || !st || st.sleeping || st.waking },
+    onHint: (scene) => say(scene, outHintLine()),
+  })
 
   useEffect(() => {
     const el = ref.current
@@ -205,7 +212,7 @@ function World({ onContextLost }: { onContextLost: () => void }) {
         if (byLara) say(scene, [got.line])
       },
       onArea: (a) => setArea(a),
-      onLook,
+      onLook, onCall: learnOut,
       onSound: (e) => sound.play(e),
       onContextLost: () => onLostRef.current(),
       onDrift: (id) => driftRef.current(id),
@@ -226,7 +233,7 @@ function World({ onContextLost }: { onContextLost: () => void }) {
     const w = window as unknown as { __lara?: ShopScene }
     w.__lara = scene   // デバッグ・確認用
     return () => { scene.dispose(); sceneRef.current = null; if (w.__lara === scene) delete w.__lara }
-  }, [reduced, garden, terrace, onLook])
+  }, [reduced, garden, terrace, onLook, learnOut])
   // 浜辺に 1 日 1 つ落ちているもの: 画面に見えている砂浜のどこかに置く（会員が分かるまで・今日もう拾っていたら置かない）
   useBeachFind(sceneRef, ref, {
     day, waiting: memberNo !== null && (foundOn ?? readFinds(memberNo).pickedOn) !== day, remake: reduced, hintKey: 'lara.club.findHint',
@@ -462,7 +469,7 @@ function World({ onContextLost }: { onContextLost: () => void }) {
     return () => { window.clearInterval(id); document.removeEventListener('visibilitychange', tick) }
   }, [])
 
-  // 「そと」を出すのは、お店の中にいるときと、外から帰ってくる途中（押すと引き返す）
+  // お店の中にいる・外から帰ってくる途中（それ以外は「おみせ」を出す）
   const toOutside = area === 'inside' || area === 'going-in'
 
   return (
@@ -507,18 +514,17 @@ function World({ onContextLost }: { onContextLost: () => void }) {
         )}
       </AnimatePresence>
 
-      {/* 下: お店の外へ / お店にもどる（LaRa が玄関まで歩いて、ドアからそのまま出入りする）。庭や浜辺をタップしても、LaRa がそこへ出かける */}
+      {/* 下: することのボタン（多いときは上へ折り返す）。おでかけは、庭や浜辺をタップ（ボタンは置かない。はじめの 1 回だけ LaRa が教える） */}
       {!room.edit && <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col gap-2 px-4 pb-[calc(12px+var(--safe-bottom))]">
-        {!seasons.sky.watching && <div className="flex flex-wrap items-end gap-2">
-          {!fishing.on && (toOutside ? (
-            <button type="button" aria-label="お店の外へ" className={FLOAT_BTN} onClick={() => { sound.play({ kind: 'click' }); sceneRef.current?.goOutside() }}><IconPalm size={20} /> そと</button>
-          ) : (
-            <button type="button" aria-label="お店にもどる" className={FLOAT_BTN} onClick={() => { sound.play({ kind: 'click' }); sceneRef.current?.goInside() }}><IconHome size={20} /> おみせ</button>
-          ))}
+        {!seasons.sky.watching && <div className="flex flex-wrap-reverse items-end gap-2">
+          {/* 見えないけれど、キーボードと読み上げでは押せる（3D の絵の中は、指でしかさわれないので） */}
+          {!fishing.on && toOutside && <button type="button" aria-label="お店の外へ" className={cx(FLOAT_BTN, 'key-only')} onClick={() => { sound.play({ kind: 'click' }); sceneRef.current?.goOutside() }}><IconPalm size={20} /> そと</button>}
           {/* 桟橋で釣りをする（カメラが桟橋へ。LaRa は来られるときは見に来る）。会員が分かるまでは出さない */}
           {!fishing.on && fishing.ready && (
             <button type="button" aria-label="釣りをする" className={FLOAT_BTN} onClick={() => { sound.play({ kind: 'click' }); startFishing() }}><IconFish size={20} /> つり</button>
           )}
+          {/* LaRa が外にいる間だけ: お店にもどる（出かける途中なら引き返す）。お店をタップしても同じ */}
+          {!fishing.on && !toOutside && <button type="button" aria-label="お店にもどる" className={FLOAT_BTN} onClick={() => { sound.play({ kind: 'click' }); sceneRef.current?.goInside() }}><IconHome size={20} /> おみせ</button>}
           {/* 模様替え（お店の中のものを、ひとつでも持っているときだけ）: 置き場所のしるしが出て、置くものをえらべる */}
           {!fishing.on && room.has && (
             <button type="button" aria-label="模様替えをする" className={FLOAT_BTN} onClick={() => { sound.play({ kind: 'click' }); startRoomEdit() }}><IconSofa size={20} /> 模様替え</button>

@@ -7,6 +7,7 @@ import { CLUB_TERRACE_AT } from '../src/features/home/terrace'
 import { TERRACE_LOOK } from '../src/features/home/shop3d/outside'
 import { dailyCatalog } from '../src/features/home/shells'
 import { GUEST_THANKS, guestOfDay } from '../src/features/home/guests'
+import { tapOutside } from './tapOutside'
 
 // LaRa Club（お客さん用アプリ・/github.io/club/）のスモーク。
 // 前提: `npm run build && npm run build:club` を、VITE_SUPABASE_URL=https://lara-smoke.supabase.co と VITE_LINE_CHANNEL_ID=1234567890 を付けて済ませてある。
@@ -84,7 +85,7 @@ function guestDays(): Record<string, string> {
   return Object.fromEntries([-1, 0, 1].map((n) => { const d = new Date(); d.setDate(d.getDate() + n); const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; return [day, guestOfDay(day).id] }))
 }
 
-async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[]; name?: string; menu?: object[] | 'missing'; play?: ClubDb['play']; freshGarden?: boolean; freshFinds?: boolean; freshTerrace?: boolean; freshLook?: boolean; freshFish?: boolean; freshShells?: boolean; freshGuest?: boolean; freshSeasons?: boolean } = {}): Promise<ClubDb> {
+async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[]; name?: string; menu?: object[] | 'missing'; play?: ClubDb['play']; freshGarden?: boolean; freshFinds?: boolean; freshTerrace?: boolean; freshLook?: boolean; freshTaps?: boolean; freshFish?: boolean; freshShells?: boolean; freshGuest?: boolean; freshSeasons?: boolean } = {}): Promise<ClubDb> {
   const s = session()
   const now = new Date().toISOString()
   const db: ClubDb = {
@@ -98,6 +99,8 @@ async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[];
   if (!opts.freshTerrace) await page.addInitScript(() => localStorage.setItem('lara.club.terraceSeen', '5'))
   // 指で見まわせることも、もう知っていることにしておく（知らないと、LaRa が手のあいたときに 1 回教えてくれる）。そのテスト（freshLook）では、まだ知らないところから
   if (!opts.freshLook) await page.addInitScript(() => localStorage.setItem('lara.club.lookHint', '1'))
+  // 外をタップするとおでかけすることも（同じ理由）。そのテスト（freshTaps）では、まだ知らないところから
+  if (!opts.freshTaps) await page.addInitScript(() => localStorage.setItem('lara.club.outHint', '1'))
   // 桟橋で釣りができることも、もう知っていることにしておく（同じ理由）。そのテスト（freshFish）では、まだ知らないところから
   if (!opts.freshFish) await page.addInitScript(() => localStorage.setItem('lara.club.fishHint', '1'))
   // 貝がらのカタログのことも、もう知っていることにしておく（貝がらがたまると、LaRa が 1 回教えてくれる）。そのテスト（freshShells）では、まだ知らないところから
@@ -571,7 +574,7 @@ test("club world: LaRa's shop is one tap below the card; she greets the customer
   await expect(bubble).toHaveText(new RegExp(`^(${VOICE_LINES['guest.greet'].map((l) => l.join('').replaceAll('{you}', 'はなさん')).join('|')})$`))
   await expect(bubble).toHaveCount(0, { timeout: 15_000 })
   // 押すところは 44px 以上。いまの宮崎の空を押すと、LaRa が天気を教えてくれる
-  for (const b of [page.getByRole('link', { name: '会員証にもどる' }), page.getByTestId('world-sound'), page.getByRole('button', { name: 'お店の外へ' }), page.getByTestId('weather-chip')]) {
+  for (const b of [page.getByRole('link', { name: '会員証にもどる' }), page.getByTestId('world-sound'), page.getByRole('button', { name: '釣りをする' }), page.getByTestId('weather-chip')]) {
     const box = await b.boundingBox()
     expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(44)
   }
@@ -616,7 +619,7 @@ test('club world: a member can play ball with LaRa too — poke it, she kicks it
   expect(await page.evaluate(() => localStorage.getItem('lara.club.ball:1001'))).toBe('2')
 })
 
-test('club world: she walks outside on the button, and the sound can be switched off right there', async ({ page }, info) => {
+test('club world: she walks outside when you tap there, and the sound can be switched off right there', async ({ page }, info) => {
   // LaRa が玄関まで歩いて外へ出るのを待つ（3D が重い機械では、それだけで 50 秒ほどかかる）
   test.setTimeout(120_000)
   const db = await stubClub(page)
@@ -645,12 +648,24 @@ test('club world: she walks outside on the button, and the sound can be switched
   await page.screenshot({ path: `screenshots/${info.project.name}-club-world-look.png` })
   await back.click()
   await expect(back).toHaveCount(0, { timeout: 8_000 })
-  // お店の外へ: LaRa が玄関から出て、壁と屋根が消える。ボタンは「おみせ」に変わる
-  await page.getByRole('button', { name: 'お店の外へ' }).click()
+  // 外をタップ: LaRa が玄関から出て、お店に壁と屋根がかぶさる。外にいる間だけ「おみせ」のボタンが出る
+  await expect(page.getByRole('button', { name: 'お店にもどる' })).toHaveCount(0)
+  await tapOutside(page)
   await page.waitForFunction(() => { const s = (window as unknown as World).__lara!.debugState(); return s.area === 'outside' && s.shell === 1 }, null, { timeout: 45_000 })
   await expect(page.getByRole('button', { name: 'お店にもどる' })).toBeVisible()
   await page.screenshot({ path: `screenshots/${info.project.name}-club-world-outside.png` })
   expect(db.strays).toEqual([])
+})
+
+test('club world: LaRa tells you once that you can tap outside to go for a walk — and never says you can chat, which is not ready yet', async ({ page }) => {
+  test.setTimeout(120_000)
+  await stubClub(page, { freshTaps: true })
+  await stubWeather(page)
+  await page.goto(`${CLUB}#/world`)
+  await worldReady(page)
+  await expect(page.getByRole('status', { name: 'LaRa のひとこと' }).last()).toHaveText(new RegExp(VOICE_LINES['out.hint'].flat().join('|')), { timeout: 70_000 })
+  expect(await page.evaluate(() => localStorage.getItem('lara.club.outHint'))).toBe('1')
+  expect(await page.evaluate(() => localStorage.getItem('lara.home.talkHint'))).toBeNull()
 })
 
 test("club world: the flowerbed blooms with the customer's visits — one flower per stamp, and LaRa says so in their name", async ({ page }, info) => {
@@ -720,11 +735,11 @@ test("club world: the terrace fills up with the customer's visits — LaRa says 
   expect((await state()).terrace, 'first shown as it was last time').toBe(0)
   const inView = await page.evaluate(() => (window as unknown as { __lara: L }).__lara.terraceInView(0))
   if (!inView) {
-    // テラスが画面に見えていない（スマホ）: LaRa が「テラスに何か届いたよ」と教える。「そと」を押すと、LaRa が案内する
+    // テラスが画面に見えていない（スマホ）: LaRa が「テラスに何か届いたよ」と教える。教わったとおりに外をタップすると、LaRa が案内する
     await expect(bubble).toHaveText(anyOf('terrace.hint'), { timeout: 60_000 })
     expect((await state()).terrace, 'not shown behind their back').toBe(0)
     await expect(bubble).toHaveCount(0, { timeout: 20_000 })
-    await page.getByRole('button', { name: 'お店の外へ' }).click()
+    await tapOutside(page)
   }
   await expect.poll(async () => (await state()).terrace, { timeout: 120_000 }).toBe(1)
   // 来てくれたから増えた、と呼び名で（お店の記録の話はしない）
@@ -806,8 +821,8 @@ test("club world: fishing at the pier — LaRa says there is a rod, the catch go
   await page.getByRole('button', { name: '釣りをする' }).click()
   await expect(panel).toHaveAttribute('data-stage', 'ready')
   await expect(bait).toHaveText('えさ あと 6 こ')
-  // 釣りの間は「そと」をしまう。会員証へ戻るボタンと音のボタンは残る
-  await expect(page.getByRole('button', { name: 'お店の外へ' })).toHaveCount(0)
+  // 釣りの間は、ほかのボタンをしまう。会員証へ戻るボタンと音のボタンは残る
+  await expect(page.getByRole('button', { name: /お店の外へ|お店にもどる|釣りをする/ })).toHaveCount(0)
   await expect(page.getByRole('link', { name: '会員証にもどる' })).toBeVisible()
   await expect.poll(async () => (await state()).watching, { timeout: 90_000 }).toBe(true)
   await page.getByRole('button', { name: '投げる' }).click()
@@ -835,7 +850,7 @@ test("club world: fishing at the pier — LaRa says there is a rod, the catch go
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'おわる' }).click()
   await expect(panel).toHaveCount(0)
-  await expect(page.getByRole('button', { name: /お店の外へ|お店にもどる/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: '釣りをする' })).toBeVisible()
 
   // お店でスタンプを押してもらった日: えさが 4 つふえる（使った 1 つはそのまま）。ふしぎな生きものもまじる
   db.days.push(jstDay(0))
@@ -1034,7 +1049,7 @@ test('club world: when the picture stops, LaRa says so, and it can be opened aga
   await page.getByRole('button', { name: 'もう一度ひらく' }).click()
   await worldReady(page)
   await expect(note).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'お店の外へ' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '釣りをする' })).toBeVisible()
 })
 
 test('club world: on a phone that cannot draw 3D, the card shows no way in, and the address says why', async ({ page }) => {

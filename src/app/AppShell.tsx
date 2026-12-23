@@ -39,7 +39,7 @@ export function AppShell() {
   const [askAt, setAskAt] = useState<string | null>(null)
   const asking = askAt === loc.pathname
   const setAsking = (v: boolean) => setAskAt(v ? loc.pathname : null)
-  // ホームは下の案内カードに「話す」を置くので、浮かぶボタンは出さない
+  // ホームでは LaRa をタップして話すので、浮かぶボタンは出さない
   // 入力する画面（記録の日・編集・作る・設定・足す）では出さない（保存の帯や入力欄に重なるので）
   // まとめて動かす（えらぶモード）の間も出さない（下の「ジャンルを変える」の帯に重なるので）
   const picking = useIsPicking()
