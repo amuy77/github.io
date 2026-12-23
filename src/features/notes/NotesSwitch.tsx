@@ -11,7 +11,7 @@ export function NotesSwitch({ current }: { current: NotesSide }) {
     <Link to={to} replace role="tab" aria-selected={current === side}
       className={cx('flex h-10 min-w-0 flex-1 items-center justify-center whitespace-nowrap rounded-chip text-[13px] font-bold transition-colors sm:text-[14px]', current === side ? 'bg-espresso-900 text-oat-50' : 'text-espresso-900 hover:bg-oat-100')}>
       {/* 幅 360px より狭いスマホでは、字がはみ出さないように絵文字を出さない */}
-      <span className="mr-1 max-[359px]:hidden">{em}</span>{label}
+      <span className="mr-1 max-[359px]:hidden">{em}{' '}</span>{label}
     </Link>
   )
   return (

@@ -4507,7 +4507,7 @@ test('theme6: the record pages say 今日は N 個 in one line', async ({ page }
   await expect(page.getByText('3 品 ・ 33 個売れた')).toBeVisible()
   // 売れた数を記録しない日は、品数だけ
   await page.getByRole('checkbox', { name: /売れた数も記録する/ }).uncheck()
-  await expect(page.getByText(/^3 品$/)).toBeVisible()
+  await expect(page.getByText(/^今日 ・ 3 品$/)).toBeVisible()
 })
 
 // ---- ジャンルはボタン 1 つ → 下のシート。まとめて動かす。← は親の画面へ ----
