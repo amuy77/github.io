@@ -51,13 +51,13 @@ export function useUpdateRecipe() {
     },
     // 失敗したら一覧も詳細も元に戻す
     onError: (_e, { id }, ctx) => { if (ctx?.prev) qc.setQueryData(qk.recipes, ctx.prev); if (ctx?.prevOne !== undefined) qc.setQueryData(qk.recipe(id), ctx.prevOne) },
-    onSuccess: (updated, { patch }) => {
+    onSuccess: (updated) => {
       qc.setQueryData<RecipeRow[]>(qk.recipes, (old) => old?.map((r) => (r.id === updated.id ? updated : r)))
       qc.setQueryData(qk.recipe(updated.id), updated)
       inv()
-      // 値段・写真・材料が変わると、データベースがお客さんのメニューもそろえる（材料が増えたら、アレルギーは確かめ直し待ちになる）
-      if ('price' in patch || 'hero_image' in patch || 'ingredients' in patch) void qc.invalidateQueries({ queryKey: MENU_ITEMS_KEY })
     },
+    // 値段・写真・材料が変わると、データベースがお客さんのメニューもそろえる（材料が増えたら、アレルギーは確かめ直し待ちになる）
+    onSettled: (_d, _e, { patch }) => { if ('price' in patch || 'hero_image' in patch || 'ingredients' in patch) void qc.invalidateQueries({ queryKey: MENU_ITEMS_KEY }) },
   })
 }
 
