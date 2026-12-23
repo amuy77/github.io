@@ -5103,6 +5103,8 @@ test('public menu: the card for the tables is saved as a picture whose QR opens 
     w.__shared = []
     navigator.canShare = () => true
     navigator.share = async (d) => { for (const f of d?.files ?? []) w.__shared.push(`${f.name} ${f.type} ${f.size > 20_000}`) }
+    // 角丸を描く命令が無い端末（iOS 15）でも描けること。大きい画面のほうで、ついでに確かめる
+    if (!touch) delete (CanvasRenderingContext2D.prototype as { roundRect?: unknown }).roundRect
   }, info.project.name === 'phone' ? 5 : 0)
   await stubSupabase(page)
   await page.goto('#/shop-menu/public')

@@ -1,8 +1,8 @@
 /**
- * 絵を端末に保存する。スマホは「共有」を開く（iPhone は、そこから「画像を保存」やコンビニのプリントのアプリへ）。
+ * 絵やファイルを端末に保存する。スマホは「共有」を開く（iPhone は、そこから「画像を保存」「"ファイル"に保存」や、コンビニのプリントのアプリへ）。
  * 共有できない端末（パソコンなど）は、ファイルとして保存する。やめたときは 'cancel'
  */
-export async function saveImage(blob: Blob, filename: string): Promise<'shared' | 'saved' | 'cancel'> {
+export async function saveFile(blob: Blob, filename: string): Promise<'shared' | 'saved' | 'cancel'> {
   const file = new File([blob], filename, { type: blob.type })
   if (navigator.maxTouchPoints > 0 && navigator.canShare?.({ files: [file] })) {
     try {

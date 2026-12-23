@@ -6,7 +6,7 @@ import { LOGO_FULL, MascotSays } from '@/components/mascot/Mascot'
 import { useToast } from '@/components/ui/Toast'
 import { paths } from '@/app/routes'
 import { clubConfigured } from '@/club/config'
-import { saveImage } from '@/lib/saveImage'
+import { saveFile } from '@/lib/saveFile'
 import { useMenuItems } from './api'
 import { CARD_WORDS, cardFileName, cardUrl, makeCard, sheetSize, type CardSheet, type CardTarget } from './shopCard'
 
@@ -37,7 +37,7 @@ export function ShopCardPage() {
   const empty = target === 'menu' && !!menu.data?.ready && !menu.data.rows.some((r) => r.visible)
   const save = async () => {
     if (!now?.blob) return
-    if (await saveImage(now.blob, cardFileName(target, sheet)) === 'saved') toast('画像を保存したよ', 'success')
+    if (await saveFile(now.blob, cardFileName(target, sheet)) === 'saved') toast('画像を保存したよ', 'success')
   }
 
   return (

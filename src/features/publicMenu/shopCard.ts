@@ -48,7 +48,9 @@ function drawOne(ctx: CanvasRenderingContext2D, x: number, y: number, target: Ca
   const qx = Math.round(mid - side / 2), qy = y + 958
   ctx.fillStyle = '#fff'
   ctx.beginPath()
-  ctx.roundRect(qx - 14, qy - 14, side + 28, side + 28, 36)
+  // 角丸を描く命令は iOS 16 から。無い端末では、四角のまま描く
+  if (typeof ctx.roundRect === 'function') ctx.roundRect(qx - 14, qy - 14, side + 28, side + 28, 36)
+  else ctx.rect(qx - 14, qy - 14, side + 28, side + 28)
   ctx.fill()
   ctx.strokeStyle = '#e6d5c3'
   ctx.lineWidth = 3
