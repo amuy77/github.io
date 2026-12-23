@@ -3332,6 +3332,48 @@ test('comfy: small buttons and text links can be pressed on a full 44px, and the
   await expect(page.getByRole('combobox', { name: 'B（比べる先）の版' })).toBeVisible()
 })
 
+test('comfy: on a 320px phone long names wrap inside their place, and the settings button stays on the screen', async ({ page }, info) => {
+  test.skip(info.project.name !== 'phone')
+  await page.setViewportSize({ width: 320, height: 640 })
+  await stubSupabase(page)
+  // 料理名・材料を長くして返す（あとから足した route が先に使われる）
+  const long = 'と日向夏マーマレードのホットサンド'
+  await page.route(/\/rest\/v1\/recipes\?/, async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback()
+    const rows = structuredClone(fixtures.recipes) as { id: string; title: string; ingredients: { name: string; amount: string }[] }[]
+    for (const r of rows) { r.title += long; for (const i of r.ingredients) { i.name += long; i.amount += '（たっぷりめ、お好みで調整）' } }
+    const id = /[?&]id=eq\.([\w-]+)/.exec(route.request().url())?.[1]
+    const one = (route.request().headers()['accept'] ?? '').includes('object')
+    const body = id ? rows.filter((r) => r.id === id) : rows
+    return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(one ? body[0] : body) })
+  })
+  // 字が入れ物からはみ出していないか（見えている分だけ）
+  const spills = () => page.evaluate(() => {
+    const bad: string[] = []
+    if (document.documentElement.scrollWidth > innerWidth) bad.push(`page ${document.documentElement.scrollWidth}`)
+    for (const el of document.querySelectorAll<HTMLElement>('main button, main a, main li, main h1, main h2')) {
+      const r = el.getBoundingClientRect()
+      if (r.width && (r.right > innerWidth + 1 || el.scrollHeight > el.clientHeight + 4 && getComputedStyle(el).display !== 'inline' && !/line-clamp|truncate/.test(el.className))) bad.push(`${el.tagName} ${(el.textContent ?? '').slice(0, 16)}`)
+    }
+    return bad
+  })
+  await page.goto('#/')
+  // 3D のお店の上の段（読み込み中の 2D と入れかわってから見る）
+  await expect(page.locator('canvas').first()).toBeVisible({ timeout: 30_000 })
+  const gear = (await page.getByRole('link', { name: '設定' }).boundingBox())!
+  expect(gear.x + gear.width).toBeLessThanOrEqual(320)
+  await page.goto(`#/menu/${iso(daysAgo(0))}`)
+  const dish = page.getByRole('button', { name: `BLT サンド${long}` })
+  await expect(dish).toBeVisible()
+  expect(await spills()).toEqual([])
+  await page.goto('#/recipes/d1000000-0000-4000-8000-000000000001')
+  const name = page.getByRole('listitem').filter({ hasText: '食パン' }).first().locator('span').first()
+  await expect(name).toBeVisible()
+  // 材料の名前が、1 文字ずつの縦の列につぶれない
+  expect((await name.boundingBox())!.width).toBeGreaterThan(80)
+  expect(await spills()).toEqual([])
+})
+
 test('comfy: going back returns to where you were, opening a tab starts at the top', async ({ page }) => {
   await stubSupabase(page)
   await page.setViewportSize({ width: 390, height: 520 })

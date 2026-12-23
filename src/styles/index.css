@@ -68,7 +68,9 @@ button, a, [role="button"] { touch-action: manipulation; -webkit-user-select: no
 
 /* 見出しは明朝 */
 .font-display { font-family: var(--font-display); }
-h1, h2, h3 { text-wrap: balance; }
+h1, h2, h3 { text-wrap-style: balance; }
+/* 空白の無い長い字（リンクなど）が、カードの外へ出ないように */
+body { overflow-wrap: break-word; }
 
 /* スタンプ（破線の円） */
 .stamp {

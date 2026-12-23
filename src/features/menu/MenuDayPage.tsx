@@ -112,7 +112,7 @@ function DayEditor({ date, initial }: { date: string; initial: ReturnType<typeof
   const soldTotal = showSold ? [...items.values()].reduce<number>((a, v) => a + (v ?? 0), 0) : 0
   return (
     <>
-      <PageHeader title={`${formatMD(date)}${isToday ? ' ・ 今日' : ''}`} sub={`${items.size} 品${soldTotal > 0 ? ` ・ ${soldTotal} 個売れた` : ''}`} onBack={() => requestLeave(() => nav(`${paths.menu}?m=${date.slice(0, 7)}`))}
+      <PageHeader title={formatMD(date)} sub={`${isToday ? '今日 ・ ' : ''}${items.size} 品${soldTotal > 0 ? ` ・ ${soldTotal} 個売れた` : ''}`} onBack={() => requestLeave(() => nav(`${paths.menu}?m=${date.slice(0, 7)}`))}
         actions={<>
           <IconButton label="前の日" onClick={() => go(paths.menuDay(addDays(date, -1)))}><IconChevronLeft /></IconButton>
           <IconButton label="次の日" onClick={() => go(paths.menuDay(addDays(date, 1)))} disabled={date >= today()} className={date >= today() ? 'opacity-30' : ''}><IconChevronRight /></IconButton>
@@ -124,7 +124,7 @@ function DayEditor({ date, initial }: { date: string; initial: ReturnType<typeof
           <Button variant="secondary" full icon={<IconCheck size={18} />} onClick={copyPrev}>{formatMD(prevLog.log_date)} と同じにする（{prevLog.menu_log_items.length} 品）</Button>
         )}
         {recipes.isLoading ? <Skeleton className="h-40" /> : published.length === 0 ? (
-          <EmptyState emoji="🍽️" title="お店のメニューを登録しよう" body="ノートの「メニュー」にあるお店のメニューが、ここでチェックするだけで記録できるよ。「ためしたい」や「お手本」は出てこなせん。" action={<Button onClick={() => nav(paths.shopMenu)}>お店のメニューへ</Button>} />
+          <EmptyState emoji="🍽️" title="お店のメニューを登録しよう" body="ノートの「メニュー」にあるお店のメニューが、ここでチェックするだけで記録できるよ。「ためしたい」や「お手本」は出てこないよ。" action={<Button onClick={() => nav(paths.shopMenu)}>お店のメニューへ</Button>} />
         ) : (
           sections.map((s) => (
             <section key={s.key} className="flex flex-col gap-2">
@@ -133,10 +133,10 @@ function DayEditor({ date, initial }: { date: string; initial: ReturnType<typeof
                 {s.items.map((r) => {
                   const on = items.has(r.id)
                   return (
-                    <div key={r.id} className={cx('flex items-center gap-1 rounded-chip border pl-3 pr-1 text-[14px] font-bold transition-colors', on ? 'border-green-600 bg-green-600 text-white' : 'border-line bg-paper')}>
-                      <button type="button" aria-pressed={on} onClick={() => toggle(r.id)} className="flex h-11 items-center gap-1.5">{on && <IconCheck size={16} />}{label(r)}</button>
+                    <div key={r.id} className={cx('flex max-w-full items-center gap-1 rounded-[23px] border pl-3 pr-1 text-[14px] font-bold transition-colors', on ? 'border-green-600 bg-green-600 text-white' : 'border-line bg-paper')}>
+                      <button type="button" aria-pressed={on} onClick={() => toggle(r.id)} className="flex min-h-11 min-w-0 items-center gap-1.5 py-1.5 text-left leading-snug">{on && <IconCheck size={16} className="shrink-0" />}<span className="min-w-0">{label(r)}</span></button>
                       {on && showSold && (
-                        <span className="ml-1 flex items-center gap-0.5 rounded-chip bg-paper px-1 text-espresso-900">
+                        <span className="ml-1 flex shrink-0 items-center gap-0.5 rounded-chip bg-paper px-1 text-espresso-900">
                           <button type="button" aria-label="減らす" className="size-11 rounded-full text-[18px] hover:bg-oat-100" onClick={() => setSold(r.id, Math.max(0, (items.get(r.id) ?? 0) - 1))}>−</button>
                           <input inputMode="numeric" aria-label={`${r.title} の売数`} value={items.get(r.id) ?? ''} placeholder="売数" onChange={(e) => setSold(r.id, e.target.value === '' ? null : Math.max(0, parseInt(e.target.value, 10) || 0))} className="h-11 w-12 bg-transparent text-center text-[16px] tabular-nums outline-none" />
                           <button type="button" aria-label="増やす" className="size-11 rounded-full text-[18px] hover:bg-oat-100" onClick={() => setSold(r.id, (items.get(r.id) ?? 0) + 1)}>＋</button>

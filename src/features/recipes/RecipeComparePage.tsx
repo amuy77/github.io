@@ -52,7 +52,7 @@ export function RecipeComparePage() {
 
         <Card className="flex flex-col gap-2" padded={false}>
           <div className="px-4 pt-4"><SectionTitle className="mt-0" count={changed ? `${changed}か所の違い` : '同じ'}>材料</SectionTitle></div>
-          <div className="grid grid-cols-[1fr_auto_auto] text-[14px]">
+          <div className="grid grid-cols-[minmax(35%,1fr)_auto_auto] text-[14px]">
             <div className="border-b border-line px-4 py-1.5 text-[11px] font-bold text-muted">材料</div>
             <div className="border-b border-line px-2 py-1.5 text-right text-[11px] font-bold text-muted">A</div>
             <div className="border-b border-line px-4 py-1.5 text-right text-[11px] font-bold text-green-700">B</div>
@@ -61,7 +61,7 @@ export function RecipeComparePage() {
               const mark = x.kind === 'added' ? '＋' : x.kind === 'removed' ? '−' : x.kind === 'changed' ? '↔' : ''
               return (
                 <div key={i} className={cx('contents')}>
-                  <div className={cx('flex items-center gap-1 border-b border-dashed border-line px-4 py-2', bg, x.kind === 'removed' && 'text-muted line-through')}><span className="w-3 text-[11px] font-bold">{mark}</span>{x.name}</div>
+                  <div className={cx('flex items-center gap-1 border-b border-dashed border-line px-4 py-2', bg, x.kind === 'removed' && 'text-muted line-through')}><span className="w-3 shrink-0 text-[11px] font-bold">{mark}</span><span className="min-w-0">{x.name}</span></div>
                   <div className={cx('border-b border-dashed border-line px-2 py-2 text-right tabular-nums', bg)}>{x.a ?? '—'}</div>
                   <div className={cx('border-b border-dashed border-line px-4 py-2 text-right font-bold tabular-nums', bg)}>{x.b ?? '—'}</div>
                 </div>

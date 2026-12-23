@@ -50,7 +50,7 @@ export function ClipCard({ clip, onToggleFavorite, pick }: { clip: ClipRow; onTo
             </div>
           </>
         )}
-        {!isIdea && cat.id && <div className="absolute left-2 top-2 rounded-chip bg-paper/90 px-1.5 py-0.5 text-[11px] font-bold shadow-card">{cat.emoji} {cat.label}</div>}
+        {!isIdea && cat.id && <div className="absolute left-2 top-2 max-w-[calc(100%-4rem)] truncate rounded-chip bg-paper/90 px-1.5 py-0.5 text-[11px] font-bold shadow-card">{cat.emoji} {cat.label}</div>}
         {clip.needs_review && <span className="absolute left-2 top-8 rounded-chip bg-mustard-400 px-2 py-0.5 text-[11px] font-bold">確認待ち</span>}
         {isIdea && <span className="absolute bottom-2 right-2 text-[11px] text-muted">{relativeDay(clip.created_at)}</span>}
       </Pressable>
