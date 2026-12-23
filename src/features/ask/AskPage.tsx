@@ -87,7 +87,7 @@ export function AskPage() {
 
   return (
     <>
-      <PageHeader title="LaRa に聞く" sub="探す・提案してもらう・味の相談" back={recipeId ? paths.recipe(recipeId) : paths.home}
+      <PageHeader title="LaRa に相談" sub="探す・提案してもらう・味の相談" back={recipeId ? paths.recipe(recipeId) : paths.home}
         actions={msgs.length > 0 ? <Button size="sm" variant="ghost" onClick={() => setMsgs([])}>新しい相談</Button> : undefined} />
       <div className="flex flex-col gap-4 pb-28">
         {focus && (
@@ -146,7 +146,7 @@ export function AskPage() {
           <Mascot size={26} className="shrink-0" />
           <textarea value={input} onChange={(e) => setInput(e.target.value)} rows={1} placeholder="料理名・気分・味の相談"
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send() } }}
-            className="max-h-32 min-h-6 w-full resize-none bg-transparent py-2.5 text-[16px] outline-none placeholder:text-muted/70" aria-label="LaRa に聞く" />
+            className="max-h-32 min-h-6 w-full resize-none bg-transparent py-2.5 text-[16px] outline-none placeholder:text-muted/70" aria-label="LaRa に相談する" />
         </label>
         <Button type="submit" disabled={!input.trim() || busy}>送る</Button>
       </form>

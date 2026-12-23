@@ -4,12 +4,13 @@ import type { ClipRow, RecipeRow } from '@/lib/supabase/database.types'
 import { clipTitle } from '@/features/clips/ClipCard'
 import type { MemoryNote } from '@/features/memory/api'
 import { lifeNotes } from '@/features/home/chat/lifeNotes'
+import { cleanActs, type LaraAct } from '../../../supabase/functions/_shared/laraActs'
 
 export interface ChatTurn { role: 'user' | 'assistant'; content: string }
 /** 回答の中の [[R3]] / [[C12]] が指すレシピ・ネタ */
 export interface ChatRef { type: 'recipe' | 'clip'; id: string; title: string }
-/** memory は、この返事でおぼえたこと（あれば） */
-export interface ChatReply { text: string; refs: Record<string, ChatRef>; memory: MemoryNote[] }
+/** memory は、この返事でおぼえたこと（あれば）。act は、さそいにのって LaRa がこれから始めること */
+export interface ChatReply { text: string; refs: Record<string, ChatRef>; memory: MemoryNote[]; act?: LaraAct }
 
 /** いまは Claude API が使えない（キーがまだ・前払いの残高が無い）。相談は預かって、定期処理が答える */
 export const isTalkOff = (e: unknown) => e instanceof FunctionError && (e.code === 'NO_API_KEY' || e.code === 'NO_CREDIT')
@@ -20,13 +21,14 @@ const BOOK_WARM = 5 * 60_000
 
 /**
  * Edge Function lara-chat（Claude API）に話しかける。light は、なんでもない話（ノートの目次を渡さないので安い。レシピの話になれば LaRa が探す）。
+ * can は、アプリの LaRa がいまできること（さそわれたら act で返ってくる）。
  * 目次を渡したばかりなら、light でも渡したまま続ける（相談のつづきを、目次を見ながら話せる）
  */
-export async function askLara(messages: ChatTurn[], opts: { recipeId?: string; compareWithId?: string; light?: boolean } = {}): Promise<ChatReply> {
+export async function askLara(messages: ChatTurn[], opts: { recipeId?: string; compareWithId?: string; light?: boolean; can?: LaraAct[] } = {}): Promise<ChatReply> {
   const light = !!opts.light && Date.now() - bookAt > BOOK_WARM
   if (!light) bookAt = Date.now()
   const { data, error } = await getSupabase().functions.invoke<ChatReply & { error?: { code: string; message: string } }>('lara-chat', {
-    body: { messages, recipe_id: opts.recipeId, compare_with_id: opts.compareWithId, light, life: lifeNotes() },
+    body: { messages, recipe_id: opts.recipeId, compare_with_id: opts.compareWithId, light, life: lifeNotes(), can: opts.can },
   })
   if (error) {
     const ctx = (error as { context?: Response }).context
@@ -36,8 +38,8 @@ export async function askLara(messages: ChatTurn[], opts: { recipeId?: string; c
     throw new FunctionError('FETCH_FAILED', error.message)
   }
   if (data?.error) throw new FunctionError(data.error.code, data.error.message)
-  // memory は、前の版の Edge Function だと返ってこない
-  return { text: data?.text ?? '', refs: data?.refs ?? {}, memory: data?.memory ?? [] }
+  // memory と act は、前の版の Edge Function だと返ってこない
+  return { text: data?.text ?? '', refs: data?.refs ?? {}, memory: data?.memory ?? [], act: cleanActs([data?.act])[0] }
 }
 
 // ---- 手元で即検索（AI なし） ----

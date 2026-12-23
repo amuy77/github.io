@@ -35,11 +35,11 @@ export function AppShell() {
   useScrollMemory()
   // 日ごとの天気を、記録に付けるために残す（画面には何も出さない）
   useDayWeatherSync()
-  // 「聞く」のシート。開いた画面を覚えておき、画面を移ったら閉じたことにする（シートの中のリンクで移ったときなど）
+  // 「話す」のシート。開いた画面を覚えておき、画面を移ったら閉じたことにする（シートの中のリンクで移ったときなど）
   const [askAt, setAskAt] = useState<string | null>(null)
   const asking = askAt === loc.pathname
   const setAsking = (v: boolean) => setAskAt(v ? loc.pathname : null)
-  // ホームは下の案内カードに「聞く」を置くので、浮かぶボタンは出さない
+  // ホームは下の案内カードに「話す」を置くので、浮かぶボタンは出さない
   // 入力する画面（記録の日・編集・作る・設定・足す）では出さない（保存の帯や入力欄に重なるので）
   // まとめて動かす（えらぶモード）の間も出さない（下の「ジャンルを変える」の帯に重なるので）
   const picking = useIsPicking()
@@ -53,7 +53,7 @@ export function AppShell() {
         {tabs.map((t) => <RailTab key={t.key} tab={t} pathname={loc.pathname} />)}
         <NavLink to={paths.add} className="mt-2 grid size-12 place-items-center rounded-full bg-green-600 text-white shadow-card" aria-label="足す"><IconPlus /></NavLink>
         <button type="button" onClick={() => setAsking(true)} className={cx('mt-2 flex w-16 flex-col items-center gap-1 rounded-card py-2 text-[11px] font-bold', loc.pathname.startsWith(paths.ask) ? 'bg-green-600 text-white' : 'text-espresso-700 hover:bg-oat-100')}>
-          <Mascot size={28} /> 聞く
+          <Mascot size={28} /> 話す
         </button>
         <div className="mt-auto mb-6 flex flex-col items-center gap-1">
           <NavLink to={paths.inbox} className={({ isActive }) => cx('relative flex w-16 flex-col items-center gap-1 rounded-card py-2 text-[11px] font-bold', isActive ? 'bg-green-600 text-white' : 'text-espresso-700 hover:bg-oat-100')}>
@@ -79,16 +79,16 @@ export function AppShell() {
         <NavLink to={paths.add} className="relative -top-4 grid size-14 place-items-center rounded-full bg-green-600 text-white shadow-sheet" aria-label="足す"><IconPlus size={28} /></NavLink>
         {tabs.slice(2).map((t) => <Tab key={t.key} tab={t} pathname={loc.pathname} />)}
       </nav>
-      {/* モバイル: どの画面からでも LaRa に聞ける丸ボタン（入力中の画面では出さない） */}
+      {/* モバイル: どの画面からでも LaRa と話せる丸ボタン（入力中の画面では出さない） */}
       {showAsk && (
-        <button type="button" onClick={() => setAsking(true)} aria-label="LaRa に聞く" className="fixed right-4 z-30 flex items-center gap-1 rounded-full border border-line bg-paper py-1 pl-1 pr-3 text-[12px] font-bold shadow-sheet md:hidden" style={{ bottom: 'calc(var(--tabbar-h) + var(--safe-bottom) + 12px)' }}>
-          <Mascot size={34} /> 聞く
+        <button type="button" onClick={() => setAsking(true)} aria-label="LaRa と話す" className="fixed right-4 z-30 flex items-center gap-1 rounded-full border border-line bg-paper py-1 pl-1 pr-3 text-[12px] font-bold shadow-sheet md:hidden" style={{ bottom: 'calc(var(--tabbar-h) + var(--safe-bottom) + 12px)' }}>
+          <Mascot size={34} /> 話す
           {answers > 0 && <span className="absolute -top-0.5 right-0 size-2.5 rounded-full bg-brick-500" aria-label="相談の答えが届いています" />}
         </button>
       )}
-      {/* どの画面の「聞く」も、ホームの「聞く」と同じ会話をシートで */}
+      {/* どの画面の「話す」も、ホームの「話す」と同じ会話をシートで */}
       <AskSheet open={asking} onClose={() => setAsking(false)} />
-      {/* ボトムの積み重ね: 更新の案内・タブ置き場の案内。聞くボタンの上に並べて、重ならないように */}
+      {/* ボトムの積み重ね: 更新の案内・タブ置き場の案内。話すボタンの上に並べて、重ならないように */}
       <div className="pointer-events-none fixed inset-x-4 z-40 flex flex-col gap-2 *:pointer-events-auto md:left-auto md:right-6 md:bottom-6 md:w-80" style={{ bottom: 'calc(var(--tabbar-h) + var(--safe-bottom) + 68px)' }}>
         <UpdateToast />
         <TabokibaRescue />

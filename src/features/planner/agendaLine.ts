@@ -22,6 +22,7 @@ function plannedTag(x: AgendaTask, a: Agenda) {
   return x.planned_for < a.date ? '（持ち越し）' : `（${dayLabel(x.planned_for, a.today)}やる）`
 }
 
+const minutes = (s: string) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5))
 /** 「09:30」→「9:30」 */
 const t = (s: string) => s.replace(/^0(\d)/, '$1')
 
@@ -48,7 +49,12 @@ export function agendaLine(today: Agenda | undefined, tomorrow: Agenda | undefin
   const taskTail = tasks ? pick([`ToDo は ${tasks} 件！`, `ToDo も ${tasks} 件あるよ`, `ToDo が ${tasks} 件待ってる`], r) : ''
   if (first) {
     const more = ev.length > 1 ? `ほかに ${ev.length - 1} 件。` : ''
-    const head = pick([`今日は${eventPhrase(first)}があるよ。`, `このあと${eventPhrase(first)}だね。`, `今日の予定は${eventPhrase(first)}。`], r)
+    // もう始まっている予定は「あるよ」と言わない。終わりの時刻が無いものは、1 時間くらいは「いま」とみる
+    const begun = !first.all_day && !!first.start && first.start <= hm(now)
+    const going = begun && (!!first.end || minutes(hm(now)) - minutes(first.start!) <= 60)
+    const head = begun && !going ? `今日は${eventPhrase(first)}だね。` : going
+      ? pick([`いまは『${first.title}』の時間だね。`, `${t(first.start!)} からの『${first.title}』の途中かな。`], r)
+      : pick([`今日は${eventPhrase(first)}があるよ。`, `このあと${eventPhrase(first)}だね。`, `今日の予定は${eventPhrase(first)}。`], r)
     return head + more + taskTail
   }
   if (now.getHours() >= 17 && tomorrow?.events.length) {

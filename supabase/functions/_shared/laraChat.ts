@@ -1,4 +1,4 @@
-// 「LaRa に聞く」の頭脳: 何をどの順で Claude に渡すか、道具（look）のやりとり、料金の計算。
+// 「LaRa と話す」の頭脳: 何をどの順で Claude に渡すか、道具（look）のやりとり、料金の計算。
 // 通信は create でもらう（Edge Function lara-chat が本物を、src/features/ask/laraChat.test.ts がにせものを渡す）。
 //
 // 節約のしくみ（質は落とさない）:
@@ -9,6 +9,7 @@
 //  4. なんでもない話（light）には、目次を渡さない。レシピの話になったら、LaRa が道具で探す
 import type { Book } from './laraBook.ts'
 import { LIFE } from './laraLife.ts'
+import { ACT_RULES } from './laraActs.ts'
 
 export const MODEL = 'claude-opus-5-6'
 /** 100 万トークンあたりのドル（claude-opus-5-6。キャッシュの書き込みは 5 分もの） */
@@ -36,6 +37,8 @@ export const SYSTEM = `あなたは「LaRa（ララ）」。宮崎市のカフ�
 - お店の話だけでなく、なんでもない話にもつきあう。うれしい話はいっしょによろこび、つかれているときはねぎらう。
 
 ${LIFE}
+
+${ACT_RULES}
 
 できること:
 - レシピとネタ帳（他店のメニューや思いつき）から探す・選ぶ・提案する

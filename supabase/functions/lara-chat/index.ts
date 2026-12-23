@@ -1,7 +1,7 @@
 // LaRa に相談する（検索・提案・味の相談）。Claude API を呼ぶ。
 // レシピとネタは、同じお店のみんなの分を読む（LaRa は家族共通なので、だれが相談しても同じノートを見て答える。
 // 読めるのは DB の関数 shop_* が返すものだけ。20261223000000_lara_shop_book.sql）。渡し方・節約のしくみは _shared/laraChat.ts、目次は _shared/laraBook.ts、
-// 会話でおぼえるしくみは _shared/laraMemory.ts、LaRa 自身の毎日は _shared/laraLife.ts。回答中の [[R1]] などはアプリ側でカードへのリンクになる。
+// 会話でおぼえるしくみは _shared/laraMemory.ts、LaRa 自身の毎日は _shared/laraLife.ts、さそいにのるしくみは _shared/laraActs.ts。回答中の [[R1]] などはアプリ側でカードへのリンクになる。
 // 秘密: ANTHROPIC_API_KEY（Supabase の Edge Function Secrets）。無ければ 503 NO_API_KEY を返し、アプリは定期処理に回す。
 import Anthropic from 'npm:@anthropic-ai/sdk@0.128.0'
 import { cors, json, jsonError } from '../_shared/cors.ts'
@@ -10,6 +10,7 @@ import { fetchAll } from '../_shared/fetchAll.ts'
 import { makeBook, type BookClip, type BookRecipe, type Ref } from '../_shared/laraBook.ts'
 import { MEMORY_MAX, memoryOps, memoryPrompt, splitMemo, type Memory, type MemoryChange } from '../_shared/laraMemory.ts'
 import { sayOf } from '../_shared/laraLines.ts'
+import { actLine, cleanActs, splitAct } from '../_shared/laraActs.ts'
 import { cleanNotes, jstDay, lifeNow, todayLine, type LineRow, type WeatherRow } from '../_shared/laraLife.ts'
 import { buildRequest, cleanTurns, costUsd, MODEL, runChat, type ModelReply, type Usage } from '../_shared/laraChat.ts'
 
@@ -54,8 +55,8 @@ Deno.serve(async (req) => {
   const apiKey = Deno.env.get('ANTHROPIC_API_KEY')
   if (!apiKey) return jsonError(req, 503, 'NO_API_KEY', 'Claude API キーが未設定です')
 
-  // light: なんでもない話（目次を渡さない）。life: アプリの島であったこと
-  let body: { messages?: unknown; recipe_id?: string; compare_with_id?: string; light?: boolean; life?: unknown }
+  // light: なんでもない話（目次を渡さない）。life: アプリの島であったこと。can: アプリの LaRa が、いまできること
+  let body: { messages?: unknown; recipe_id?: string; compare_with_id?: string; light?: boolean; life?: unknown; can?: unknown }
   try { body = await req.json() } catch { return jsonError(req, 400, 'BAD_REQUEST', 'JSON が読めません') }
   const turns = cleanTurns(body?.messages)
   if (!turns.length) return jsonError(req, 400, 'BAD_REQUEST', '質問が空です')
@@ -90,6 +91,8 @@ Deno.serve(async (req) => {
   if (me?.display_name) situation.push(`いま話しているのは「${me.display_name}」。`)
   const life = lifeNow({ now, weather: (weather.data ?? []) as WeatherRow[], lines: (lines.data ?? []) as LineRow[], notes: cleanNotes(body.life) })
   if (life) situation.push(life)
+  const can = cleanActs(body.can)
+  if (can.length) situation.push(actLine(can))
   const focus = body.recipe_id ? book.codeOf.get(body.recipe_id) : undefined
   const versus = body.compare_with_id ? book.codeOf.get(body.compare_with_id) : undefined
   if (focus) situation.push(`いま、このレシピについて相談しています（中身はこれで全部。もう一度開かなくてよい）。\n${book.entry(focus)}`)
@@ -101,7 +104,8 @@ Deno.serve(async (req) => {
       request: buildRequest({ book, memory, situation: situation.join('\n'), turns, light: body.light === true && !focus }), book,
       create: (p) => client.beta.messages.create(p as unknown as Anthropic.Beta.Messages.MessageCreateParamsNonStreaming) as unknown as Promise<ModelReply>,
     })
-    const { text, memo } = splitMemo(raw)
+    const { text: said, memo } = splitMemo(raw)
+    const { text, act } = splitAct(said, can)
     const ops = memo && memories && me ? memoryOps(memo, memories, turns.at(-1)!.content) : []
     const say = memo && me && !refused ? sayOf(memo, turns.at(-1)!.content) : null
     const [changes] = await Promise.all([
@@ -113,7 +117,7 @@ Deno.serve(async (req) => {
     if (refused) return json(req, 200, { text: 'ごめんね、その相談にはうまく答えられなかった。言い方を変えてもう一度聞いてみて。', refs: {}, memory: [] })
     const used: Record<string, Ref> = {}
     for (const m of text.matchAll(/\[\[([RC]\d+)\]\]/g)) if (book.refs[m[1]]) used[m[1]] = book.refs[m[1]]
-    return json(req, 200, { text: text || '（うまく言葉にできなかった…もう一度聞いてみて）', refs: used, memory: changes })
+    return json(req, 200, { text: text || (act ? 'うん、いこ' : '（うまく言葉にできなかった…もう一度聞いてみて）'), refs: used, memory: changes, act })
   } catch (e) {
     if (e instanceof Anthropic.RateLimitError) return jsonError(req, 429, 'RATE_LIMITED', '混み合っています。少し待ってからもう一度どうぞ')
     if (e instanceof Anthropic.AuthenticationError) return jsonError(req, 503, 'NO_API_KEY', 'Claude API キーが正しくありません')

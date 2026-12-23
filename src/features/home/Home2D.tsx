@@ -34,6 +34,7 @@ export function Home2D({ counts, streak, loading, worried }: { counts: HomeCount
   const [talking, setTalking] = useState(false)
   const talk = useLaraTalk({ counts, streak, active: talking })
   const stopTalk = () => { setTalking(false); talk.stop() }
+  const startTalk = (said?: string) => { setTalking(true); talk.start(said) }
   const answers = useUnseenAnswers().length
   // LaRa のひとことは、お店の LaRa と同じセリフ集から。状況（準備中・答えが届いた・記録まだ・時間帯）が変わったときだけ選び直す
   // 記録してから戻ってきたら、まずそのことを言う（3D の読み込み中に代わりに出ているときは、3D の方に任せる）
@@ -76,7 +77,8 @@ export function Home2D({ counts, streak, loading, worried }: { counts: HomeCount
         </div>
       ) : (
         <div className="flex items-center gap-2">
-          <div className="min-w-0 flex-1"><MascotSays mood={loading ? 'thinking' : worried ? 'worried' : 'happy'}>
+          {/* LaRa（と吹き出し）をタップしても話せる。いま言っていたことの、つづきから */}
+          <div data-testid="home2d-lara" className="min-w-0 flex-1 cursor-pointer" onClick={(e) => { if (!loading && !(e.target as HTMLElement).closest('button')) startTalk(agenda && kind !== 'recorded' ? agenda : says) }}><MascotSays mood={loading ? 'thinking' : worried ? 'worried' : 'happy'}>
             {/* 今日の予定（Planner）があれば、それをひとことに */}
             {!loading && agenda && kind !== 'recorded' ? (
               <>
@@ -86,7 +88,7 @@ export function Home2D({ counts, streak, loading, worried }: { counts: HomeCount
             ) : says}
           </MascotSays></div>
           {/* お店（3D）の準備中に出る仮の画面では話しかけない（お店が出た瞬間に会話が消えてしまうので） */}
-          {!loading && <TalkButton onClick={() => { setTalking(true); talk.start() }} dot={answers > 0} />}
+          {!loading && <TalkButton onClick={() => startTalk()} dot={answers > 0} />}
         </div>
       )}
       <div className="grid grid-cols-2 gap-3">

@@ -1,0 +1,32 @@
+import { describe, expect, it } from 'vitest'
+import { inviteOf, LARA_ACTS, suggestions, type LaraAct } from './acts'
+
+const all = Object.keys(LARA_ACTS) as LaraAct[]
+
+describe('さそうと、LaRa が本当にやる', () => {
+  it('さそい・おねがいの言い方で、することが決まる', () => {
+    const cases: Record<string, LaraAct> = {
+      '釣りしよう': 'fish', 'つりしよ〜！': 'fish', '釣りに行こう': 'fish', '魚釣りしたいな': 'fish',
+      '外で遊ぼう': 'outside', '外に行こうよ': 'outside', 'お散歩しよう': 'outside', '海に行きたい！': 'outside', 'あそぼう': 'outside', 'LaRa、いっしょに遊ぼ！': 'outside',
+      'お店に戻ろう': 'inside', '中に入ろっか': 'inside',
+      'LuRu を呼んで': 'friend', 'ルルに会いたい': 'friend', 'LuRuと遊びたいな': 'friend',
+      '夜空を見よう': 'sky', '花火見たい': 'sky', 'たからもの探そう': 'treasure', '貝がら拾いに行こう': 'treasure', 'おどって': 'dance', '踊ってみて': 'dance',
+    }
+    for (const [q, act] of Object.entries(cases)) expect(inviteOf(q, all), q).toBe(act)
+  })
+  it('さそっていない言葉では、始めない', () => {
+    for (const q of ['昨日、釣りしたよ', '釣りって楽しい？', '今日は何して遊ぶ？', '外は雨だね', 'LuRu は元気？', '海がきれいだったよ', '外の看板を直して', 'おはよう', '', 'サンドイッチの新しいメニューを相談したい', 'お客さんが外で待ってるから急いで行ってきて']) expect(inviteOf(q, all), q).toBeNull()
+  })
+  it('いまできないことは null（返事は Claude にまかせる）', () => {
+    expect(inviteOf('夜空を見よう', ['outside', 'fish'])).toBeNull()
+    expect(inviteOf('あそぼう', ['treasure', 'fish', 'inside'])).toBe('treasure')
+    expect(inviteOf('あそぼう', [])).toBeNull()
+  })
+  it('すぐ送れる言葉: 時間に合ったあいさつと、いまできることだけ。送ると本当に始まる', () => {
+    expect(suggestions(8, all)[0]).toBe('おはよう')
+    expect(suggestions(16, all)).not.toContain('おはよう')
+    expect(suggestions(23, [])[0]).toBe('おやすみ')
+    expect(suggestions(14, ['fish']).filter((s) => inviteOf(s, all))).toEqual(['釣りしよう'])
+    for (const a of all) { const s = suggestions(14, [a]).find((x) => inviteOf(x, all)); expect(s && inviteOf(s, [a]), a).toBe(a) }
+  })
+})

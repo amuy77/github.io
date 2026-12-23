@@ -42,7 +42,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <Ctx.Provider value={api}>
       {children}
-      {/* 下のタブバーと「聞く」の上。PC はタブバーが無いので下の余白だけ */}
+      {/* 下のタブバーと「話す」の上。PC はタブバーが無いので下の余白だけ */}
       <div className="pointer-events-none fixed inset-x-4 z-[70] flex flex-col items-center gap-2 md:inset-x-0 md:px-4" style={{ bottom: 'calc(var(--tabbar-h) + var(--safe-bottom) + 72px)' }} aria-live="polite">
         <AnimatePresence>
           {items.map((t) => (
