@@ -1,6 +1,6 @@
 /**
  * LaRa Club: 浜辺でひろったもの。1 日 1 つ、「LaRa のお店」の砂浜に落ちている（その日に何が落ちているかは、お店側と同じ決まり）。
- * この端末に、会員ごとに覚えておく（サーバーには送らない）。減らない・拾い忘れても損がない。
+ * この端末に、会員ごとに覚えておく（サーバーにも送って、機種を変えても残す。club/PlaySyncProvider.tsx）。減らない・拾い忘れても損がない。
  */
 import { TREASURES, treasureOf } from '@/features/home/album'
 
@@ -26,6 +26,7 @@ export function pickFind(memberNo: number, date: string) {
   if (f.pickedOn === date) return null
   const t = treasureOf(date)
   try { localStorage.setItem(key(memberNo), JSON.stringify({ pickedOn: date, treasures: { ...f.treasures, [t.id]: (f.treasures[t.id] ?? 0) + 1 } } satisfies Finds)) } catch { /* 覚えられなくても遊べる */ }
+  window.dispatchEvent(new Event('lara-finds'))
   return t
 }
 
@@ -34,27 +35,28 @@ export function foundList(f: Finds) {
   return TREASURES.filter((t) => (f.treasures[t.id] ?? 0) > 0).map((t) => ({ id: t.id, emoji: t.emoji, name: t.name, n: f.treasures[t.id] }))
 }
 
-/** 退会したとき: この端末に覚えていたものも消す（ひろったもの・つり図鑑・貝がらと持ちもの・模様替え・島のお客さんとのなかよし・行事と夜空のスタンプ・花壇とテラスの「前に見た姿」） */
+/** 会員ごとに、この端末に覚えているもの（中身の形は、それぞれのファイルが決めている） */
+export const playKeys = (memberNo: number) => ({
+  finds: key(memberNo),
+  /** つり図鑑・貝がらと持ちもの・模様替えの置き方（features/home/fishing.ts・shells.ts・room.ts） */
+  fish: `lara.club.fish:${memberNo}`,
+  shells: `lara.club.shells:${memberNo}`,
+  room: `lara.club.room:${memberNo}`,
+  /** 島のお客さんとのなかよし（features/home/guests.ts） */
+  guests: `lara.club.guests:${memberNo}`,
+  /** 見た行事と夜空のスタンプ・ねがいごと・流れついたもの（features/home/events.ts） */
+  events: `lara.club.events:${memberNo}`,
+  /** ボールがいちばん続いた回数（features/home/shop3d/ballPlay.ts） */
+  ball: `lara.club.ball:${memberNo}`,
+  /** サーバーと、前に合わせたときの姿（club/PlaySyncProvider.tsx） */
+  mark: `lara.club.play:${memberNo}`,
+}) as const
+/** 会員ごとではないもの（一度だけ教えることを、もう教えたか・花壇とテラスの「前に見た姿」） */
+const SHARED_KEYS = ['fishHint', 'shellHint', 'roomHint', 'guestHint', 'gardenSeen', 'findHint', 'terraceSeen', 'terraceHint'].map((k) => `lara.club.${k}`)
+
+/** 退会したとき: この端末に覚えていたものも、全部消す（サーバーの分は、会員の行と一緒に消える） */
 export function forgetClubPlay(memberNo: number | null) {
   try {
-    if (memberNo !== null) {
-      localStorage.removeItem(key(memberNo))
-      // つり図鑑・貝がらと持ちもの・模様替えの置き方（features/home/fishing.ts・shells.ts・room.ts）
-      localStorage.removeItem(`lara.club.fish:${memberNo}`)
-      localStorage.removeItem(`lara.club.shells:${memberNo}`)
-      localStorage.removeItem(`lara.club.room:${memberNo}`)
-      // 島のお客さんとのなかよし（features/home/guests.ts）
-      localStorage.removeItem(`lara.club.guests:${memberNo}`)
-      // 見た行事と夜空のスタンプ・ねがいごと・流れついたもの（features/home/events.ts）
-      localStorage.removeItem(`lara.club.events:${memberNo}`)
-    }
-    localStorage.removeItem('lara.club.fishHint')
-    localStorage.removeItem('lara.club.shellHint')
-    localStorage.removeItem('lara.club.roomHint')
-    localStorage.removeItem('lara.club.guestHint')
-    localStorage.removeItem('lara.club.gardenSeen')
-    localStorage.removeItem('lara.club.findHint')
-    localStorage.removeItem('lara.club.terraceSeen')
-    localStorage.removeItem('lara.club.terraceHint')
+    for (const k of [...(memberNo === null ? [] : Object.values(playKeys(memberNo))), ...SHARED_KEYS]) localStorage.removeItem(k)
   } catch { /* 消せなくても進む */ }
 }

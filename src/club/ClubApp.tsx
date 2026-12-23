@@ -12,6 +12,7 @@ import { ErrorBoundary } from '@/app/ErrorBoundary'
 import { Button } from '@/components/ui/Button'
 import { endPreview, PreviewContext, readPreview, shopUrl, staffHere } from './preview'
 import { PUBLIC_MENU_KEY } from '@/features/publicMenu/api'
+import { PlaySyncProvider } from './PlaySyncProvider'
 
 const ClubSettingsPage = lazy(() => import('./ClubSettingsPage').then((m) => ({ default: m.ClubSettingsPage })))
 const MenuPage = lazy(() => import('./MenuPage').then((m) => ({ default: m.MenuPage })))
@@ -28,7 +29,7 @@ function Loading() {
 /** 会員証・設定・3D のお店（ログインした会員も、見本の会員証も同じ画面） */
 function ClubRoutes() {
   return (
-    <Suspense fallback={<Loading />}>
+    <PlaySyncProvider><Suspense fallback={<Loading />}>
       <Routes>
         <Route index element={<CardPage />} />
         <Route path="/settings" element={<ClubSettingsPage />} />
@@ -37,7 +38,7 @@ function ClubRoutes() {
         <Route path="/world" element={<ErrorBoundary fallback={<WorldUnavailable />}><WorldPage /></ErrorBoundary>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-    </Suspense>
+    </Suspense></PlaySyncProvider>
   )
 }
 

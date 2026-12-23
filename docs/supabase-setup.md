@@ -106,7 +106,7 @@ Dashboard で確認したい場合: <https://supabase.com/dashboard/project/bzww
 しくみ:
 
 - **お客さんは、データベースの別の役割 `club_member` で入る**。お店の表・Planner（`planner` スキーマ）・写真置き場は「ログインした人（`authenticated`）」にしか許していないので、お客さんははじめから何もさわれない。
-  お客さんに許しているのは: 自分の `club_members` の行を読む・呼び名（`display_name`）を変える、自分の `club_member_secrets` を読む、自分の `club_visits` を読む。それだけ
+  お客さんに許しているのは: 自分の `club_members` の行を読む・呼び名（`display_name`）を変える、自分の `club_member_secrets` を読む、自分の `club_visits` を読む、自分の `club_play`（遊んだ記録・2026-12-23）を読む・書く。それだけ
 - 表（マイグレーション `20261221000000_club.sql`）: `club_members`（会員。会員番号は 1001 から）、`club_member_secrets`（LINE のだれか・会員証の合言葉のもと。本人だけが読める）、`club_visits`（来店 = スタンプ。1 人 1 日 1 行）、`club_signup_tickets`（登録の通行証。サーバーだけがさわる）
 - 登録の門（`check_allowed_email`）は「許可リストの人、**または** 通行証がある人」に変わる。通行証は受け口（`club-auth`）が LINE で確かめたあとにだけ作り、登録が済んだらすぐ消す。だから、ふつうのメール登録の窓口から勝手にお客さんにはなれない
 - スタンプを押すのは関数 `club_checkin(会員番号, 6 けた)`。お店のメンバー（`shop_members`）だけが呼べる。会員証の 6 けた（30 秒ごとに変わる・RFC 6238）が合っているかを確かめて、今日の分を 1 個だけ足す
@@ -154,7 +154,7 @@ Dashboard で確認したい場合: <https://supabase.com/dashboard/project/bzww
      確かめたこと: ログインなし → 401（入口で断る）／ログインしていない鍵（anon）→ 関数が起動して 401「ログインが必要です」。
      このとき（12-22 の昼）Edge Function Secrets に `ANTHROPIC_API_KEY` はまだ無かったので、お店のメンバーが呼ぶと今まで通り 503 `NO_API_KEY` → アプリが相談を預けて、AI ワーカー（定期処理）が答える
    - `link-preview`・`lara-push` は、まだ（お客さんを入れる前にやる）
-4. マイグレーション `20261221000000_club.sql` を当てる → `supabase/tests/club_inventory.sql` を流して、お客さんにさわれるものが想定どおりか見る
+4. マイグレーション `20261221000000_club.sql` と `20261225000000_club_play.sql`（遊んだ記録。前のほうが先）を当てる → `supabase/tests/club_inventory.sql` を流して、お客さんにさわれるものが想定どおりか見る
 5. `npx supabase functions deploy club-auth --use-api --remote=bzwwprtctvwinkesdfks --yes`
 6. `.env` に `VITE_LINE_CHANNEL_ID=<チャネル ID>` を書く（公開してよい値。これが入ると、Club に「LINE でログイン」、お店側の設定に「会員証を読む」が出る）→ main に入れて公開
 7. 本物の LINE でログインして確かめる: 会員証が出る／ログインの証明の役割が `club_member` ／その証明で `recipes` などお店の表を読もうとしても読めない・`lara-chat` を呼んでも断られる／お店側「会員証を読む」でスタンプが押せて、2 回目は「今日はもう押してあるよ」
@@ -452,7 +452,7 @@ LaRa Club に「LaRa のメニュー」を出す。**会員でなくても（ロ
 
 - LaRa は 9 秒ほど次を待っています。つつかなければ自分のしていたことに戻り、ボールはひとりでに置き場所へ戻ります。何も減りません
 - 寝ているとき・外にいるときは、ボールがその場ではずむだけです。届いていた郵便は、遊びおわってから見に行きます
-- いちばん続いた回数はこの端末に覚えて、記録を抜いたときに LaRa が教えてくれます（`lara.home.ballBest`・LaRa Club は `lara.club.ballBest`）
+- いちばん続いた回数はこの端末に覚えて、記録を抜いたときに LaRa が教えてくれます（`lara.home.ballBest`・LaRa Club は会員ごとに `lara.club.ball:会員番号`）
 - LaRa のほうから「ボールしない？」とさそってくることもあります（雨の日は多め）。「ボールで遊ぼう」と話しかけても始まります。もっと自由な言い回しでも始まるようにするには、`lara-chat` の入れ替えが要ります（`_shared/laraActs.ts` に `ball` を足しただけ。入れ替えなくても、ほかの動きは変わりません）
 - しくみ: 道すじと動きは `src/features/home/shop3d/ballPlay.ts`、絵は `shopScene.ts` の `tapBall` / `stepBall`。データベースは使いません
 

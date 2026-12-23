@@ -21,6 +21,7 @@ import { cx } from '@/lib/cx'
 import { dayPart, today } from '@/lib/dates'
 import { useClubMember, useClubVisits } from './api'
 import { pickFind, readFinds } from './finds'
+import { usePlaySync } from './playSyncContext'
 import { useBeachFind } from '@/features/home/useBeachFind'
 import { useLookAround } from '@/features/home/useLookAround'
 import { useFishing } from '@/features/home/useFishing'
@@ -106,7 +107,9 @@ function World({ onContextLost }: { onContextLost: () => void }) {
   const member = useClubMember().data
   const name = member?.display_name ?? ''
   // 浜辺でひろったものは、会員ごとにこの端末に覚える。foundOn: この画面で拾った日（拾った直後に、もう置かないため）
-  const memberNo = member?.member_no ?? null
+  // はじめてのスマホでは、サーバーの記録が届くまで少しだけ待つ（届く前に「今日のぶん」を始めてしまわないように）
+  const { ready } = usePlaySync()
+  const memberNo = ready ? member?.member_no ?? null : null
   const memberNoRef = useRef(memberNo)
   useEffect(() => { memberNoRef.current = memberNo })
   const [foundOn, setFoundOn] = useState<string | null>(null)
@@ -188,7 +191,7 @@ function World({ onContextLost }: { onContextLost: () => void }) {
       // なでた: 気持ちよさそうにひとこと
       onPet: (asleep) => { greetedRef.current = true; if (!guestOpenRef.current) say(scene, petLine(asleep)) },
       // ボールをこっちへけった: はじめの 1 回と、続いたとき・記録を抜いたときに、ひとこと
-      onBall: (n) => { const words = ballLine(n, noteRally('lara.club.ballBest', n)); if (words && !guestOpenRef.current) say(scene, words) },
+      onBall: (n) => { const words = ballLine(n, noteRally(`lara.club.ball:${memberNoRef.current ?? 0}`, n)); if (words && !guestOpenRef.current) say(scene, words) },
       // 浜辺に落ちていたものを拾った: この端末に覚えて（会員証のページに並ぶ）、LaRa が拾ってきたときはひとこと
       onFind: (byLara) => {
         const no = memberNoRef.current

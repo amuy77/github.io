@@ -1,0 +1,174 @@
+// @vitest-environment happy-dom
+import { beforeEach, describe, expect, it } from 'vitest'
+import { mergePlay, samePlay, settle, stampBy, type PlayData } from './playBook'
+import { playLocal, syncPlay, type PlayKeys, type PlayStore } from './playSync'
+import { buy, earn, readShells, writeShells } from '@/features/home/shells'
+import { readFishBook, recordCatch, writeFishBook, FISH } from '@/features/home/fishing'
+import { emptyGuests, readGuests, writeGuests } from '@/features/home/guests'
+import { emptyEvents, readEvents, stamp, writeEvents } from '@/features/home/events'
+import { readRoom, writeRoom } from '@/features/home/room'
+import { forgetClubPlay, playKeys } from '@/club/finds'
+
+/** 作りもののサーバー（1 行）。rev がちがえば書かない */
+function server(row: { data: unknown; rev: number } | null = null) {
+  const s = { row, saves: 0, lose: false, down: false }
+  const store: PlayStore = {
+    load: async () => { if (s.down) throw new Error('offline'); return s.row && structuredClone(s.row) },
+    save: async (data, rev) => {
+      if (s.down) throw new Error('offline')
+      if ((s.row?.rev ?? 0) !== rev) return false
+      s.row = { data: structuredClone(data), rev: rev + 1 }; s.saves++
+      if (s.lose) { s.lose = false; throw new Error('the answer never came') }
+      return true
+    },
+  }
+  return { s, store }
+}
+const phone = (name: string): PlayKeys => Object.fromEntries(['finds', 'fish', 'shells', 'room', 'guests', 'events', 'ball', 'mark'].map((p) => [p, `${name}.${p}`])) as PlayKeys
+const give = (k: PlayKeys, n: number) => writeShells(k.shells, earn(readShells(k.shells), n))
+const shells = (k: PlayKeys) => readShells(k.shells).n
+const D = '2026-12-24'
+
+beforeEach(() => localStorage.clear())
+
+describe('2 台のスマホの記録を合わせる', () => {
+  it('新しいスマホで入り直すと、前のスマホの記録がそのまま出てくる', async () => {
+    const a = phone('a'), b = phone('b'), { store } = server()
+    give(a, 120)
+    writeShells(a.shells, buy(readShells(a.shells), 'ring', D) ?? readShells(a.shells))
+    writeFishBook(a.fish, recordCatch(readFishBook(a.fish), FISH[0], 20, D).book)
+    writeGuests(a.guests, { ...emptyGuests(), hearts: { ...emptyGuests().hearts }, met: {} })
+    writeEvents(a.events, stamp(emptyEvents(), 'christmas', D).book)
+    writeRoom(a.room, { ...readRoom(a.room), wall: 'wall-mint' })
+    localStorage.setItem(a.ball, '7')
+    await syncPlay(playLocal(a), store)
+    await syncPlay(playLocal(b), store)
+    expect(readShells(b.shells)).toEqual(readShells(a.shells))
+    expect(readFishBook(b.fish)).toEqual(readFishBook(a.fish))
+    expect(readGuests(b.guests)).toEqual(readGuests(a.guests))
+    expect(readEvents(b.events)).toEqual(readEvents(a.events))
+    expect(readRoom(b.room).wall).toBe('wall-mint')
+    expect(localStorage.getItem(b.ball)).toBe('7')
+  })
+
+  it('両方で遊んだ分は、どちらも残る（貝がらは、ふえた分と使った分の両方）', async () => {
+    const a = phone('a'), b = phone('b'), { store } = server()
+    give(a, 100)
+    await syncPlay(playLocal(a), store); await syncPlay(playLocal(b), store)
+    give(a, 30)                                                              // a: 130
+    const bought = buy(earn(readShells(b.shells), 5), 'ring', D)!            // b: 105 - 値段
+    const price = 105 - bought.n
+    writeShells(b.shells, bought)
+    await syncPlay(playLocal(a), store); await syncPlay(playLocal(b), store); await syncPlay(playLocal(a), store)
+    expect(shells(a)).toBe(135 - price)
+    expect(shells(b)).toBe(135 - price)
+    expect(readShells(a.shells).owned).toHaveProperty('ring')
+  })
+
+  it('何度合わせても、ふえも減りもしない。変わっていなければ送らない', async () => {
+    const a = phone('a'), { s, store } = server()
+    await syncPlay(playLocal(a), store)
+    expect(s.row).toBeNull()   // まだ何も遊んでいなければ、行も作らない
+    give(a, 10)
+    for (let i = 0; i < 4; i++) await syncPlay(playLocal(a), store, i % 2 === 0)
+    expect(shells(a)).toBe(10)
+    expect(s.saves).toBe(1)
+  })
+
+  it('送ったのに返事が届かなくても、2 回足さない', async () => {
+    const a = phone('a'), b = phone('b'), { s, store } = server()
+    give(a, 10); await syncPlay(playLocal(a), store); await syncPlay(playLocal(b), store)
+    give(a, 7); s.lose = true
+    await expect(syncPlay(playLocal(a), store, false)).rejects.toThrow()
+    give(a, 1)
+    await syncPlay(playLocal(a), store, false)
+    expect(shells(a)).toBe(18)
+    // 届いていたあとに、もう 1 台が書いていても
+    give(a, 100); s.lose = true
+    await expect(syncPlay(playLocal(a), store)).rejects.toThrow()
+    give(b, 1000); await syncPlay(playLocal(b), store)
+    await syncPlay(playLocal(a), store)
+    expect(shells(a)).toBe(1118)
+    expect((s.row!.data as { shells: { n: number } }).shells.n).toBe(1118)
+  })
+
+  it('圏外で遊んだ分は、つながったときに届く。でたらめな順番でも、貝がらの数は合う', async () => {
+    const phones = ['a', 'b', 'c'].map(phone), { s, store } = server()
+    let seed = 7, total = 0
+    const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+    for (let i = 0; i < 300; i++) {
+      const k = phones[Math.floor(r() * 3)]
+      if (r() < 0.6) { const n = 1 + Math.floor(r() * 9); give(k, n); total += n; continue }
+      s.down = r() < 0.2; s.lose = !s.down && r() < 0.3
+      await syncPlay(playLocal(k), store, r() < 0.5).catch(() => {})
+      s.down = false; s.lose = false
+    }
+    for (let round = 0; round < 2; round++) for (const k of phones) await syncPlay(playLocal(k), store)
+    for (const k of phones) expect(shells(k)).toBe(total)
+  })
+
+  it('このスマホの分が消えたり、こわれたりしても、サーバーの記録は減らない', async () => {
+    const a = phone('a'), { store } = server()
+    give(a, 50); await syncPlay(playLocal(a), store)
+    localStorage.setItem(a.shells, '{こわれた'); await syncPlay(playLocal(a), store)
+    expect(shells(a)).toBe(50)
+    localStorage.clear(); await syncPlay(playLocal(a), store)
+    expect(shells(a)).toBe(50)
+  })
+
+  it('新しいアプリが作った記録には、さわらない。知らない項目も消さない', async () => {
+    const a = phone('a')
+    give(a, 5)
+    const newer = server({ data: { v: 2, something: 1 }, rev: 9 })
+    expect(await syncPlay(playLocal(a), newer.store)).toBe('newer')
+    expect(newer.s.row!.rev).toBe(9)
+    const more = server({ data: { v: 1, garden: { x: 1 }, shells: { n: 1, sparkle: 'yes' } }, rev: 3 })
+    await syncPlay(playLocal(a), more.store)
+    expect(more.s.row!.data).toMatchObject({ garden: { x: 1 }, shells: { n: 6, sparkle: 'yes' } })
+  })
+
+  it('合わせただけのときは、quiet の合図（「+3」を出さない・送り直さない）', async () => {
+    const a = phone('a'), b = phone('b'), { store } = server()
+    give(a, 9); await syncPlay(playLocal(a), store)
+    const got: unknown[] = []
+    const on = (e: Event) => got.push((e as CustomEvent).detail)
+    window.addEventListener('lara-shells', on)
+    await syncPlay(playLocal(b), store)
+    window.removeEventListener('lara-shells', on)
+    expect(got).toEqual([{ quiet: true }])
+  })
+})
+
+describe('合わせ方の決まり', () => {
+  const m = (l: object, b: object | null, r: object | null) => mergePlay(l as PlayData, b && ({ v: 1, ...b } as PlayData), r && ({ v: 1, ...r } as PlayData))
+  it('選んだもの: このスマホで変えていればそれ、変えていなければサーバーの', () => {
+    const room = (wall: string | null, spots = {}) => ({ room: { wall, floor: null, rug: null, spots } })
+    expect(m(room('mint'), room('mint'), room('sunset', { mid: 'lamp' })).room).toMatchObject({ wall: 'sunset', spots: { mid: 'lamp' } })
+    expect(m(room('wave'), room('mint'), room('sunset', { mid: 'lamp' })).room).toMatchObject({ wall: 'wave', spots: { mid: 'lamp' } })
+  })
+  it('今日のぶん: 新しい日のほう。同じ日なら、どちらかで済んでいれば済み', () => {
+    const s = (day: string, find: boolean, visit: boolean) => ({ shells: { n: 0, day, find, visit } })
+    expect(m(s('2026-12-24', false, true), null, s('2026-12-24', true, false)).shells).toMatchObject({ find: true, visit: true })
+    expect(m(s('2026-12-24', false, false), null, s('2026-12-23', true, true)).shells).toMatchObject({ day: '2026-12-24', find: false, visit: false })
+    const g = (day: string, heard: boolean, done: boolean) => ({ guests: { hearts: { a: 3 }, met: {}, gifts: {}, today: { day, guest: 'a', heard, done } } })
+    expect(m(g('2026-12-24', true, false), null, g('2026-12-24', true, true)).guests).toMatchObject({ hearts: { a: 3 }, today: { done: true } })
+  })
+  it('図鑑: 回数は足す・大きさは大きいほう・はじめての日は早いほう', () => {
+    const f = (n: number, best: number, first: string) => ({ fish: { caught: { aji: { n, best, first } }, day: null, used: 0, more: 0, taught: true } })
+    expect(m(f(5, 30, '2026-12-20'), f(3, 22, '2026-12-20'), f(4, 41, '2026-12-19')).fish).toMatchObject({ caught: { aji: { n: 6, best: 41, first: '2026-12-19' } } })
+  })
+  it('返事が届かなかった保存が届いていたら、それを「前の姿」にする。覚えておくスマホは 8 台まで', () => {
+    const data = { v: 1, ball: 3 } as PlayData, mark = { dev: 'me', n: 5, base: null, rev: 1, sent: [{ n: 4, data }, { n: 5, data: { v: 1, ball: 4 } as PlayData }] }
+    expect(settle(mark, { v: 1, by: { me: 4 } })).toMatchObject({ base: data, sent: [{ n: 5 }] })
+    expect(settle(mark, { v: 1, by: { you: 4 } })).toMatchObject({ base: null, sent: [{ n: 4 }, { n: 5 }] })
+    const by = stampBy({ v: 1, by: Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`p${i}`, 1])) }, 'me', 2)
+    expect(Object.keys(by)).toHaveLength(8); expect(by.me).toBe(2)
+    expect(samePlay({ v: 1, ball: 2, by: { a: 1 } }, { v: 1, by: { b: 9 }, ball: 2 })).toBe(true)
+  })
+  it('退会すると、この端末に覚えていたものは 1 つも残らない', () => {
+    for (const k of Object.values(playKeys(1001))) localStorage.setItem(k, '1')
+    localStorage.setItem(playKeys(1002).shells, '1')
+    forgetClubPlay(1001)
+    expect(Object.keys(localStorage)).toEqual([playKeys(1002).shells])
+  })
+})

@@ -42,14 +42,14 @@ export function ClubSettingsPage() {
         </div>
       </SettingsGroup>
 
-      <SettingsGroup title="アカウント" footer="受け取っているのは、LINE の名前と、同じ人だと分かるための番号だけ。退会すると、会員証とスタンプは全部消えるよ。">
+      <SettingsGroup title="アカウント" footer="受け取っているのは、LINE の名前と、同じ人だと分かるための番号だけ。退会すると、会員証・スタンプ・遊んだ記録は全部消えるよ。">
         {/* 押すと確かめるだけ（別の画面には行かない）ので、右の › は出さない */}
         <SettingsRow title="ログアウト" trailing={<></>} onClick={() => (preview ? toast(PREVIEW_SAYS) : setAsking('logout'))} />
         <SettingsRow title="退会する" danger onClick={() => (preview ? toast(PREVIEW_SAYS) : setAsking('leave'))} />
       </SettingsGroup>
 
-      <Confirm open={asking === 'logout'} onClose={() => setAsking(null)} title="ログアウトしますか？" body="もう一度使うときは、LINE でログインします。スタンプは消えません" confirmLabel="ログアウト" onConfirm={() => signOut()} />
-      <Confirm open={asking === 'leave'} onClose={() => setAsking(null)} title="退会しますか？" body="会員証とスタンプが全部消えます。元に戻せません" confirmLabel="退会する" danger
+      <Confirm open={asking === 'logout'} onClose={() => setAsking(null)} title="ログアウトしますか？" body="もう一度使うときは、LINE でログインします。スタンプも、遊んだ記録も消えません" confirmLabel="ログアウト" onConfirm={() => signOut()} />
+      <Confirm open={asking === 'leave'} onClose={() => setAsking(null)} title="退会しますか？" body="会員証・スタンプ・遊んだ記録が全部消えます。元に戻せません" confirmLabel="退会する" danger
         onConfirm={async () => { try { await leaveClub(); forgetClubPlay(m?.member_no ?? null) } catch (e) { toast(friendlyError(e, '退会できませんでした'), 'error'); throw e } }} />
     </div>
   )
