@@ -23,6 +23,7 @@ import { ClipReviewSheet } from '@/features/ai/ReviewSheet'
 import { AskLaraButton } from '@/features/ask/AskLaraButton'
 import { AiFixButton } from '@/features/ai/AiFixPanel'
 import { useClip, useDeleteClip, useUpdateClip } from './hooks'
+import { isFailed, isWaiting } from '@/lib/query'
 
 export function ClipDetailPage() {
   const { id } = useParams()
@@ -37,10 +38,10 @@ export function ClipDetailPage() {
   const [confirm, setConfirm] = useState(false)
   const [review, setReview] = useState(false)
 
-  if (clip.isLoading) return <><PageHeader title="ネタ" back={paths.clips} /><Skeleton className="aspect-[4/3]" /></>
+  if (isWaiting(clip)) return <><PageHeader title="ネタ" back={paths.clips} /><Skeleton className="aspect-[4/3]" /></>
   const c = clip.data
   // 通信の失敗と「本当に無い」は分ける
-  if (clip.isError) return <><PageHeader title="ネタ" back={paths.clips} /><LoadError onRetry={() => void clip.refetch()} /></>
+  if (isFailed(clip)) return <><PageHeader title="ネタ" back={paths.clips} /><LoadError onRetry={() => void clip.refetch()} /></>
   // 自分のネタ帳に無ければ、お店のほかの人のものかもしれない（LaRa の答えから開いたとき）
   if (!c) return <SharedClip key={id} id={id} />
 

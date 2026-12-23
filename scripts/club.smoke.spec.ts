@@ -339,6 +339,22 @@ test('club menu: a member finds it under the card, and before the shop has a men
   expect(db.strays).toEqual([])
 })
 
+test('club menu: with no signal and nothing read yet, LaRa says so instead of an endless grey page, and it appears once back online', async ({ page }) => {
+  await stubClub(page, { loggedIn: false })
+  await page.goto(CLUB)
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  const signal = (on: boolean) => page.evaluate((v) => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => v })
+    window.dispatchEvent(new Event(v ? 'online' : 'offline'))
+  }, on)
+  await signal(false)
+  await page.evaluate(() => { location.hash = '#/menu' })
+  await expect(page.getByTestId('club-menu-offline')).toHaveText('いま、電波がとどいていないみたい。つながったら、メニューを見せるね。')
+  await signal(true)
+  await expect(page.getByTestId('club-menu-offline')).toHaveCount(0)
+  await expect(page.getByTestId('club-menu-says').or(page.getByTestId('club-menu-soon'))).toBeVisible()
+})
+
 test('club: logging in with LINE lands on a member card the shop can read', async ({ page }, info) => {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))

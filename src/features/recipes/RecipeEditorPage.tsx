@@ -26,6 +26,7 @@ import { familyKey, familyOf, nextTrialLabel, representativeOf } from './family'
 import { PurposePicker } from './purpose'
 import { GenrePicker } from '@/features/genres/GenreManager'
 import { cx } from '@/lib/cx'
+import { isFailed, isWaiting } from '@/lib/query'
 
 type Tab = 'manual' | 'text' | 'photo'
 
@@ -35,9 +36,9 @@ export function RecipeEditorPage() {
   const existing = useRecipe(id)
   const fromId = params.get('from') ?? undefined
   const from = useRecipe(fromId)
-  if (fromId && from.isLoading) return <><PageHeader title="試作を作る" back /><Skeleton className="h-40" /></>
-  if (id && existing.isLoading) return <><PageHeader title="レシピを編集" back /><Skeleton className="h-40" /></>
-  if (id && existing.isError) return <><PageHeader title="レシピを編集" back /><LoadError onRetry={() => void existing.refetch()} /></>
+  if (fromId && isWaiting(from)) return <><PageHeader title="試作を作る" back /><Skeleton className="h-40" /></>
+  if (id && isWaiting(existing)) return <><PageHeader title="レシピを編集" back /><Skeleton className="h-40" /></>
+  if (id && isFailed(existing)) return <><PageHeader title="レシピを編集" back /><LoadError onRetry={() => void existing.refetch()} /></>
   if (id && !existing.data) return <><PageHeader title="レシピを編集" back /><EmptyState emoji="🤔" title="見つからなかったよ" /></>
   const initialTab = (params.get('tab') as Tab | null) ?? 'manual'
   // ノートの「メニュー」から作るとお店のメニュー、図鑑から作るとアイデアで始める

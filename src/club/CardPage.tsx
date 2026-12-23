@@ -18,6 +18,7 @@ import { CARD_SIZE, cardLine, jstDay, stampCard } from './stamps'
 import { QrCode } from './QrCode'
 import { MenuLink } from './MenuLink'
 import { usePlaySync } from './playSyncContext'
+import { isFailed, isUnreadable, isWaiting } from '@/lib/query'
 
 /** 行を変えるのは「、」「。」のあとでだけ（「カー / ド」のように、ことばの途中で折れないように、ひと区切りずつまとめる） */
 const phrases = (text: string) => (text.match(/[^、。]*[、。]?/g) ?? []).filter(Boolean).map((p, i) => <span key={i} className="inline-block">{p}</span>)
@@ -77,8 +78,17 @@ export function CardPage() {
     seen.current = total
   }, [visits.data, total, filled, reduced])
 
-  if (member.isLoading || secret.isLoading) return <div className="flex flex-col gap-3 pt-[calc(24px+var(--safe-top))]"><Skeleton className="h-8 w-40" /><Skeleton className="h-96" /></div>
-  if (member.isError && !member.data) return <div className="pt-[calc(24px+var(--safe-top))]"><LoadError onRetry={() => { void member.refetch(); void secret.refetch() }} /></div>
+  if ((!member.data && isUnreadable(member)) || (!secret.data && isUnreadable(secret))) {
+    // 圏外で、まだ一度も読めていない（一度読めたら、圏外でも会員証は出る）。失敗したときは、もう一度のボタンを出す
+    const failed = isFailed(member) || isFailed(secret)
+    return (
+      <div className="pt-[calc(32px+var(--safe-top))]">
+        {failed ? <LoadError onRetry={() => { void member.refetch(); void secret.refetch() }} />
+          : <MascotSays mood="worried"><span data-testid="club-card-offline">いま、電波がとどいていないみたい。つながったら、会員証を出すね。</span></MascotSays>}
+      </div>
+    )
+  }
+  if (isWaiting(member) || isWaiting(secret)) return <div className="flex flex-col gap-3 pt-[calc(24px+var(--safe-top))]"><Skeleton className="h-8 w-40" /><Skeleton className="h-96" /></div>
   if (!member.data || !secret.data) {
     // ログインはできているのに会員の行が無い（ふつうは起きない）。出口を必ず用意する
     return (

@@ -20,6 +20,7 @@ import { useDayWeather } from '@/features/weather/dayWeather'
 import { SkyIcon } from '@/features/weather/DayWeather'
 import { SKY_COLOR, SKY_WORD } from '@/features/weather/sky'
 import { cx } from '@/lib/cx'
+import { isWaiting } from '@/lib/query'
 
 type Period = 'week' | 'month' | '4w'
 const KIND_STYLE: Record<string, string> = { praise: 'bg-mustard-300/30', bias: 'bg-brick-500/10', popular: 'bg-green-600/10', suggestion: 'bg-plum-400/15', reminder: 'bg-oat-100' }
@@ -34,7 +35,7 @@ export function MenuStatsPage() {
   const genres = useGenres()
   const insights = useInsights()
 
-  const loading = logs.isLoading || recipes.isLoading || genres.isLoading
+  const loading = isWaiting(logs) || isWaiting(recipes) || isWaiting(genres)
   const shares = useMemo(() => genreShares(logs.data ?? [], recipes.data ?? [], genres.data ?? []), [logs.data, recipes.data, genres.data])
   const ranking = useMemo(() => recipeFrequency(logs.data ?? [], recipes.data ?? []), [logs.data, recipes.data])
   const notServed = useMemo(() => notServedRecently(allLogs.data ?? [], recipes.data ?? []), [allLogs.data, recipes.data])

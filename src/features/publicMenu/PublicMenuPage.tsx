@@ -16,6 +16,7 @@ import { startPreview } from '@/club/preview'
 import { useMenuItemMutations, useMenuItems, useRemoveMenuItem } from './api'
 import { groupMenu, moveInSection, priceLabel } from './menu'
 import { MenuItemSheet } from './MenuItemSheet'
+import { isFailed, isWaiting } from '@/lib/query'
 
 /**
  * お店のメニュー › お客さんのメニュー: LaRa Club に出している品の一覧。並べ替え・直す・外す・お客さんの画面で見る。
@@ -35,8 +36,8 @@ export function PublicMenuPage() {
   const shown = rows.filter((r) => r.visible).length
 
   const header = <PageHeader title="お客さんのメニュー" sub={menu.data?.ready && rows.length ? `${rows.length}品（お客さんに見せている ${shown}品）` : undefined} back={paths.shopMenu} />
-  if (menu.isLoading) return <>{header}<Skeleton className="h-40" /></>
-  if (menu.isError) return <>{header}<LoadError onRetry={() => void menu.refetch()} /></>
+  if (isWaiting(menu)) return <>{header}<Skeleton className="h-40" /></>
+  if (isFailed(menu)) return <>{header}<LoadError onRetry={() => void menu.refetch()} /></>
   if (!menu.data?.ready) return <>{header}<EmptyState emoji="🍽️" title="もうすぐ使えるようになるよ" body="データベースの更新（SQL の実行）のあとで、お客さんのメニューを作れるようになるよ" /></>
 
   const openClub = () => {

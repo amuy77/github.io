@@ -1,8 +1,9 @@
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { IconArrowLeft } from './icons'
 import { IconButton } from './Button'
 import { cx } from '@/lib/cx'
+import { holdPlace } from '@/lib/online'
 
 /**
  * ページ共通ヘッダー。明朝の見出し + 右側にアクション。
@@ -55,6 +56,8 @@ export function LoadError({ onRetry, body }: { onRetry: () => void; body?: strin
 }
 
 export function Skeleton({ className }: { className?: string }) {
+  // 圏外の帯が「ここは、つながったら見られるよ」と言えるように、いくつ出ているかを数える
+  useEffect(() => holdPlace(), [])
   return <div className={cx('animate-pulse rounded-[10px] bg-oat-100', className)} aria-hidden />
 }
 

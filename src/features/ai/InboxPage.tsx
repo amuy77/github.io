@@ -22,6 +22,7 @@ import { genreEmoji } from '@/features/genres/api'
 import { isStuck, nextWorkerTime, SLOW_AFTER_MS, WORKER_SCHEDULE_LABEL, type AutoResult } from './api'
 import { useAiJobs, useJobActions, useWhenRead } from './hooks'
 import { cx } from '@/lib/cx'
+import { isWaiting } from '@/lib/query'
 
 const KIND_LABEL: Record<AiJobRow['kind'], string> = { recipe_from_image: '📷 写真 → レシピ', recipe_from_text: '📋 テキスト → レシピ', clip_from_image: '📌 写真 → ネタ書き起こし', auto_from_image: '✨ 写真をおまかせ', redo: '✏️ 直してもらう', consult: '💬 LaRa に相談', weekly_insights: '📊 週次レポート' }
 
@@ -57,7 +58,7 @@ export function InboxPage() {
   const waitingFor = active.some((j) => j.status === 'pending' && !(j.payload as { escalate?: string }).escalate) ? 'first' : 'deep'
   const slow = active.some((j) => j.status === 'pending' && jobs.dataUpdatedAt - new Date(j.created_at).getTime() > SLOW_AFTER_MS)
   const soon = wake.first && !slow
-  const loading = recipes.isLoading || jobs.isLoading || clips.isLoading
+  const loading = isWaiting(recipes) || isWaiting(jobs) || isWaiting(clips)
 
   // 開いているシートの中身は常に最新のキャッシュから引く
   const liveClip = clipOpen ? (clips.data ?? []).find((c) => c.id === clipOpen.id) ?? null : null

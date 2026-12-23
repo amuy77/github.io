@@ -7,14 +7,15 @@ import { AskLaraButton } from '@/features/ask/AskLaraButton'
 import { useOthersRecipes, useWriterOf } from '@/features/shopBook/api'
 import { PurposeBadge } from './purpose'
 import { RecipeBody } from './RecipeBody'
+import { isFailed, isWaiting } from '@/lib/query'
 
 /** お店のほかの人のレシピ（見るだけ。LaRa の答えから開く） */
 export function SharedRecipe({ id }: { id: string | undefined }) {
   const q = useOthersRecipes(!!id, id)
   const writerOf = useWriterOf()
   const r = q.data?.[0]
-  if (q.isLoading) return <><PageHeader title="レシピ" back={paths.recipes} /><Skeleton className="aspect-[4/3]" /></>
-  if (q.isError) return <><PageHeader title="レシピ" back={paths.recipes} /><LoadError onRetry={() => void q.refetch()} /></>
+  if (isWaiting(q)) return <><PageHeader title="レシピ" back={paths.recipes} /><Skeleton className="aspect-[4/3]" /></>
+  if (isFailed(q)) return <><PageHeader title="レシピ" back={paths.recipes} /><LoadError onRetry={() => void q.refetch()} /></>
   if (!r) return <><PageHeader title="レシピ" back={paths.recipes} /><EmptyState emoji="🤔" title="見つからなかったよ" /></>
   const writer = writerOf(r)
   return (

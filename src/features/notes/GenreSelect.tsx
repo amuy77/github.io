@@ -26,7 +26,9 @@ function OptionRow({ opt, checked, onPick }: { opt: Option; checked: boolean; on
  * 横スクロールにしない（ジャンルが増えても右が隠れない）。0 件のジャンルは出さない（選んでいるものは出す）。
  * シートの下に「ジャンルを追加・編集」と「まとめて動かす」（奥の操作はここにまとめる）
  */
-export function GenreSelect({ value, onChange, count, idea, ideaLabel = '🏠 うちでやりたい', unit, onManage, onBulk }: {
+export function GenreSelect({ waiting, value, onChange, count, idea, ideaLabel = '🏠 うちでやりたい', unit, onManage, onBulk }: {
+  /** まだ読めていない間は true（「0 品」と言わない） */
+  waiting?: boolean
   value: string; onChange: (v: string) => void; count: (id: string) => number
   /** 'idea' の件数。undefined なら「うちでやりたい／ためしたい」は出さない（お店のメニュー） */
   idea?: number
@@ -59,7 +61,7 @@ export function GenreSelect({ value, onChange, count, idea, ideaLabel = '🏠 �
         className="flex h-11 w-full items-center gap-2 rounded-chip border border-line bg-paper px-4 text-left">
         <span className="shrink-0 text-[13px] text-muted">ジャンル</span>
         <span className="min-w-0 flex-1 truncate text-[16px] font-bold">{current.label}</span>
-        {current.count !== undefined && <span className="shrink-0 text-[14px] tabular-nums text-muted">{current.count} {unit}</span>}
+        {current.count !== undefined && !waiting && <span className="shrink-0 text-[14px] tabular-nums text-muted">{current.count} {unit}</span>}
         <span aria-hidden className="shrink-0 text-muted">▾</span>
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} title="ジャンルをえらぶ"

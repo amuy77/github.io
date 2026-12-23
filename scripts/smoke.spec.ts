@@ -3370,6 +3370,48 @@ test('comfy: the calendar keeps its month after visiting a past day, and the tab
   await expect(page).toHaveURL(/#\/menu$/)
 })
 
+test('comfy: when the signal drops, screens not read yet say so instead of "empty", and the band does not cover the title', async ({ page }, info) => {
+  await stubSupabase(page)
+  await page.goto('#/settings')
+  await expect(page.getByRole('heading', { name: '設定', exact: true })).toBeVisible()
+  // 圏外になる（画面の部品は読めるままにして、データだけ止まるのをまねる）
+  const signal = (on: boolean) => page.evaluate((v) => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => v })
+    window.dispatchEvent(new Event(v ? 'online' : 'offline'))
+  }, on)
+  const to = (hash: string) => page.evaluate((h) => { location.hash = h }, hash)
+  await signal(false)
+  const band = page.getByTestId('offline')
+  await expect(band).toHaveText('圏外だよ。保存は、つながってからね')
+
+  await to('/recipes')
+  const title = page.getByRole('heading', { name: 'レシピ', exact: true })
+  await expect(title).toBeVisible()
+  await expect(band).toHaveText('圏外だよ。ここは、つながったら見られるよ')
+  await expect(page.getByText('レシピはまだ空っぽ')).toHaveCount(0)
+  await expect(page.getByTestId('genre-bar')).not.toContainText('0 品')
+  // 帯が題名に重ならない
+  await expect.poll(async () => (await title.boundingBox())!.y).toBeGreaterThanOrEqual(36)
+  await page.screenshot({ path: `screenshots/${info.project.name}-offline-recipes.png` })
+
+  await to('/recipes/d1000000-0000-4000-8000-000000000001')
+  await expect(page.getByRole('button', { name: '戻る' })).toBeVisible()
+  await expect(page.getByText('見つからなかったよ')).toHaveCount(0)
+
+  // きろく: 読めていないのに「何を出した？」と聞かない。その日の画面も、空の記録を書かせない（本物を上書きしてしまう）
+  await to('/menu')
+  await expect(page.getByText('いま、きろくを読めないみたい。つながったら見せるね。')).toBeVisible()
+  await expect(page.getByRole('button', { name: '今日を記録する' })).toHaveCount(0)
+  await to(`/menu/${iso(daysAgo(0))}`)
+  await expect(band).toHaveText('圏外だよ。ここは、つながったら見られるよ')
+  await expect(page.getByRole('button', { name: /記録する|記録ずみ/ })).toHaveCount(0)
+
+  // つながったら、そのまま読める
+  await signal(true)
+  await expect(page.getByRole('button', { name: /記録ずみ/ })).toBeVisible()
+  await expect(band).toHaveCount(0)
+})
+
 test('comfy: unticking 売れた数 saves the counts as empty', async ({ page }) => {
   await stubSupabase(page)
   const posts: unknown[] = []
@@ -4298,11 +4340,13 @@ test('theme2: a failure toast stays until you tap it', async ({ page }) => {
 test('theme4: the home chips have words, the furniture card closes and keeps 今日を記録, and the home badge opens the tray', async ({ page }, info) => {
   await stubSupabase(page)
   await page.goto('#/')
+  // 3D のお店が出るまで待つ（それまでは 2D の画面が代わりに出ていて、「2Dへ」がまだ無い）
+  await page.waitForFunction(() => (window as unknown as { __lara?: { debugState(): { figure: boolean } } }).__lara?.debugState().figure, null, { timeout: 20_000 })
   // 右上の 4 つに文字（予定は Planner がつながっていないと出ない）
-  await expect(page.getByRole('button', { name: 'LaRa のアルバム', exact: true })).toContainText('アルバム')
+  // 手紙が先に届くと、名前は「LaRa のアルバム（新しい手紙）」になる。どちらでもよい
+  await expect(page.getByRole('button', { name: /^LaRa のアルバム/ })).toContainText('アルバム')
   await expect(page.getByRole('button', { name: '2D のホームにする' })).toContainText('2Dへ')
   if (info.project.name === 'phone') await expect(page.getByRole('link', { name: '設定' })).toContainText('設定')
-  await page.waitForFunction(() => (window as unknown as { __lara?: { debugState(): { figure: boolean } } }).__lara?.debugState().figure, null, { timeout: 20_000 })
   await page.evaluate(() => (window as unknown as { __lara: { setResident(v: boolean): void } }).__lara.setResident(false))
   const pos = await page.evaluate(() => (window as unknown as { __lara: { debugHotspotScreenPos(h: string): { x: number; y: number } | null } }).__lara.debugHotspotScreenPos('clips'))
   await page.mouse.click(pos!.x, pos!.y)

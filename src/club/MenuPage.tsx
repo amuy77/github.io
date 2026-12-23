@@ -6,6 +6,7 @@ import { IconArrowLeft } from '@/components/ui/icons'
 import { fetchPublicMenu, PUBLIC_MENU_KEY } from '@/features/publicMenu/api'
 import { groupMenu } from '@/features/publicMenu/menu'
 import { MenuItemCard } from '@/features/publicMenu/MenuItemCard'
+import { isUnreadable } from '@/lib/query'
 
 /**
  * LaRa のメニュー（お客さん用）。会員でなくても見られる（会員になる前の入口）。
@@ -24,7 +25,9 @@ export function MenuPage() {
         <h1 className="font-display flex-1 text-[22px] font-extrabold leading-tight">LaRa のメニュー</h1>
       </header>
 
-      {menu.isPending ? (
+      {menu.isPending && isUnreadable(menu) ? (
+        <MascotSays mood="worried" size={56}><span data-testid="club-menu-offline">いま、電波がとどいていないみたい。つながったら、メニューを見せるね。</span></MascotSays>
+      ) : menu.isPending ? (
         <div className="flex flex-col gap-3"><Skeleton className="h-16" /><Skeleton className="h-28" /><Skeleton className="h-28" /></div>
       ) : menu.isError && !menu.data ? (
         <LoadError onRetry={() => void menu.refetch()} body="メニューを読めなかったよ。電波のいいところで、もう一度ためしてね" />

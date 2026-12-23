@@ -15,6 +15,7 @@ import { PlaceTrendsView } from './PlaceTrendsView'
 import { MapBox } from './MapBox'
 import { CUISINES, PRICE_BANDS, cuisineEmoji } from './trends'
 import { isTop } from '@/lib/rating'
+import { isFailed, isWaiting } from '@/lib/query'
 
 type View = 'list' | 'map' | 'trends'
 const VIEW_KEY = 'lara.places.view'
@@ -69,9 +70,9 @@ export function PlacesPage() {
       <PageHeader title="お店" sub={all.length ? `${all.length}軒` : undefined} actions={ready && <Button size="sm" icon={<IconPlus size={16} />} onClick={() => setAdding(true)}>追加</Button>} />
       <NotesSwitch current="places" />
       <div className="flex flex-col gap-3">
-        {places.isLoading ? (
+        {isWaiting(places) ? (
           <div className="flex flex-col gap-2">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-[72px]" />)}</div>
-        ) : places.isError ? (
+        ) : isFailed(places) ? (
           <EmptyState emoji="😵" title="読み込めませんでした" body={(places.error as Error).message} action={<Button size="sm" variant="secondary" onClick={() => places.refetch()}>もう一度</Button>} />
         ) : !ready ? (
           <EmptyState emoji="🛠️" title="お店リストの準備がまだだよ" body="Supabase の SQL Editor で「20261012000000_places.sql」を流すと使えるようになるよ。" />

@@ -6,14 +6,15 @@ import { AskLaraButton } from '@/features/ask/AskLaraButton'
 import { useOthersClips, useWriterOf } from '@/features/shopBook/api'
 import { clipTitle } from './ClipCard'
 import { ClipNote, ClipPhotos } from './ClipBody'
+import { isFailed, isWaiting } from '@/lib/query'
 
 /** お店のほかの人のネタ（見るだけ。LaRa の答えから開く） */
 export function SharedClip({ id }: { id: string | undefined }) {
   const q = useOthersClips(!!id, id)
   const writerOf = useWriterOf()
   const c = q.data?.[0]
-  if (q.isLoading) return <><PageHeader title="ネタ" back={paths.clips} /><Skeleton className="aspect-[4/3]" /></>
-  if (q.isError) return <><PageHeader title="ネタ" back={paths.clips} /><LoadError onRetry={() => void q.refetch()} /></>
+  if (isWaiting(q)) return <><PageHeader title="ネタ" back={paths.clips} /><Skeleton className="aspect-[4/3]" /></>
+  if (isFailed(q)) return <><PageHeader title="ネタ" back={paths.clips} /><LoadError onRetry={() => void q.refetch()} /></>
   if (!c) return <><PageHeader title="ネタ" back={paths.clips} /><EmptyState emoji="🤔" title="見つからなかったよ" /></>
   const writer = writerOf(c)
   return (
