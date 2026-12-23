@@ -26,5 +26,5 @@ export const safeReply = () => `話してくれてありがとう。きみはわ
 /** 返事に出てきた電話の窓口（押すと、すぐかけられるようにする）。原価や分量の数字とまちがえないように、3 けたの番号は電話の話のときだけ */
 export const phonesIn = (s: string): string[] => {
   const call = /電話|かけて/.test(s)
-  return [HELP.child, HELP.childSos, HELP.adult, '110', '119'].filter((n) => (n.length > 3 ? s.includes(n) : call && new RegExp(`(?<![\\d-])${n}(?![\\d-]|\\s*(?:円|g|ml|グラム|度|℃|個|分))`).test(s)))
+  return [HELP.child, HELP.childSos, HELP.adult, '110', '119'].filter((n) => (n.length > 3 ? s.includes(n) : call && new RegExp(`(?:^|[^\\d-])${n}(?![\\d-]|\\s*(?:円|g|ml|グラム|度|℃|個|分))`).test(s)))
 }
