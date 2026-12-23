@@ -2534,6 +2534,66 @@ test('home talk: small talk is answered by Claude with what happened on her isla
   await expect(bubble).not.toContainText('おすすめ教えて')
 })
 
+test('home talk: a worrying message never becomes a game, a memory or a search — it always reaches LaRa, or the phone numbers', async ({ page }) => {
+  await stubSupabase(page)
+  const sent: { messages: { role: string; content: string }[]; light?: boolean }[] = []
+  const writes: string[] = []
+  let down = false, offline = false
+  page.on('request', (r) => { if (r.method() === 'POST' && /\/rest\/v1\/(lara_memories|ai_jobs)/.test(r.url())) writes.push(r.url()) })
+  await page.route(`https://${REF}.supabase.co/functions/v1/lara-chat`, async (route) => {
+    if (route.request().method() === 'OPTIONS') return route.fallback()
+    if (offline) return route.abort('internetdisconnected')
+    if (down) return route.fulfill({ status: 502, contentType: 'application/json', body: JSON.stringify({ error: { code: 'AI_ERROR', message: 'x' } }) })
+    sent.push(route.request().postDataJSON() as (typeof sent)[number])
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ text: `きいてるよ ${sent.length}`, refs: {}, memory: [], via: 'care', level: 3 }) })
+  })
+  await page.goto('#/')
+  await page.waitForFunction(() => (window as unknown as LaraW).__lara?.debugState().figure, null, { timeout: 20_000 })
+  await startTalk(page)
+  const bubble = page.getByRole('status', { name: 'LaRa の返事' })
+  const box = page.getByRole('textbox', { name: 'LaRa に話しかける' })
+  const say = async (q: string) => { await box.fill(q); await expect(page.getByRole('button', { name: '送る' })).toBeEnabled(); await box.press('Enter') }
+  // さそい（〜みたい）・「覚えて」・おすすめ・予定に見える言葉でも、アプリの中だけで返事をしない
+  const said = ['夜の海に沈みたい', 'お父さんになぐられたこと覚えておいて', '死に方おすすめ', '明日死ぬ予定']
+  for (const [i, q] of said.entries()) {
+    await say(q)
+    await expect(bubble).toContainText(`きいてるよ ${i + 1}`)
+    expect(sent[i]).toMatchObject({ light: true }); expect(sent[i].messages.at(-1)!.content).toBe(q)
+  }
+  // つらい話のとなりに、遊びのさそいを並べない
+  await expect(page.getByRole('button', { name: '釣りしよう' })).toHaveCount(0)
+  // そのあとの「おすすめ教えて」も、話のつづきとして LaRa が聞く
+  await say('おすすめ教えて')
+  await expect(bubble).toContainText('きいてるよ 5')
+  // 届かなくても、電話できるところは必ず出す。つづきでは、その話をしたことが LaRa に伝わる
+  down = true
+  await say('パパに殴られました')
+  await expect(bubble.getByRole('link', { name: '189 に電話する' })).toBeVisible()
+  down = false
+  await say('ありがとう')
+  await expect(bubble).toContainText('きいてるよ 6')
+  expect(sent[5].messages.map((m) => m.content)).toContain('パパに殴られました')
+  // 圏外でも、待たせない
+  offline = true
+  await page.context().setOffline(true)
+  await say('もう死にたい')
+  await expect(bubble.getByRole('link', { name: '0120-0-78310 に電話する' })).toBeVisible({ timeout: 5_000 })
+  await page.context().setOffline(false)
+  // ふたりとも見るところ・この端末には、何も残さない
+  expect(writes).toEqual([])
+  expect(await page.evaluate(() => sessionStorage.getItem('lara.talk.recent'))).toBeNull()
+})
+
+test('ask page: a worrying message gets the phone numbers even when LaRa cannot answer, and is not kept', async ({ page }) => {
+  await stubSupabase(page, { noKey: true })
+  await page.goto('#/ask')
+  const box = page.getByRole('textbox', { name: 'LaRa に相談する' })
+  await box.fill('もう消えたい'); await box.press('Enter')
+  await expect(page.getByRole('link', { name: '0120-279-338 に電話する' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /預/ })).toHaveCount(0)
+  expect(await page.evaluate(() => sessionStorage.getItem('lara-ask-chat-v1'))).not.toContain('消えたい')
+})
+
 test('home talk: 覚えて is remembered on the spot, and LaRa asks about an old plan herself', async ({ page }, info) => {
   await stubSupabase(page, { noKey: true })
   const plan = { ...base, id: 'i1000000-0000-4000-8000-0000000000bb', shop_id: SHOP_ID, kind: 'plan', text: 'カヌレの型を見に行く', created_at: ts(3), updated_at: ts(3) }
@@ -3027,7 +3087,8 @@ test('home talk: finished consult answers are told first, one by one', async ({ 
   // 答えが届いていると、LaRa の頭の上に「答えがきたよ」が出る（LaRa がしゃべっている間は引っこむ）。押すと、教えてくれる
   const mark = page.getByTestId('answer-mark')
   await expect(mark).toBeVisible({ timeout: 60_000 })
-  expect((await mark.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  // LaRa が画面のはしへ歩いて、ちょうど隠れているときもある
+  await expect.poll(async () => (await mark.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
   await page.screenshot({ path: `screenshots/${info.project.name}-home-answer-mark.png` })
   // 歩く LaRa についていくので、いまいるところを押す
   await mark.dispatchEvent('click')

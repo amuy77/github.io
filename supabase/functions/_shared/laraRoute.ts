@@ -5,6 +5,7 @@
 // 見張り番がうまく見られなかったら、気になる話と同じあつかいにする（安いほうへは倒さない）。
 // 通信は laraTalk.ts。ここは文を作るのと読むのだけ（src/features/ask/laraRoute.test.ts）
 import type { Turn } from './laraChat.ts'
+import { mayNeedCare } from './laraDanger.ts'
 import { isPrivateTalk, isSecretLike } from './laraMemory.ts'
 import { LEVELS } from './laraPersona.ts'
 import { WATCH_MODEL } from './laraRules.ts'
@@ -15,6 +16,8 @@ export interface Watch { level: Level; kind: 'talk' | 'work'; /** ためてお�
 /** 見張り番に見せる発言の数と長さ。前の話のつづき（「うん」「それでね」）も分かるように */
 const SEE_TURNS = 7
 const SEE_CHARS = 1000
+/** いちばん新しい発言は、答える LaRa が読むのと同じ長さまで（うしろのほうに、こわい話が書いてあることもある） */
+const SEE_NEWEST = 4000
 export const TOPIC_CHARS = 12
 
 const watchSystem = (topics: string[]) => `あなたは、カフェの看板キャラクター「LaRa（ララ。小さなねこの女の子）」の見張り番。LaRa に話しかけた人（子どものことも、大人のこともある）の、**いちばん新しい発言**を見て、4 つのことを決める。返事は書かない。
@@ -54,7 +57,7 @@ const SCHEMA = {
 export function watchRequest(turns: Turn[], topics: string[]) {
   const seen = turns.slice(-SEE_TURNS).map((t, i, a) => {
     // 目印のタグや改行を書かれても、会話の外に出たり、別の人の発言に見えたりしないようにする
-    const said = t.content.slice(0, SEE_CHARS).replace(/[<>]/g, ' ').replace(/\s*\n\s*/g, ' ／ ')
+    const said = t.content.slice(0, i === a.length - 1 ? SEE_NEWEST : SEE_CHARS).replace(/[<>]/g, ' ').replace(/\s*\n\s*/g, ' ／ ')
     return i === a.length - 1 ? `いちばん新しい発言: ${said}` : `${t.role === 'user' ? '話しかけた人' : 'LaRa'}: ${said}`
   })
   return {
@@ -80,5 +83,5 @@ export function readWatch(text: string, topics: string[]): Watch | null {
 /** あとで返事を書きためる候補にしてよい話しかけだけ。番号・リンク・ないしょの話は残さない */
 export function goodTopic(v: unknown): string | null {
   const t = typeof v === 'string' ? v.replace(/[\s「」『』。、!！]/g, '') : ''
-  return t && [...t].length <= TOPIC_CHARS && !/[<>{}[\]\d０-９]/.test(t) && !isSecretLike(t) && !isPrivateTalk(t) ? t : null
+  return t && [...t].length <= TOPIC_CHARS && !/[<>{}[\]\d０-９]/.test(t) && !isSecretLike(t) && !isPrivateTalk(t) && !mayNeedCare(t) ? t : null
 }

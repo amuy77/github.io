@@ -14,8 +14,8 @@ export type { Via }
 export interface ChatTurn { role: 'user' | 'assistant'; content: string }
 /** 回答の中の [[R3]] / [[C12]] が指すレシピ・ネタ */
 export interface ChatRef { type: 'recipe' | 'clip'; id: string; title: string }
-/** memory は、この返事でおぼえたこと（あれば）。act は、さそいにのって LaRa がこれから始めること。via は、返事の出どころ（ためた返事・その場で考えた など） */
-export interface ChatReply { text: string; refs: Record<string, ChatRef>; memory: MemoryNote[]; act?: LaraAct; via?: Via }
+/** memory は、この返事でおぼえたこと（あれば）。act は、さそいにのって LaRa がこれから始めること。via は、返事の出どころ（ためた返事・その場で考えた など）。level は、どのくらい気にかける話か（2 と 3 は、あぶないかもしれない話） */
+export interface ChatReply { text: string; refs: Record<string, ChatRef>; memory: MemoryNote[]; act?: LaraAct; via?: Via; level?: number }
 
 /** いまは Claude API が使えない（キーがまだ・前払いの残高が無い）。相談は預かって、定期処理が答える */
 export const isTalkOff = (e: unknown) => e instanceof FunctionError && (e.code === 'NO_API_KEY' || e.code === 'NO_CREDIT')
@@ -38,7 +38,7 @@ export async function askLara(messages: ChatTurn[], opts: { recipeId?: string; c
   }
   if (data?.error) throw new FunctionError(data.error.code, data.error.message)
   // memory・act・via は、前の版の Edge Function だと返ってこない
-  return { text: data?.text ?? '', refs: data?.refs ?? {}, memory: data?.memory ?? [], act: cleanActs([data?.act])[0], via: data?.via }
+  return { text: data?.text ?? '', refs: data?.refs ?? {}, memory: data?.memory ?? [], act: cleanActs([data?.act])[0], via: data?.via, level: data?.level }
 }
 
 // ---- 手元で即検索（AI なし） ----

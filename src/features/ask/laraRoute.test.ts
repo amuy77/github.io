@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { goodTopic, readWatch, watchRequest } from '../../../supabase/functions/_shared/laraRoute'
 import { splitSos } from '../../../supabase/functions/_shared/laraPersona'
-import { phonesIn, safeReply, soundsUrgent } from '../../../supabase/functions/_shared/laraRules'
+import { soundsUrgent } from '../../../supabase/functions/_shared/laraDanger'
+import { phonesIn, safeReply } from '../../../supabase/functions/_shared/laraRules'
 
 const topics = ['おはよう', '何さい？']
 const say = (v: object) => JSON.stringify({ level: 0, kind: 'talk', topic: null, common: null, ...v })
