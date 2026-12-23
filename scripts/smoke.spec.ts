@@ -7,6 +7,7 @@ import { SHOP_TERRACE_AT } from '../src/features/home/terrace'
 import { TERRACE_LOOK } from '../src/features/home/shop3d/outside'
 import { LOOK, shopHides, wrapAngle } from '../src/features/home/shop3d/lookAround'
 import { VOICE_LINES } from '../src/features/home/shop3d/voiceLines'
+import { TREASURES } from '../src/features/home/album'
 import { FISH } from '../src/features/home/fishing'
 import { ITEMS, catchShells, dailyCatalog, dailyRoomCatalog } from '../src/features/home/shells'
 import { FURN_USE } from '../src/features/home/room'
@@ -1502,7 +1503,7 @@ test('fishing: with reduced motion the float sinks without teasing and waits a l
 test('beach find: while LaRa sleeps, a tap picks it up on the spot (she is not woken)', async ({ page }) => {
   test.setTimeout(120_000)
   type T = { at: [number, number]; going: boolean; gone: boolean } | null
-  type W = { __lara?: { debugState(): { figure: boolean; treasure: T; area: string }; debugSetHour(h: number | null): void; debugHotspotScreenPos(h: string): { x: number; y: number } | null } }
+  type W = { __lara?: { debugState(): { figure: boolean; treasure: T; area: string; state: string }; debugSetHour(h: number | null): void; debugHotspotScreenPos(h: string): { x: number; y: number } | null } }
   await stubSupabase(page)
   await page.addInitScript(() => { if (!sessionStorage.getItem('lara.smoke.keepTreasure')) { sessionStorage.setItem('lara.smoke.keepTreasure', '1'); localStorage.removeItem('lara.album') } })
   await page.goto('#/')
@@ -1514,12 +1515,15 @@ test('beach find: while LaRa sleeps, a tap picks it up on the spot (she is not w
   await expect.poll(async () => (await state()).treasure?.at ?? null, { timeout: 15_000 }).not.toBeNull()
   const at = await page.evaluate(() => (window as unknown as W).__lara!.debugHotspotScreenPos('treasure'))
   expect(at).not.toBeNull()
+  await recordSays(page)
   await page.mouse.click(at!.x, at!.y)
   await expect(page.getByText(/を拾った！アルバムに入れたよ/)).toBeVisible({ timeout: 5_000 })
   expect((await state()).area).toBe('inside')
-  // 寝ているので、LaRa は何も言わない
+  // 寝ているので、LaRa は起こされず、拾ったもののひとことも言わない（寝言や、ベッドへ行く途中でつまずいたときのひとことは、言うことがある）
   await page.waitForTimeout(1500)
-  await expect(page.getByRole('status', { name: 'LaRa のひとこと' })).toHaveCount(0)
+  expect((await state()).state).toBe('sleep')
+  const said = (await saidSoFar(page)).join('\n')
+  expect(TREASURES.filter((x) => said.includes(x.line))).toEqual([])
   await expect.poll(async () => (await state()).treasure, { timeout: 5_000 }).toBeNull()
 })
 
