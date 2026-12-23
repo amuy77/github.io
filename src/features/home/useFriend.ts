@@ -56,10 +56,14 @@ export function useFriend(sceneRef: RefObject<ShopScene | null>, boxRef: RefObje
   const timers = useRef<number[]>([])
   /** 友達（と掛け合いの LaRa）がしゃべり終わる時刻 */
   const until = useRef(0)
+  /** 掛け合いの LaRa のひとことが、いま出ているか */
+  const laraUp = useRef(false)
 
   const clear = useCallback(() => {
     for (const id of timers.current) window.clearTimeout(id)
     timers.current = []
+    // 消すはずのタイマーも止めたので、出ていたらここで消す（掛け合いの途中で友達をタップすると、LaRa の吹き出しが出たままになる）
+    if (laraUp.current) { laraUp.current = false; optsRef.current.lara.show(null) }
   }, [])
   const hush = useCallback(() => { clear(); until.current = 0; setBubble(null) }, [clear])
   const forget = useCallback(() => { friendRef.current = null; hush() }, [hush])
@@ -92,11 +96,11 @@ export function useFriend(sceneRef: RefObject<ShopScene | null>, boxRef: RefObje
           const speech = place(scene.friendScreenPos(), text, true)
           setBubble(speech && { ...speech, name: friendRef.current?.name ?? '友達' })
           sound.voice(text, FRIEND_VOICE)
-        } else if (!talking()) { optsRef.current.lara.show(place(scene.residentScreenPos(), text, false)); sound.voice(text) }
+        } else if (!talking()) { laraUp.current = true; optsRef.current.lara.show(place(scene.residentScreenPos(), text, false)); sound.voice(text) }
       }, at))
       at += bubbleMs(text)
       if (who === 'lara') laraUntil = at
-      timers.current.push(window.setTimeout(() => { if (who === 'friend') setBubble(null); else if (!talking()) optsRef.current.lara.show(null) }, at))
+      timers.current.push(window.setTimeout(() => { if (who === 'friend') { setBubble(null); return } laraUp.current = false; if (!talking()) optsRef.current.lara.show(null) }, at))
     }
     until.current = Date.now() + at
     if (laraUntil) scene.holdResident(laraUntil / 1000 + 0.5)
