@@ -30,10 +30,13 @@ const persistOptions = {
   dehydrateOptions: { shouldDehydrateQuery: (q: { state: { status: string } }) => q.state.status === 'success' },
 }
 
+// 開いたときは、端末に残っていたものをまず出して、すぐ新しく読みに行く。お店でスタンプを押してもらってすぐ開きなおしたのに、前の数のまま、とならないように（圏外なら残っていたもののまま）
+const readAgain = () => { void queryClient.invalidateQueries() }
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
-      <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions}>
+      <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions} onSuccess={readAgain}>
         <HashRouter>
           <ToastProvider>
             <AuthProvider>

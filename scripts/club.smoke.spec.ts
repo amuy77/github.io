@@ -357,13 +357,20 @@ test('club menu: with no signal and nothing read yet, LaRa says so instead of an
 
 test('club: opened without a signal after the login key ran out, the member card and the last menu are still there', async ({ page }, info) => {
   test.setTimeout(120_000)
-  await stubClub(page)
+  const db = await stubClub(page, { days: [jstDay(3)] })
   await page.goto(`${CLUB}#/menu`)
   await expect(page.getByTestId('menu-item')).toHaveCount(MENU.length)
   await page.goto(`${CLUB}#/`)
   await expect(page.getByTestId('club-name')).toHaveText('はな さん')
   await expect(page.getByTestId('club-no')).toHaveText('No. 1001')
   await page.waitForTimeout(1500)   // 端末への書き出しは 1 秒おき
+  // 前に見たものが端末に残っていても、電波があれば開いたときに必ず読みなおす（スタンプを押してもらって、すぐ開いたとき）
+  const on = page.getByTestId('club-stamps').locator('li[data-on="true"]')
+  const n = await on.count()
+  db.days.push(jstDay(0))
+  await page.reload()
+  await expect(on).toHaveCount(n + 1)
+  await page.waitForTimeout(1500)
   // 1 時間で切れるログインの鍵が切れていて、電波も無い（メニューも、読んでから時間がたっている）
   await page.addInitScript(() => {
     const s = JSON.parse(localStorage.getItem('lara-club-auth') ?? 'null')
@@ -376,6 +383,7 @@ test('club: opened without a signal after the login key ran out, the member card
   await page.reload()
   await expect(page.getByTestId('club-name')).toHaveText('はな さん')
   await expect(page.getByTestId('club-code')).toContainText('1001')
+  await expect(on).toHaveCount(n + 1)
   // メニューは前に見たもの。アレルギーは変わっているかもしれないので、お店の人に聞いてもらう
   await page.getByTestId('club-menu-link').click()
   await expect(page.getByTestId('menu-item')).toHaveCount(MENU.length)
