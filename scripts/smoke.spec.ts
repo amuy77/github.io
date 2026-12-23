@@ -4317,12 +4317,13 @@ test('theme2: a failure toast stays until you tap it', async ({ page }) => {
 test('theme4: the home chips have words, the furniture card closes and keeps 今日を記録, and the home badge opens the tray', async ({ page }, info) => {
   await stubSupabase(page)
   await page.goto('#/')
+  // 3D のお店が出るまで待つ（それまでは 2D の画面が代わりに出ていて、「2Dへ」がまだ無い）
+  await page.waitForFunction(() => (window as unknown as { __lara?: { debugState(): { figure: boolean } } }).__lara?.debugState().figure, null, { timeout: 20_000 })
   // 右上の 4 つに文字（予定は Planner がつながっていないと出ない）
   // 手紙が先に届くと、名前は「LaRa のアルバム（新しい手紙）」になる。どちらでもよい
   await expect(page.getByRole('button', { name: /^LaRa のアルバム/ })).toContainText('アルバム')
   await expect(page.getByRole('button', { name: '2D のホームにする' })).toContainText('2Dへ')
   if (info.project.name === 'phone') await expect(page.getByRole('link', { name: '設定' })).toContainText('設定')
-  await page.waitForFunction(() => (window as unknown as { __lara?: { debugState(): { figure: boolean } } }).__lara?.debugState().figure, null, { timeout: 20_000 })
   await page.evaluate(() => (window as unknown as { __lara: { setResident(v: boolean): void } }).__lara.setResident(false))
   const pos = await page.evaluate(() => (window as unknown as { __lara: { debugHotspotScreenPos(h: string): { x: number; y: number } | null } }).__lara.debugHotspotScreenPos('clips'))
   await page.mouse.click(pos!.x, pos!.y)
