@@ -13,6 +13,8 @@ export const paths = {
   shopMenu: '/shop-menu',
   /** お店のメニュー › お客さんのメニュー（LaRa Club に出している品） */
   publicMenu: '/shop-menu/public',
+  /** お客さんのメニュー › お店に置くカード（QR） */
+  publicMenuCard: '/shop-menu/public/card',
   /** ノートの「お店」: 行って気に入ったお店（Google マップのリンクで溜める） */
   places: '/places',
   place: (id: string) => `/places/${id}`,
