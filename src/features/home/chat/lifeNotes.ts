@@ -5,6 +5,7 @@ import { fishById, readFishBook, sizeText } from '@/features/home/fishing'
 import { GARDEN_FULL, GARDEN_PLOTS, readGardenSeen } from '@/features/home/garden'
 import { guestById, guestOfDay, readGuests } from '@/features/home/guests'
 import { readShells } from '@/features/home/shells'
+import { FRIENDS, visitedOn } from '@/characters'
 import { outfitFor, outfitInfo, type LaraOutfit } from '@/features/home/shop3d/outfit'
 
 // LaRa に話してもらうときの服の言い方（ほかの作品の名前は言わせない）
@@ -26,6 +27,9 @@ export function lifeNotes(day = today()): string[] {
   const friend = (d: string) => { const g = guestOfDay(d); return `${g.call}（${g.animal}）` }
   out.push(`遊びに来た友だち: 昨日は${friend(yesterday)}、今日は${friend(day)}`)
   if (guests.today?.done && when(guests.today.day)) out.push(`${when(guests.today.day)}、${guestById(guests.today.guest)?.call ?? '友だち'}のお願いを、いっしょにかなえた`)
+
+  // 幼なじみの LuRu など（毎日は来ない）
+  for (const f of FRIENDS) for (const d of [day, yesterday]) if (visitedOn(f.id, d)) out.push(`${when(d)}、${f.name}（${f.kana}）が遊びに来て、お店と浜辺で遊んだ`)
 
   const album = readAlbum()
   if (album.pickedOn && when(album.pickedOn)) out.push(`${when(album.pickedOn)}、浜辺で「${treasureOf(album.pickedOn).name}」を拾った`)

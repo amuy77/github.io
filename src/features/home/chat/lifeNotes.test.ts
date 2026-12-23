@@ -4,6 +4,7 @@ import { updateSettings } from '@/features/settings/useSettings'
 import { treasureOf } from '@/features/home/album'
 import { guestOfDay } from '@/features/home/guests'
 import { outfitFor, outfitInfo } from '@/features/home/shop3d/outfit'
+import { markVisited } from '@/characters'
 import { lifeNotes } from './lifeNotes'
 
 const D = '2026-12-23', Y = '2026-12-22'
@@ -29,6 +30,13 @@ describe('lifeNotes: 島であったこと', () => {
     // サーバーで切られない長さと数
     expect(n.length).toBeLessThanOrEqual(12)
     for (const x of n) expect(x.length).toBeLessThanOrEqual(100)
+  })
+  it('LuRu が来た日は、そのことも。来ていなければ言わない', () => {
+    expect(lifeNotes(D).join()).not.toContain('LuRu')
+    markVisited('luru', D)
+    expect(lifeNotes(D)).toContain('今日、LuRu（ルル）が遊びに来て、お店と浜辺で遊んだ')
+    localStorage.clear(); markVisited('luru', Y)
+    expect(lifeNotes(D)).toContain('昨日、LuRu（ルル）が遊びに来て、お店と浜辺で遊んだ')
   })
   it('服: 固定にしていればその服。ほかの作品の名前は渡さない', () => {
     updateSettings({ outfit: 'rose' })

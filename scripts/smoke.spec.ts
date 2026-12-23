@@ -2620,7 +2620,7 @@ test.describe('planner (daytime)', () => {
   })
 })
 
-type FriendW = { __lara?: { debugState(): { figure: boolean; friend: { kind: string; phase: string } | null }; friendScreenPos(): { x: number; y: number } | null; sendFriendHome(): void }; __laraVisit?: (id: string) => void }
+type FriendW = { __lara?: { debugState(): { figure: boolean; area: string; arrived: boolean; resident: number[]; out: { spot: string | null }; friend: { kind: string; phase: string; area: string; pos: number[]; walking: boolean; pose: string | null; doing: string | null; invited: boolean } | null }; debugSetHour(h: number | null): void; debugGoto(a: string | null): void; debugArea(a: 'inside' | 'outside'): void; debugOutGoto(a: string): void; friendScreenPos(): { x: number; y: number } | null; sendFriendHome(): void }; __laraVisit?: (id: string) => void }
 const friendState = (page: Page) => page.evaluate(() => (window as unknown as FriendW).__lara?.debugState().friend ?? null)
 
 test('friends: LuRu visits, surprises LaRa, talks in 宮崎弁 and goes home', async ({ page }, info) => {
@@ -2647,6 +2647,46 @@ test('friends: LuRu visits, surprises LaRa, talks in 宮崎弁 and goes home', a
   // 帰ってもらうと、郵便受けまで歩いていなくなる
   await page.evaluate(() => (window as unknown as FriendW).__lara!.sendFriendHome())
   await expect.poll(() => friendState(page), { timeout: 100_000 }).toBeNull()
+})
+
+test('friends: LuRu asks LaRa out to play, does what she does beside her, and comes back in with her', async ({ page }, info) => {
+  test.setTimeout(240_000)
+  await stubSupabase(page)
+  await page.goto('#/')
+  await page.waitForFunction(() => (window as unknown as FriendW).__lara?.debugState().figure, null, { timeout: 20_000 })
+  // 届いているものは先に見ておく（郵便があるうちは、LaRa は出かけない）。晴れた昼に
+  await page.evaluate(() => { const l = (window as unknown as FriendW).__lara!; l.debugSetHour(14); l.debugGoto('mailbox') })
+  await page.evaluate(() => (window as unknown as FriendW).__laraVisit?.('luru'))
+  expect(await friendState(page)).toMatchObject({ area: 'inside' })
+  // しばらく中で遊んだら「外で遊ぼう」とさそって、LaRa のあとから出てくる
+  await expect.poll(async () => { const f = await friendState(page); return f && f.invited && f.area }, { timeout: 120_000 }).toBe('outside')
+  expect(await page.evaluate(() => (window as unknown as FriendW).__lara!.debugState().area)).toBe('outside')
+  // LaRa が海を見に行くと、となりに来て、いっしょに見る（何をするかの抽選は、テストでは「いっしょに」にする）
+  await page.evaluate(() => { Math.random = () => 0.5; (window as unknown as FriendW).__lara!.debugOutGoto('sea') })
+  await expect.poll(async () => { const f = await friendState(page); return f && !f.walking && `${f.doing} ${f.pose}` }, { timeout: 60_000 }).toBe('sea gaze')
+  const [lara, luru] = await page.evaluate(() => { const s = (window as unknown as FriendW).__lara!.debugState(); return [s.resident, s.friend!.pos] })
+  expect(Math.hypot(lara[0] - luru[0], lara[2] - luru[2])).toBeLessThan(2.5)
+  await page.screenshot({ path: `screenshots/${info.project.name}-home-luru-outside.png` })
+  // LaRa がお店に帰ると、いっしょに中へ
+  await page.getByRole('button', { name: 'お店にもどる' }).click()
+  await expect.poll(async () => (await friendState(page))?.area, { timeout: 90_000 }).toBe('inside')
+})
+
+test('friends: when LaRa is already outside, LuRu comes to her there and goes home from there', async ({ page }) => {
+  test.setTimeout(180_000)
+  await stubSupabase(page)
+  await page.goto('#/')
+  await page.waitForFunction(() => (window as unknown as FriendW).__lara?.debugState().figure, null, { timeout: 20_000 })
+  await page.evaluate(() => { const l = (window as unknown as FriendW).__lara!; l.debugSetHour(14); l.debugGoto('mailbox') })
+  await page.waitForTimeout(1500)
+  await page.evaluate(() => { const l = (window as unknown as FriendW).__lara!; l.debugArea('outside'); (window as unknown as FriendW).__laraVisit?.('luru') })
+  // 前は、LaRa がお店に帰るまで来なかった
+  expect(await friendState(page)).toMatchObject({ kind: 'luru', area: 'outside', phase: 'enter' })
+  await expect(page.getByRole('status', { name: 'LuRu のセリフ' })).toBeVisible()
+  await expect.poll(async () => (await friendState(page))?.phase, { timeout: 60_000 }).toBe('play')
+  expect(await page.evaluate(() => (window as unknown as FriendW).__lara!.debugState().area)).toBe('outside')
+  await page.evaluate(() => (window as unknown as FriendW).__lara!.sendFriendHome())
+  await expect.poll(() => friendState(page), { timeout: 60_000 }).toBeNull()
 })
 
 test('friends: settings lists LuRu and 今すぐ呼ぶ brings him to the shop', async ({ page }, info) => {
