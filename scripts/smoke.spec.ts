@@ -172,7 +172,7 @@ function guestDays(): Record<string, string> {
   return Object.fromEntries([-1, 0, 1].map((n) => { const d = iso(daysAgo(-n)); return [d, guestOfDay(d).id] }))
 }
 
-async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean; agenda?: (date: string) => object; weather?: StubWeather; rpc?: Record<string, (args: unknown) => unknown>; freshGarden?: boolean; freshTerrace?: boolean; freshLook?: boolean; freshFish?: boolean; freshShells?: boolean; freshGuest?: boolean; freshSeasons?: boolean } = {}) {
+async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean; agenda?: (date: string) => object; weather?: StubWeather; rpc?: Record<string, (args: unknown) => unknown>; freshGarden?: boolean; freshTerrace?: boolean; freshLook?: boolean; freshQuiz?: boolean; freshAsk?: boolean; freshFish?: boolean; freshShells?: boolean; freshGuest?: boolean; freshSeasons?: boolean } = {}) {
   const s = session()
   // お客さんのメニューは、直した分（並べ替えなど）を覚えておく（読み直したときに、もとに戻らないように）。テストごとに別の写し
   const menuItems = structuredClone(fixtures.menu_items) as { id: string }[]
@@ -210,6 +210,16 @@ async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean
   // 指で見まわせることも、もう知っていることにしておく（知らないと、LaRa が手のあいたときに 1 回教えてくれて、ほかのテストのセリフとぶつかる）。
   // 見まわすテスト（freshLook）では、まだ知らないところから始める
   if (!opts.freshLook) await page.addInitScript(() => localStorage.setItem('lara.home.lookHint', '1'))
+  // LaRa のほうからさそうのは、今日はもう済んだことにしておく（ときどきのことなので、ほかのテストのセリフとぶつかる）。さそいのテスト（freshAsk）では、これから
+  if (!opts.freshAsk) await page.addInitScript(() => {
+    const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    localStorage.setItem('lara.home.ask', JSON.stringify({ day, n: 99, rest: 0, last: null }))
+  })
+  // LaRa が家族のことを聞くのも、今日はもう済んだことにしておく（同じ理由）。そのテスト（freshQuiz）では、これから
+  if (!opts.freshQuiz) await page.addInitScript(() => {
+    const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    localStorage.setItem('lara.talk.quiz', JSON.stringify({ day, a: {} }))
+  })
   // 桟橋で釣りができることも、もう知っていることにしておく（同じ理由）。釣りのテスト（freshFish）では、まだ知らないところから始める
   if (!opts.freshFish) await page.addInitScript(() => localStorage.setItem('lara.home.fishHint', '1'))
   // 貝がらのカタログのことも、もう知っていることにしておく（釣れると貝がらがたまって、LaRa が 1 回教えてくれる）。そのテスト（freshShells）では、まだ知らないところから
@@ -2443,7 +2453,8 @@ test('home talk: small talk is answered by Claude with what happened on her isla
   // つづきは、前の話もいっしょに渡す。ただのあいさつは Claude を呼ばない
   await say('いいなあ、つれた？')
   await expect.poll(() => sent.length).toBe(2)
-  expect(sent[1].messages.map((m) => m.role)).toEqual(['user', 'assistant', 'user'])
+  // （ちょうどつぶやいていたときに話しかけると、そのひとことも前に入る。なので、うしろの 3 つを見る）
+  expect(sent[1].messages.slice(-3).map((m) => m.role)).toEqual(['user', 'assistant', 'user'])
   await say('ありがとう')
   await expect(bubble.getByText('「ありがとう」')).toBeVisible()
   expect(sent).toHaveLength(2)
@@ -2646,6 +2657,168 @@ test('home talk: when Claude says yes to an invitation, LaRa goes too; on the 2D
   await expect(page.locator('canvas')).toHaveCount(0)
   await page.getByTestId('home2d-lara').click()
   await expect(box).toBeVisible()
+})
+
+/** LaRa に「つり、しない？」などとさそってもらう（ふだんは、ときどき自分からさそう） */
+const laraAsks = (page: Page, act: string) => page.evaluate((a) => (window as unknown as { __laraAsk(a: string): void }).__laraAsk(a), act)
+
+test('home quiz: LaRa asks one thing about you a day; one tap is remembered in one line per person, and can be taken back', async ({ page }, info) => {
+  test.setTimeout(150_000)
+  await stubSupabase(page, { noKey: true, freshQuiz: true })
+  // 覚えたことは、書いたとおりに読み返せるように（侑磨のことは、もう 1 件にまとまっている。彩加のことも覚えている）
+  const mem = (id: number, text: string) => ({ id: `i200000${id}-0000-4000-8000-000000000001`, user_id: USER_ID, shop_id: SHOP_ID, kind: 'person', text, created_at: ts(3), updated_at: ts(3) })
+  const rows = [mem(1, '侑磨のこと: 朝型'), mem(2, '彩加のこと: 甘いもの派')], writes: string[] = []
+  await page.route(`https://${REF}.supabase.co/rest/v1/lara_memories**`, (route) => {
+    const r = route.request()
+    if (r.method() === 'GET') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) })
+    if (r.method() !== 'PATCH') return route.fallback()
+    const id = new URL(r.url()).searchParams.get('id')!.replace('eq.', ''), { text } = r.postDataJSON() as { text: string }
+    rows.find((m) => m.id === id)!.text = text; writes.push(text)
+    return route.fulfill({ status: 204, body: '' })
+  })
+  await page.goto('#/')
+  await page.waitForFunction(() => (window as unknown as TalkW).__lara?.debugState().figure, null, { timeout: 20_000 })
+  await page.evaluate(() => { const l = (window as unknown as TalkW).__lara; l.debugSetHour(14); l.debugGoto('counter') })
+  const { QUIZZES } = await import('../src/features/memory/quiz')
+  await tapLara(page)
+  const bubble = page.getByRole('status', { name: 'LaRa の返事' })
+  // タップのひとことのあとで、1 つ聞く。もう知っていること（朝型）は聞かない
+  const secret = bubble.getByRole('button', { name: 'ひみつ' })
+  await expect(secret).toBeVisible({ timeout: 30_000 })
+  const asked = (await bubble.locator('p').first().innerText()).replace(/\s/g, '')
+  const quiz = QUIZZES.find((q) => q.ask.replace('{you}', '侑磨').replace(/\s/g, '') === asked)!
+  expect(quiz, asked).toBeTruthy(); expect(quiz.id).not.toBe('clock')
+  const pick = bubble.getByRole('button', { name: quiz.choices[0].label, exact: true })
+  // 吹き出しは、ふくらみながら出てくる（途中で測ると小さい）ので、出きるまで待つ
+  for (const b of [pick, secret]) await expect.poll(async () => (await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await page.screenshot({ path: `screenshots/${info.project.name}-quiz.png` })
+  await pick.click()
+  const notes = bubble.getByRole('list', { name: 'おぼえたこと' })
+  await expect(notes).toContainText(`おぼえたよ「${quiz.choices[0].note}」`)
+  // 1 件ずつ増やさず、前からの 1 件に書き足す
+  expect(writes).toEqual([`侑磨のこと: 朝型・${quiz.choices[0].note}`])
+  await page.screenshot({ path: `screenshots/${info.project.name}-quiz-answer.png` })
+  await notes.getByRole('button', { name: '元に戻す' }).click()
+  await expect(notes).toHaveText('元に戻したよ')
+  expect(rows[0].text).toBe('侑磨のこと: 朝型')
+  // 今日はもう聞かない
+  const day = await page.evaluate(() => (JSON.parse(localStorage.getItem('lara.talk.quiz')!) as { day: string }).day)
+  expect(day).toBe(iso(daysAgo(0)))
+})
+
+test('home ask: LaRa invites you; あとでね lets her be, and いいよ！ really starts it', async ({ page }, info) => {
+  test.setTimeout(120_000)
+  await stubSupabase(page, { noKey: true, freshAsk: true })
+  await page.goto('#/')
+  await page.waitForFunction(() => (window as unknown as TalkW).__lara?.debugState().figure, null, { timeout: 20_000 })
+  await page.evaluate(() => (window as unknown as TalkW).__lara.debugSetHour(14))
+  const { CHAT_LINES } = await import('../src/features/home/chat/chatVoice')
+  const said = page.getByRole('status', { name: 'LaRa のひとこと' }).last()
+  const yes = page.getByRole('button', { name: 'いいよ！' }), no = page.getByRole('button', { name: 'あとでね' })
+  await laraAsks(page, 'fish')
+  await expect(yes).toBeVisible()
+  expect(CHAT_LINES.ask_fish).toContain(await said.textContent())
+  await page.screenshot({ path: `screenshots/${info.project.name}-home-ask.png` })
+  // 断っても、すねない。しばらくは、さそわない
+  await no.click()
+  await expect(said).toHaveText(new RegExp(`^(${CHAT_LINES.askNo.join('|')})$`))
+  await expect(yes).toHaveCount(0)
+  const rest = await page.evaluate(() => (JSON.parse(localStorage.getItem('lara.home.ask')!) as { rest: number }).rest - Date.now())
+  expect(rest).toBeGreaterThan(50 * 60_000)
+  await expect(page.getByTestId('fishing-panel')).toHaveCount(0)
+  // のると、ひとこと言ってから、本当に外へ
+  await laraAsks(page, 'outside')
+  await yes.click()
+  await expect(said).toHaveText(new RegExp(`^(${CHAT_LINES.askYes.join('|')})$`))
+  await expect.poll(async () => (await talkState(page)).area, { timeout: 60_000 }).toBe('outside')
+})
+
+test('home ask: tapping LaRa while she invites opens the chat with the same question, and a typed うん is enough', async ({ page }) => {
+  test.setTimeout(120_000)
+  const sent: string[] = []
+  await stubSupabase(page, { freshAsk: true })
+  page.on('request', (r) => { if (r.method() === 'POST' && r.url().includes('/functions/v1/lara-chat')) sent.push(r.url()) })
+  await page.goto('#/')
+  await page.waitForFunction(() => (window as unknown as TalkW).__lara?.debugState().figure, null, { timeout: 20_000 })
+  await page.evaluate(() => { const l = (window as unknown as TalkW).__lara; l.debugSetHour(14); l.debugGoto('counter') })
+  const { CHAT_LINES } = await import('../src/features/home/chat/chatVoice')
+  const bubble = page.getByRole('status', { name: 'LaRa の返事' }), box = page.getByRole('textbox', { name: 'LaRa に話しかける' })
+  await laraAsks(page, 'fish')
+  await expect(page.getByRole('button', { name: 'いいよ！' })).toBeVisible()
+  await tapLara(page)
+  await expect(box).toBeVisible()
+  expect(CHAT_LINES.ask_fish).toContain(await bubble.locator('p').last().textContent())
+  await expect(bubble.getByRole('button', { name: 'いいよ！' })).toBeVisible()
+  await box.fill('うん！'); await box.press('Enter')
+  await expect(bubble.getByText('「うん！」')).toBeVisible()
+  expect(CHAT_LINES.askYes).toContain(await bubble.locator('p').last().textContent())
+  await expect(page.getByTestId('fishing-panel')).toBeVisible({ timeout: 40_000 })
+  // 「うん」に答えるのに、Claude は使わない
+  expect(sent).toEqual([])
+})
+
+test('home pet: stroking LaRa makes her happy without turning the view; a drag beside her still turns it', async ({ page }, info) => {
+  test.setTimeout(120_000)
+  await stubSupabase(page)
+  await page.goto('#/')
+  await page.waitForFunction(() => (window as unknown as TalkW).__lara?.debugState().figure, null, { timeout: 20_000 })
+  const look = () => page.evaluate(() => { const s = (window as unknown as { __lara: { debugState(): { look: { yaw: number; home: number; turned: boolean }; state: string; listening: boolean } } }).__lara.debugState(); return { off: Math.abs(s.look.yaw - s.look.home), turned: s.look.turned, state: s.state, listening: s.listening } })
+  const lara = (hour: number) => page.evaluate(async (h) => {
+    const l = (window as unknown as TalkW).__lara
+    l.debugSetHour(h); l.debugGoto(h < 6 ? 'sleep' : 'counter')
+    await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))
+    const p = l.residentScreenPos()!
+    return { x: p.x, y: p.y + 24 }
+  }, hour)
+  const { VOICE_LINES } = await import('../src/features/home/shop3d/voiceLines')
+  const said = page.getByRole('status', { name: 'LaRa のひとこと' }).last()
+  /** LaRa の上で指を左右にこする。ひとことは少しで消えるので、こすりながら待つ */
+  const pet = async (p: { x: number; y: number }, words: string[][]) => {
+    await page.mouse.move(p.x, p.y); await page.mouse.down()
+    await Promise.all([
+      expect(said).toHaveText(new RegExp(words.map((l) => l[0]).join('|')), { timeout: 20_000 }),
+      (async () => { for (let i = 0; i < 12; i++) await page.mouse.move(p.x + (i % 2 ? 9 : -9), p.y) })(),
+    ])
+  }
+  // 指が乗っている間は、LaRa は（郵便を取りに行く途中でも）立ち止まって待つ
+  await pet(await lara(14), VOICE_LINES['pet.awake'])
+  await page.screenshot({ path: `screenshots/${info.project.name}-home-pet.png` })
+  await page.mouse.up()
+  // なでても、向きは変わらず、会話も始まらない（タップとはちがう）
+  expect(await look()).toMatchObject({ off: 0, turned: false, listening: false })
+  await expect(page.getByRole('textbox', { name: 'LaRa に話しかける' })).toHaveCount(0)
+  // 寝ているときは、起こさない（寝たまま、むにゃむにゃ言う）
+  const bed = await lara(2)
+  await pet(bed, VOICE_LINES['pet.asleep'])
+  await page.mouse.up()
+  expect((await look()).state).toBe('sleep')
+  // LaRa から指が離れていくと、そこからは見まわす
+  await page.mouse.move(bed.x, bed.y); await page.mouse.down(); await page.mouse.move(bed.x > 200 ? bed.x - 180 : bed.x + 180, bed.y + 20, { steps: 12 }); await page.mouse.up()
+  expect((await look()).off).toBeGreaterThan(0.1)
+})
+
+test('home welcome: after a while away, LaRa runs up to you and waves', async ({ page }) => {
+  test.setTimeout(120_000)
+  const at = new Date(2026, 11, 10, 14, 0)
+  await page.clock.setFixedTime(at)
+  await stubSupabase(page)
+  await page.addInitScript((t) => { localStorage.setItem('lara.lastSeen', String(t)) }, at.getTime() - 3 * 3600_000)
+  type W = { __lara?: { welcome(): boolean; debugGoto(a: string): void; debugState(): { figure: boolean; state: string; path: string[]; arrived: boolean; resident: number[]; counts: { inbox: number } } } }
+  const now = () => page.evaluate(() => { const d = (window as unknown as W).__lara!.debugState(); return { state: d.state, to: d.path.at(-1), inbox: d.counts.inbox } })
+  // 件数は、かけよってくる途中で届く（電波が弱いときなど）
+  await page.route(`https://${REF}.supabase.co/rest/v1/ai_jobs**`, async (route) => {
+    await page.waitForFunction(() => (window as unknown as W).__lara?.debugState().state === 'wander', null, { timeout: 60_000 })
+    await route.fallback()
+  })
+  await page.goto('#/')
+  // 開いて少しすると、お店のいちばん手前の広い所（テーブルの陰にならない所）へ向かう
+  await expect.poll(async () => { const d = await page.evaluate(() => (window as unknown as W).__lara?.debugState()); return d && `${d.state} ${d.path.at(-1)}` }, { timeout: 40_000 }).toBe('wander roll')
+  // 届いている郵便に気づいても、先に手をふりに来る
+  await expect.poll(async () => (await now()).inbox, { timeout: 40_000 }).toBeGreaterThan(0)
+  expect(await now()).toMatchObject({ state: 'wander', to: 'roll' })
+  // 着くところまで（この確認の機械では歩くのがとてもゆっくりなので、近くから、もう一度）
+  await page.evaluate(() => { const l = (window as unknown as W).__lara!; l.debugGoto('dance'); l.welcome() })
+  await expect.poll(() => page.evaluate(() => { const d = (window as unknown as W).__lara!.debugState(); return d.arrived && Math.hypot(d.resident[0] + 0.9, d.resident[2] - 3.4) < 0.1 && d.state }), { timeout: 60_000 }).toBe('wander')
 })
 
 test('home talk: the easygoing voice still says the facts (counts, names, buttons)', async ({ page }) => {

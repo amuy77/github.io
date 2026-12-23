@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { ShopScene, skyColor, type ShopArea, type ShopWeather } from '@/features/home/shop3d/shopScene'
-import { eventLine, findHintLine, fishHintLine, shellHintLine, roomHintLine, lookHintLine, terraceHintLine, terraceNewLine, gardenGrewLine, gardenTapLine, greetLine, monologue, placeLine, setVoiceGuest, tapLine, visitorHintLine, visitorThanksLine, weatherReport, type Say, type VoiceCtx } from '@/features/home/shop3d/laraVoice'
+import { eventLine, findHintLine, fishHintLine, shellHintLine, roomHintLine, lookHintLine, petLine, terraceHintLine, terraceNewLine, gardenGrewLine, gardenTapLine, greetLine, monologue, placeLine, setVoiceGuest, tapLine, visitorHintLine, visitorThanksLine, weatherReport, type Say, type VoiceCtx } from '@/features/home/shop3d/laraVoice'
 import { bubbleLines } from '@/features/home/shop3d/bubbleLines'
 import { outfitFor } from '@/features/home/shop3d/outfit'
 import { sound } from '@/features/home/sound'
@@ -183,6 +183,8 @@ function World({ onContextLost }: { onContextLost: () => void }) {
         // 家具と花壇: ページは開かない。LaRa がそのことをひとこと（寝ているときは起こさない）
         if (!st.sleeping && !st.waking) say(scene, h === 'garden' ? gardenTapLine(gardenLook(garden())) : placeLine(h))
       },
+      // なでた: 気持ちよさそうにひとこと
+      onPet: (asleep) => { greetedRef.current = true; if (!guestOpenRef.current) say(scene, petLine(asleep)) },
       // 浜辺に落ちていたものを拾った: この端末に覚えて（会員証のページに並ぶ）、LaRa が拾ってきたときはひとこと
       onFind: (byLara) => {
         const no = memberNoRef.current

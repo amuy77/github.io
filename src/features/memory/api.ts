@@ -15,7 +15,7 @@ import type { MemoryChange, MemoryKind } from '../../../supabase/functions/_shar
  */
 export type { MemoryChange, MemoryKind }
 /** 返事の下に出す「おぼえたよ」。undone は、元に戻したあと */
-export type MemoryNote = MemoryChange & { undone?: boolean }
+export type MemoryNote = MemoryChange & { undone?: boolean; /** 人ごとの 1 件にまとめて覚えたとき、足したところだけ（「おぼえたよ」に出す） */ added?: string }
 
 export const KIND_LABEL: Record<MemoryKind, string> = { shop: 'お店のこと', plan: 'やりかけ', person: 'ふたりのこと', moment: '思い出' }
 
@@ -64,6 +64,8 @@ export function useMemoryActions() {
   return {
     /** お店のメンバーだと分かっていて、書ける */
     canWrite: !!shopId,
+    /** いま話している人の呼び名（設定の「あなたの名前」。決めていなければ ''） */
+    you: members?.find((m) => m.user_id === userId)?.display_name.trim() ?? '',
     add: useMutation({ mutationFn: ({ kind, text }: { kind: MemoryKind; text: string }) => insert(kind, text), onSuccess: refresh }),
     update: useMutation({ mutationFn: ({ id, text }: { id: string; text: string }) => change(id, { text }), onSuccess: refresh }),
     remove: useMutation({ mutationFn: del, onSuccess: refresh }),

@@ -26,6 +26,8 @@ describe('さそうと、LaRa が本当にやる', () => {
     expect(suggestions(8, all)[0]).toBe('おはよう')
     expect(suggestions(16, all)).not.toContain('おはよう')
     expect(suggestions(23, [])[0]).toBe('おやすみ')
+    // 外にいるとき（できることが多い昼間でも）、お店に戻れる
+    expect(suggestions(14, ['inside', 'treasure', 'dance', 'fish', 'sky', 'friend'])).toContain('お店に戻ろう')
     expect(suggestions(14, ['fish']).filter((s) => inviteOf(s, all))).toEqual(['釣りしよう'])
     for (const a of all) { const s = suggestions(14, [a]).find((x) => inviteOf(x, all)); expect(s && inviteOf(s, [a]), a).toBe(a) }
   })

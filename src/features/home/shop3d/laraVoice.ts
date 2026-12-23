@@ -77,6 +77,10 @@ export function setLearnedLines(rows: Pick<LaraLineRow, 'say' | 'scene' | 'until
 /** 新しいことばの重み: 1 つ増えるごとに少しずつ、max まで */
 const grown = (scene: string, max: number) => (guest ? 0 : Math.min(max, (learned[`learned.${scene}`]?.length ?? 0) * 0.4))
 
+/** 家族のことで覚えていること（memory/quiz.ts）から作ったひとりごと。key は known.any。お客さんには言わない */
+let known: Say[] = []
+export function setKnownLines(says: Say[]) { known = says }
+
 /** くもり・雨・雪の日には言わないセリフ（ひなた・お日さま・きらきら・お月さま・星の話） */
 const SUNNY = /ひなた|日なた|お日さま|まぶし|きらきら|キラキラ|青空|お月さま|月が|星/
 /** いま空がくもっているか（セリフを選ぶたびに、そのときの天気で決める） */
@@ -84,7 +88,7 @@ let dull = false
 const noteSky = (ctx: VoiceCtx) => { dull = !!ctx.weather && ctx.weather.sky !== 'clear' }
 /** 場面のセリフの一覧。くもり・雨・雪の日は、晴れた空の話を外す（天気のセリフ自身は外さない。全部外れるときはそのまま） */
 const lines = (key: string): Say[] => {
-  const all = key.startsWith('learned.') ? (guest ? [] : learned[key] ?? []) : VOICE_LINES[key] ?? []
+  const all = key === 'known.any' ? (guest ? [] : known) : key.startsWith('learned.') ? (guest ? [] : learned[key] ?? []) : VOICE_LINES[key] ?? []
   // お客さんには、お店の人向けの話をしない（その場面のセリフが全部そうなら、その場面は言わない）
   const pool = guest ? all.filter((s) => !STAFF_TALK.test(s.join(''))) : all
   if (!dull || key.startsWith('weather.')) return pool
@@ -187,6 +191,8 @@ export function monologue(ctx: VoiceCtx): Say {
     { key: 'learned.any', w: grown('any', 7) },
     { key: 'learned.new', w: grown('new', 3) },
     { key: `learned.${ctx.life}`, w: grown(ctx.life, 3) },
+    // 家族のことで覚えていること: 答えるほど、出てくる
+    { key: 'known.any', w: guest ? 0 : Math.min(2, known.length * 0.5) },
     { key: `month.${ctx.month}`, w: 0.8 },
     { key: `weekday.${ctx.weekday}`, w: 0.6 },
     { key: `outfit.${ctx.outfit}`, w: 0.6 },
@@ -212,6 +218,11 @@ export function tapLine(ctx: VoiceCtx, taps: number, walking: boolean): Say {
     { key: 'learned.new', w: grown('new', 1.5) },
     ...weatherCands(ctx).map((c) => ({ ...c, w: c.w * 0.6 })),
   ]) ?? ['ん？']
+}
+
+/** 指でなでられたとき（お店側もお客さん側も同じ言葉）。asleep: 寝ている LaRa をなでた（起きずに、寝言） */
+export function petLine(asleep: boolean): Say {
+  return pickFrom(lines(asleep ? 'pet.asleep' : 'pet.awake')) ?? (asleep ? ['むにゃ…'] : ['えへへ…'])
 }
 
 /** アプリを開いたときの最初のひとこと。away: 久しぶり（2 日以上）/ さっきも来た（10 分以内）/ ふつう */

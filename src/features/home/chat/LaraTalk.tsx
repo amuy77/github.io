@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { IconX } from '@/components/ui/icons'
 import type { LaraTalk } from './useLaraTalk'
 import { suggestions, type LaraAct } from './acts'
@@ -7,8 +7,30 @@ import { Mascot } from '@/components/mascot/Mascot'
 import { Link } from 'react-router'
 import { paths } from '@/app/routes'
 import { MemoryNotes } from '@/features/memory/MemoryNotes'
+import { SECRET_LABEL } from '@/features/memory/quiz'
+import { bubbleLines } from '../shop3d/bubbleLines'
 
 const isExternal = (to: string) => /^https?:\/\//.test(to)
+
+/** 会話の吹き出しの 1 行に入る文字数（14px・幅 300px） */
+const TALK_LINE = 19
+/** 短いひとことが 2 行になるときは、句読点で折る（「つり、し / よ？」にならないように）。長い返事は、そのまま */
+function TalkText({ text }: { text: string }) {
+  return text.split('\n').map((row, i) => {
+    const parts = [...row].length <= TALK_LINE * 2 ? bubbleLines(row, TALK_LINE) : [row]
+    return <Fragment key={i}>{i > 0 && '\n'}{parts.map((p, j) => <Fragment key={j}>{j > 0 && <br />}{p}</Fragment>)}</Fragment>
+  })
+}
+
+/** LaRa のさそいに、ひと押しで答えるボタン（ひとりごとの吹き出しと、会話の吹き出しの両方で使う） */
+export function AskButtons({ onAnswer, disabled }: { onAnswer: (yes: boolean) => void; disabled?: boolean }) {
+  return (
+    <div className="mt-2 flex gap-2">
+      <button type="button" disabled={disabled} onClick={() => onAnswer(true)} className="min-h-11 flex-1 whitespace-nowrap rounded-chip bg-green-600 px-4 text-[14px] font-bold text-white">いいよ！</button>
+      <button type="button" disabled={disabled} onClick={() => onAnswer(false)} className="min-h-11 flex-1 whitespace-nowrap rounded-chip border border-line bg-paper px-4 text-[14px] font-bold">あとでね</button>
+    </div>
+  )
+}
 
 /** 吹き出しの中身: 店主の言葉、LaRa の返事、開ける画面・預ける・次の答えのボタン */
 export function TalkBubbleBody({ talk, onLink }: { talk: LaraTalk; onLink: (to: string) => void }) {
@@ -17,8 +39,15 @@ export function TalkBubbleBody({ talk, onLink }: { talk: LaraTalk; onLink: (to: 
   return (
     <>
       {l.q && <p className="mb-1 truncate text-[11px] font-bold text-muted">「{l.q}」</p>}
-      <p className="whitespace-pre-wrap">{l.text}</p>
+      <p className="whitespace-pre-wrap"><TalkText text={l.text} /></p>
       <MemoryNotes notes={l.memory ?? []} onUndone={talk.undone} />
+      {l.ask && <AskButtons disabled={talk.busy} onAnswer={(yes) => talk.answerAsk(yes)} />}
+      {l.quiz && (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {l.quiz.choices.map((x, i) => <button key={x.label} type="button" disabled={talk.busy} onClick={() => void talk.answerQuiz(i)} className="min-h-11 rounded-chip border border-green-600/40 bg-paper px-3 text-[14px] font-bold text-green-700">{x.label}</button>)}
+          <button type="button" disabled={talk.busy} onClick={() => void talk.answerQuiz(-1)} className="min-h-11 rounded-chip px-2 text-[14px] font-bold text-muted">{SECRET_LABEL}</button>
+        </div>
+      )}
       {l.plan && (
         <div className="mt-2 flex flex-wrap gap-2">
           <button type="button" disabled={talk.busy} onClick={() => void talk.answerPlan(true)} className="min-h-11 rounded-chip border border-green-600/40 bg-paper px-4 text-[14px] font-bold text-green-700">終わったよ</button>
@@ -43,7 +72,7 @@ export function TalkBubbleBody({ talk, onLink }: { talk: LaraTalk; onLink: (to: 
  */
 export function TalkBar({ talk, onClose, hideClose, focus = true, can = [], onTouch, onDraft }: { talk: LaraTalk; onClose: () => void; hideClose?: boolean; focus?: boolean; can?: LaraAct[]; onTouch?: () => void; onDraft?: (text: string) => void }) {
   const [text, setText] = useState('')
-  const write = (s: string) => { setText(s); onDraft?.(s) }
+  const write = (s: string) => { setText(s); if (s) talk.typed(); onDraft?.(s) }
   const send = (q: string) => { write(''); void talk.send(q) }
   const key = can.join()
   const chips = useMemo(() => suggestions(new Date().getHours(), key ? key.split(',') as LaraAct[] : []), [key])

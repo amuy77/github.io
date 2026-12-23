@@ -35,7 +35,7 @@ export type LaraProp = 'none' | 'cup' | 'watering' | 'book' | 'broom' | 'cloth' 
 export type LaraPose = 'stand' | 'sit' | 'read' | 'rest' | 'water' | 'sweep' | 'gaze' | 'stretch' | 'lookaround' | 'hop'
   | 'wipe' | 'write' | 'browse' | 'peruse' | 'dance' | 'wake' | 'yawn'
   | 'daze' | 'eat' | 'lie' | 'strum' | 'crouch' | 'chase' | 'doze' | 'sneeze' | 'trip' | 'peek' | 'swing' | 'scratch'
-  | 'ballBounce' | 'ballBelly' | 'ballBalance' | 'ballRoll'
+  | 'pet' | 'ballBounce' | 'ballBelly' | 'ballBalance' | 'ballRoll'
 export interface LaraExpression { blink?: boolean; worried?: boolean; sleeping?: boolean }
 export interface LaraMotion {
   /** 歩行中（体の揺れ・腕振り・足踏み） */
@@ -1364,6 +1364,16 @@ export function buildLaraFigure(kind: FigureKind = 'lara'): LaraFigure {
             headG.rotation.x = -0.28
             root.scale.set(1, 1.03, 1)
             break
+          case 'pet': {
+            // なでられている: 目を細めて（呼び出し側）、手の下で頭をすりよせる。両手は胸の前、しっぽはぱたぱた
+            const k = reduced ? 0 : t * 4.5
+            headG.rotation.set(0.1, 0, Math.sin(k) * 0.16)
+            root.rotation.z = Math.sin(k) * 0.03
+            root.scale.set(1.02, 0.97, 1.02)
+            for (const a of arms) { a.pivot.rotation.x = -0.75; a.tilt.rotation.z = a.side * 0.3 }
+            wantSway = reduced ? 0 : Math.sin(t * 7) * 0.35
+            break
+          }
           case 'daze':
             // ぼーっと: 首をかしげたまま、ゆっくり揺れる
             headG.rotation.set(0.06, 0, 0.24 + (reduced ? 0 : Math.sin(t * 0.7) * 0.05))
