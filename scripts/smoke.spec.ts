@@ -5081,6 +5081,8 @@ test('public menu: a new ingredient takes back the allergy check until the shop 
   await page.goto('#/recipes/d1000000-0000-4000-8000-000000000005/edit')
   await page.getByRole('textbox', { name: '材料 4' }).fill('クリームチーズ')
   await page.getByRole('button', { name: '保存する' }).click()
+  // 保存が終わると、アプリが自分でレシピの画面へ移る（作りものの Supabase は別の id を返す）。それを待ってから、このレシピを開く
+  await expect(page).not.toHaveURL(/\/edit$/)
   await page.goto('#/recipes/d1000000-0000-4000-8000-000000000005')
   await expect(card.getByTestId('recipe-menu-recheck')).toBeVisible()
   await expect(card.getByTestId('menu-item-allergy')).toHaveText('アレルギーは、お店の人に聞いてね')
