@@ -511,7 +511,7 @@ LaRa Club に「LaRa のメニュー」を出す。**会員でなくても（ロ
 
 手元で確かめたこと: `supabase/tests/wake_access.sql`（仕事が無ければ起こさない・間のあけ方・だれを起こすか・アプリからは呼べない）、単体テスト（`src/features/ai/wake.test.ts`・`workerTime.test.ts`）、画面のテスト（`wake:`）、受け口をにせものの Claude につないで動かす。**本物の定期処理が起きるところは、まだ**（手順 4 で確かめる）
 
-## 追加（2026-12-24）: お店の LaRa を、お客さんの LaRa と同じ仕様にする — **本番にはまだ入れていない**
+## 追加（2026-12-24）: お店の LaRa を、お客さんの LaRa と同じ仕様にする — 受け口と表は**本番に入れた**（アプリの公開は PR のマージ待ち）
 
 お客さんが LaRa Club で話す LaRa と、同じ性格・同じ返事の流れ・同じ回数にする。お店の 2 人が毎日使って、困るところに先に気づくため（店主の決めたこと。中身の決まりは `docs/lara-village.md`）。
 
@@ -528,11 +528,11 @@ LaRa Club に「LaRa のメニュー」を出す。**会員でなくても（ロ
 - **試すためのスイッチ**（設定 › LaRa が覚えたこと のいちばん上）: 今日話した回数・「今日はお店に来た日にする」・「返事の出どころを見る」
 - LaRa は、自分のことを「ララ」と言う（画面の名前や店名は「LaRa」のまま）
 
-### 本番に入れる手順（まだ。店主の OK が要る）
+### 本番に入れる手順
 
-1. マイグレーション `20261226000000_lara_replies.sql`（表を 2 つと関数を 2 つ足すだけ）→ `20261226000100_lara_replies_seed.sql`（はじめの返事）。どちらも、何度流しても同じ
-2. `npx supabase functions deploy lara-chat --use-api --remote=bzwwprtctvwinkesdfks --yes`。**アプリの公開より先に**（新しいアプリは、レシピの話も「どんな話か見て」と送る。前の版の受け口だと、ノートの目次なしで答えてしまう）。前の版のアプリから呼ばれても動く
+1. **済み（2026-12-24、店主の OK で）** マイグレーション `20261226000000_lara_replies.sql`（表を 2 つと関数を 2 つ足すだけ）→ `20261226000100_lara_replies_seed.sql`（はじめの返事）。どちらも、何度流しても同じ。入れたあと: 717 個・59 の話しかけ、RLS が効いていて、お客さんとログインなしの役割には何の許可も無い
+2. **済み（2026-12-24、店主の OK で。v14。ログインなし・公開の鍵だけ → 401）** `npx supabase functions deploy lara-chat --use-api --remote=bzwwprtctvwinkesdfks --yes`。**アプリの公開より先に**（新しいアプリは、レシピの話も「どんな話か見て」と送る。前の版の受け口だと、ノートの目次なしで答えてしまう）。前の版のアプリから呼ばれても動く
 3. アプリを公開する
-4. 定期処理（一次）のプロンプトを、`routines/ai-worker.md` の新しい版に入れ替える
+4. **済み（2026-12-24、店主の OK で）** 定期処理（一次）のプロンプトを、`routines/ai-worker.md` の新しい版に入れ替える
 
-手元で確かめたこと: `supabase/tests/lara_access.sql`、単体テスト（`src/features/ask/laraTalk.test.ts`・`laraRoute.test.ts`・`laraStock.test.ts` ほか）、画面のテスト（`LaRa talks like the customers' LaRa`・`home talk`）、受け口の型。**本物の Claude とは、本番に入れてから確かめる**
+手元で確かめたこと: 受け口をにせものの Supabase と Claude につないで通しで動かす（13 とおり。あいさつ・使いきった日・来た日・あぶない話・Claude が落ちているとき など）、`supabase/tests/lara_access.sql`、単体テスト（`src/features/ask/laraTalk.test.ts`・`laraRoute.test.ts`・`laraStock.test.ts` ほか）、画面のテスト（`LaRa talks like the customers' LaRa`・`home talk`）、受け口の型。**本物の Claude とは、本番に入れてから確かめる**
