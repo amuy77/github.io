@@ -536,3 +536,11 @@ LaRa Club に「LaRa のメニュー」を出す。**会員でなくても（ロ
 4. **済み（2026-12-24、店主の OK で）** 定期処理（一次）のプロンプトを、`routines/ai-worker.md` の新しい版に入れ替える
 
 手元で確かめたこと: 受け口をにせものの Supabase と Claude につないで通しで動かす（13 とおり。あいさつ・使いきった日・来た日・あぶない話・Claude が落ちているとき など）、`supabase/tests/lara_access.sql`、単体テスト（`src/features/ask/laraTalk.test.ts`・`laraRoute.test.ts`・`laraStock.test.ts` ほか）、画面のテスト（`LaRa talks like the customers' LaRa`・`home talk`）、受け口の型。**本物の Claude とは、本番に入れてから確かめる**
+
+## データの控え（バックアップ）
+
+- **いま、データベースの自動の控えは 1 つも無い**（2026-12-24 に、読むだけで確かめた）。Supabase の無料プランには毎日の控えが付かない。Pro（月 25 ドル〜）にすると、毎日・7 日ぶん残る（[Database Backups](https://supabase.com/docs/guides/platform/backups)・[Pricing](https://supabase.com/pricing)）
+- それまでは、アプリの 設定 › データ › 「データを保存する」が控えになる。月に 1 回くらい、**2 人それぞれ**で押す（ネタ帳・レシピ・記録は、自分のぶんだけが入る）。前に保存した日が、その端末に出る
+- 入る表は `src/features/settings/backup.ts` の `BACKUP_TABLES`。新しい表を足して書き忘れると、単体テスト（`backup.test.ts`）が落ちる。お客さんの情報（`club_*`）は、スマホに書き出さない
+- 途中で読めない表があったら、足りないまま保存せずに止まる（まだ SQL を流していない表だけ、空で入る）
+- **LaRa Club でお客さんのスタンプを預かりはじめる前に、Pro にするのがおすすめ**。お客さんのスタンプは、上の「データを保存する」には入らないので、消えたら戻せない

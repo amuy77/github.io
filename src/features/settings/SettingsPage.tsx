@@ -93,7 +93,7 @@ export function SettingsPage() {
             trailing={<Toggle checked={ratingDetail} onChange={(v) => updateSettings({ ratingDetail: v })} label="★をくわしく" />} />
         </SettingsGroup>
 
-        <SettingsGroup title="データ">
+        <SettingsGroup title="データ" footer="ネタ帳・レシピ・記録・お客さんのメニューなどを、1 つのファイルにします（写真は入りません）。自動の控えは無いので、月に 1 回くらい、2 人それぞれで押しておくと安心です">
           <BackupRow />
         </SettingsGroup>
 
