@@ -1,10 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { patchData } from '@/lib/query'
 import { qk } from '@/lib/supabase/queryKeys'
 import { isSupabaseConfigured } from '@/lib/supabase/client'
 import type { RecipeRow } from '@/lib/supabase/database.types'
 import { deleteRecipe, getRecipe, insertRecipe, listRecipes, setMainRecipe, updateRecipe, updateRecipesGenre, type RecipeInsert, type RecipeUpdate } from './api'
 import { useHidePendingDeletes } from '@/lib/undoDelete'
-import { patchData } from '@/lib/query'
 
 /** 全レシピ（draft 込み）。図鑑では published だけを見せる */
 export function useRecipes(enabled = true) {
