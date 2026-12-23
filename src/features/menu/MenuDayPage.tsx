@@ -23,14 +23,15 @@ import { useDeleteMenuLog, useMenuLog, useMenuLogs, useSaveMenuLog } from './hoo
 import { familyKey, representativeOf, versionName } from '@/features/recipes/family'
 import { DayWeatherLine } from '@/features/weather/DayWeather'
 import { cx } from '@/lib/cx'
-import { isWaiting } from '@/lib/query'
+import { isFailed, isWaiting } from '@/lib/query'
 
 export function MenuDayPage() {
   const { date = today() } = useParams()
   const log = useMenuLog(date)
-  if (isWaiting(log)) return <><PageHeader title={formatMD(date)} back={paths.menu} /><Skeleton className="h-40" /></>
+  const recipes = useRecipes()
+  if (isWaiting(log) || isWaiting(recipes)) return <><PageHeader title={formatMD(date)} back={paths.menu} /><Skeleton className="h-40" /></>
   // 読めなかったときに空の編集画面を出すと、保存でその日の本物の記録を上書きしてしまうので、編集に入らせない
-  if (log.isError && !log.data) return <><PageHeader title={formatMD(date)} back={paths.menu} /><LoadError onRetry={() => void log.refetch()} /></>
+  if (isFailed(log) || isFailed(recipes)) return <><PageHeader title={formatMD(date)} back={paths.menu} /><LoadError onRetry={() => { void log.refetch(); void recipes.refetch() }} /></>
   return <DayEditor key={`${date}-${log.data?.id ?? 'new'}`} date={date} initial={log.data ?? null} />
 }
 
@@ -124,7 +125,7 @@ function DayEditor({ date, initial }: { date: string; initial: ReturnType<typeof
         {!initial && prevLog && items.size === 0 && (
           <Button variant="secondary" full icon={<IconCheck size={18} />} onClick={copyPrev}>{formatMD(prevLog.log_date)} と同じにする（{prevLog.menu_log_items.length} 品）</Button>
         )}
-        {isWaiting(recipes) ? <Skeleton className="h-40" /> : published.length === 0 ? (
+        {recipes.isLoading ? <Skeleton className="h-40" /> : published.length === 0 ? (
           <EmptyState emoji="🍽️" title="お店のメニューを登録しよう" body="ノートの「メニュー」にあるお店のメニューが、ここでチェックするだけで記録できるよ。「ためしたい」や「お手本」は出てこなせん。" action={<Button onClick={() => nav(paths.shopMenu)}>お店のメニューへ</Button>} />
         ) : (
           sections.map((s) => (
