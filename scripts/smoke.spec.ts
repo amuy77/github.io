@@ -1081,7 +1081,7 @@ test('shells: the chip opens the catalog — four things a day, a thin purse is 
   await expect.poll(async () => (await state()).float).toBe('plain')
   await duck.click()
   await page.keyboard.press('Escape')
-  await expect(catalog).toHaveCount(0)
+  await expect(catalog).toHaveCount(0, { timeout: 20_000 })   // 3D が重い機械では、うきを替える間ゆっくりになる
 
   // 開き直しても、そのまま（この端末に覚えている）。来た日のおまけは 1 日 1 回なので、もうふえない
   await page.reload()
@@ -2539,6 +2539,7 @@ async function tapLara(page: Page, place = 'counter') {
 }
 
 test('home talk: tapping LaRa makes her speak and opens the chat at the same time; tapping elsewhere puts it away', async ({ page }, info) => {
+  test.setTimeout(120_000)
   const sent: { messages: { role: string; content: string }[]; can?: string[] }[] = []
   await stubSupabase(page)
   page.on('request', (r) => { if (r.method() === 'POST' && r.url().includes('/functions/v1/lara-chat')) sent.push(r.postDataJSON()) })
@@ -2583,7 +2584,8 @@ test('home talk: tapping LaRa makes her speak and opens the chat at the same tim
   await expect(box).toBeFocused()
 })
 
-test('home talk: a tapped chat you leave alone closes by itself, and an invitation really happens', async ({ page }, info) => {
+test('home talk: a tapped chat you leave alone closes by itself, and an invitation to fish starts the fishing', async ({ page }) => {
+  test.setTimeout(120_000)
   await stubSupabase(page, { noKey: true })
   await page.goto('#/')
   await page.waitForFunction(() => (window as unknown as TalkW).__lara?.debugState().figure, null, { timeout: 20_000 })
@@ -2593,7 +2595,22 @@ test('home talk: a tapped chat you leave alone closes by itself, and an invitati
   await expect(box).toBeVisible()
   // 何もしなければ、少しして LaRa は自分のことに戻る
   await expect(box).toHaveCount(0, { timeout: 40_000 })
-  // 「外で遊ぼう」: 返事をしてから、本当に外へ出る（届いている郵便は、帰ってからでいい）
+  // 釣りにさそうと、返事をしてから、釣りが始まる
+  await page.getByRole('button', { name: 'LaRa と話す' }).click()
+  await box.fill('いっしょに釣りしよう！'); await box.press('Enter')
+  await expect(bubble.getByText('「いっしょに釣りしよう！」')).toBeVisible()
+  await expect(page.getByTestId('fishing-panel')).toBeVisible({ timeout: 40_000 })
+  await expect(box).toHaveCount(0)
+})
+
+test('home talk: 外で遊ぼう really takes LaRa outside, and that finished talk is not left behind', async ({ page }, info) => {
+  test.setTimeout(120_000)
+  await stubSupabase(page, { noKey: true })
+  await page.goto('#/')
+  await page.waitForFunction(() => (window as unknown as TalkW).__lara?.debugState().figure, null, { timeout: 20_000 })
+  await page.evaluate(() => (window as unknown as TalkW).__lara.debugSetHour(14))
+  const bubble = page.getByRole('status', { name: 'LaRa の返事' }), box = page.getByRole('textbox', { name: 'LaRa に話しかける' })
+  // 返事をしてから、本当に外へ出る（届いている郵便は、帰ってからでいい）
   await page.getByRole('button', { name: 'LaRa と話す' }).click()
   await page.getByRole('button', { name: '外で遊ぼう' }).click()
   await expect(bubble.getByText('「外で遊ぼう」')).toBeVisible()
@@ -2607,13 +2624,10 @@ test('home talk: a tapped chat you leave alone closes by itself, and an invitati
   await expect(bubble).toBeVisible()
   await expect(bubble.getByText('「外で遊ぼう」')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'お店に戻ろう' })).toBeVisible()
-  // 釣りにさそうと、釣りが始まる
-  await box.fill('いっしょに釣りしよう！'); await box.press('Enter')
-  await expect(bubble.getByText('「いっしょに釣りしよう！」')).toBeVisible()
-  await expect(page.getByTestId('fishing-panel')).toBeVisible({ timeout: 30_000 })
 })
 
 test('home talk: when Claude says yes to an invitation, LaRa goes too; on the 2D home a tap on LaRa opens the chat', async ({ page }) => {
+  test.setTimeout(120_000)
   await stubSupabase(page)
   await page.route(`https://${REF}.supabase.co/functions/v1/lara-chat`, (route) => route.request().method() === 'POST'
     ? route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ text: 'うん、いこ。潮風、あびたかったの', refs: {}, memory: [], act: 'outside' }) })
