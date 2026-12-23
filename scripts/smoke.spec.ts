@@ -192,7 +192,8 @@ async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean
   })
   // お店の地図のタイル（国土地理院）は外に取りに行かず、空の画像を返す
   await page.route('https://cyberjapandata.gsi.go.jp/**', (route) => route.fulfill({ status: 200, contentType: 'image/png', body: BLANK_PNG }))
-  await page.addInitScript(([key, value]) => { localStorage.setItem(key, value) }, [`sb-${REF}-auth-token`, JSON.stringify(s)])
+  // 'lara.smoke.out': ログアウトしたあとに開きなおしても、ログインしたことにしない
+  await page.addInitScript(([key, value]) => { if (!sessionStorage.getItem('lara.smoke.out')) localStorage.setItem(key, value) }, [`sb-${REF}-auth-token`, JSON.stringify(s)])
   // はじめての案内は見たことにしておく（案内そのもののテストでは消す）
   await page.addInitScript(() => { if (!sessionStorage.getItem('lara.smoke.keepOnboarding')) localStorage.setItem('lara.onboarded', '1') })
   // 友達（LuRu）は、テストが呼んだときだけ来る。ふだんは昼の 10〜20 時に 4 回に 1 回の抽選で遊びに来て、
@@ -3722,6 +3723,45 @@ test('gaps: when the login really ended, the shop asks to log in again and forge
   await page.reload()
   await expect(page).toHaveURL(/#\/login$/)
   await expect.poll(() => page.evaluate(() => localStorage.getItem('lara.query-cache') ?? '')).not.toContain('エッグサラダ')
+})
+
+test('gaps: logging out without a signal finishes in a few seconds and leaves nothing on the phone', async ({ page }) => {
+  await stubSupabase(page)
+  await page.goto('#/shop-menu')
+  await expect(page.getByText('エッグサラダ')).toBeVisible()
+  await page.waitForTimeout(2500)
+  await expireLogin(page)
+  await page.route(`https://${REF}.supabase.co/**`, (route) => route.abort('internetdisconnected'))
+  await page.reload()
+  await page.goto('#/settings')
+  await page.evaluate(() => sessionStorage.setItem('lara.smoke.out', '1'))
+  await page.getByRole('button', { name: 'ログアウト' }).click()
+  await page.getByRole('alertdialog', { name: 'ログアウトしますか？' }).getByRole('button', { name: 'ログアウト' }).click()
+  await expect(page).toHaveURL(/#\/login$/, { timeout: 15_000 })
+  await expect(page.getByRole('button', { name: 'ログイン', exact: true })).toBeVisible()
+  expect(await page.evaluate((key) => [localStorage.getItem(key), (localStorage.getItem('lara.query-cache') ?? '').includes('エッグサラダ')], `sb-${REF}-auth-token`)).toEqual([null, false])
+})
+
+test('gaps: a day whose record could not be read again is not opened for writing from an old copy', async ({ page }) => {
+  await stubSupabase(page)
+  const day = iso(daysAgo(40)), save = page.getByRole('button', { name: '記録する', exact: true }), failed = page.getByRole('button', { name: 'もう一度' })
+  await page.goto(`#/menu/${day}`)
+  await expect(save).toBeVisible()
+  await page.waitForTimeout(2500)
+  // 前に読んだとき（「まだ無い」）から時間がたっていて、読み直しに失敗する
+  await page.addInitScript(() => {
+    const c = JSON.parse(localStorage.getItem('lara.query-cache') ?? 'null')
+    for (const q of c?.clientState.queries ?? []) q.state.dataUpdatedAt = Date.now() - 3600_000
+    if (c) localStorage.setItem('lara.query-cache', JSON.stringify(c))
+  })
+  let down = true
+  await page.route('**/rest/v1/menu_logs?*', (route) => (down ? route.fulfill({ status: 500, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"message":"x"}' }) : route.fallback()))
+  await page.reload()
+  await expect(failed).toBeVisible({ timeout: 15_000 })
+  await expect(save).toHaveCount(0)
+  down = false
+  await failed.click()
+  await expect(save).toBeVisible()
 })
 
 // ---- タブバー: ノート（ネタ帳＋レシピ）と Planner、ホームの下は「話す」「今日を記録」だけ ----

@@ -13,7 +13,7 @@ export type Db = SupabaseClient<Database>
  * ログインの置き場所。お客さん用アプリ（LaRa Club）は別にする（同じブラウザでお店側と両方使っても、互いのログインを上書きしない）。
  * お店側は、ライブラリがはじめから使う名前と同じ（変えると、みんなログアウトしてしまう）
  */
-const authKey = () => (import.meta.env.VITE_APP_ROLE === 'club' ? 'lara-club-auth' : `sb-${new URL(url).hostname.split('.')[0]}-auth-token`)
+export const authKey = () => (import.meta.env.VITE_APP_ROLE === 'club' ? 'lara-club-auth' : `sb-${new URL(url).hostname.split('.')[0]}-auth-token`)
 
 /**
  * この端末に残っているログイン。鍵（1 時間）が切れていて、圏外で新しくできないとき、ライブラリは「ログインしていない」と答えるが、
@@ -30,6 +30,18 @@ export function storedSession(): Session | null {
 /** 端末に残っているログインを消す（圏外でもログアウトできるように） */
 export function forgetSession() {
   try { localStorage.removeItem(authKey()) } catch { /* 使えない端末 */ }
+}
+
+/**
+ * 電波が戻ったら、切れていた鍵をすぐ新しくする。ライブラリは、一度失敗すると 1 分は試さないので（その間は、読むのも保存するのも断られる）、覚えている失敗を忘れさせる。
+ * lastRefreshFailure は外に出ていない名前。変わっていたら何もしない（1 分待てば、ライブラリが自分で新しくする）
+ */
+export function renewSession() {
+  const s = storedSession()
+  if (!s || s.expires_at! * 1000 > Date.now()) return
+  const auth = getSupabase().auth, inner = auth as unknown as { lastRefreshFailure?: unknown }
+  if (inner.lastRefreshFailure) inner.lastRefreshFailure = null
+  void auth.getSession()
 }
 
 /**

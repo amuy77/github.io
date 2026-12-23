@@ -115,6 +115,15 @@ export async function disablePush(): Promise<void> {
   await sub.unsubscribe()
 }
 
+/** ログアウトするとき: 宛先を手放すのを、行を消すのと同時に始める（圏外で行を消せなくても、この端末にはもう届かない。残った行は、届かないと分かったときに消える） */
+export async function forgetPush(): Promise<void> {
+  if (!pushConfigured || pushSupport() !== 'ok') return
+  const sub = await (await registration())?.pushManager.getSubscription()
+  if (!sub) return
+  const { endpoint } = sub
+  await Promise.allSettled([sub.unsubscribe(), getSupabase().from('push_subscriptions').delete().eq('endpoint', endpoint)])
+}
+
 /** 端末ごとの設定を変える */
 export async function updatePushPrefs(id: string, patch: Partial<Pick<PushSubscriptionRow, 'morning' | 'weekly' | 'morning_time'>>): Promise<PushSubscriptionRow> {
   const { data, error } = await getSupabase().from('push_subscriptions').update(patch).eq('id', id).select('*').single()

@@ -10,6 +10,8 @@ import { AuthProvider } from './features/auth/AuthProvider'
 import { ToastProvider, toastBus } from './components/ui/Toast'
 import { ErrorBoundary } from './app/ErrorBoundary'
 import { friendlyError } from './lib/errors'
+import { ownedPersister, SHOP_CACHE_KEY } from './lib/queryCache'
+import { storedSession } from './lib/supabase/client'
 
 const CACHE_DAYS = 7
 const queryClient = new QueryClient({
@@ -24,7 +26,7 @@ const queryClient = new QueryClient({
 // 最後に読んだネタ帳・図鑑・記録を端末（localStorage）に残して、圏外でも開ける・読める。保存はつながってから
 let storage: Storage | undefined
 try { storage = window.localStorage } catch { storage = undefined }
-const persister = createSyncStoragePersister({ storage: storage ?? null, key: 'lara.query-cache', throttleTime: 2000 })
+const persister = ownedPersister(createSyncStoragePersister({ storage: storage ?? null, key: SHOP_CACHE_KEY, throttleTime: 2000 }), () => storedSession()?.user.id ?? '')
 const persistOptions = {
   persister,
   maxAge: CACHE_DAYS * 86_400_000,
