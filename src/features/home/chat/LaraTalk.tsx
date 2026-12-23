@@ -122,7 +122,7 @@ export function TalkButton({ onClick, dot }: { onClick: () => void; dot?: boolea
  * LaRa が画面にいないときは出さない（見えるところへ来たら出る。LaRa をタップしても同じ）
  */
 export function AnswerMark({ on, boxRef, at, onOpen }: { on: boolean; boxRef: RefObject<HTMLElement | null>; at: () => Point | null | undefined; onOpen: () => void }) {
-  const pos = useHeadMark(on, boxRef, at, 100)
+  const pos = useHeadMark(on, boxRef, at, 76, 100)
   if (!pos) return null
   return (
     <button type="button" data-testid="answer-mark" onClick={onOpen}
