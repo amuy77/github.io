@@ -38,6 +38,18 @@ const clubHtml = (): Plugin => ({
   },
 })
 
+/**
+ * 後読みの正規表現（iOS 16.4 から）は、1 つでもあると、古い iPhone でアプリごと止まって、まっ白になる。つくるときに古い書き方へ直すこともできない。
+ * 自分たちの文は src/lib/oldPhones.test.ts が見ているので、ここでは使っている部品の中まで見て、入っていたら作るのを止める
+ */
+const oldPhones = (): Plugin => ({
+  name: 'lara-old-phones',
+  apply: 'build',
+  generateBundle(_, bundle) {
+    for (const f of Object.values(bundle)) if (f.type === 'chunk' && /\(\?<[!=]/.test(f.code)) this.error(`${f.fileName}: 後読みの正規表現が入っています（iOS 16.4 より前で、アプリが開かなくなる）`)
+  },
+})
+
 export default defineConfig({
   base: BASE,
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
@@ -102,6 +114,7 @@ export default defineConfig({
         ],
       },
     }),
+    oldPhones(),
   ],
   build: {
     // お下がりの iPad（iPadOS 15.4 から）でも開けるように、新しすぎる書き方は、つくるときに古い書き方へ直す（src/lib/oldPhones.test.ts）

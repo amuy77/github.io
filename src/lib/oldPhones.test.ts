@@ -19,7 +19,9 @@ describe('古い iPhone・iPad', () => {
     expect(used.size).toBeGreaterThan(0)
     for (const f of inApp) expect(code(f), f).not.toMatch(/\.(toSorted|toReversed|toSpliced|canParse|withResolvers|isSubsetOf|symmetricDifference)\(|\b(Object|Map)\.groupBy\(|\bAbortSignal\.(any|timeout)\(|\bArray\.fromAsync\(/)
   })
-  it('ビルドで、iOS 15.4 でも読める書き方に直す', () => {
-    expect(readFileSync('vite.config.ts', 'utf8')).toMatch(/target: \[[^\]]*'safari15\.4'/)
+  it('ビルドで、iOS 15.4 でも読める書き方に直す。使っている部品の中の後読みも、ビルドで止める', () => {
+    const config = readFileSync('vite.config.ts', 'utf8')
+    expect(config).toMatch(/target: \[[^\]]*'safari15\.4'/)
+    expect(config).toMatch(/^ +oldPhones\(\),$/m)
   })
 })
