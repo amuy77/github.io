@@ -3467,14 +3467,30 @@ test('comfy: on a slow line the opening screen is there at once, a stuck line is
   await expect(page.getByRole('img', { name: 'LaRa' })).toBeVisible()
   await expect(page.getByText('いま、お店をあけてるよ')).toBeVisible()
   // つながらないときのひとことは、しばらく待ってから（はじめは見えない）
-  const slow = page.getByText('電波がよわいみたい')
-  expect(await slow.evaluate((el) => getComputedStyle(el).opacity)).toBe('0')
+  const slow = page.locator('.boot .slow'), again = page.getByRole('button', { name: 'もう一度ひらく' })
+  await expect(slow).toBeHidden()
+  await expect(again).toHaveCount(0)   // 見えないあいだは、読み上げにも出さない
   await slow.evaluate((el) => el.getAnimations().forEach((a) => a.finish()))
-  expect(await slow.evaluate((el) => getComputedStyle(el).opacity)).toBe('1')
+  await expect(slow).toContainText('うまくひらけないみたい')
+  expect((await again.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  // 画面のふちまで、同じ色（白いふちを出さない）
+  expect(await page.locator('.boot').evaluate((el) => [el.getBoundingClientRect().x, el.getBoundingClientRect().y])).toEqual([0, 0])
   await page.screenshot({ path: `screenshots/${info.project.name}-opening.png` })
   go()
   await expect(page.getByRole('heading', { name: 'ネタ帳' })).toBeVisible()
   await expect(page.locator('.boot')).toHaveCount(0)
+})
+
+test('comfy: when the app could not be read, the button on the opening screen opens it again', async ({ page }) => {
+  await stubSupabase(page)
+  let broken = true
+  await page.route(/\/assets\/index-[^/]*\.js$/, (r) => (broken ? r.fulfill({ status: 404, body: '' }) : r.continue()))
+  await page.goto('#/clips')
+  const again = page.getByRole('button', { name: 'もう一度ひらく' })
+  await page.locator('.boot .slow').evaluate((el) => el.getAnimations().forEach((a) => a.finish()))
+  broken = false
+  await again.click()
+  await expect(page.getByRole('heading', { name: 'ネタ帳' })).toBeVisible({ timeout: 15_000 })
 })
 
 test('comfy: a sheet takes focus and gives it back when closed', async ({ page }) => {

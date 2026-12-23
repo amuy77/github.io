@@ -105,7 +105,10 @@ export default defineConfig({
         // public/tabs/ は別アプリ「タブ置き場」、club/ はお客さん用アプリ（自分のサービスワーカーを持つ）。お店側の SW でキャッシュも横取りもしない
         globIgnores: ['tabs/**', 'club/**', ...(CLUB ? [] : ['icons/club-*'])],
         navigateFallback: 'index.html',
-        navigateFallbackDenylist: [/\/tabs\//, /\/club\//],
+        navigateFallbackDenylist: CLUB ? [] : [/\/tabs\//, /\/club\//],
+        // 「古い置き場所の片づけ」は使わない: 名前に /github.io/ が入っている置き場所を消すので、お店のアプリを更新するたびに、LaRa Club（/github.io/club/）の中身まで消えて、
+        // 同じスマホの会員証が圏外で開けなくなる。自分の置き場所の古いファイルは、これが無くても入れかわる
+        cleanupOutdatedCaches: false,
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         runtimeCaching: [
           {
