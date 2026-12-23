@@ -58,7 +58,7 @@ export function PlaceTrendsView({ rows }: { rows: PlaceRow[] }) {
                 {[...rated].sort((a, b) => b.avgRating! - a.avgRating!).map((c) => (
                   <li key={c.key} className="flex items-center gap-2 text-[14px]">
                     <span className="min-w-0 flex-1 truncate font-bold">{c.name}</span>
-                    <span className="font-bold tabular-nums text-mustard-500">★ {c.avgRating!.toFixed(1)}</span>
+                    <span className="font-bold tabular-nums text-mustard-700">★ {c.avgRating!.toFixed(1)}</span>
                   </li>
                 ))}
               </ul>

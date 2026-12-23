@@ -43,7 +43,7 @@ export function CookMode({ recipe, onClose }: { recipe: RecipeRow; onClose: () =
         <div role="radiogroup" aria-label="倍量" className="flex rounded-chip border border-line bg-paper p-0.5">
           {SCALES.map((s) => (
             <button key={s.k} type="button" role="radio" aria-checked={k === s.k} onClick={() => setK(s.k)}
-              className={cx('h-9 rounded-chip px-2.5 text-[13px] font-bold', k === s.k ? 'bg-green-600 text-white' : 'text-espresso-900')}>{s.label}</button>
+              className={cx('hit h-9 rounded-chip px-2.5 text-[13px] font-bold', k === s.k ? 'bg-green-600 text-white' : 'text-espresso-900')}>{s.label}</button>
           ))}
         </div>
         <button type="button" aria-label="作るモードを閉じる" onClick={onClose} className="grid size-11 shrink-0 place-items-center rounded-full border border-line bg-paper"><IconX /></button>

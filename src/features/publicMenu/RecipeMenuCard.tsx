@@ -31,7 +31,7 @@ export function RecipeMenuCard({ recipe }: { recipe: RecipeRow }) {
 
   return (
     <Card className="flex flex-col gap-3" data-testid="recipe-menu-card">
-      <SectionTitle className="mt-0" right={<Link to={paths.publicMenu} className="text-[14px] font-bold text-green-700">一覧 →</Link>}>お客さんのメニュー</SectionTitle>
+      <SectionTitle className="mt-0" right={<Link to={paths.publicMenu} className="-mx-2 -my-3 inline-block px-2 py-3 text-[14px] font-bold text-green-700">一覧 →</Link>}>お客さんのメニュー</SectionTitle>
       {item ? (
         <>
           <p className="text-[14px] text-muted" data-testid="recipe-menu-state">{item.visible ? 'LaRa Club のメニューに出しているよ' : 'いまは休み（お客さんには見えないよ）'}</p>

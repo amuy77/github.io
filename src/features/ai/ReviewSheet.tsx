@@ -118,7 +118,7 @@ function ClipReviewForm({ clip, onClose, register }: { clip: ClipRow; onClose: (
         <Input label="お店" value={shop} onChange={(e) => setShop(e.target.value)} placeholder="コーヒースタンド Y" />
         <GenrePicker value={genreId} onChange={setGenreId} />
         {tags.length > 0 && (
-          <div className="flex flex-wrap gap-1.5">{tags.map((t) => <button key={t} type="button" onClick={() => setTags(tags.filter((x) => x !== t))} className="inline-flex items-center gap-1 rounded-chip bg-green-600 px-2.5 py-1 text-[12px] font-bold text-white">{t} <IconX size={12} /></button>)}</div>
+          <div className="flex flex-wrap gap-2">{tags.map((t) => <button key={t} type="button" aria-label={`タグ「${t}」を外す`} onClick={() => setTags(tags.filter((x) => x !== t))} className="hit inline-flex h-9 items-center gap-1 rounded-chip bg-green-600 px-3 text-[13px] font-bold text-white">{t} <IconX size={12} /></button>)}</div>
         )}
         <Textarea label="LaRa のメモ（自由に直してね）" value={note} onChange={(e) => setNote(e.target.value)} className="min-h-48" />
       </More>

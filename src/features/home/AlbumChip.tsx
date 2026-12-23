@@ -64,7 +64,7 @@ export function AlbumChip({ className, where = 'ホーム' }: { className?: stri
   return (
     <>
       <button type="button" onClick={() => { setShown(0); setTab('letters'); setOpen(true); markRead() }} aria-label={unread ? 'LaRa のアルバム（新しい手紙）' : 'LaRa のアルバム'} title="LaRa のアルバム"
-        className={cx('pointer-events-auto relative flex h-9 shrink-0 items-center gap-1 rounded-full border border-line bg-paper/90 px-2 text-[11px] font-bold text-espresso-700 shadow-card backdrop-blur', className)}>
+        className={cx('hit pointer-events-auto relative flex h-9 shrink-0 items-center gap-1 rounded-full border border-line bg-paper/90 px-2 text-[11px] font-bold text-espresso-700 shadow-card backdrop-blur', className)}>
         <span className="text-[14px]" aria-hidden>📔</span>アルバム
         {unread && <span className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full bg-brick-500" aria-hidden />}
       </button>
@@ -107,7 +107,7 @@ export function AlbumChip({ className, where = 'ホーム' }: { className?: stri
                     <div key={o.id} className={cx('flex flex-col items-center gap-1 rounded-card border p-3 text-center', at ? 'border-line bg-paper' : 'border-dashed border-line bg-oat-50')}>
                       <span className={cx('text-[30px]', !at && 'opacity-25 grayscale')} aria-hidden>{o.emoji}</span>
                       <span className="text-[12px] font-bold leading-tight">{at ? o.label : '？？？'}</span>
-                      {at && <span className="text-[10px] text-muted">{Number(at.slice(5, 7))}/{Number(at.slice(8, 10))} に見た</span>}
+                      {at && <span className="text-[11px] text-muted">{Number(at.slice(5, 7))}/{Number(at.slice(8, 10))} に見た</span>}
                     </div>
                   )
                 })}
@@ -121,7 +121,7 @@ export function AlbumChip({ className, where = 'ホーム' }: { className?: stri
               {album.sayings.length === 0 ? <p className="text-sm text-muted">まだないよ。ホームで LaRa のひとことを聞いてみてね</p> : (
                 <ul className="flex flex-col gap-1.5">
                   {album.sayings.slice(0, 120).map((x) => (
-                    <li key={x.text} className="rounded-[12px] border border-line bg-paper px-3 py-2 text-[14px] leading-snug">「{x.text}」<span className="ml-1 text-[10px] text-muted">{Number(x.date.slice(5, 7))}/{Number(x.date.slice(8, 10))}</span></li>
+                    <li key={x.text} className="rounded-[12px] border border-line bg-paper px-3 py-2 text-[14px] leading-snug">「{x.text}」<span className="ml-1 text-[11px] text-muted">{Number(x.date.slice(5, 7))}/{Number(x.date.slice(8, 10))}</span></li>
                   ))}
                 </ul>
               )}
@@ -144,7 +144,7 @@ export function AlbumChip({ className, where = 'ホーム' }: { className?: stri
                     <div key={t.id} className={cx('flex flex-col items-center gap-0.5 rounded-card border p-2 text-center', n ? 'border-line bg-paper' : 'border-dashed border-line bg-oat-50')}>
                       <span className={cx('text-[26px]', !n && 'opacity-25 grayscale')} aria-hidden>{t.emoji}</span>
                       <span className="text-[11px] font-bold leading-tight">{n ? t.name : '？？？'}</span>
-                      {n > 0 && <span className="text-[10px] tabular-nums text-muted">× {n}</span>}
+                      {n > 0 && <span className="text-[11px] tabular-nums text-muted">× {n}</span>}
                     </div>
                   )
                 })}

@@ -31,7 +31,7 @@ export function RatingInput({ value, onChange, max, label, disabled, words }: { 
             )
           })}
         </div>
-        {shown !== null && <button type="button" disabled={disabled} onClick={() => onChange(null)} className="text-[14px] font-bold text-muted underline underline-offset-2">消す</button>}
+        {shown !== null && <button type="button" disabled={disabled} onClick={() => onChange(null)} className="h-11 px-2 text-[14px] font-bold text-muted underline underline-offset-2">消す</button>}
       </div>
       <p className="text-[14px] text-muted">{text}</p>
     </div>

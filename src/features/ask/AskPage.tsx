@@ -102,7 +102,7 @@ export function AskPage() {
           <>
             <MascotSays mood="happy">料理の名前で探したり、「こんな気分」から選んだり。味の相談もいいよ。レシピとネタ帳、ぜんぶ見て答えるね</MascotSays>
             <div className="flex flex-wrap gap-2">
-              {SUGGEST.map((s) => <button key={s.label} type="button" onClick={() => void send(s.q)} className="rounded-chip border border-line bg-paper px-3 py-2 text-[13px] font-bold shadow-card active:scale-95">{s.label}</button>)}
+              {SUGGEST.map((s) => <button key={s.label} type="button" onClick={() => void send(s.q)} className="hit rounded-chip border border-line bg-paper px-3 py-2 text-[13px] font-bold shadow-card active:scale-95">{s.label}</button>)}
             </div>
           </>
         )}
@@ -175,7 +175,7 @@ function Answer({ text, refs }: { text: string; refs: Record<string, ChatRef> })
         if (!ref) return null
         return (
           <Link key={i} to={ref.type === 'recipe' ? paths.recipe(ref.id) : paths.clip(ref.id)}
-            className={cx('mx-0.5 inline-flex items-center gap-1 rounded-chip px-2 py-0.5 align-baseline text-[13px] font-bold', ref.type === 'recipe' ? 'bg-green-600/15 text-green-700' : 'bg-plum-400/15 text-plum-400')}>
+            className={cx('mx-0.5 inline-flex items-center gap-1 rounded-chip px-2 py-0.5 align-baseline text-[13px] font-bold', ref.type === 'recipe' ? 'bg-green-600/15 text-green-700' : 'bg-plum-400/15 text-plum-600')}>
             {ref.type === 'recipe' ? '📖' : '📌'} {ref.title}
           </Link>
         )

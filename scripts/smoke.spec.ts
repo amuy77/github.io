@@ -3317,6 +3317,21 @@ test('comfy: inputs are 16px so iOS does not zoom, and tap targets are 40px or m
   expect(await fontSize(page.getByRole('textbox', { name: '手順 1' }))).toBe('16px')
 })
 
+test('comfy: small buttons and text links can be pressed on a full 44px, and the version pickers have names', async ({ page }) => {
+  await stubSupabase(page)
+  // 押せる高さ: 見た目の四角に、上下へ広げたぶん（.hit）を足す
+  const tall = (loc: Locator) => loc.evaluate((el) => { const h = el.getBoundingClientRect().height, a = getComputedStyle(el, '::after'); return h + (a.position === 'absolute' ? -parseFloat(a.top) - parseFloat(a.bottom) : 0) })
+  await page.goto('#/clips')
+  expect(await tall(page.getByRole('button', { name: '追加', exact: true }))).toBeGreaterThanOrEqual(44)
+  await page.goto('#/recipes/d1000000-0000-4000-8000-000000000005')
+  await expect(page.getByRole('link', { name: '比べる →' })).toBeVisible()
+  expect(await tall(page.getByRole('link', { name: '比べる →' }))).toBeGreaterThanOrEqual(44)
+  expect(await tall(page.getByRole('button', { name: /採用中/ }))).toBeGreaterThanOrEqual(44)
+  await page.goto('#/recipes/d1000000-0000-4000-8000-000000000005/compare')
+  await expect(page.getByRole('combobox', { name: 'A（比べる元）の版' })).toBeVisible()
+  await expect(page.getByRole('combobox', { name: 'B（比べる先）の版' })).toBeVisible()
+})
+
 test('comfy: going back returns to where you were, opening a tab starts at the top', async ({ page }) => {
   await stubSupabase(page)
   await page.setViewportSize({ width: 390, height: 520 })
@@ -4236,9 +4251,11 @@ test('places: the map shows a pin per place, 傾向 sums up the taste, and a pla
   await expect(page.getByText('このお店のネタ')).toBeVisible()
   await expect(page.getByText('クロックムッシュ ¥980')).toBeVisible()
   await page.screenshot({ path: `screenshots/${info.project.name}-place-detail.png`, fullPage: true })
+  // 開いた直後の画面は、まだ URL が空のことがある（読み込みが始まるまで）。Google には行かせず、こちらで返して、着いた先を見る
+  await page.context().route('https://maps.app.goo.gl/**', (r) => r.fulfill({ contentType: 'text/html', body: '<title>map</title>' }))
   const popup = page.waitForEvent('popup')
   await page.getByRole('button', { name: /Google マップで開く/ }).click()
-  expect((await popup).url()).toBe('https://maps.app.goo.gl/smokeY')
+  await expect(await popup).toHaveURL('https://maps.app.goo.gl/smokeY')
 })
 
 test('places: before the SQL is run, the page says so instead of breaking', async ({ page }) => {

@@ -46,8 +46,8 @@ export function RecipeComparePage() {
         <div className="grid grid-cols-2 gap-2"><Head r={a} fam={fam} latestId={latest.id} /><Head r={b} fam={fam} latestId={latest.id} /></div>
         <div className="flex flex-wrap gap-2 text-[11px] font-bold">
           <span className="rounded-chip bg-green-600/15 px-2 py-0.5 text-green-700">＋ 増えた</span>
-          <span className="rounded-chip bg-brick-500/15 px-2 py-0.5 text-brick-500">− なくなった</span>
-          <span className="rounded-chip bg-mustard-300/40 px-2 py-0.5 text-mustard-500">↔ 分量が変わった</span>
+          <span className="rounded-chip bg-brick-500/15 px-2 py-0.5 text-brick-600">− なくなった</span>
+          <span className="rounded-chip bg-mustard-300/40 px-2 py-0.5 text-mustard-700">↔ 分量が変わった</span>
         </div>
 
         <Card className="flex flex-col gap-2" padded={false}>
@@ -100,7 +100,7 @@ function Picker({ side, value, fam, latestId, onPick }: { side: 0 | 1; value: Re
   return (
     <div className="flex flex-col gap-1">
       <span className={cx('text-[11px] font-bold', side === 0 ? 'text-muted' : 'text-green-700')}>{side === 0 ? 'A（比べる元）' : 'B（比べる先）'}</span>
-      <select value={value.id} onChange={(e) => onPick(side, e.target.value)} className="h-10 w-full rounded-[10px] border border-line bg-paper px-2 text-[16px] font-bold">
+      <select value={value.id} aria-label={side === 0 ? 'A（比べる元）の版' : 'B（比べる先）の版'} onChange={(e) => onPick(side, e.target.value)} className="h-11 w-full rounded-[10px] border border-line bg-paper px-2 text-[16px] font-bold">
         {fam.map((r) => <option key={r.id} value={r.id}>{[versionName(fam, r), r.id === latestId ? '最新' : '', r.is_main ? '採用中' : ''].filter(Boolean).join('・')}</option>)}
       </select>
     </div>
@@ -116,8 +116,8 @@ function Head({ r, fam, latestId }: { r: RecipeRow; fam: RecipeRow[]; latestId: 
         <p className="text-[11px] text-muted">{formatMD(dateOf(r.created_at))}</p>
         <div className="flex flex-wrap items-center gap-1">
           <RatingStars value={r.rating} max={3} size={11} />
-          {r.id === latestId && <span className="whitespace-nowrap rounded-chip bg-brick-500 px-1.5 text-[10px] font-bold text-white">最新</span>}
-          {r.is_main && <span className="whitespace-nowrap rounded-chip bg-mustard-400 px-1.5 text-[10px] font-bold">採用中</span>}
+          {r.id === latestId && <span className="whitespace-nowrap rounded-chip bg-brick-500 px-1.5 text-[11px] font-bold text-white">最新</span>}
+          {r.is_main && <span className="whitespace-nowrap rounded-chip bg-mustard-400 px-1.5 text-[11px] font-bold">採用中</span>}
         </div>
       </div>
     </Link>

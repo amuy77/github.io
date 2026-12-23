@@ -134,11 +134,11 @@ function DayEditor({ date, initial }: { date: string; initial: ReturnType<typeof
                   const on = items.has(r.id)
                   return (
                     <div key={r.id} className={cx('flex items-center gap-1 rounded-chip border pl-3 pr-1 text-[14px] font-bold transition-colors', on ? 'border-green-600 bg-green-600 text-white' : 'border-line bg-paper')}>
-                      <button type="button" aria-pressed={on} onClick={() => toggle(r.id)} className="flex h-10 items-center gap-1.5">{on && <IconCheck size={16} />}{label(r)}</button>
+                      <button type="button" aria-pressed={on} onClick={() => toggle(r.id)} className="flex h-11 items-center gap-1.5">{on && <IconCheck size={16} />}{label(r)}</button>
                       {on && showSold && (
                         <span className="ml-1 flex items-center gap-0.5 rounded-chip bg-paper px-1 text-espresso-900">
                           <button type="button" aria-label="減らす" className="size-11 rounded-full text-[18px] hover:bg-oat-100" onClick={() => setSold(r.id, Math.max(0, (items.get(r.id) ?? 0) - 1))}>−</button>
-                          <input inputMode="numeric" aria-label={`${r.title} の売数`} value={items.get(r.id) ?? ''} placeholder="売数" onChange={(e) => setSold(r.id, e.target.value === '' ? null : Math.max(0, parseInt(e.target.value, 10) || 0))} className="w-12 bg-transparent text-center text-[16px] tabular-nums outline-none" />
+                          <input inputMode="numeric" aria-label={`${r.title} の売数`} value={items.get(r.id) ?? ''} placeholder="売数" onChange={(e) => setSold(r.id, e.target.value === '' ? null : Math.max(0, parseInt(e.target.value, 10) || 0))} className="h-11 w-12 bg-transparent text-center text-[16px] tabular-nums outline-none" />
                           <button type="button" aria-label="増やす" className="size-11 rounded-full text-[18px] hover:bg-oat-100" onClick={() => setSold(r.id, (items.get(r.id) ?? 0) + 1)}>＋</button>
                         </span>
                       )}
@@ -151,12 +151,12 @@ function DayEditor({ date, initial }: { date: string; initial: ReturnType<typeof
           ))
         )}
         {hasVersions && (
-          <label className="flex items-center gap-2 text-[13px] font-bold text-muted">
-            <input type="checkbox" checked={allVersions} onChange={(e) => setAllVersions(e.target.checked)} className="size-4 accent-green-600" /> ほかの版も出す
+          <label className="-my-1.5 flex min-h-11 items-center gap-2 text-[14px] font-bold text-muted">
+            <input type="checkbox" checked={allVersions} onChange={(e) => setAllVersions(e.target.checked)} className="size-5 accent-green-600" /> ほかの版も出す
           </label>
         )}
-        <label className="flex items-center gap-2 text-[13px] font-bold text-espresso-700">
-          <input type="checkbox" checked={showSold} onChange={(e) => setShowSold(e.target.checked)} className="size-4 accent-green-600" /> 売れた数も記録する
+        <label className="-my-1.5 flex min-h-11 items-center gap-2 text-[14px] font-bold text-espresso-700">
+          <input type="checkbox" checked={showSold} onChange={(e) => setShowSold(e.target.checked)} className="size-5 accent-green-600" /> 売れた数も記録する
         </label>
         <Textarea label="メモ（任意）" placeholder="雨で客足少なめ。BLT が早めに売り切れ" value={note} onChange={(e) => setNote(e.target.value)} />
         <Card className="flex items-center gap-3 text-xs text-muted">📝 続けると、週・月の構成比や人気ランキング、LaRa のコメントが見られるようになるよ。</Card>

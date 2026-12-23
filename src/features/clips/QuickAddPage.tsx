@@ -120,10 +120,10 @@ export function QuickAddPage() {
           <p className="text-[16px] font-bold">📌 ネタ</p>
           <div className="flex gap-2">
             <button type="button" onClick={() => handle('camera')} className={cx(big, 'bg-brick-500 text-white')}>
-              <IconCamera /><span className="text-[15px] font-bold">撮る</span><span className="text-[11px] opacity-85">LaRa が読んでトレイへ</span>
+              <IconCamera /><span className="text-[15px] font-bold">撮る</span><span className="text-[12px]">LaRa が読んでトレイへ</span>
             </button>
             <button type="button" onClick={() => handle('note')} className={cx(big, 'bg-green-600 text-white')}>
-              <IconEdit /><span className="text-[15px] font-bold">書く</span><span className="text-[11px] opacity-85">そのままネタ帳へ</span>
+              <IconEdit /><span className="text-[15px] font-bold">書く</span><span className="text-[12px]">そのままネタ帳へ</span>
             </button>
           </div>
         </section>
