@@ -3104,6 +3104,24 @@ test('home talk: finished consult answers are told first, one by one', async ({ 
   await expect(bubble.getByText(/」の相談/)).toHaveCount(0)
 })
 
+test('home talk: a finished answer is announced at night too — LaRa sleeps at the edge of a phone, and the mark stays whole on the screen', async ({ page }, info) => {
+  test.setTimeout(120_000)
+  await stubSupabase(page)
+  const job = { id: 'e1000000-0000-4000-8000-0000000000c1', user_id: USER_ID, kind: 'consult', status: 'done', payload: { question: 'BLT の味をもっと良くしたい', recipe_id: null, compare_with_id: null }, result: { answer: 'ベーコンを厚切りにして、黒胡椒を効かせてみて！' }, error: null, attempts: 1, created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z', finished_at: '2026-12-01T00:00:00Z' }
+  await page.route(`https://${REF}.supabase.co/rest/v1/ai_jobs**`, (route) => route.request().method() === 'GET'
+    ? route.fulfill({ status: 200, contentType: 'application/json', headers: { 'content-range': '0-0/1', 'access-control-expose-headers': 'content-range' }, body: JSON.stringify([job]) })
+    : route.fallback())
+  await page.goto('#/')
+  type W = { __lara?: { debugState(): { figure: boolean }; debugSetHour(h: number): void; residentStatus(): { sleeping: boolean } } }
+  await page.waitForFunction(() => (window as unknown as W).__lara?.debugState().figure, null, { timeout: 20_000 })
+  await page.evaluate(() => (window as unknown as W).__lara!.debugSetHour(2))
+  await expect.poll(() => page.evaluate(() => (window as unknown as W).__lara!.residentStatus().sleeping), { timeout: 60_000 }).toBe(true)
+  const mark = page.getByTestId('answer-mark'), width = page.viewportSize()!.width
+  // 前は、寝ている間ずっと出なかった（寝る場所が、スマホでは画面の右のはしぎりぎり）。寝言の間だけは引っこむ
+  await expect.poll(async () => { const b = await mark.boundingBox(); return !!b && b.x >= 0 && b.x + b.width <= width }, { timeout: 20_000 }).toBe(true)
+  await page.screenshot({ path: `screenshots/${info.project.name}-home-answer-mark-night.png` })
+})
+
 // LaRa は夜 23〜6 時は寝ていて予定を言わない。CI がいつ走っても昼になるよう、ブラウザの時刻帯をずらす（ブラウザで 13 時ごろ）
 // 13 − UTC の時（-10〜+13）だけずらすと、ブラウザはいつも同じ日付の 13 時ごろになる（日付がずれない）
 const PLANNER_SHIFT = 13 - new Date().getUTCHours()
