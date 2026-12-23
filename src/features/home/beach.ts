@@ -16,7 +16,7 @@ const hash = (s: string) => { let h = 0; for (const c of s) h = (h * 31 + c.char
 
 /**
  * その日の置き場所。画面に見えていて指で押せる候補（ok: BEACH_SPOTS の番号）の中から、日付で決める（同じ日・同じ画面なら同じ場所）。
- * 見えている候補が 1 つも無いときは、ぜんぶの中から（「そと」へ出れば見つかる）
+ * 見えている候補が 1 つも無いときは、ぜんぶの中から（外へ出れば見つかる）
  */
 export function beachSpot(date: string, ok: number[]): [number, number] {
   const from = ok.filter((i) => i >= 0 && i < BEACH_SPOTS.length)

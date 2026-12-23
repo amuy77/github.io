@@ -8,10 +8,10 @@ import { useNavigate } from 'react-router'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { noteRally } from './ballPlay'
 import { ShopScene, skyColor, type FriendEvent, type Hotspot, type ShopArea, type ShopWeather } from './shopScene'
-import { ballLine, eventLine, findHintLine, fishHintLine, roomHintLine, shellHintLine, gardenGrewLine, gardenTapLine, greetLine, lookHintLine, monologue, petLine, tapLine, terraceHintLine, terraceNewLine, visitorHintLine, visitorThanksLine, weatherReport, type Say, type VoiceCtx } from './laraVoice'
+import { ballLine, eventLine, findHintLine, fishHintLine, roomHintLine, shellHintLine, gardenGrewLine, gardenTapLine, greetLine, lookHintLine, monologue, outHintLine, petLine, talkHintLine, tapLine, terraceHintLine, terraceNewLine, visitorHintLine, visitorThanksLine, weatherReport, type Say, type VoiceCtx } from './laraVoice'
 import { bubbleLines } from './bubbleLines'
 import { paths } from '@/app/routes'
-import { IconFish, IconHome, IconPalm, IconSofa, IconTurnBack, IconX } from '@/components/ui/icons'
+import { IconChat, IconFish, IconHome, IconPalm, IconSofa, IconTurnBack, IconX } from '@/components/ui/icons'
 import { dayPart, formatMD, today } from '@/lib/dates'
 import { LOGO_FULL, WORDMARK } from '@/components/mascot/Mascot'
 import { useGardenDays, type HomeCounts } from '../useCounts'
@@ -21,7 +21,7 @@ import { shopTerrace } from '@/features/home/terrace'
 import { useTerraceGrowth } from '@/features/home/useTerrace'
 import { useSettings } from '@/features/settings/useSettings'
 import { outfitFor } from './outfit'
-import { AskButtons, TalkBar, TalkBubbleBody, TalkButton } from '@/features/home/chat/LaraTalk'
+import { AnswerMark, AskButtons, TalkBar, TalkBubbleBody } from '@/features/home/chat/LaraTalk'
 import type { LaraAct } from '../chat/acts'
 import { ASK_MS, mayAsk, noteAsk, noteAskNo, pickAsk, readAsk } from '../chat/askOut'
 import { chatLine } from '../chat/chatVoice'
@@ -34,6 +34,7 @@ import { recordedLine, takeJustRecorded } from '@/features/game/justRecorded'
 import { noteOutfit, noteSaying, pickTreasure, readAlbum } from '@/features/home/album'
 import { useBeachFind } from '@/features/home/useBeachFind'
 import { useLookAround } from '@/features/home/useLookAround'
+import { useFirstHint } from '@/features/home/useFirstHint'
 import { useFishing } from '@/features/home/useFishing'
 import { useSeasons } from '@/features/home/useSeasons'
 import { SkyButton, SkyPanel } from '@/features/home/SeasonUI'
@@ -68,7 +69,7 @@ const skyHaze = (part: ReturnType<typeof dayPart>, sky: ShopWeather['sky']) => {
   const c = skyColor(part, sky)
   return `rgba(${c >> 16},${(c >> 8) & 255},${c & 255},${part === 'night' ? 0.9 : 0.92})`
 }
-/** 「そと / おみせ」のボタン（「話す」と同じ浮いた白いボタン） */
+/** 下に浮いている白いボタン（つり・おみせ・模様替え など） */
 const AREA_BTN = 'flex h-11 shrink-0 items-center gap-1 rounded-chip border border-line bg-paper/95 px-3.5 text-[14px] font-bold shadow-card backdrop-blur'
 /** 吹き出しの最大の幅（px）。短いセリフは 1 行に収まる */
 const BUBBLE_MAX = 240
@@ -101,7 +102,7 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
   const badgeRef = useRef<HTMLDivElement>(null)
   const sceneRef = useRef<ShopScene | null>(null)
   const [picked, setPicked] = useState<Place | null>(null)
-  /** LaRa がお店の中にいるか外にいるか（「そと / おみせ」のボタン） */
+  /** LaRa がお店の中にいるか外にいるか（「おみせ」のボタンの表示） */
   const [area, setArea] = useState<ShopArea>('inside')
   /** ask があれば、LaRa からのさそい（「いいよ！」「あとでね」が付く） */
   const [bubble, setBubble] = useState<{ text: string; x: number; y: number; ask?: LaraAct } | null>(null)
@@ -208,6 +209,10 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
     onHint: (scene) => say(scene, lookHintLine()),
   })
   const { onLook } = look
+  // ボタンの無い操作: LaRa をタップすると話せること・外をタップするとおでかけすることも、はじめの 1 回だけ教える（自分でできた人には言わない）
+  const quiet = () => { const st = sceneRef.current?.residentStatus(); return !fishOnRef.current && !skyOnRef.current && !roomEditRef.current && !talkingRef.current && !pickedRef.current && !guestOpenRef.current && !bubbleRef.current && greetedRef.current && !!st && !st.sleeping && !st.waking }
+  const learnTalk = useFirstHint(sceneRef, { hintKey: 'lara.home.talkHint', after: 8_000, remake: reduced, busy: () => !quiet(), onHint: (scene) => say(scene, talkHintLine()) })
+  const learnOut = useFirstHint(sceneRef, { hintKey: 'lara.home.outHint', after: 20_000, remake: reduced, busy: () => !quiet(), onHint: (scene) => say(scene, outHintLine()) })
 
   useEffect(() => {
     const el = ref.current
@@ -219,6 +224,7 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
       onTap: (h) => {
         if (h === 'resident') {
           greetedRef.current = true
+          learnTalk()
           const now = Date.now(), taps = tapsRef.current
           taps.n = now - taps.at < 5000 ? taps.n + 1 : 1; taps.at = now
           const st = scene.residentStatus()
@@ -277,7 +283,7 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
         if (byLara && !talkingRef.current) say(scene, [got.line])
       },
       onArea: (a) => { setArea(a); if (a === 'outside' || a === 'going-out') setPicked(null) },
-      onLook,
+      onLook, onCall: learnOut,
       onSound: (e) => sound.play(e),
       onFriend: (e) => friendRefs.current.onEvent(scene, e),
       onContextLost: () => onContextLostRef.current?.(),
@@ -306,7 +312,7 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
     w.__lara = scene   // デバッグ用
     ;(window as unknown as { __laraSound?: typeof sound }).__laraSound = sound
     return () => { scene.dispose(); sceneRef.current = null; if (w.__lara === scene) delete w.__lara }
-  }, [reduced, garden, terrace, onLook])
+  }, [reduced, garden, terrace, onLook, learnTalk, learnOut])
   // 浜辺に 1 日 1 つ落ちているもの: 画面に見えている砂浜のどこかに置く（今日もう拾っていたら置かない）
   useBeachFind(sceneRef, ref, {
     day, waiting: foundOn !== day, remake: reduced, hintKey: 'lara.home.findHint',
@@ -611,9 +617,10 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
     else if (a === 'sky') startSky()
     else if (a === 'treasure') scene.fetchTreasure()
     else if (a === 'friend') visit(FRIENDS[0].id)
+    else if (a === 'ball') scene.askBall()
     else scene.askDance()
   }
-  /** 会話を始める。tapped は、LaRa をタップしたときのひとこと（「話す」ボタンからなら無し）。tappedAsk: それがさそいなら、さそっていること */
+  /** 会話を始める。tapped は、LaRa をタップしたときのひとこと（頭の上の「答えがきたよ」・キーボードからなら無し）。tappedAsk: それがさそいなら、さそっていること */
   function startTalk(tapped?: string, tappedAsk?: LaraAct) {
     // ちょうど何かつぶやいていたら、その話のつづきから（さそっていたら、そのまま返事ができる）
     const on = bubbleRef.current && saidRef.current ? bubbleRef.current : null
@@ -798,8 +805,10 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
   const info = picked ? HOT[picked] : null
   /** ひとりごとの吹き出しがさそいで、いま答えられるか */
   const canAnswer = !!bubble?.ask && !talking && !fishing.on && !seasons.sky.watching && !room.edit && !guestOpen
-  // 「そと」を出すのは、お店の中にいるときと、外から帰ってくる途中（押すと引き返す）
+  // お店の中にいる・外から帰ってくる途中（それ以外は「おみせ」を出す）
   const toOutside = area === 'inside' || area === 'going-in'
+  /** 指で見まわして、いつもの向きから動いているときだけ: いつもの向きへ戻す */
+  const turnBack = look.turned && <button type="button" className={cx(AREA_BTN, 'pointer-events-auto')} onClick={() => { sound.play({ kind: 'click' }); look.reset() }}><IconTurnBack size={20} /> 向きを戻す</button>
   /** 家具のページを開く: その家具へカメラが寄ってから、ページへ */
   const openPlace = (h: Place) => { sound.play({ kind: 'click' }); const sc = sceneRef.current; if (!sc) { nav(HOT[h].to); return } void sc.focusOn(h).then(() => nav(HOT[h].to)) }
 
@@ -810,6 +819,8 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
 
       {/* 島のお客さんに話しかけるボタン（お客さんの頭の上）。LaRa の吹き出しより下に重ねる（LaRa のことばを隠さない） */}
       <GuestTalk guests={guests} sceneRef={sceneRef} boxRef={ref} hidden={talking || fishing.on || seasons.sky.watching || room.edit || guestOpen || !!info} onOpen={openGuest} />
+      {/* 相談の答えが届いていたら、LaRa の頭の上に（LaRa をタップしても同じ） */}
+      <AnswerMark on={answers > 0 && !talking && !bubble && !fishing.on && !seasons.sky.watching && !room.edit && !guestOpen && !info} boxRef={ref} at={() => sceneRef.current?.residentScreenPos()} onOpen={() => startTalk()} />
 
       {/* 空のかすみ: 上のふちを空の色でうっすら覆って、店名と日付を読みやすくする（お店の奥は海と空） */}
       <div className="pointer-events-none absolute inset-x-0 top-0 h-28" style={{ background: `linear-gradient(to bottom, ${skyHaze(part, sky)}, transparent)` }} />
@@ -883,7 +894,7 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
 
       {/* 下部: 案内シート。枠そのものはタップを受け止めない（ボタンの無いところは、うしろの庭や浜辺にさわれる） */}
       {!room.edit && <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col gap-2 px-4 pb-3">
-        {/* 小物を選んだときは、その名前と「開く」。× で閉じられる。出ていても下の「話す」「今日を記録」は消さない */}
+        {/* 小物を選んだときは、その名前と「開く」。× で閉じられる。出ていても下のボタンは消さない */}
         {info && !talking && !fishing.on && !seasons.sky.watching && (
           <motion.div layout role="group" aria-label={info.name} className="pointer-events-auto flex items-center gap-2 rounded-card border border-line bg-paper/95 py-2 pl-4 pr-1 shadow-card backdrop-blur sm:gap-3">
             <span className="text-[26px]" aria-hidden>{info.em}</span>
@@ -895,40 +906,35 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
             <button type="button" aria-label="閉じる" onClick={() => setPicked(null)} className="grid size-10 shrink-0 place-items-center rounded-full text-muted"><IconX size={18} /></button>
           </motion.div>
         )}
-        {!talking && !seasons.sky.watching && (
-          <div className="flex flex-wrap gap-2 empty:hidden">
-            {/* 晴れた夜・花火の夜: 夜空を見る（カメラが桟橋のつけ根から空を見上げる。特別な夜は名前が変わる） */}
-            {!fishing.on && <SkyButton sky={seasons.sky} className={cx(AREA_BTN, 'pointer-events-auto')} onStart={() => { sound.play({ kind: 'click' }); startSky() }} />}
-            {/* 桟橋で釣りをする（カメラが桟橋へ。LaRa は来られるときは見に来る） */}
-            {!fishing.on && <button type="button" aria-label="釣りをする" className={cx(AREA_BTN, 'pointer-events-auto')} onClick={() => { sound.play({ kind: 'click' }); startFishing() }}><IconFish size={20} /> つり</button>}
-            {/* 模様替え（お店の中のものを、ひとつでも持っているときだけ）: 置き場所のしるしが出て、置くものをえらべる */}
-            {!fishing.on && room.has && <button type="button" aria-label="模様替えをする" className={cx(AREA_BTN, 'pointer-events-auto')} onClick={() => { sound.play({ kind: 'click' }); startRoomEdit() }}><IconSofa size={20} /> 模様替え</button>}
-            {/* 指で見まわして、いつもの向きから動いているときだけ: いつもの向きへ戻す */}
-            {look.turned && <button type="button" className={cx(AREA_BTN, 'pointer-events-auto')} onClick={() => { sound.play({ kind: 'click' }); look.reset() }}><IconTurnBack size={20} /> 向きを戻す</button>}
-          </div>
-        )}
+        {fishing.on && look.turned && <div className="flex">{turnBack}</div>}
         {/* 釣りをしている間は、下のボタンの代わりに: 投げる・ひく・釣れたもの・図鑑 */}
         {fishing.on ? <FishingPanel fishing={fishing} guest={false} visited={menuToday} /> : seasons.sky.watching ? <SkyPanel sky={seasons.sky} onStop={() => { sound.play({ kind: 'click' }); stopSky() }} /> : talking ? <div className="pointer-events-auto"><TalkBar talk={talk} onClose={stopTalk} focus={!casual} can={canDo()} onTouch={() => setCasual(false)} onDraft={(t) => { draftRef.current = t }} /></div> : (
-          // ふだんは「話す」と「今日を記録」だけ。それぞれ別のボタンで（予定は LaRa が口で言う）
-          <div className="pointer-events-auto flex items-end justify-between gap-3">
-            <div className="flex items-end gap-2">
-              <TalkButton onClick={() => startTalk()} dot={answers > 0} floating />
-              {/* お店の外へ / お店にもどる（LaRa が玄関まで歩いて、ドアからそのまま出入りする）。
-                  向かっている途中に押すと、やめて引き返す。庭や浜辺をタップしても、LaRa がそこへ出かける */}
-              {toOutside ? (
-                <button type="button" aria-label="お店の外へ" className={AREA_BTN} onClick={() => { sound.play({ kind: 'click' }); sceneRef.current?.goOutside() }}><IconPalm size={20} /> そと</button>
-              ) : (
-                <button type="button" aria-label="お店にもどる" className={AREA_BTN} onClick={() => { sound.play({ kind: 'click' }); sceneRef.current?.goInside() }}><IconHome size={20} /> おみせ</button>
-              )}
+          // することのボタンだけ。左は遊び（多いときは上へ折り返す）、右は「今日を記録」。
+          // 話すのは LaRa を、おでかけは外の地面をタップ（ボタンは置かない。はじめの 1 回だけ LaRa が教える）
+          <div className="flex items-end justify-between gap-3">
+            <div className="flex min-w-0 flex-wrap-reverse items-end gap-2">
+              {/* 見えないけれど、キーボードと読み上げでは押せる（3D の絵の中は、指でしかさわれないので） */}
+              <button type="button" aria-label="LaRa と話す" className={cx(AREA_BTN, 'key-only pointer-events-auto')} onClick={() => startTalk()}><IconChat size={20} /> 話す</button>
+              {toOutside && <button type="button" aria-label="お店の外へ" className={cx(AREA_BTN, 'key-only pointer-events-auto')} onClick={() => { sound.play({ kind: 'click' }); sceneRef.current?.goOutside() }}><IconPalm size={20} /> そと</button>}
+              {/* 桟橋で釣りをする（カメラが桟橋へ。LaRa は来られるときは見に来る） */}
+              <button type="button" aria-label="釣りをする" className={cx(AREA_BTN, 'pointer-events-auto')} onClick={() => { sound.play({ kind: 'click' }); startFishing() }}><IconFish size={20} /> つり</button>
+              {/* LaRa が外にいる間だけ: お店にもどる（玄関まで歩いて、ドアから入る。出かける途中なら引き返す）。お店をタップしても同じ。
+                  浜辺や桟橋にいて、お店が画面に見えていないときのために置いておく */}
+              {!toOutside && <button type="button" aria-label="お店にもどる" className={cx(AREA_BTN, 'pointer-events-auto')} onClick={() => { sound.play({ kind: 'click' }); sceneRef.current?.goInside() }}><IconHome size={20} /> おみせ</button>}
+              {/* 模様替え（お店の中のものを、ひとつでも持っているときだけ）: 置き場所のしるしが出て、置くものをえらべる */}
+              {room.has && <button type="button" aria-label="模様替えをする" className={cx(AREA_BTN, 'pointer-events-auto')} onClick={() => { sound.play({ kind: 'click' }); startRoomEdit() }}><IconSofa size={20} /> 模様替え</button>}
+              {/* 晴れた夜・花火の夜: 夜空を見る（カメラが桟橋のつけ根から空を見上げる。特別な夜は名前が変わる） */}
+              <SkyButton sky={seasons.sky} className={cx(AREA_BTN, 'pointer-events-auto')} onStart={() => { sound.play({ kind: 'click' }); startSky() }} />
+              {turnBack}
             </div>
-            <button type="button" className="h-11 shrink-0 rounded-chip bg-green-600 px-4 text-[14px] font-bold text-white shadow-card" onClick={() => nav(paths.menuDay(today()))}>今日を記録</button>
+            <button type="button" className="pointer-events-auto h-11 shrink-0 rounded-chip bg-green-600 px-4 text-[14px] font-bold text-white shadow-card" onClick={() => nav(paths.menuDay(today()))}>今日を記録</button>
           </div>
         )}
       </div>}
       {/* 模様替えの間は、下のボタンの代わりに: 置き場所のボタン・かべ紙やゆかを替える・おわる */}
       {room.edit && (
         <RoomEditor room={room} owned={shells.book.owned} sceneRef={sceneRef}
-          above={look.turned && <button type="button" className={cx(AREA_BTN, 'pointer-events-auto')} onClick={() => { sound.play({ kind: 'click' }); look.reset() }}><IconTurnBack size={20} /> 向きを戻す</button>} />
+          above={turnBack} />
       )}
       <CatalogSheet shells={shells} room={room} open={catalogOpen} onClose={() => setCatalogOpen(false)} guest={false} onBought={onBought} onRoomEdit={() => { setCatalogOpen(false); startRoomEdit() }} />
       <GuestSheet guests={guests} open={guestOpen} onClose={closeGuest}

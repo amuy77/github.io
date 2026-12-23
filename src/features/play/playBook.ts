@@ -1,0 +1,148 @@
+/**
+ * 遊んだ記録（つり図鑑・貝がらと持ちもの・模様替え・島のお客さん・行事と夜空・浜辺のたからもの・ボール）を 1 つにまとめて、
+ * スマホとサーバーの分を**何も減らさずに**合わせる。通信も端末の読み書きもしない（playSync.ts がする）。
+ *
+ * 合わせ方は「前に合わせたときの姿（base）から、それぞれがどう変わったか」を見る:
+ *  - 数（貝がら・拾った数・釣った回数…）: 両方でふえた分を足す。貝がらは、使った分も引く
+ *  - 図鑑・持ちもの・なかよし: どちらかにあれば、ある。日付は早いほう、大きさやハートは大きいほう
+ *  - 選んだもの（かべ紙・家具の場所・うき）: このスマホで変えていれば、このスマホの。変えていなければ、サーバーの
+ *  - 「今日のぶん」: 新しい日のほう。同じ日なら、どちらかで済んでいれば済み
+ * base が無い（このスマホでははじめて合わせる）ときは、空っぽからここまで遊んだものとして足す。
+ */
+type Obj = Record<string, unknown>
+/** まとめた記録。1 つ 1 つの中身の形は、それぞれの持ち主（features/home の fishing.ts・shells.ts…）が決めている */
+export interface PlayData {
+  v: 1
+  /** どのスマホの何回目の保存までが入っているか（返事が届かなかった保存が、じつは届いていたか見分ける） */
+  by?: Record<string, number>
+  finds?: Obj
+  fish?: Obj
+  shells?: Obj
+  room?: Obj
+  guests?: Obj
+  events?: Obj
+  /** ボールがいちばん続いた回数 */
+  ball?: number
+}
+export const PARTS = ['finds', 'fish', 'shells', 'room', 'guests', 'events'] as const
+export type PlayPart = (typeof PARTS)[number]
+
+// ---------- 小さな道具（こわれた中身が来ても、数は 0・一覧は空として読む） ----------
+const obj = (v: unknown): Obj => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : {})
+const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0)
+const str = (v: unknown) => (typeof v === 'string' && v ? v : null)
+const list = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
+const keysOf = (...os: Obj[]) => [...new Set(os.flatMap((o) => Object.keys(o)))].filter((k) => k !== '__proto__')
+/** 並び順にかかわらず、中身が同じか */
+export function same(a: unknown, b: unknown): boolean { return stable(a) === stable(b) }
+function stable(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(stable).join(',')}]`
+  if (v && typeof v === 'object') return `{${Object.keys(v).sort().filter((k) => (v as Obj)[k] !== undefined).map((k) => `${JSON.stringify(k)}:${stable((v as Obj)[k])}`).join(',')}}`
+  return JSON.stringify(v ?? null)
+}
+
+type Three = [local: Obj, base: Obj, remote: Obj]
+const at = ([l, b, r]: Three, k: string): Three => [obj(l[k]), obj(b[k]), obj(r[k])]
+/** ふえるだけの数 */
+const grown = (l: unknown, b: unknown, r: unknown) => num(r) + Math.max(0, num(l) - num(b))
+/** ふえたり使ったりする数（貝がら） */
+const balance = (l: unknown, b: unknown, r: unknown) => Math.max(0, num(r) + num(l) - num(b))
+const counts = (t: Three): Obj => Object.fromEntries(keysOf(t[0], t[2]).map((k) => [k, grown(t[0][k], t[1][k], t[2][k])] as const).filter(([, n]) => n > 0))
+/** 早い日・遅い日（YYYY-MM-DD は、文字のまま比べられる） */
+const early = (a: unknown, b: unknown) => { const x = str(a), y = str(b); return x && y ? (x < y ? x : y) : x ?? y }
+const late = (a: unknown, b: unknown) => { const x = str(a), y = str(b); return x && y ? (x > y ? x : y) : x ?? y }
+const dates = (l: Obj, r: Obj, pick: typeof early): Obj => Object.fromEntries(keysOf(l, r).map((k) => [k, pick(l[k], r[k])] as const).filter(([, d]) => d))
+/** 選んだもの: このスマホで変えていれば、それ */
+const chosen = <T>(l: T, b: T, r: T): T => (same(l, b) ? r : l)
+/** 「今日のぶん」を、どちらの日で数えるか */
+const dayOf = (l: unknown, r: unknown) => { const day = late(l, r); return { day, l: str(l) === day, r: str(r) === day } }
+
+const MERGE: Record<PlayPart, (t: Three) => Obj> = {
+  finds: (t) => ({ treasures: counts(at(t, 'treasures')), pickedOn: late(t[0].pickedOn, t[2].pickedOn) }),
+  fish: (t) => {
+    const [l, , r] = t, [cl, cb, cr] = at(t, 'caught'), d = dayOf(l.day, r.day)
+    const caught = Object.fromEntries(keysOf(cl, cr).map((id) => {
+      const a = obj(cl[id]), b = obj(cb[id]), c = obj(cr[id]), best = Math.max(num(a.best), num(c.best))
+      return [id, { n: Math.max(1, grown(a.n, b.n, c.n)), best: best || null, first: early(a.first, c.first) ?? '' }]
+    }))
+    const today = (k: string) => Math.max(d.l ? num(l[k]) : 0, d.r ? num(r[k]) : 0)
+    return { caught, day: d.day, used: today('used'), more: today('more'), taught: !!l.taught || !!r.taught }
+  },
+  shells: ([l, b, r]) => {
+    const d = dayOf(l.day, r.day), today = (k: string) => (d.l && !!l[k]) || (d.r && !!r[k])
+    return {
+      n: balance(l.n, b.n, r.n), owned: dates(obj(l.owned), obj(r.owned), early),
+      off: chosen(list(l.off), list(b.off), list(r.off)), float: chosen(str(l.float), str(b.float), str(r.float)),
+      day: d.day, find: today('find'), visit: today('visit'), bait: today('bait'), seen: !!l.seen || !!r.seen,
+    }
+  },
+  room: ([l, b, r]) => ({
+    wall: chosen(str(l.wall), str(b.wall), str(r.wall)), floor: chosen(str(l.floor), str(b.floor), str(r.floor)), rug: chosen(str(l.rug), str(b.rug), str(r.rug)),
+    spots: chosen(obj(l.spots), obj(b.spots), obj(r.spots)),
+  }),
+  guests: ([l, , r]) => {
+    const hl = obj(l.hearts), hr = obj(r.hearts), tl = obj(l.today), tr = obj(r.today), d = dayOf(tl.day, tr.day)
+    // 同じ日なら、もうかなえた・聞いたほう
+    const rank = (t: Obj) => (t.done ? 2 : t.heard ? 1 : 0)
+    return {
+      hearts: Object.fromEntries(keysOf(hl, hr).map((k) => [k, Math.max(num(hl[k]), num(hr[k]))])),
+      met: dates(obj(l.met), obj(r.met), early), gifts: dates(obj(l.gifts), obj(r.gifts), early),
+      today: !d.day ? null : d.l && d.r ? (rank(tl) >= rank(tr) ? tl : tr) : d.l ? tl : tr,
+    }
+  },
+  events: (t) => {
+    const [l, b, r] = t, d = dayOf(l.driftDay, r.driftDay)
+    return {
+      seen: dates(obj(l.seen), obj(r.seen), early), gifts: dates(obj(l.gifts), obj(r.gifts), early), said: dates(obj(l.said), obj(r.said), late),
+      wishes: grown(l.wishes, b.wishes, r.wishes), wishNight: late(l.wishNight, r.wishNight), drift: counts(at(t, 'drift')),
+      driftDay: d.day, driftTaken: [...new Set([...(d.l ? list(l.driftTaken) : []), ...(d.r ? list(r.driftTaken) : [])])].sort(),
+    }
+  },
+}
+
+/**
+ * このスマホ（local）とサーバー（remote）を合わせる。base は、前に合わせたときの姿。
+ * local に無い部分（このスマホでまだ遊んでいない・読めなかった）は、サーバーのまま。新しいアプリが足した知らない部分も、消さずに残す
+ */
+export function mergePlay(local: Omit<PlayData, 'v'>, base: PlayData | null, remote: PlayData | null): PlayData {
+  const out: PlayData & Obj = { ...(remote ?? {}), v: 1 }
+  for (const p of PARTS) {
+    const l = local[p]
+    // この版が知らない項目があっても、消さずに残す
+    if (l) out[p] = { ...obj(remote?.[p]), ...l, ...MERGE[p]([obj(l), obj(base?.[p]), obj(remote?.[p])]) }
+  }
+  const ball = Math.max(num(local.ball), num(remote?.ball))
+  if (ball) out.ball = ball
+  return out
+}
+
+/** 中身だけを比べる（だれの何回目の保存か、は見ない） */
+export const samePlay = (a: PlayData | null, b: PlayData | null) => same({ ...a, by: undefined }, { ...b, by: undefined })
+
+/** サーバーから届いたもの。形がちがえば null（この版では読めないもの = 上書きもしない） */
+export const isPlay = (v: unknown): v is PlayData => !!v && typeof v === 'object' && !Array.isArray(v) && (v as Obj).v === 1
+
+// ---------- 前に合わせた姿と、返事を待っている保存 ----------
+export interface PlayMark {
+  /** このスマホの名前（でたらめな文字。だれのスマホかは分からない） */
+  dev: string
+  /** このスマホから何回保存したか */
+  n: number
+  /** 前に合わせたときの、サーバーの姿と、その番号（書くたびに 1 ふえる） */
+  base: PlayData | null
+  rev: number
+  /** 送ったけれど、返事がまだの保存（送った順） */
+  sent: { n: number; data: PlayData }[]
+}
+export const newMark = (dev: string): PlayMark => ({ dev, n: 0, base: null, rev: 0, sent: [] })
+/** サーバーの記録を見て、返事が届かなかった保存がじつは届いていたら、それを base にする（同じ貝がらを 2 回足さないため） */
+export function settle(m: PlayMark, remote: PlayData | null): PlayMark {
+  const got = num(obj(remote?.by)[m.dev]), hit = m.sent.find((s) => s.n === got)
+  return { ...m, base: hit ? hit.data : m.base, sent: hit ? m.sent.filter((s) => s.n > got) : m.sent }
+}
+/** by に覚えておくスマホの数（入りきらない分は忘れる） */
+const DEVICES = 8
+export function stampBy(remote: PlayData | null, dev: string, n: number): Record<string, number> {
+  const rest = Object.entries(obj(remote?.by)).filter(([k, v]) => k !== dev && num(v) > 0) as [string, number][]
+  return Object.fromEntries([...rest.slice(-(DEVICES - 1)), [dev, n]])
+}

@@ -43,10 +43,11 @@ export function useShells(sceneRef: RefObject<ShopScene | null>, opts: ShellsOpt
   const last = useRef<{ key: string | null; n: number }>({ key: storeKey, n: book.n })
   useEffect(() => {
     if (!storeKey) return
-    const on = () => {
-      const b = readShells(storeKey)
+    // quiet: ほかのスマホの分と合わせただけ（いまもらったわけではないので「+3」は出さない）
+    const on = (e: Event) => {
+      const b = readShells(storeKey), quiet = e instanceof CustomEvent && !!(e.detail as { quiet?: boolean } | null)?.quiet
       const was = last.current
-      if (was.key === storeKey && b.n > was.n) setPlus((p) => ({ n: b.n - was.n, id: (p?.id ?? 0) + 1 }))
+      if (!quiet && was.key === storeKey && b.n > was.n) setPlus((p) => ({ n: b.n - was.n, id: (p?.id ?? 0) + 1 }))
       last.current = { key: storeKey, n: b.n }
       setBook(b)
     }

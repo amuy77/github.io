@@ -1,5 +1,5 @@
-import { Fragment, useMemo, useState } from 'react'
-import { IconX } from '@/components/ui/icons'
+import { Fragment, useMemo, useState, type RefObject } from 'react'
+import { IconChat, IconX } from '@/components/ui/icons'
 import type { LaraTalk } from './useLaraTalk'
 import { suggestions, type LaraAct } from './acts'
 import { openExternal } from '@/features/planner/api'
@@ -9,6 +9,7 @@ import { paths } from '@/app/routes'
 import { MemoryNotes } from '@/features/memory/MemoryNotes'
 import { SECRET_LABEL } from '@/features/memory/quiz'
 import { bubbleLines } from '../shop3d/bubbleLines'
+import { useHeadMark, type Point } from '../useHeadMark'
 
 const isExternal = (to: string) => /^https?:\/\//.test(to)
 
@@ -95,14 +96,29 @@ export function TalkBar({ talk, onClose, hideClose, focus = true, can = [], onTo
   )
 }
 
-/** ホームの案内カードに置く小さな「話す」ボタン（その場で LaRa が吹き出しで答える）。相談の答えが届いていたら点を付ける */
-export function TalkButton({ onClick, dot, floating }: { onClick: () => void; dot?: boolean; floating?: boolean }) {
+/** タイル版ホームの、小さな「話す」ボタン（その場で LaRa が吹き出しで答える）。相談の答えが届いていたら点を付ける */
+export function TalkButton({ onClick, dot }: { onClick: () => void; dot?: boolean }) {
   return (
-    <button type="button" onClick={onClick} aria-label="LaRa と話す" className={floating
-      ? 'relative flex h-11 shrink-0 items-center gap-1 rounded-chip border border-line bg-paper/95 py-0 pl-1 pr-4 text-[14px] font-bold shadow-card backdrop-blur'
-      : 'relative flex h-9 shrink-0 items-center gap-1 rounded-chip border border-line bg-paper py-0 pl-0.5 pr-3 text-[13px] font-bold'}>
+    <button type="button" onClick={onClick} aria-label="LaRa と話す" className="relative flex h-9 shrink-0 items-center gap-1 rounded-chip border border-line bg-paper py-0 pl-0.5 pr-3 text-[13px] font-bold">
       <Mascot size={28} /> 話す
       {dot && <span className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-brick-500" aria-label="相談の答えが届いています" />}
+    </button>
+  )
+}
+
+/**
+ * 3D のお店: 相談の答えが届いているときだけ、LaRa の頭の上に出るボタン（歩いてもついていく）。押すと、LaRa が答えを教えてくれる。
+ * LaRa が画面にいないときは出さない（見えるところへ来たら出る。LaRa をタップしても同じ）
+ */
+export function AnswerMark({ on, boxRef, at, onOpen }: { on: boolean; boxRef: RefObject<HTMLElement | null>; at: () => Point | null | undefined; onOpen: () => void }) {
+  const pos = useHeadMark(on, boxRef, at, 100)
+  if (!pos) return null
+  return (
+    <button type="button" data-testid="answer-mark" onClick={onOpen}
+      className="absolute flex h-11 -translate-x-1/2 -translate-y-full items-center gap-1.5 whitespace-nowrap rounded-full border border-line bg-paper/95 pl-3 pr-3.5 text-[14px] font-bold text-espresso shadow-card backdrop-blur transition-[left,top] duration-100 ease-linear"
+      style={{ left: pos.x, top: pos.y - 4 }}>
+      <IconChat size={20} />答えがきたよ
+      <span aria-hidden className="absolute -right-1 -top-1 grid size-5 place-items-center rounded-full bg-mustard-400 text-[12px] font-extrabold leading-none text-espresso-900 shadow-card">!</span>
     </button>
   )
 }

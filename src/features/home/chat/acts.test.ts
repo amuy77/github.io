@@ -11,11 +11,12 @@ describe('さそうと、LaRa が本当にやる', () => {
       'お店に戻ろう': 'inside', '中に入ろっか': 'inside',
       'LuRu を呼んで': 'friend', 'ルルに会いたい': 'friend', 'LuRuと遊びたいな': 'friend',
       '夜空を見よう': 'sky', '花火見たい': 'sky', 'たからもの探そう': 'treasure', '貝がら拾いに行こう': 'treasure', 'おどって': 'dance', '踊ってみて': 'dance',
+      'ボールで遊ぼう': 'ball', 'ボールしよ！': 'ball', 'サッカーしようよ': 'ball', 'ボールけって': 'ball', 'ボール遊びしたいな': 'ball',
     }
     for (const [q, act] of Object.entries(cases)) expect(inviteOf(q, all), q).toBe(act)
   })
   it('さそっていない言葉では、始めない', () => {
-    for (const q of ['昨日、釣りしたよ', '釣りって楽しい？', '今日は何して遊ぶ？', '外は雨だね', 'LuRu は元気？', '海がきれいだったよ', '外の看板を直して', 'おはよう', '', 'サンドイッチの新しいメニューを相談したい', 'お客さんが外で待ってるから急いで行ってきて']) expect(inviteOf(q, all), q).toBeNull()
+    for (const q of ['昨日、釣りしたよ', '釣りって楽しい？', '今日は何して遊ぶ？', '外は雨だね', 'LuRu は元気？', '海がきれいだったよ', 'ボールって何色？', '外の看板を直して', 'おはよう', '', 'サンドイッチの新しいメニューを相談したい', 'お客さんが外で待ってるから急いで行ってきて']) expect(inviteOf(q, all), q).toBeNull()
   })
   it('いまできないことは null（返事は Claude にまかせる）', () => {
     expect(inviteOf('夜空を見よう', ['outside', 'fish'])).toBeNull()
@@ -27,7 +28,7 @@ describe('さそうと、LaRa が本当にやる', () => {
     expect(suggestions(16, all)).not.toContain('おはよう')
     expect(suggestions(23, [])[0]).toBe('おやすみ')
     // 外にいるとき（できることが多い昼間でも）、お店に戻れる
-    expect(suggestions(14, ['inside', 'treasure', 'dance', 'fish', 'sky', 'friend'])).toContain('お店に戻ろう')
+    expect(suggestions(14, ['inside', 'treasure', 'dance', 'fish', 'sky', 'friend', 'ball'])).toContain('お店に戻ろう')
     expect(suggestions(14, ['fish']).filter((s) => inviteOf(s, all))).toEqual(['釣りしよう'])
     for (const a of all) { const s = suggestions(14, [a]).find((x) => inviteOf(x, all)); expect(s && inviteOf(s, [a]), a).toBe(a) }
   })

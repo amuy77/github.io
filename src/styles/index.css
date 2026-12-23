@@ -80,6 +80,12 @@ h1, h2, h3 { text-wrap: balance; }
   opacity: 0.35;
 }
 
+/* 指では要らないボタン（3D の絵をタップすれば済むこと）: 見せずに、キーボードと読み上げのために残す。キーボードで選んだときだけ見える */
+.key-only:not(:focus-visible) {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap; pointer-events: none;
+}
+
 /* スクロールバーを控えめに */
 .scroll-x { overflow-x: auto; scrollbar-width: none; }
 .scroll-x::-webkit-scrollbar { display: none; }

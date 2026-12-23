@@ -58,7 +58,7 @@ export function noteRally(key: string, n: number): boolean {
   try {
     const best = Number(localStorage.getItem(key)) || 0
     if (n === 1) before = best   // ラリーの始まり
-    if (n > best) localStorage.setItem(key, String(n))
+    if (n > best) { localStorage.setItem(key, String(n)); window.dispatchEvent(new Event('lara-ball')) }
   } catch { return false }
   return before >= 4 && n === before + 1
 }

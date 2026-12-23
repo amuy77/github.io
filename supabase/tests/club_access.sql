@@ -77,7 +77,7 @@ select t.as_user('club_member', 'c0000000-0000-4000-8000-000000000001');
 -- お店の表は、どれも読めない・書けない・消せない（表ごとの決まりではなく、役割に許可が無い）
 do $$ declare r record; n int := 0; begin
   -- 公開メニュー（menu_items）は、見せる列だけ読める（くわしくは menu_access.sql）
-  for r in select tablename from pg_tables where schemaname = 'public' and tablename not in ('club_members', 'club_member_secrets', 'club_visits', 'menu_items') loop
+  for r in select tablename from pg_tables where schemaname = 'public' and tablename not in ('club_members', 'club_member_secrets', 'club_visits', 'club_play', 'menu_items') loop
     perform t.fails(format('select 1 from public.%I limit 1', r.tablename), '42501');
     perform t.fails(format('insert into public.%I default values', r.tablename), '42501');
     perform t.fails(format('delete from public.%I', r.tablename), '42501');
@@ -113,7 +113,26 @@ select t.fails($$update public.club_member_secrets set qr_secret = repeat('00', 
 select t.fails('delete from public.club_members', '42501');
 -- スタンプは自分では押せない
 select t.fails($$insert into public.club_visits (user_id, shop_id, day) select user_id, shop_id, current_date from public.club_members$$, '42501');
+-- 遊んだ記録: 自分の 1 行だけ、足せて、書きかえられる。rev は書くたびに 1 ふえる（アプリからは決められない）
+insert into public.club_play (user_id, data) values ('c0000000-0000-4000-8000-000000000001', '{"v":1,"shells":{"n":5}}');
+select t.eq('play starts at rev 1', (select rev from public.club_play), 1);
+update public.club_play set data = '{"v":1,"shells":{"n":8}}' where rev = 1;
+select t.eq('play rev goes up', (select rev from public.club_play), 2);
+update public.club_play set data = '{"v":1,"shells":{"n":0}}' where rev = 1;
+select t.eq('a save based on an old rev changes nothing', (select data #>> '{shells,n}' from public.club_play), '8');
+select t.fails($$insert into public.club_play (user_id, data) values ('c0000000-0000-4000-8000-000000000001', '{}')$$, '23505');
+select t.fails($$insert into public.club_play (user_id, data) values ('c0000000-0000-4000-8000-000000000002', '{}')$$, '42501');
+select t.fails('update public.club_play set rev = 99', '42501');
+select t.fails($$update public.club_play set user_id = 'c0000000-0000-4000-8000-000000000002'$$, '42501');
+select t.fails('delete from public.club_play', '42501');
+select t.fails($$update public.club_play set data = '[]'$$, '23514');
+select t.fails($$update public.club_play set data = jsonb_build_object('x', repeat('a', 60001))$$, '23514');
 reset role;
+select t.as_user('club_member', 'c0000000-0000-4000-8000-000000000002');
+select t.eq('the other member sees no play', (select count(*) from public.club_play), 0::bigint);
+update public.club_play set data = '{}';
+reset role;
+select t.eq('the other member could not change it', (select data #>> '{shells,n}' from public.club_play), '8');
 select t.eq('the other member was not renamed', (select display_name from public.club_members where user_id = 'c0000000-0000-4000-8000-000000000002'), 'けん');
 
 -- ===== ログインしていない人（anon）として =====
@@ -121,6 +140,7 @@ select t.as_user('anon', null);
 select t.fails('select 1 from public.club_members', '42501');
 select t.fails('select 1 from public.club_visits', '42501');
 select t.fails('select 1 from public.club_member_secrets', '42501');
+select t.fails('select 1 from public.club_play', '42501');
 select t.fails($$select public.club_checkin(1001, '000000')$$, '42501');
 reset role;
 
@@ -128,6 +148,7 @@ reset role;
 select t.as_user('authenticated', 'a0000000-0000-4000-8000-000000000001');
 select t.eq('staff sees the shop''s members', (select count(*) from public.club_members), 2::bigint);
 select t.fails('select 1 from public.club_member_secrets', '42501');
+select t.fails('select 1 from public.club_play', '42501');
 select t.fails($$insert into public.club_visits (user_id, shop_id, day) select user_id, shop_id, current_date from public.club_members limit 1$$, '42501');
 select t.fails($$update public.club_members set display_name = 'x'$$, '42501');
 select t.fails('select 1 from public.club_signup_tickets', '42501');
@@ -169,15 +190,18 @@ reset role;
 select t.eq('tables a member may read',
   (select string_agg(n.nspname || '.' || c.relname, ',' order by c.relname) from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where c.relkind in ('r', 'v', 'm', 'p') and n.nspname not in ('pg_catalog', 'information_schema') and has_schema_privilege('club_member', n.oid, 'usage') and has_any_column_privilege('club_member', c.oid, 'select')),
-  'public.club_member_secrets,public.club_members,public.club_visits,public.menu_items');
+  'public.club_member_secrets,public.club_members,public.club_play,public.club_visits,public.menu_items');
 select t.eq('tables a member may write',
   (select string_agg(n.nspname || '.' || c.relname, ',' order by c.relname) from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where c.relkind in ('r', 'v', 'm', 'p') and n.nspname not in ('pg_catalog', 'information_schema') and has_schema_privilege('club_member', n.oid, 'usage')
-      and (has_table_privilege('club_member', c.oid, 'insert') or has_table_privilege('club_member', c.oid, 'delete') or has_table_privilege('club_member', c.oid, 'truncate') or has_any_column_privilege('club_member', c.oid, 'update'))),
-  'public.club_members');
+      and (has_table_privilege('club_member', c.oid, 'insert') or has_table_privilege('club_member', c.oid, 'delete') or has_table_privilege('club_member', c.oid, 'truncate') or has_any_column_privilege('club_member', c.oid, 'update') or has_any_column_privilege('club_member', c.oid, 'insert'))),
+  'public.club_members,public.club_play');
 select t.eq('columns a member may change',
   (select string_agg(a.attname, ',' order by a.attname) from pg_attribute a where a.attrelid = 'public.club_members'::regclass and a.attnum > 0 and not a.attisdropped and has_column_privilege('club_member', a.attrelid, a.attnum, 'update')),
   'display_name');
+select t.eq('play columns a member may change',
+  (select string_agg(a.attname, ',' order by a.attname) from pg_attribute a where a.attrelid = 'public.club_play'::regclass and a.attnum > 0 and not a.attisdropped and has_column_privilege('club_member', a.attrelid, a.attnum, 'update')),
+  'data');
 -- 持ち主の権限で動く関数（security definer）を、お客さんは 1 つも呼べない
 select t.eq('security definer functions a member may call',
   (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname not in ('pg_catalog', 'information_schema') and p.prosecdef and has_schema_privilege('club_member', n.oid, 'usage') and has_function_privilege('club_member', p.oid, 'execute')),
@@ -198,6 +222,7 @@ select t.eq('functions staff may still call',
 -- ===== 退会: アカウントを消すと、会員・ひみつ・来店も消える =====
 delete from auth.users where id = 'c0000000-0000-4000-8000-000000000001';
 select t.eq('leaving removes the member', (select count(*) from public.club_members where user_id = 'c0000000-0000-4000-8000-000000000001'), 0::bigint);
+select t.eq('leaving removes the play record', (select count(*) from public.club_play), 0::bigint);
 select t.eq('leaving removes the secret', (select count(*) from public.club_member_secrets), 1::bigint);
 select t.eq('leaving removes the visits', (select count(*) from public.club_visits), 0::bigint);
 

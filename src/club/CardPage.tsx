@@ -17,6 +17,7 @@ import { EventStamps } from '@/features/home/SeasonUI'
 import { CARD_SIZE, cardLine, jstDay, stampCard } from './stamps'
 import { QrCode } from './QrCode'
 import { MenuLink } from './MenuLink'
+import { usePlaySync } from './playSyncContext'
 
 /** 行を変えるのは「、」「。」のあとでだけ（「カー / ド」のように、ことばの途中で折れないように、ひと区切りずつまとめる） */
 const phrases = (text: string) => (text.match(/[^、。]*[、。]?/g) ?? []).filter(Boolean).map((p, i) => <span key={i} className="inline-block">{p}</span>)
@@ -49,6 +50,7 @@ export function CardPage() {
   const member = useClubMember()
   const secret = useClubSecret()
   const visits = useClubVisits(true, true)
+  const { saved } = usePlaySync()
   const code = useCode(secret.data, clubStep(now))
 
   const total = visits.data?.length ?? 0
@@ -174,7 +176,7 @@ export function CardPage() {
                   </li>
                 ))}
               </ul>
-              <p className="text-[14px] text-muted">このスマホに覚えているよ</p>
+              <p className="text-[14px] text-muted">{saved ? 'スマホを替えても、ちゃんと残るよ' : 'このスマホに覚えているよ'}</p>
             </>
           )}
         </section>

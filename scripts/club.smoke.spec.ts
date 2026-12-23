@@ -7,6 +7,7 @@ import { CLUB_TERRACE_AT } from '../src/features/home/terrace'
 import { TERRACE_LOOK } from '../src/features/home/shop3d/outside'
 import { dailyCatalog } from '../src/features/home/shells'
 import { GUEST_THANKS, guestOfDay } from '../src/features/home/guests'
+import { tapOutside } from './tapOutside'
 
 // LaRa Club（お客さん用アプリ・/github.io/club/）のスモーク。
 // 前提: `npm run build && npm run build:club` を、VITE_SUPABASE_URL=https://lara-smoke.supabase.co と VITE_LINE_CHANNEL_ID=1234567890 を付けて済ませてある。
@@ -57,7 +58,11 @@ interface ClubDb {
   fn: { body: Record<string, unknown>; auth: string }[]
   renames: unknown[]
   logouts: number
-  /** 会員の 3 つの表とメニューのほかに読もうとした先（あってはいけない） */
+  /** 遊んだ記録（club_play。会員ごとに 1 行）。null: まだ無い / 'missing': データベースの更新の前（表が無い） */
+  play: { data: Record<string, unknown>; rev: number } | null | 'missing'
+  /** 遊んだ記録を書いた回数 */
+  playWrites: number
+  /** 会員の 4 つの表とメニューのほかに読もうとした先（あってはいけない） */
   strays: string[]
   /** このログインの証明（アクセストークン） */
   token: string
@@ -80,12 +85,12 @@ function guestDays(): Record<string, string> {
   return Object.fromEntries([-1, 0, 1].map((n) => { const d = new Date(); d.setDate(d.getDate() + n); const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; return [day, guestOfDay(day).id] }))
 }
 
-async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[]; name?: string; menu?: object[] | 'missing'; freshGarden?: boolean; freshFinds?: boolean; freshTerrace?: boolean; freshLook?: boolean; freshFish?: boolean; freshShells?: boolean; freshGuest?: boolean; freshSeasons?: boolean } = {}): Promise<ClubDb> {
+async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[]; name?: string; menu?: object[] | 'missing'; play?: ClubDb['play']; freshGarden?: boolean; freshFinds?: boolean; freshTerrace?: boolean; freshLook?: boolean; freshTaps?: boolean; freshFish?: boolean; freshShells?: boolean; freshGuest?: boolean; freshSeasons?: boolean } = {}): Promise<ClubDb> {
   const s = session()
   const now = new Date().toISOString()
   const db: ClubDb = {
     member: { user_id: USER_ID, shop_id: '33333333-3333-4333-8333-333333333333', member_no: 1001, display_name: opts.name ?? 'はな', created_at: now, updated_at: now },
-    days: opts.days ?? [], fn: [], renames: [], logouts: 0, strays: [], token: s.access_token, menu: opts.menu ?? MENU, menuReads: [],
+    days: opts.days ?? [], fn: [], renames: [], logouts: 0, strays: [], token: s.access_token, menu: opts.menu ?? MENU, menuReads: [], play: opts.play ?? null, playWrites: 0,
   }
   if (opts.loggedIn !== false) await page.addInitScript(([value]) => { if (!sessionStorage.getItem('club.smoke.out')) localStorage.setItem('lara-club-auth', value) }, [JSON.stringify(s)])
   // 花壇は、いまのスタンプの数の姿をもう見たことにしておく（見たことが無いと、LaRa が花壇の話を先にする）。花壇のテスト（freshGarden）では、覚えていないところから
@@ -94,6 +99,8 @@ async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[];
   if (!opts.freshTerrace) await page.addInitScript(() => localStorage.setItem('lara.club.terraceSeen', '5'))
   // 指で見まわせることも、もう知っていることにしておく（知らないと、LaRa が手のあいたときに 1 回教えてくれる）。そのテスト（freshLook）では、まだ知らないところから
   if (!opts.freshLook) await page.addInitScript(() => localStorage.setItem('lara.club.lookHint', '1'))
+  // 外をタップするとおでかけすることも（同じ理由）。そのテスト（freshTaps）では、まだ知らないところから
+  if (!opts.freshTaps) await page.addInitScript(() => localStorage.setItem('lara.club.outHint', '1'))
   // 桟橋で釣りができることも、もう知っていることにしておく（同じ理由）。そのテスト（freshFish）では、まだ知らないところから
   if (!opts.freshFish) await page.addInitScript(() => localStorage.setItem('lara.club.fishHint', '1'))
   // 貝がらのカタログのことも、もう知っていることにしておく（貝がらがたまると、LaRa が 1 回教えてくれる）。そのテスト（freshShells）では、まだ知らないところから
@@ -129,7 +136,7 @@ async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[];
     if (p.endsWith('/functions/v1/club-auth')) {
       const body = req.postDataJSON() as Record<string, unknown>
       db.fn.push({ body, auth: req.headers()['authorization'] ?? '' })
-      if (body.action === 'leave') { db.member = null; db.days = []; return route.fulfill(json({ ok: true })) }
+      if (body.action === 'leave') { db.member = null; db.days = []; if (db.play !== 'missing') db.play = null; return route.fulfill(json({ ok: true })) }
       return route.fulfill(body.code === 'line-code-1' ? json({ token_hash: 'hash-1', is_new: true }) : json({ error: 'line' }, 401))
     }
     const single = (req.headers()['accept'] ?? '').includes('object')
@@ -143,6 +150,20 @@ async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[];
     }
     if (p.endsWith('/rest/v1/club_member_secrets')) return route.fulfill(json(db.member ? [{ qr_secret: SECRET }] : []))
     if (p.endsWith('/rest/v1/club_visits')) return route.fulfill(json([...db.days].sort().reverse().map((day, i) => ({ id: `v-${day}-${i}`, day, created_at: `${day}T03:00:00Z` }))))
+    // 遊んだ記録: 本人の 1 行だけ。書きかえは「読んだときの版（rev）のまま」のときだけ通る（ちがえば 0 行）
+    if (p.endsWith('/rest/v1/club_play')) {
+      if (db.play === 'missing') return route.fulfill(json({ code: 'PGRST205', message: "Could not find the table 'public.club_play' in the schema cache" }, 404))
+      if (req.method() === 'GET') return route.fulfill(json(db.play ? [db.play] : []))
+      const { data } = req.postDataJSON() as { data: Record<string, unknown> }
+      if (req.method() === 'POST') {
+        if (db.play) return route.fulfill(json({ code: '23505', message: 'duplicate key value violates unique constraint' }, 409))
+        db.play = { data, rev: 1 }; db.playWrites++
+        return route.fulfill({ status: 201, body: '' })
+      }
+      if (!db.play || new URL(req.url()).searchParams.get('rev') !== `eq.${db.play.rev}`) return route.fulfill(json([]))
+      db.play = { data, rev: db.play.rev + 1 }; db.playWrites++
+      return route.fulfill(json([{ rev: db.play.rev }]))
+    }
     // お店のメニュー: だれでも読める（見せる列だけ）。何を読もうとしたかを覚えておく（見せない列を読もうとしないこと）
     if (p.endsWith('/rest/v1/menu_items') && req.method() === 'GET') {
       db.menuReads.push(new URL(req.url()).searchParams.get('select') ?? '')
@@ -453,6 +474,52 @@ test('club: the name can be changed, and logging out takes the card off this pho
   expect(db.strays).toEqual([])
 })
 
+/** この端末に覚えている、会員 1001 の遊びの記録 */
+const kept = (page: Page, part: string) => page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? 'null') as Record<string, unknown> | null, `lara.club.${part}:1001`)
+
+test('club: a new phone picks up the play records where the old one left off, and what is played here goes back to the server', async ({ page }, info) => {
+  const old = { v: 1, finds: { treasures: { acorn: 2, clover: 1 }, pickedOn: jstDay(3) }, shells: { n: 48, owned: { ring: '2026-12-01' } }, ball: 7, by: { old: 4 } }
+  const db = await stubClub(page, { play: { data: old, rev: 4 }, freshFinds: true, freshShells: true })
+  await page.goto(CLUB)
+  // 前のスマホでひろったものが、はじめて開いたスマホの会員証のページに並ぶ
+  await expect(page.getByTestId('club-finds').getByRole('listitem')).toHaveCount(2)
+  await expect(page.getByTestId('club-finds')).toContainText('× 2')
+  await expect(page.getByText('スマホを替えても、ちゃんと残るよ')).toBeVisible()
+  await page.getByTestId('club-finds').scrollIntoViewIfNeeded()
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-finds-kept.png`, fullPage: true })
+  expect((await kept(page, 'shells'))?.n).toBe(48)
+  expect(await kept(page, 'ball')).toBe(7)
+
+  // その間に、べつのスマホで貝がらが 10 ふえていた。このスマホでは 5 つかった → 両方が入る（どちらの分も消えない）
+  await expect.poll(() => (db.play as { rev: number }).rev, { timeout: 15_000 }).toBeGreaterThan(4)
+  const was = db.play as { data: { shells: { n: number } }; rev: number }
+  db.play = { data: { ...was.data, shells: { ...was.data.shells, n: 58 } }, rev: was.rev + 1 }
+  await page.evaluate(() => {
+    const k = 'lara.club.shells:1001', v = JSON.parse(localStorage.getItem(k)!) as { n: number }
+    localStorage.setItem(k, JSON.stringify({ ...v, n: v.n - 5 })); window.dispatchEvent(new Event('lara-shells'))
+  })
+  await expect.poll(async () => (await kept(page, 'shells'))?.n, { timeout: 15_000 }).toBe(53)
+  await expect.poll(() => (db.play as unknown as { data: { shells: { n: number } } }).data.shells.n).toBe(53)
+  // 何も変わっていなければ、開き直しても書かない
+  const n = db.playWrites
+  await page.reload()
+  await expect(page.getByText('スマホを替えても、ちゃんと残るよ')).toBeVisible()
+  expect(db.playWrites).toBe(n)
+  expect(db.strays).toEqual([])
+})
+
+test('club: while the server cannot keep the play records yet, they stay on this phone and the card says so', async ({ page }) => {
+  const db = await stubClub(page, { play: 'missing', freshFinds: true })
+  await page.addInitScript(() => localStorage.setItem('lara.club.finds:1001', JSON.stringify({ treasures: { acorn: 1 }, pickedOn: null })))
+  await page.goto(CLUB)
+  await expect(page.getByTestId('club-finds').getByRole('listitem')).toHaveCount(1)
+  await expect(page.getByText('このスマホに覚えているよ')).toBeVisible()
+  // うまく合わせられなくても、お客さんには困った知らせを出さない（次の機会にまた合わせる）
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  expect((await kept(page, 'finds'))?.treasures).toEqual({ acorn: 1 })
+  expect(db.strays).toEqual([])
+})
+
 test('club: leaving asks first, deletes the account on the server, and goes back to the welcome screen', async ({ page }) => {
   const db = await stubClub(page, { days: [jstDay(1)] })
   await page.goto(`${CLUB}#/settings`)
@@ -473,8 +540,12 @@ test('club: leaving asks first, deletes the account on the server, and goes back
   expect(db.fn).toEqual([{ body: { action: 'leave' }, auth: `Bearer ${db.token}` }])
   expect(db.member).toBeNull()
   expect(await page.evaluate(() => localStorage.getItem('lara-club-auth'))).toBeNull()
-  // 遊びの記録も、この端末から消える（次にこの端末で入る人に、前の人の持ちものを見せない）
-  expect(await page.evaluate(() => [localStorage.getItem('lara.club.fish:1001'), localStorage.getItem('lara.club.shells:1001'), localStorage.getItem('lara.club.room:1001')])).toEqual([null, null, null])
+  // 遊びの記録も、この端末から消える（次にこの端末で入る人に、前の人の持ちものを見せない）。消したあとで、サーバーに書き直しもしない
+  const left = () => page.evaluate(() => Object.keys(localStorage).filter((k) => k.endsWith(':1001')))
+  expect(await left()).toEqual([])
+  await page.waitForTimeout(5000)
+  expect(await left()).toEqual([])
+  expect(db.play).toBeNull()
   expect(db.strays).toEqual([])
 })
 
@@ -503,7 +574,7 @@ test("club world: LaRa's shop is one tap below the card; she greets the customer
   await expect(bubble).toHaveText(new RegExp(`^(${VOICE_LINES['guest.greet'].map((l) => l.join('').replaceAll('{you}', 'はなさん')).join('|')})$`))
   await expect(bubble).toHaveCount(0, { timeout: 15_000 })
   // 押すところは 44px 以上。いまの宮崎の空を押すと、LaRa が天気を教えてくれる
-  for (const b of [page.getByRole('link', { name: '会員証にもどる' }), page.getByTestId('world-sound'), page.getByRole('button', { name: 'お店の外へ' }), page.getByTestId('weather-chip')]) {
+  for (const b of [page.getByRole('link', { name: '会員証にもどる' }), page.getByTestId('world-sound'), page.getByRole('button', { name: '釣りをする' }), page.getByTestId('weather-chip')]) {
     const box = await b.boundingBox()
     expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(44)
   }
@@ -545,10 +616,10 @@ test('club world: a member can play ball with LaRa too — poke it, she kicks it
   await expect.poll(() => page.evaluate(() => (window as unknown as Ball).__lara.debugState().ball.phase), { timeout: 30_000 }).toBe('you')
   await poke()
   await expect.poll(rally, { timeout: 40_000 }).toBe(2)
-  expect(await page.evaluate(() => localStorage.getItem('lara.club.ballBest'))).toBe('2')
+  expect(await page.evaluate(() => localStorage.getItem('lara.club.ball:1001'))).toBe('2')
 })
 
-test('club world: she walks outside on the button, and the sound can be switched off right there', async ({ page }, info) => {
+test('club world: she walks outside when you tap there, and the sound can be switched off right there', async ({ page }, info) => {
   // LaRa が玄関まで歩いて外へ出るのを待つ（3D が重い機械では、それだけで 50 秒ほどかかる）
   test.setTimeout(120_000)
   const db = await stubClub(page)
@@ -577,12 +648,24 @@ test('club world: she walks outside on the button, and the sound can be switched
   await page.screenshot({ path: `screenshots/${info.project.name}-club-world-look.png` })
   await back.click()
   await expect(back).toHaveCount(0, { timeout: 8_000 })
-  // お店の外へ: LaRa が玄関から出て、壁と屋根が消える。ボタンは「おみせ」に変わる
-  await page.getByRole('button', { name: 'お店の外へ' }).click()
+  // 外をタップ: LaRa が玄関から出て、お店に壁と屋根がかぶさる。外にいる間だけ「おみせ」のボタンが出る
+  await expect(page.getByRole('button', { name: 'お店にもどる' })).toHaveCount(0)
+  await tapOutside(page)
   await page.waitForFunction(() => { const s = (window as unknown as World).__lara!.debugState(); return s.area === 'outside' && s.shell === 1 }, null, { timeout: 45_000 })
   await expect(page.getByRole('button', { name: 'お店にもどる' })).toBeVisible()
   await page.screenshot({ path: `screenshots/${info.project.name}-club-world-outside.png` })
   expect(db.strays).toEqual([])
+})
+
+test('club world: LaRa tells you once that you can tap outside to go for a walk — and never says you can chat, which is not ready yet', async ({ page }) => {
+  test.setTimeout(120_000)
+  await stubClub(page, { freshTaps: true })
+  await stubWeather(page)
+  await page.goto(`${CLUB}#/world`)
+  await worldReady(page)
+  await expect(page.getByRole('status', { name: 'LaRa のひとこと' }).last()).toHaveText(new RegExp(VOICE_LINES['out.hint'].flat().join('|')), { timeout: 70_000 })
+  expect(await page.evaluate(() => localStorage.getItem('lara.club.outHint'))).toBe('1')
+  expect(await page.evaluate(() => localStorage.getItem('lara.home.talkHint'))).toBeNull()
 })
 
 test("club world: the flowerbed blooms with the customer's visits — one flower per stamp, and LaRa says so in their name", async ({ page }, info) => {
@@ -652,11 +735,11 @@ test("club world: the terrace fills up with the customer's visits — LaRa says 
   expect((await state()).terrace, 'first shown as it was last time').toBe(0)
   const inView = await page.evaluate(() => (window as unknown as { __lara: L }).__lara.terraceInView(0))
   if (!inView) {
-    // テラスが画面に見えていない（スマホ）: LaRa が「テラスに何か届いたよ」と教える。「そと」を押すと、LaRa が案内する
+    // テラスが画面に見えていない（スマホ）: LaRa が「テラスに何か届いたよ」と教える。教わったとおりに外をタップすると、LaRa が案内する
     await expect(bubble).toHaveText(anyOf('terrace.hint'), { timeout: 60_000 })
     expect((await state()).terrace, 'not shown behind their back').toBe(0)
     await expect(bubble).toHaveCount(0, { timeout: 20_000 })
-    await page.getByRole('button', { name: 'お店の外へ' }).click()
+    await tapOutside(page)
   }
   await expect.poll(async () => (await state()).terrace, { timeout: 120_000 }).toBe(1)
   // 来てくれたから増えた、と呼び名で（お店の記録の話はしない）
@@ -738,8 +821,8 @@ test("club world: fishing at the pier — LaRa says there is a rod, the catch go
   await page.getByRole('button', { name: '釣りをする' }).click()
   await expect(panel).toHaveAttribute('data-stage', 'ready')
   await expect(bait).toHaveText('えさ あと 6 こ')
-  // 釣りの間は「そと」をしまう。会員証へ戻るボタンと音のボタンは残る
-  await expect(page.getByRole('button', { name: 'お店の外へ' })).toHaveCount(0)
+  // 釣りの間は、ほかのボタンをしまう。会員証へ戻るボタンと音のボタンは残る
+  await expect(page.getByRole('button', { name: /お店の外へ|お店にもどる|釣りをする/ })).toHaveCount(0)
   await expect(page.getByRole('link', { name: '会員証にもどる' })).toBeVisible()
   await expect.poll(async () => (await state()).watching, { timeout: 90_000 }).toBe(true)
   await page.getByRole('button', { name: '投げる' }).click()
@@ -767,7 +850,7 @@ test("club world: fishing at the pier — LaRa says there is a rod, the catch go
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'おわる' }).click()
   await expect(panel).toHaveCount(0)
-  await expect(page.getByRole('button', { name: /お店の外へ|お店にもどる/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: '釣りをする' })).toBeVisible()
 
   // お店でスタンプを押してもらった日: えさが 4 つふえる（使った 1 つはそのまま）。ふしぎな生きものもまじる
   db.days.push(jstDay(0))
@@ -966,7 +1049,7 @@ test('club world: when the picture stops, LaRa says so, and it can be opened aga
   await page.getByRole('button', { name: 'もう一度ひらく' }).click()
   await worldReady(page)
   await expect(note).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'お店の外へ' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '釣りをする' })).toBeVisible()
 })
 
 test('club world: on a phone that cannot draw 3D, the card shows no way in, and the address says why', async ({ page }) => {

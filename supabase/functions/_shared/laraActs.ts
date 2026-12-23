@@ -11,6 +11,7 @@ export const LARA_ACTS = {
   treasure: '砂浜に落ちているたからものを拾いに行く',
   friend: '友だちの LuRu を呼ぶ',
   dance: 'おどる',
+  ball: 'お店のバランスボールをけり合って遊ぶ',
 } as const
 export type LaraAct = keyof typeof LARA_ACTS
 

@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from 'react'
+import { useState, type RefObject } from 'react'
 import { Button } from '@/components/ui/Button'
 import { Sheet } from '@/components/ui/Sheet'
 import { IconChat, IconFish, IconHeart, IconShell, IconSofa } from '@/components/ui/icons'
@@ -8,6 +8,7 @@ import { fishById } from './fishing'
 import { itemById, type ShopItem } from './shells'
 import { HEARTS_MAX, askText, heartsToGift, helloOf, type Guest } from './guests'
 import type { Guests } from './useGuest'
+import { useHeadMark } from './useHeadMark'
 import type { ShopScene } from './shop3d/shopScene'
 import { sound } from './sound'
 
@@ -21,26 +22,13 @@ const pick = <T,>(list: readonly T[], key: string) => list[hash(key) % list.leng
  * それ以外のときは出さない（お店の前の家具や地面を隠さない）。お客さんそのものをタップすれば、いつでも話せる
  */
 export function GuestTalk({ guests, sceneRef, boxRef, hidden, onOpen }: { guests: Guests; sceneRef: RefObject<ShopScene | null>; boxRef: RefObject<HTMLElement | null>; hidden: boolean; onOpen: () => void }) {
-  const [pos, setPos] = useState<{ x: number; y: number } | null>(null)
   const t0 = guests.today
   const mark = !t0 ? null : !t0.heard ? 'new' : guests.canGrant ? 'ready' : null
   const on = guests.ready && !!guests.spot && !hidden && !!mark
-  useEffect(() => {
-    if (!on) return
-    const place = () => {
-      const p = sceneRef.current?.guestScreenPos(), box = boxRef.current?.getBoundingClientRect()
-      if (!p || !box) { setPos(null); return }
-      const x = Math.round(p.x - box.left), y = Math.round(p.y - box.top)
-      // 画面の外・上のボタンの帯・下のボタンの帯にかかるときは出さない（お客さんそのものをタップすれば話せる）
-      const inside = x > 40 && x < box.width - 40 && y > 130 && y < box.height - 70
-      setPos((was) => (!inside ? null : was && Math.abs(was.x - x) < 3 && Math.abs(was.y - y) < 3 ? was : { x, y }))
-    }
-    place()
-    const id = window.setInterval(place, 250)
-    return () => window.clearInterval(id)
-  }, [on, sceneRef, boxRef])
+  // 画面の外・上下のボタンの帯にかかるときは出さない（お客さんそのものをタップすれば話せる）
+  const pos = useHeadMark(on, boxRef, () => sceneRef.current?.guestScreenPos())
   const g = guests.guest
-  if (!on || !pos || !g) return null
+  if (!pos || !g) return null
   return (
     <button type="button" aria-label={`${g.name}と話す`} data-testid="guest-talk" data-guest={g.id} data-mark={mark}
       onClick={() => { sceneRef.current?.greetGuest(); onOpen() }}
