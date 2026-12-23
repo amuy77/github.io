@@ -2798,7 +2798,7 @@ test('home pet: stroking LaRa makes her happy without turning the view; a drag b
 })
 
 test('home welcome: after a while away, LaRa runs up to you and waves', async ({ page }) => {
-  test.setTimeout(120_000)
+  test.setTimeout(180_000)
   const at = new Date(2026, 11, 10, 14, 0)
   await page.clock.setFixedTime(at)
   await stubSupabase(page)
@@ -2818,7 +2818,58 @@ test('home welcome: after a while away, LaRa runs up to you and waves', async ({
   expect(await now()).toMatchObject({ state: 'wander', to: 'roll' })
   // 着くところまで（この確認の機械では歩くのがとてもゆっくりなので、近くから、もう一度）
   await page.evaluate(() => { const l = (window as unknown as W).__lara!; l.debugGoto('dance'); l.welcome() })
-  await expect.poll(() => page.evaluate(() => { const d = (window as unknown as W).__lara!.debugState(); return d.arrived && Math.hypot(d.resident[0] + 0.9, d.resident[2] - 3.4) < 0.1 && d.state }), { timeout: 60_000 }).toBe('wander')
+  await expect.poll(() => page.evaluate(() => { const d = (window as unknown as W).__lara!.debugState(); return d.arrived && Math.hypot(d.resident[0] + 0.9, d.resident[2] - 3.4) < 0.1 && d.state }), { timeout: 100_000 }).toBe('wander')
+})
+
+type BallState = { phase: string; at: number[]; shown: boolean; rally: number }
+type BallW = { __lara?: { debugState(): { figure: boolean; state: string; arrived: boolean; ball: BallState }; debugGoto(a: string): void; debugSetHour(h: number): void; debugHotspotScreenPos(h: string): { x: number; y: number } | null } }
+/** ボール遊びのテストの支度: お店が出て、LaRa がボールから離れた所にいる。1 コマが 0.25 秒より重い機械では、お店の中の時間がゆっくり進む（renderBudget.ts の MAX_FRAME_DT）ので、待つ時間は長めに */
+async function ballReady(page: Page) {
+  await page.clock.setFixedTime(new Date(2026, 11, 10, 14, 0))
+  await stubSupabase(page)
+  await page.goto('#/')
+  type W = BallW
+  await page.waitForFunction(() => (window as unknown as W).__lara?.debugState().figure, null, { timeout: 20_000 })
+  const now = () => page.evaluate(() => { const { state, arrived, ball } = (window as unknown as W).__lara!.debugState(); return { state, arrived, ...ball } })
+  const goto = (a: string) => page.evaluate((x) => (window as unknown as W).__lara!.debugGoto(x), a)
+  const poke = async () => {
+    const at = await page.evaluate(() => (window as unknown as W).__lara!.debugHotspotScreenPos('ball'))
+    expect(at, 'the ball is on screen').not.toBeNull()
+    await page.mouse.click(at!.x, at!.y)
+  }
+  await goto('waterBanana')
+  return { now, goto, poke, home: (await now()).at }
+}
+
+test('home ball: poke the balance ball, LaRa runs over and kicks it to you, and it goes on as a rally', async ({ page }) => {
+  test.setTimeout(180_000)
+  const { now, poke, home } = await ballReady(page)
+  // つつく: 家具のページは開かずに、LaRa がやってきて、こっち（画面の手前）へけってくれる
+  await poke()
+  expect(await now()).toMatchObject({ state: 'ballCatch', shown: true })
+  await expect.poll(async () => (await now()).rally, { timeout: 80_000 }).toBe(1)
+  await expect.poll(async () => (await now()).phase, { timeout: 40_000 }).toBe('you')
+  expect((await now()).at[2]).toBeGreaterThan(home[2] + 3)
+  await expect(page).toHaveURL(/#\/$/)
+  // 手前のボールをつつくと、LaRa に返って、2 回目
+  await poke()
+  await expect.poll(async () => (await now()).rally, { timeout: 80_000 }).toBe(2)
+})
+
+test('home ball: when LaRa goes off to something else the ball rolls home, and it never wakes her', async ({ page }) => {
+  test.setTimeout(180_000)
+  const { now, goto, poke, home } = await ballReady(page)
+  // LaRa がほかの用事に行ったら、ころがりだしたボールは、ひとりでに元の場所へ戻る
+  await poke()
+  await expect.poll(async () => (await now()).phase, { timeout: 80_000 }).toMatch(/^(come|foot|go|you)$/)
+  await goto('dance')
+  await expect.poll(async () => (await now()).phase, { timeout: 80_000 }).toBe('rest')
+  expect(await now()).toMatchObject({ state: 'dance', at: home })
+  // 寝ている間は、ボールがその場ではずむだけ。LaRa は起こさない
+  await page.evaluate(() => { const l = (window as unknown as BallW).__lara!; l.debugSetHour(2); l.debugGoto('sleep') })
+  await poke()
+  await expect.poll(async () => (await now()).phase, { timeout: 60_000 }).toBe('rest')
+  expect(await now()).toMatchObject({ state: 'sleep', at: home })
 })
 
 test('home talk: the easygoing voice still says the facts (counts, names, buttons)', async ({ page }) => {

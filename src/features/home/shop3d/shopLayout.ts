@@ -6,11 +6,11 @@ import { BALL_R, BALL_ROLL_CYCLE } from './laraFigure'
  * 絵（three.js のメッシュ）は shopScene.ts。ここは純粋なデータと計算だけなので、単体テストで確かめられる
  */
 // ---------- 住人（LaRa）の暮らし ----------
-/** 住人の行動。sleep（夜 11 時〜朝 6 時）と mailbox（新しい未読が届いたとき）は優先。それ以外は時間帯ごとに気ままに選ぶ（ball* はバランスボールで遊ぶ） */
+/** 住人の行動。sleep（夜 11 時〜朝 6 時）と mailbox（新しい未読が届いたとき）は優先。それ以外は時間帯ごとに気ままに選ぶ（ball* はバランスボールで遊ぶ。ballCatch だけは、ボールをつついたときに始まる: ballPlay.ts） */
 export type ResidentActivity = 'counter' | 'machine' | 'mailbox' | 'sleep' | 'window' | 'water' | 'waterBanana' | 'read' | 'rest' | 'sweep'
   | 'wipe' | 'chalkboard' | 'shelf' | 'dance' | 'nap'
   | 'daze' | 'snack' | 'roll' | 'ukulele' | 'plantTalk' | 'chase' | 'peek' | 'perch' | 'wander'
-  | 'ballBounce' | 'ballBelly' | 'ballBalance' | 'ballRoll' | 'outside' | FurnActivity
+  | 'ballBounce' | 'ballBelly' | 'ballBalance' | 'ballRoll' | 'ballCatch' | 'outside' | FurnActivity
 /**
  * 模様替えで置いた家具を使う行動（features/home/room.ts の FURN_USE）。場所は決まっていない: その家具を置いた場所の前（sNook など）へ行く。
  * tend: ゴムの木に水やり / cushion: ビーズクッションで本を読む / plush: くじらのぬいぐるみに話しかける / record: レコードで踊る /
@@ -57,6 +57,8 @@ export const NODES: Record<string, [number, number, number]> = {
   water: [-1.85, 0, 2.6], waterBanana: [1.3, 0, -1.8], read: [-0.32, 0.37, 2.42], rest: [0.6, 0.37, 2.92], sweep: [1.3, 0, 1.4],
   K: [1.25, 0, -1.35], chalkboard: [0.2, 0.4, -2.12], shelf: [-2.66, 0, -0.35], dance: [-1.0, 0, 2.1], roll: [-0.9, 0, 3.4],
   ballSeat: [BALL_X, 2 * BALL_R - 0.14, BALL_Z], BP: [BALL_X - Math.sin(BALL_FACE) * 0.45, 0, BALL_Z - Math.cos(BALL_FACE) * 0.45],
+  // ボールで遊ぶときに LaRa が立つ点（カウンターの陰にならない、広い床の奥）
+  catch: [1.5, 0, -0.35],
   // 模様替えの置き場所（features/home/room.ts の FLOOR_SLOTS）の前: そこに置いた家具を LaRa が使うときに立つ点
   sNook: [-1.9, 0, 2.0], sCornerL: [-1.55, 0, 4.35], sFront: [-1.02, 0, 4.5], sFrontR: [1.68, 0, 4.4], sMid: [2.05, 0, 0.6], sRight: [3.1, 0, 2.1],
 }
@@ -65,7 +67,7 @@ export const EDGES: [string, string][] = [
   ['counter', 'machine'], ['counter', 'PR'], ['machine', 'PL'], ['PR', 'A'], ['PL', 'C'],
   ['A', 'B'], ['A', 'W'], ['A', 'waterBanana'], ['W', 'waterBanana'], ['W', 'window'], ['W', 'sleep'], ['A', 'sweep'], ['FM', 'sweep'],
   ['B', 'E'], ['E', 'mailbox'], ['B', 'sweep'], ['B', 'rest'], ['B', 'FM'], ['FM', 'FL'], ['FM', 'read'], ['C', 'FL'], ['FL', 'water'],
-  ['A', 'K'], ['K', 'chalkboard'], ['C', 'shelf'], ['FM', 'dance'], ['FL', 'dance'], ['FM', 'roll'], ['dance', 'roll'],
+  ['A', 'catch'], ['A', 'K'], ['K', 'chalkboard'], ['C', 'shelf'], ['FM', 'dance'], ['FL', 'dance'], ['FM', 'roll'], ['dance', 'roll'],
   ['W', 'BP'], ['BP', 'ballSeat'], ['E', 'door'], ['mailbox', 'door'],
   ['FL', 'sNook'], ['water', 'sNook'], ['roll', 'sCornerL'], ['roll', 'sFront'], ['sCornerL', 'sFront'], ['E', 'sFrontR'], ['B', 'sMid'], ['sweep', 'sMid'], ['B', 'sRight'],
 ]
@@ -105,6 +107,8 @@ export const SPOTS: Record<ResidentActivity, Spot> = {
   ballBelly: { node: 'ballSeat', face: -1.07, pose: 'ballBelly', prop: 'ball', emote: '♪', stay: [10, 14] },
   ballBalance: { node: 'ballSeat', face: 'camera', pose: 'ballBalance', prop: 'ball', emote: '!', stay: [10, 15] },
   ballRoll: { node: 'BP', face: BALL_FACE, pose: 'ballRoll', prop: 'ball', emote: '!', stay: [BALL_ROLL_CYCLE * 2, BALL_ROLL_CYCLE * 2] },
+  // ボールをつつかれた: カウンターの右でこっちを向いて待ち、足もとへころがってきたら、手前へける（ballPlay.ts）
+  ballCatch: { node: 'catch', face: Math.atan2(0.2, 3.25), stay: [9, 9], gestures: ['hop', 'lookaround'] },
   // 外へお出かけ: 玄関マットまで歩いたら、ドアを出て外のエリアへ（外での過ごし方は outside.ts。帰ってきたら次の行動を選び直す）
   outside: { node: 'door', face: 0, pose: 'stand', stay: [99, 99] },
   // 模様替えで置いた家具を使う（node は仮。本当の場所は、その家具を置いた場所の前: shopScene の furnSlot）

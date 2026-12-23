@@ -528,6 +528,26 @@ test("club world: LaRa's shop is one tap below the card; she greets the customer
   expect(await (await page.request.get(`${CLUB}sw.js`)).text()).toMatch(/assets\/WorldPage-[\w-]+\.js/)
 })
 
+test('club world: a member can play ball with LaRa too — poke it, she kicks it over and says so, and the longest rally is kept on this phone', async ({ page }) => {
+  test.setTimeout(120_000)
+  await stubClub(page)
+  await stubWeather(page)
+  await page.goto(`${CLUB}#/world`)
+  await worldReady(page)
+  type Ball = { __lara: { debugState(): { state: string; ball: { phase: string; rally: number } }; debugSetHour(h: number): void; debugGoto(a: string): void; debugHotspotScreenPos(h: string): { x: number; y: number } | null } }
+  await page.evaluate(() => { const l = (window as unknown as Ball).__lara; l.debugSetHour(14); l.debugGoto('waterBanana') })
+  const poke = async () => { const at = await page.evaluate(() => (window as unknown as Ball).__lara.debugHotspotScreenPos('ball')); expect(at).not.toBeNull(); await page.mouse.click(at!.x, at!.y) }
+  const rally = () => page.evaluate(() => (window as unknown as Ball).__lara.debugState().ball.rally)
+  await poke()
+  await expect.poll(rally, { timeout: 40_000 }).toBe(1)
+  await expect(page.getByRole('status', { name: 'LaRa のひとこと' }).last()).toHaveText(new RegExp(`^(${VOICE_LINES['ball.catch'].flat().join('|')})$`))
+  await expect(page).toHaveURL(/#\/world$/)
+  await expect.poll(() => page.evaluate(() => (window as unknown as Ball).__lara.debugState().ball.phase), { timeout: 30_000 }).toBe('you')
+  await poke()
+  await expect.poll(rally, { timeout: 40_000 }).toBe(2)
+  expect(await page.evaluate(() => localStorage.getItem('lara.club.ballBest'))).toBe('2')
+})
+
 test('club world: she walks outside on the button, and the sound can be switched off right there', async ({ page }, info) => {
   // LaRa が玄関まで歩いて外へ出るのを待つ（3D が重い機械では、それだけで 50 秒ほどかかる）
   test.setTimeout(120_000)
