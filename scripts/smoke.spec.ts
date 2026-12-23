@@ -3087,8 +3087,8 @@ test('home talk: finished consult answers are told first, one by one', async ({ 
   // 答えが届いていると、LaRa の頭の上に「答えがきたよ」が出る（LaRa がしゃべっている間は引っこむ）。押すと、教えてくれる
   const mark = page.getByTestId('answer-mark')
   await expect(mark).toBeVisible({ timeout: 60_000 })
-  // LaRa が画面のはしへ歩いて、ちょうど隠れているときもある
-  await expect.poll(async () => (await mark.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
+  // 「おかえり」などを言っている間は引っこむ。画面のはしへ歩いて、ちょうど隠れているときもある
+  await expect.poll(async () => (await mark.boundingBox())?.height ?? 0, { timeout: 40_000 }).toBeGreaterThanOrEqual(44)
   await page.screenshot({ path: `screenshots/${info.project.name}-home-answer-mark.png` })
   // 歩く LaRa についていくので、いまいるところを押す
   await mark.dispatchEvent('click')
