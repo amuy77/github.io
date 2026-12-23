@@ -12,8 +12,10 @@ const KEY = 'sb-abcref-auth-token', CACHE = 'lara.query-cache'
 
 const b64 = (o: unknown) => btoa(JSON.stringify(o)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 /** who のログイン。鍵は inSec 秒あとに切れる */
+/** サーバーの時計と、端末の時計のずれ（秒）。端末が 2 時間進んでいるなら -7200 */
+let skew = 0
 const login = (who: string, inSec = 3600, n = 1) => {
-  const exp = Math.floor(Date.now() / 1000) + inSec
+  const exp = Math.floor(Date.now() / 1000) + skew + inSec
   return { access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: who, exp, n })}.c2ln`, refresh_token: `rt-${who}-${n}`, expires_in: inSec, expires_at: exp, token_type: 'bearer', user: { id: who, email: who, aud: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: '' } }
 }
 const keep = (who: string, inSec?: number) => localStorage.setItem(KEY, JSON.stringify(login(who, inSec)))
@@ -68,7 +70,7 @@ describe('電波が弱いときの、ログインとログアウト', () => {
     vi.stubEnv('VITE_SUPABASE_URL', 'https://abcref.supabase.co'); vi.stubEnv('VITE_SUPABASE_PUBLISHABLE_KEY', 'sb_publishable_x')
     vi.stubGlobal('fetch', server)
     vi.spyOn(window.location, 'reload').mockImplementation(reload)
-    localStorage.clear(); sessionStorage.clear(); reload.mockClear()
+    localStorage.clear(); sessionStorage.clear(); reload.mockClear(); skew = 0
     Object.assign(net, { online: true, logoutMs: 0, saveMs: 0, broken: false, log: [] })
   })
   afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
@@ -171,13 +173,14 @@ describe('電波が弱いときの、ログインとログアウト', () => {
     await t.close()
   })
   it('時計が進みすぎた端末で読めないものがあっても、読みなおしがぐるぐる回らない', async () => {
-    keep('A')
+    // 端末の時計が 2 時間先: 届いた鍵が、いつも「もう切れている」に見えて、読むたびに新しくなる
+    skew = -7200; keep('A')
     const t = await open(); await go(5000)
-    // 端末の時計が 2 時間先: 届いた鍵が、いつも「もう切れている」に見える
-    const real = Date.now.bind(Date); vi.spyOn(Date, 'now').mockImplementation(() => real() + 2 * 3600_000)
-    net.broken = true; void t.qc.invalidateQueries(); await go(5000)
+    expect(t.list()).toEqual(['Aのレシピ'])
+    net.broken = true; void t.qc.invalidateQueries(); await go(5000)   // 前に読んだものがあって、読みなおしだけ失敗している
     net.log = []; await go(60_000)
-    expect(net.log.filter((l) => l.startsWith('read')).length).toBeLessThan(12)
+    expect(net.log.filter((l) => l.startsWith('read')).length).toBeGreaterThan(0)
+    expect(net.log.length).toBeLessThan(20)
     await t.close()
   })
   it('前の人の中身が端末に残っていても、ちがう人には出さない', async () => {
