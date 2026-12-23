@@ -1,42 +1,58 @@
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { getSupabase, publicPhotoUrl } from '@/lib/supabase/client'
 import { fetchAll } from '@/lib/supabase/fetchAll'
 import { today } from '@/lib/dates'
+import { isMissingTable } from '@/features/publicMenu/api'
 
 /**
- * 自分のデータを 1 つの JSON にまとめる（ネタ帳・レシピ・メニュー記録・ジャンル・カテゴリ・LaRa が覚えたこと（ルールと会話）・お気に入りのお店）。
+ * バックアップに入れる表。順番が決まる列で並べる（1000 行ずつ読むので、同じ時刻の行が、読みとばされたり 2 回入ったりしないように）。
+ * 新しい表を足したら、ここにも足す（足し忘れは backup.test.ts が見つける）
+ */
+export const BACKUP_TABLES = {
+  genres: ['sort_order', 'id'], clip_categories: ['sort_order', 'id'], clips: ['created_at', 'id'], recipes: ['created_at', 'id'], ingredient_prices: ['name', 'id'],
+  menu_items: ['section', 'sort', 'id'], menu_logs: ['log_date', 'id'], menu_log_items: ['created_at', 'id'], day_weather: ['day', 'user_id'], ai_insights: ['week_start', 'id'],
+  ai_preferences: ['created_at', 'id'], lara_memories: ['created_at', 'id'], lara_lines: ['created_at', 'id'], lara_replies: ['created_at', 'id'], places: ['created_at', 'id'],
+} as const
+/** わざと入れない表と、そのわけ */
+export const NOT_IN_BACKUP: Record<string, string> = {
+  allowed_emails: 'ログインできる人の一覧（管理の表）', shops: 'お店の名前だけ', shop_members: 'だれがお店の人か（管理の表）',
+  ai_jobs: '読み取りの順番待ち（終わったものは、ネタ帳やレシピに入っている）', ai_worker_wakes: '裏方の記録', push_subscriptions: 'お知らせの宛先（端末ごと）', push_log: 'お知らせの記録',
+  lara_chat_usage: '話した分の費用の記録', lara_topics: '返事の題名の一覧（SQL で入れたもの）',
+  club_signup_tickets: '登録の通行証（数分で消える）', club_members: 'お客さんの情報（スマホに書き出さない）', club_member_secrets: 'お客さんの情報（スマホに書き出さない）',
+  club_visits: 'お客さんの情報（スマホに書き出さない）', club_play: 'お客さんの情報（スマホに書き出さない）',
+}
+
+/** 1 つの表を全部。まだ無い表（SQL を流す前）は空で入れる。読めなかったときは、足りないまま保存せずに止める */
+async function readAll(table: keyof typeof BACKUP_TABLES): Promise<unknown[]> {
+  // 列の型は表ごとに違うので、名前だけで読む
+  let q = (getSupabase() as unknown as SupabaseClient).from(table).select('*')
+  for (const col of BACKUP_TABLES[table]) q = q.order(col)
+  try { return await fetchAll(q) } catch (e) { if (isMissingTable(e as { code?: string })) return []; throw e }
+}
+
+/**
+ * お店のデータを 1 つの JSON にまとめる（ネタ帳・レシピ・仕入れ値・お客さんのメニュー・記録と天気・ふりかえり・LaRa が覚えたこと・お気に入りのお店 など）。
  * 写真そのものは入れない（公開 URL を添える）。Supabase に何かあっても手元に残るように
  */
 export async function buildBackup(): Promise<{ filename: string; json: string }> {
-  const sb = getSupabase()
-  const [clips, recipes, genres, categories, logs, items, prefs] = await Promise.all([
-    fetchAll(sb.from('clips').select('*').order('created_at')),
-    fetchAll(sb.from('recipes').select('*').order('created_at')),
-    fetchAll(sb.from('genres').select('*').order('sort_order')),
-    fetchAll(sb.from('clip_categories').select('*').order('sort_order')),
-    fetchAll(sb.from('menu_logs').select('*').order('log_date')),
-    fetchAll(sb.from('menu_log_items').select('*').order('created_at')),
-    fetchAll(sb.from('ai_preferences').select('*').order('created_at')),
-  ])
-  // お店の表は SQL（20261012000000）を流す前は無いので、無ければ空で入れる
-  const places = await fetchAll(sb.from('places').select('*').order('created_at')).catch(() => [])
-  // 会話でおぼえたこと（20261222000000）も同じ
-  const memories = await fetchAll(sb.from('lara_memories').select('*').order('created_at')).catch(() => [])
-  const newWords = await fetchAll(sb.from('lara_lines').select('*').order('created_at')).catch(() => [])
-  // ためておいた返事（20261226000000）も同じ
-  const replies = await fetchAll(sb.from('lara_replies').select('*').order('created_at').order('id')).catch(() => [])
+  const tables = Object.keys(BACKUP_TABLES) as (keyof typeof BACKUP_TABLES)[]
+  const rows = await Promise.all(tables.map(readAll))
   const data = {
     app: 'LaRa 店主ノート', version: 1, exported_at: new Date().toISOString(),
     photo_base_url: publicPhotoUrl(''),
-    genres, clip_categories: categories, clips, recipes, menu_logs: logs, menu_log_items: items, ai_preferences: prefs, lara_memories: memories, lara_lines: newWords, lara_replies: replies, places,
+    ...Object.fromEntries(tables.map((t, i) => [t, rows[i]])),
   }
   return { filename: `lara-backup-${today()}.json`, json: JSON.stringify(data, null, 1) }
 }
 
-/** ブラウザにファイルとして保存させる */
-export function downloadText(filename: string, text: string, type = 'application/json') {
-  const url = URL.createObjectURL(new Blob([text], { type }))
-  const a = document.createElement('a')
-  a.href = url; a.download = filename; a.rel = 'noopener'
-  document.body.appendChild(a); a.click(); a.remove()
-  window.setTimeout(() => URL.revokeObjectURL(url), 10_000)
+const LAST = 'lara.backup'
+/** この端末で前に保存した日（YYYY-MM-DD）。まだなら null */
+export function lastBackup(): string | null {
+  try { const v = localStorage.getItem(LAST); return v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null } catch { return null }
+}
+/** 今日保存した、と覚える */
+export function rememberBackup(): string {
+  const d = today()
+  try { localStorage.setItem(LAST, d) } catch { /* 覚えられない端末では、出ないだけ */ }
+  return d
 }

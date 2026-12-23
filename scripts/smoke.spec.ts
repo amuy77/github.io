@@ -3877,6 +3877,54 @@ test('gaps: settings can export a backup file with everything in it', async ({ p
   expect(data.genres).toHaveLength(4)
   expect(data.menu_logs.length).toBeGreaterThan(0)
   expect(data.photo_base_url).toContain('/storage/v1/object/public/photos/')
+  // お客さんのメニュー・仕入れ値・天気・ふりかえりも
+  for (const t of ['menu_items', 'ingredient_prices', 'day_weather', 'ai_insights'] as const) expect((data as unknown as Record<string, unknown[]>)[t], t).toHaveLength(fixtures[t].length)
+})
+
+test('gaps: closing the phone\'s share sheet does not count as a backup', async ({ page }) => {
+  // スマホの「共有」のかわり: 1 回目はやめる、2 回目は置き場所をえらぶ
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'maxTouchPoints', { get: () => 5 })
+    const w = window as unknown as { __shared: string[] }
+    w.__shared = []
+    let n = 0
+    navigator.canShare = () => true
+    navigator.share = async (d) => { if (!n++) throw new DOMException('cancel', 'AbortError'); for (const f of d?.files ?? []) w.__shared.push(`${f.name.replace(/\d/g, '0')} ${f.type} ${f.size > 1000}`) }
+  })
+  await stubSupabase(page)
+  await page.goto('#/settings')
+  const save = page.getByRole('button', { name: '保存する' })
+  await save.click()
+  await expect(save).toBeEnabled()
+  await expect(page.getByText('まだ保存したことがないよ')).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: 'データを保存したよ' })).toHaveCount(0)
+  await save.click()
+  await expect(page.getByRole('status').filter({ hasText: 'データを保存したよ' })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText('前に保存したのは 今日')).toBeVisible()
+  expect(await page.evaluate(() => (window as unknown as { __shared: string[] }).__shared)).toEqual(['lara-backup-0000-00-00.json application/json true'])
+})
+
+test('gaps: a backup that could not read everything is not saved as if it were complete', async ({ page }) => {
+  await stubSupabase(page)
+  // 会話でおぼえたことだけ、読めない（電波が切れたなど）。表がまだ無いだけなら、空のまま保存する
+  let code = '57014'
+  await page.route('**/rest/v1/lara_memories?*', (route) => route.fulfill({ status: code === '57014' ? 500 : 404, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ code, message: 'x' }) }))
+  await page.goto('#/settings')
+  const files: string[] = []
+  page.on('download', (d) => files.push(d.suggestedFilename()))
+  const save = page.getByRole('button', { name: '保存する' })
+  await save.click()
+  await expect(page.getByRole('alert').filter({ hasText: '保存できませんでした' })).toBeVisible({ timeout: 15_000 })
+  expect(files).toEqual([])
+  await expect(page.getByText('まだ保存したことがないよ')).toBeVisible()
+  code = 'PGRST205'
+  await save.click()
+  await expect(page.getByRole('status').filter({ hasText: 'データを保存したよ' })).toBeVisible({ timeout: 15_000 })
+  await expect.poll(() => files.length).toBe(1)
+  // いつ保存したかが残る（自動のバックアップは無いので、ときどき押してもらう）
+  await expect(page.getByText('前に保存したのは 今日')).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('前に保存したのは 今日')).toBeVisible()
 })
 
 test('gaps: menu records can be searched by note or menu name', async ({ page }) => {

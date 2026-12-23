@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { getSupabase, isSupabaseConfigured } from '@/lib/supabase/client'
+import { fetchAll } from '@/lib/supabase/fetchAll'
 import { qk } from '@/lib/supabase/queryKeys'
 import type { LaraMemoryRow } from '@/lib/supabase/database.types'
 import { isMissingTable } from '@/features/publicMenu/api'
@@ -97,9 +98,11 @@ export function useMonthlyCost() {
   return useQuery({
     queryKey: qk.laraUsage(month), enabled: isSupabaseConfigured, staleTime: 5 * 60_000,
     queryFn: async (): Promise<number | null> => {
-      const { data, error } = await getSupabase().from('lara_chat_usage').select('cost_usd').gte('created_at', new Date(`${month}T00:00:00`).toISOString()).limit(5000)
-      if (error) { if (isMissingTable(error)) return null; throw error }
-      const usd = (data as { cost_usd: number | string }[]).reduce((s, r) => s + Number(r.cost_usd), 0)
+      // 1 か月で 1000 回を超えても、全部たす（1 回の読み取りは 1000 行まで）
+      const rows = await fetchAll<{ cost_usd: number | string }>(getSupabase().from('lara_chat_usage').select('cost_usd').gte('created_at', new Date(`${month}T00:00:00`).toISOString()).order('created_at').order('id'))
+        .catch((e: { code?: string }) => { if (isMissingTable(e)) return null; throw e })
+      if (!rows) return null
+      const usd = rows.reduce((s, r) => s + Number(r.cost_usd), 0)
       return usd > 0 ? Math.max(1, Math.round(usd * YEN_PER_USD)) : null
     },
   })
