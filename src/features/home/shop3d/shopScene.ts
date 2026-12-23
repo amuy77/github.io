@@ -671,7 +671,7 @@ export class ShopScene {
     this.invalidate()
   }
   /** さそわれたら、いま LaRa がすぐできること（寝ている時間は、外へは行かない） */
-  playable(): ('outside' | 'inside' | 'treasure' | 'dance')[] {
+  playable(): ('outside' | 'inside' | 'treasure' | 'dance' | 'ball')[] {
     if (!this.resident) return []
     const at = this.currentArea(), up = lifePart(this.hourNow()) !== 'sleep', moves = up && !this.opts.reducedMotion
     return [
@@ -679,6 +679,7 @@ export class ShopScene {
       ...(at === 'outside' || at === 'going-out' ? ['inside' as const] : []),
       ...(moves && this.treasure?.at && this.treasure.goneAt < 0 ? ['treasure' as const] : []),
       ...(moves ? ['dance' as const] : []),
+      ...(moves && at === 'inside' && this.ballDecor ? ['ball' as const] : []),
     ]
   }
   /** 浜辺のたからものを拾いに行ってもらう（タップしたときと同じ） */
@@ -700,13 +701,17 @@ export class ShopScene {
    * LaRa が来られないとき（寝ている・外にいる など）は、その場ではずむだけ
    */
   private tapBall() {
-    const m = this.ballMove, asleep = lifePart(this.hourNow()) === 'sleep'
     try { navigator.vibrate?.(10) } catch { /* noop */ }
-    this.opts.onSound?.({ kind: 'boing' })
     this.opts.onTap('ball')
+    this.askBall()
+  }
+  /** ボールで遊ぶのを始める（つついたとき・さそわれたとき）。もう遊んでいて、ボールが手前にあれば、LaRa に返す */
+  askBall() {
+    const m = this.ballMove, asleep = lifePart(this.hourNow()) === 'sleep'
+    this.opts.onSound?.({ kind: 'boing' })
     const can = !!this.resident && !asleep && !this.listening && this.area === 'inside' && this.residentState !== 'outside' && !this.fishOn && !this.skyWatch
     if (this.opts.reducedMotion) { if (can) this.showEmote('♪'); return }   // 動きを減らす設定では、ころがさない
-    if (m && m.phase !== 'you') return   // ころがっている間は、音だけ
+    if (m && m.phase !== 'you' && !(m.phase === 'back' && can)) return   // ころがっている間は、音だけ（ひとりでに戻る途中なら、そこからまた始まる）
     if (can) {
       if (this.residentState !== 'ballCatch') {
         this.rally = 0
@@ -715,7 +720,7 @@ export class ShopScene {
         this.showEmote('!')
       } else this.nextSwitch = Math.max(this.nextSwitch, this.lastT + WAIT_SEC)
     }
-    if (m) this.ballTo('come')
+    if (m) { m.play ||= can; this.ballTo('come') }
     else this.ballMove = { phase: 'hop', t: 0, s: 0, from: 0, play: can, kick: -1 }
     this.invalidate()
   }

@@ -13,7 +13,7 @@ export const ASK_MS = 12_000
 /** さそった記録（この端末だけ）。rest: この時刻までは、さそわない */
 export interface AskBook { day: string; n: number; rest: number; last: LaraAct | null }
 
-const ACTS: LaraAct[] = ['outside', 'inside', 'fish', 'sky', 'treasure', 'friend', 'dance']
+const ACTS: LaraAct[] = ['outside', 'inside', 'fish', 'sky', 'treasure', 'friend', 'dance', 'ball']
 export function readAsk(key: string): AskBook {
   try {
     const v = JSON.parse(localStorage.getItem(key) ?? 'null') as Partial<AskBook> | null
@@ -34,12 +34,12 @@ export function noteAskNo(key: string, now: number) { write(key, { ...readAsk(ke
 
 /**
  * 何にさそうか。いまできること（can）の中から、時間と天気に合うものを選びやすく。前と同じことは続けてさそわない。
- * 雨・雪の日は外のことにさそわず、夜は星、暗くなったら「おうち入ろっか」
+ * 雨・雪の日は外のことにさそわず（中でボール）、夜は星、暗くなったら「おうち入ろっか」
  */
 export function pickAsk(can: readonly LaraAct[], at: { hour: number; wet: boolean; last: LaraAct | null }, r: () => number = Math.random): LaraAct | null {
   const { hour, wet, last } = at, dark = hour >= 19 || hour < 6
   const w: Record<LaraAct, number> = {
-    sky: wet ? 0 : 5, treasure: wet || dark ? 0 : 3, fish: wet ? 0 : 3, outside: wet || dark ? 0 : 3, friend: 1.5, dance: 1.5, inside: wet ? 4 : dark ? 2 : 0,
+    sky: wet ? 0 : 5, treasure: wet || dark ? 0 : 3, fish: wet ? 0 : 3, outside: wet || dark ? 0 : 3, friend: 1.5, dance: 1.5, ball: wet ? 4 : 2.5, inside: wet ? 4 : dark ? 2 : 0,
   }
   const list = can.filter((a) => w[a] > 0 && a !== last)
   let x = r() * list.reduce((s, a) => s + w[a], 0)

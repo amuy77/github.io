@@ -35,8 +35,8 @@ describe('LaRa のほうからさそう', () => {
   })
 
   it('できることの中から、時間と天気に合うことを。前と同じことは続けない', () => {
-    expect(many({ hour: 14, wet: false, last: null })).toEqual(new Set(['outside', 'fish', 'sky', 'treasure', 'friend', 'dance']))
-    expect(many({ hour: 14, wet: true, last: null })).toEqual(new Set(['inside', 'friend', 'dance']))
+    expect(many({ hour: 14, wet: false, last: null })).toEqual(new Set(['outside', 'fish', 'sky', 'treasure', 'friend', 'dance', 'ball']))
+    expect(many({ hour: 14, wet: true, last: null })).toEqual(new Set(['inside', 'friend', 'dance', 'ball']))
     const night = many({ hour: 21, wet: false, last: null })
     for (const a of ['outside', 'treasure'] as const) expect(night.has(a)).toBe(false)
     expect(night.has('sky')).toBe(true)

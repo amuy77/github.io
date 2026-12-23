@@ -2637,6 +2637,25 @@ test('home talk: 外で遊ぼう really takes LaRa outside, and that finished ta
   await expect(page.getByRole('button', { name: 'お店に戻ろう' })).toBeVisible()
 })
 
+test('home talk: ボールで遊ぼう brings LaRa and the ball to you', async ({ page }) => {
+  test.setTimeout(180_000)
+  await stubSupabase(page, { noKey: true })
+  await page.goto('#/')
+  await page.waitForFunction(() => (window as unknown as TalkW).__lara?.debugState().figure, null, { timeout: 20_000 })
+  await page.evaluate(() => { const l = (window as unknown as TalkW).__lara as unknown as { debugSetHour(h: number): void; debugGoto(a: string): void }; l.debugSetHour(14); l.debugGoto('waterBanana') })
+  const bubble = page.getByRole('status', { name: 'LaRa の返事' }), box = page.getByRole('textbox', { name: 'LaRa に話しかける' })
+  const ball = () => page.evaluate(() => { const d = (window as unknown as { __lara: { debugState(): { state: string; ball: { phase: string; rally: number } } } }).__lara.debugState(); return { state: d.state, ...d.ball } })
+  await page.getByRole('button', { name: 'LaRa と話す' }).click()
+  await page.getByRole('button', { name: 'ボールで遊ぼう' }).click()
+  await expect(bubble.getByText('「ボールで遊ぼう」')).toBeVisible()
+  const { CHAT_LINES } = await import('../src/features/home/chat/chatVoice')
+  expect(CHAT_LINES.act_ball).toContain(await bubble.locator('p').last().textContent())
+  // 返事のあと、会話をしまって、本当にボールを持ってきて、こっちへける
+  await expect(box).toHaveCount(0, { timeout: 20_000 })
+  await expect.poll(async () => (await ball()).rally, { timeout: 100_000 }).toBe(1)
+  expect((await ball()).state).toBe('ballCatch')
+})
+
 test('home talk: when Claude says yes to an invitation, LaRa goes too; on the 2D home a tap on LaRa opens the chat', async ({ page }) => {
   test.setTimeout(120_000)
   await stubSupabase(page)

@@ -611,6 +611,7 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
     else if (a === 'sky') startSky()
     else if (a === 'treasure') scene.fetchTreasure()
     else if (a === 'friend') visit(FRIENDS[0].id)
+    else if (a === 'ball') scene.askBall()
     else scene.askDance()
   }
   /** 会話を始める。tapped は、LaRa をタップしたときのひとこと（「話す」ボタンからなら無し）。tappedAsk: それがさそいなら、さそっていること */
