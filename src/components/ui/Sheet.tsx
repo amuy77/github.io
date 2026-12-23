@@ -113,7 +113,7 @@ export function Confirm({ open, onClose, onConfirm, title, body, confirmLabel = 
         <div className="fixed inset-0 z-[60] flex items-center justify-center p-6" role="alertdialog" aria-modal="true" aria-label={title}>
           <motion.div className="absolute inset-0 bg-espresso-900/40" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={busy ? undefined : onClose} />
           <motion.div ref={panel} tabIndex={-1} className="relative w-full max-w-sm rounded-card bg-paper p-5 shadow-sheet outline-none" initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }}>
-            <h3 className="font-display text-lg font-bold">{title}</h3>
+            <h2 className="font-display text-lg font-bold">{title}</h2>
             {body && <p className="mt-2 text-sm text-muted">{body}</p>}
             <div className="mt-5 flex justify-end gap-2">
               <button type="button" className="h-10 rounded-chip px-4 text-sm font-bold hover:bg-oat-100" onClick={onClose} disabled={busy}>やめる</button>

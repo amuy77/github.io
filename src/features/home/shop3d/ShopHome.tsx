@@ -825,7 +825,7 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
       {/* 空のかすみ: 上のふちを空の色でうっすら覆って、店名と日付を読みやすくする（お店の奥は海と空） */}
       <div className="pointer-events-none absolute inset-x-0 top-0 h-28" style={{ background: `linear-gradient(to bottom, ${skyHaze(part, sky)}, transparent)` }} />
       {/* 上部: ブランド + 日付 + 3D/2D の切り替え + 設定 */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-3 pl-4 pr-[max(16px,var(--safe-right))] pt-[calc(10px+var(--safe-top))]">
+      <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-3 pl-4 pr-[max(16px,var(--safe-right))] pt-[calc(10px+var(--safe-top))] max-[359px]:pl-3 max-[359px]:pr-3">
         {/* 夜はお店の背景が暗いので、店名と日付を明るい色に */}
         {/* 右の 4 つに文字が付いたので、左は少し小さく（スマホの幅で 1 行に収まるように） */}
         <div className="shrink-0">
@@ -844,7 +844,7 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
             <ShellChip shells={shells} onOpen={() => { sound.play({ kind: 'click' }); shells.opened(); setCatalogOpen(true) }} />
           </div>
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 max-[359px]:gap-1">
           <AgendaChip />
           <AlbumChip where="浜辺" />
           <HomeModeChip showing="3d" />

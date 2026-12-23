@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import { Sheet } from '@/components/ui/Sheet'
 import { Button } from '@/components/ui/Button'
 import { Input, Textarea } from '@/components/ui/Field'
-import { Tag } from '@/components/ui/Chip'
 import { PhotoPicker } from '@/components/ui/PhotoPicker'
 import { ImageThumb } from '@/components/ui/ImageThumb'
 import { useToast } from '@/components/ui/Toast'
@@ -183,7 +182,7 @@ function ClipForm({ clip, draft, onClose, onCancel, onSaved, onDirtyChange }: Om
       <div className="flex flex-col gap-2">
           <Input label="URL（Instagram など）" type="url" inputMode="url" placeholder="https://www.instagram.com/p/…" value={url} onChange={(e) => setUrl(e.target.value)} />
           {previewState === 'loading' && <p className="text-xs text-muted">プレビューを取得中…</p>}
-          {previewState === 'blocked' && <p className="rounded-[10px] bg-mustard-300/30 px-3 py-2 text-xs font-bold text-mustard-500">Instagram はプレビューを出してくれないので、スクショを添付しておくと後で見やすいよ。</p>}
+          {previewState === 'blocked' && <p className="rounded-[10px] bg-mustard-300/30 px-3 py-2 text-xs font-bold text-mustard-700">Instagram はプレビューを出してくれないので、スクショを添付しておくと後で見やすいよ。</p>}
           {previewState === 'error' && <p className="text-xs text-muted">プレビューは取れなかったけど、URL は保存できるよ。</p>}
           {preview && !preview.instagram_blocked && (preview.title || preview.image) && (
             <div className="flex gap-3 rounded-[10px] border border-line bg-oat-50 p-2">
@@ -203,12 +202,12 @@ function ClipForm({ clip, draft, onClose, onCancel, onSaved, onDirtyChange }: Om
 
       <div className="flex flex-col gap-2">
         <span className="text-[13px] font-bold text-espresso-700">タグ</span>
-        {tags.length > 0 && <div className="flex flex-wrap gap-1.5">{tags.map((t) => <button key={t} type="button" onClick={() => setTags(tags.filter((x) => x !== t))} className="inline-flex items-center gap-1 rounded-chip bg-green-600 px-2.5 py-1 text-[12px] font-bold text-white">{t} <IconX size={12} /></button>)}</div>}
+        {tags.length > 0 && <div className="flex flex-wrap gap-2">{tags.map((t) => <button key={t} type="button" aria-label={`タグ「${t}」を外す`} onClick={() => setTags(tags.filter((x) => x !== t))} className="hit inline-flex h-9 items-center gap-1 rounded-chip bg-green-600 px-3 text-[13px] font-bold text-white">{t} <IconX size={12} /></button>)}</div>}
         <div className="flex gap-2">
           <Input placeholder="タグを追加" value={tagInput} onChange={(e) => setTagInput(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); if (isEnter(e)) addTag(tagInput) }} />
           <Button variant="secondary" onClick={() => addTag(tagInput)}>追加</Button>
         </div>
-        <div className="flex flex-wrap gap-1.5">{SUGGESTED_TAGS.filter((t) => !tags.includes(t)).map((t) => <button key={t} type="button" onClick={() => addTag(t)}><Tag className="hover:bg-oat-100">+ {t}</Tag></button>)}</div>
+        <div className="flex flex-wrap gap-2">{SUGGESTED_TAGS.filter((t) => !tags.includes(t)).map((t) => <button key={t} type="button" onClick={() => addTag(t)} className="hit h-9 rounded-chip border border-line bg-oat-50 px-3 text-[13px] font-bold text-espresso-700 hover:bg-oat-100">+ {t}</button>)}</div>
       </div>
 
       <div className="sticky bottom-0 -mx-4 flex gap-2 border-t border-line bg-paper px-4 pb-[calc(12px+var(--safe-bottom))] pt-3 md:pb-3">

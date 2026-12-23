@@ -22,7 +22,7 @@ const variants: Record<Variant, string> = {
   mustard: 'bg-mustard-400 text-espresso-900 hover:bg-mustard-300',
 }
 const sizes: Record<Size, string> = {
-  sm: 'h-9 px-3 text-sm gap-1.5',
+  sm: 'hit h-9 px-3 text-sm gap-1.5',
   md: 'h-11 px-4 text-[15px] gap-2',
   lg: 'h-13 px-6 text-base gap-2',
 }
@@ -54,7 +54,7 @@ export function IconButton({ label, className, children, ...rest }: ButtonHTMLAt
       type="button"
       aria-label={label}
       title={label}
-      className={cx('inline-grid size-10 place-items-center rounded-full text-espresso-900 hover:bg-oat-100 active:scale-95 focus-visible:outline-2 focus-visible:outline-mustard-400', className)}
+      className={cx('hit inline-grid size-10 place-items-center rounded-full text-espresso-900 hover:bg-oat-100 active:scale-95 focus-visible:outline-2 focus-visible:outline-mustard-400', className)}
       {...rest}
     >
       {children}

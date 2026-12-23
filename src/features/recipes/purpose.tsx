@@ -18,7 +18,7 @@ export function PurposePicker({ value, onChange, disabled }: { value: RecipePurp
           <button key={p.value} type="button" role="radio" aria-checked={value === p.value} disabled={disabled} onClick={() => onChange(p.value)}
             className={cx('flex min-h-[52px] flex-col items-start gap-0.5 rounded-card border-2 px-2.5 py-2.5 text-left', value === p.value ? 'border-green-600 bg-green-600/10' : 'border-line bg-paper')}>
             <span className="text-[13px] font-bold leading-tight">{p.emoji} {p.label}</span>
-            <span className="text-[12px] leading-snug text-muted">{p.sub}</span>
+            <span className="text-[12px] leading-snug text-espresso-700">{p.sub}</span>
           </button>
         ))}
       </div>
@@ -28,7 +28,7 @@ export function PurposePicker({ value, onChange, disabled }: { value: RecipePurp
 
 /** カードや見出しに付ける小さな印 */
 export function PurposeBadge({ value, className }: { value: RecipePurpose; className?: string }) {
-  const style = { menu: 'bg-green-600 text-white', idea: 'bg-green-600/10 text-green-700', reference: 'bg-plum-400/15 text-plum-400', unsorted: 'border border-dashed border-line text-muted' }[value]
+  const style = { menu: 'bg-green-600 text-white', idea: 'bg-green-600/10 text-green-700', reference: 'bg-plum-400/15 text-plum-600', unsorted: 'border border-dashed border-line text-muted' }[value]
   const text = { menu: '🍽️ メニュー', idea: '🧪 ためしたい', reference: '📚 お手本', unsorted: 'まだ' }[value]
   return <span className={cx('whitespace-nowrap rounded-chip px-1.5 py-0.5 text-[11px] font-bold', style, className)}>{text}</span>
 }

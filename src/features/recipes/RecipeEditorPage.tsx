@@ -184,7 +184,7 @@ function Editor({ recipe, from, initialTab, newPurpose }: { recipe: RecipeRow | 
       {!recipe && !from && (
         <div className="mb-4 grid grid-cols-3 gap-1 rounded-chip border border-line bg-paper p-1" role="tablist">
           {([['manual', '✍️ 手入力'], ['text', '📋 テキスト'], ['photo', '📷 写真 → LaRa']] as [Tab, string][]).map(([t, l]) => (
-            <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={cx('h-9 rounded-chip text-[13px] font-bold', tab === t ? 'bg-green-600 text-white' : 'text-espresso-900')}>{l}</button>
+            <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={cx('hit h-9 rounded-chip text-[13px] font-bold', tab === t ? 'bg-green-600 text-white' : 'text-espresso-900')}>{l}</button>
           ))}
         </div>
       )}

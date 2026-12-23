@@ -83,7 +83,7 @@ export function Home2D({ counts, streak, loading, worried }: { counts: HomeCount
             {!loading && agenda && kind !== 'recorded' ? (
               <>
                 {agenda}
-                <button type="button" onClick={() => openExternal(PLANNER_URL)} className="mt-1.5 block rounded-chip border border-green-600/40 bg-paper px-2.5 py-1 text-[12px] font-bold text-green-700">📅 Planner を開く →</button>
+                <button type="button" onClick={() => openExternal(PLANNER_URL)} className="hit mt-1.5 block h-9 rounded-chip border border-green-600/40 bg-paper px-3 text-[13px] font-bold text-green-700">📅 Planner を開く →</button>
               </>
             ) : says}
           </MascotSays></div>

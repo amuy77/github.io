@@ -44,7 +44,7 @@ export function LoginPage() {
         <form onSubmit={onSubmit} className="flex flex-col gap-4 rounded-card border border-line bg-paper p-5 shadow-card">
           <Input label="メールアドレス" type="email" autoComplete="email" inputMode="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
           <Input label="パスワード" type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} hint={mode === 'signup' ? '6 文字以上' : undefined} />
-          {error && <p className="rounded-[10px] bg-brick-500/10 px-3 py-2 text-sm font-bold text-brick-500" role="alert">{error}</p>}
+          {error && <p className="rounded-[10px] bg-brick-500/10 px-3 py-2 text-sm font-bold text-brick-600" role="alert">{error}</p>}
           {notice && <p className="rounded-[10px] bg-green-600/10 px-3 py-2 text-sm font-bold text-green-700" role="status">{notice}</p>}
           <Button type="submit" size="lg" full loading={busy}>{mode === 'login' ? 'ログイン' : 'アカウントを作る'}</Button>
           <button type="button" className="text-center text-[13px] font-bold text-muted underline-offset-4 hover:underline" onClick={() => { setMode(mode === 'login' ? 'signup' : 'login'); setError(null) }}>

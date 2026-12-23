@@ -55,7 +55,7 @@ export function FrequencyRanking({ rows }: { rows: RecipeFreq[] }) {
         const v = hasSold ? r.sold ?? 0 : r.days
         return (
           <li key={r.recipe.id} className="grid grid-cols-[1.4em_1fr_auto] items-center gap-2 text-[13px]">
-            <span className={cx('font-display text-center font-extrabold', i === 0 ? 'text-mustard-500' : 'text-muted')}>{i + 1}</span>
+            <span className={cx('font-display text-center font-extrabold', i === 0 ? 'text-mustard-700' : 'text-muted')}>{i + 1}</span>
             <div className="min-w-0">
               <p className="truncate font-bold">{r.recipe.title}</p>
               <div className="mt-1 h-2 w-full rounded-[4px] bg-oat-100" role="img" aria-label={`${r.recipe.title} ${v}${hasSold ? '個' : '日'}`}>

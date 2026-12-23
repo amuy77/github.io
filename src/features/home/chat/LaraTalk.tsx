@@ -110,7 +110,7 @@ export function TalkBar({ talk, onClose, hideClose, focus = true, can = [], onTo
 /** タイル版ホームの、小さな「話す」ボタン（その場で LaRa が吹き出しで答える）。相談の答えが届いていたら点を付ける */
 export function TalkButton({ onClick, dot }: { onClick: () => void; dot?: boolean }) {
   return (
-    <button type="button" onClick={onClick} aria-label="LaRa と話す" className="relative flex h-9 shrink-0 items-center gap-1 rounded-chip border border-line bg-paper py-0 pl-0.5 pr-3 text-[13px] font-bold">
+    <button type="button" onClick={onClick} aria-label="LaRa と話す" className="hit relative flex h-9 shrink-0 items-center gap-1 rounded-chip border border-line bg-paper py-0 pl-0.5 pr-3 text-[13px] font-bold">
       <Mascot size={28} /> 話す
       {dot && <span className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-brick-500" aria-label="相談の答えが届いています" />}
     </button>

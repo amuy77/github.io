@@ -39,11 +39,11 @@ export function CookMode({ recipe, onClose }: { recipe: RecipeRow; onClose: () =
   return createPortal(
     <div role="dialog" aria-modal="true" aria-label={`作るモード: ${recipe.title}`} className="fixed inset-0 z-[80] flex flex-col bg-oat-50">
       <div className="flex items-center gap-2 border-b border-line bg-paper px-4 pb-3 pt-[calc(12px+var(--safe-top))]">
-        <h2 className="font-display min-w-0 flex-1 truncate text-[20px] font-bold">{recipe.title}</h2>
+        <h2 className="font-display line-clamp-2 min-w-0 flex-1 text-[20px] font-bold">{recipe.title}</h2>
         <div role="radiogroup" aria-label="倍量" className="flex rounded-chip border border-line bg-paper p-0.5">
           {SCALES.map((s) => (
             <button key={s.k} type="button" role="radio" aria-checked={k === s.k} onClick={() => setK(s.k)}
-              className={cx('h-9 rounded-chip px-2.5 text-[13px] font-bold', k === s.k ? 'bg-green-600 text-white' : 'text-espresso-900')}>{s.label}</button>
+              className={cx('hit h-9 rounded-chip px-2.5 text-[13px] font-bold', k === s.k ? 'bg-green-600 text-white' : 'text-espresso-900')}>{s.label}</button>
           ))}
         </div>
         <button type="button" aria-label="作るモードを閉じる" onClick={onClose} className="grid size-11 shrink-0 place-items-center rounded-full border border-line bg-paper"><IconX /></button>
@@ -54,8 +54,8 @@ export function CookMode({ recipe, onClose }: { recipe: RecipeRow; onClose: () =
           <ul className="flex flex-col">
             {recipe.ingredients.map((ing, i) => (
               <li key={i} className="flex items-baseline gap-3 border-b border-dashed border-line py-3 text-[20px] last:border-b-0">
-                <span className="flex-1">{ing.name}</span>
-                <span className="font-bold tabular-nums">{scaleAmount(ing.amount, k)}</span>
+                <span className="min-w-0 flex-1">{ing.name}</span>
+                <span className="max-w-[60%] text-right font-bold tabular-nums">{scaleAmount(ing.amount, k)}</span>
               </li>
             ))}
           </ul>
