@@ -37,11 +37,13 @@ describe('LaRa の記憶: 返事から読み取る', () => {
     expect(memoryOps('おぼえる 思い出: はじめて生地がさくさくに焼けた', list, '焼けた！')).toEqual([{ op: 'add', kind: 'moment', text: 'はじめて生地がさくさくに焼けた' }])
   })
   it('ひとりごと: 吹き出しに分ける。長すぎる・ないしょ・記号入りは言わない', () => {
-    expect(sayOf('おぼえる お店: A\nひとりごと: タルト、さくさくだって／…LaRa のぶんは？', 'x')).toEqual(['タルト、さくさくだって', '…LaRa のぶんは？'])
+    expect(sayOf('おぼえる お店: A\nひとりごと: タルト、さくさくだって／…LaRa のぶんは？', 'x')).toEqual(['タルト、さくさくだって', '…ララのぶんは？'])
     expect(sayOf('おぼえる お店: A', 'x')).toBeNull()
     expect(sayOf('ひとりごと: ケーキ、たのしみ', '彩加にはないしょでケーキ焼くの')).toBeNull()
     for (const bad of [['あ'.repeat(23)], ['a', 'b', 'c', 'd'], [], ['[[R1]] おいしい'], ['https://example.com'], ['サプライズ、たのしみ'], 'x', null]) expect(goodSay(bad), String(bad)).toBeNull()
     expect(goodSay([' ひるね  日和 ', ''])).toEqual(['ひるね 日和'])
+    // 自分のことは「ララ」。店名はそのまま
+    expect(goodSay(['LaRa、ねむい', 'これ LaRa のパン', 'LaRa Club で待ってる'])).toEqual(['ララ、ねむい', 'これララのパン', 'LaRa Club で待ってる'])
   })
   it('だれが言ったことかを書いて渡す（だれと話していても同じ。家族でひとつの LaRa）', () => {
     const p = memoryPrompt(list, new Map([['me', 'ゆま'], ['other', 'はな']]))

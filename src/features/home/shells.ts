@@ -38,7 +38,7 @@ export const ITEMS: readonly ShopItem[] = [
   { id: 'float-hyuganatsu', name: '日向夏のうき', kind: 'float', price: 12, where: 'つりのうき', line: '日向夏の色だね。いい香り', note: '宮崎生まれのくだもの、日向夏の色のうき。' },
   { id: 'float-duck', name: 'あひるのうき', kind: 'float', price: 20, where: 'つりのうき', line: 'ぷかぷか、あひるさん', note: 'うきの代わりに、あひるが浮かぶ。' },
   { id: 'float-star', name: 'ほしのうき', kind: 'float', price: 25, where: 'つりのうき', line: '海に、星がひとつ', note: '暗い海でも、よく見える。' },
-  { id: 'float-moon', name: '三日月のうき', kind: 'float', price: 40, where: 'つりのうき', line: 'LaRa のしるしのうきだよ', note: 'LaRa のしるし、三日月のかたち。' },
+  { id: 'float-moon', name: '三日月のうき', kind: 'float', price: 40, where: 'つりのうき', line: 'ララのしるしのうきだよ', note: 'LaRa のしるし、三日月のかたち。' },
   // ---------- 島の飾り ----------
   { id: 'ring', name: 'うきわ', kind: 'decor', price: 15, where: '桟橋', line: 'うきわ、桟橋にかけたよ', note: 'しましまのうきわ。桟橋の杭にかけておく。' },
   { id: 'castle', name: '砂のお城', kind: 'decor', price: 20, where: '砂浜', line: '砂のお城、できた！', note: '波が来ても、くずれないお城。' },
@@ -75,7 +75,7 @@ export const ITEMS: readonly ShopItem[] = [
   { id: 'floor-herring', name: 'ヘリンボーンのゆか', kind: 'floor', price: 45, where: 'ゆか', line: 'この並べ方、おしゃれでしょ', note: '木を、ななめに組んで並べたゆか。' },
   { id: 'rug-wave', name: '波のラグ', kind: 'rug', price: 20, where: 'ラグ', line: '波のラグを、しいたよ', note: '青い波がぐるりと回る、まるいラグ。' },
   { id: 'rug-hyuganatsu', name: '日向夏のラグ', kind: 'rug', price: 25, where: 'ラグ', line: '日向夏みたいな、まるいラグ', note: '輪切りの日向夏のかたち。' },
-  { id: 'rug-moon', name: '三日月のラグ', kind: 'rug', price: 35, where: 'ラグ', line: 'LaRa のしるしのラグだよ', note: '紺色に、からし色の三日月。' },
+  { id: 'rug-moon', name: '三日月のラグ', kind: 'rug', price: 35, where: 'ラグ', line: 'ララのしるしのラグだよ', note: '紺色に、からし色の三日月。' },
   // ---------- 島のお客さんからのお礼（なかよくなると、もらえる。カタログには並ばない） ----------
   { id: 'turtle-stool', name: 'ウミガメのいす', kind: 'furn', price: 0, where: 'お店の中', line: 'ナギさんのいす。大事にするね', note: 'ナギがくれた、甲羅のかたちの小さないす。', gift: 'nagi' },
   { id: 'imo-basket', name: 'おいものかご', kind: 'furn', price: 0, where: 'お店の中', line: 'おいも、いいにおいがする', note: 'コウがくれた、海で洗ったおいものかご。', gift: 'kou' },

@@ -13,9 +13,9 @@ import { asksMemory, parseRemember, type Remember } from '@/features/memory/reme
 /**
  * LaRa の返事 1 つ。links はタップで開ける画面、consult は「預ける」ボタンを出す、remember はおぼえること（書きこむのは呼んだ側）。
  * talk は「ほんとうは Claude に考えてほしい」しるし（chat = なんでもない話、find = 手元の検索では見つからなかった）。text は、Claude が使えないときの返事。
- * light は、ノートの目次がいらない話（渡さないので安い）
+ * greet は、あいさつ（お客さんの LaRa と同じように、サーバーのためた返事を使う。届かなければ text で返す）
  */
-export interface LaraReply { text: string; links?: { label: string; to: string }[]; consult?: boolean; remember?: Exclude<Remember, string>; talk?: 'chat' | 'find'; light?: boolean }
+export interface LaraReply { text: string; links?: { label: string; to: string }[]; consult?: boolean; remember?: Exclude<Remember, string>; talk?: 'chat' | 'find' | 'greet' }
 
 export interface LaraContext {
   hour: number
@@ -68,9 +68,6 @@ const isNight = (h: number) => dayPartOfHour(h) === 'night'
 /** 相談っぽい言い方（その場では答えず、預かる） */
 export const looksLikeConsult = (t: string) => has(t, '相談', 'どうしたら', 'どうすれば', 'アドバイス', '改善', '良くしたい', 'よくしたい', '美味しく', 'おいしく', 'どう思う', '悩', '迷って', 'コツ')
 
-/** お店や料理の話（ノートの目次を見ながら答えたほうがよい） */
-const SHOP_TALK = /レシピ|ネタ|メニュー|試作|仕込|原価|値段|価格|材料|味|料理|食べ|作[りるろっ]|焼|サンド|パン|ケーキ|タルト|スイーツ|お菓子|おかし|デザート|ドリンク|コーヒー|ランチ|ソース|クリーム|季節|旬|お客|提案|案|合う|合い/
-
 /** その場で返せる返事を組み立てる。返せないものは、相談・長い文なら consult、なんでもない話なら talk を付けて返す */
 export function localReply(input: string, ctx: LaraContext): LaraReply {
   const t = input.trim().toLowerCase()
@@ -93,14 +90,14 @@ export function localReply(input: string, ctx: LaraContext): LaraReply {
     }
   }
 
-  // --- あいさつ・お礼・ねぎらい
+  // --- あいさつ・お礼・ねぎらい（ここの言葉は、サーバーに届かなかったときだけ使う）
   // 朝ごはんや起きたばかりの話は、朝（6〜10 時）だけ
-  if (only(t, 2, 'おはよ')) return { text: say(isNight(ctx.hour) ? 'ohayoNight' : ctx.hour < 10 ? 'ohayo' : 'ohayoDay') + streakLine(streak, r) }
-  if (only(t, 1, 'こんにちは', 'こんちは', 'やっほ', 'ハロー', 'hello')) return { text: say(isNight(ctx.hour) ? 'helloNight' : 'hello') + streakLine(streak, r) }
-  if (only(t, 1, 'こんばんは')) return { text: say('konbanwa') + streakLine(streak, r) }
-  if (only(t, 4, 'おつかれ', 'お疲れ', 'つかれた', '疲れた')) return { text: say('tired') + (ctx.todayLogged ? '' : '\n' + say('tiredLog')), links: ctx.todayLogged ? undefined : [{ label: '今日のメニューを記録', to: paths.menuDay(today()) }] }
-  if (only(t, 2, 'ありがと', 'サンキュー', 'thanks')) return { text: say('thanks') }
-  if (only(t, 3, 'おやすみ')) return { text: say('oyasumi') }
+  if (only(t, 2, 'おはよ')) return { text: say(isNight(ctx.hour) ? 'ohayoNight' : ctx.hour < 10 ? 'ohayo' : 'ohayoDay') + streakLine(streak, r), talk: 'greet' }
+  if (only(t, 1, 'こんにちは', 'こんちは', 'やっほ', 'ハロー', 'hello')) return { text: say(isNight(ctx.hour) ? 'helloNight' : 'hello') + streakLine(streak, r), talk: 'greet' }
+  if (only(t, 1, 'こんばんは')) return { text: say('konbanwa') + streakLine(streak, r), talk: 'greet' }
+  if (only(t, 4, 'おつかれ', 'お疲れ', 'つかれた', '疲れた')) return { text: say('tired') + (ctx.todayLogged ? '' : '\n' + say('tiredLog')), links: ctx.todayLogged ? undefined : [{ label: '今日のメニューを記録', to: paths.menuDay(today()) }], talk: 'greet' }
+  if (only(t, 2, 'ありがと', 'サンキュー', 'thanks')) return { text: say('thanks'), talk: 'greet' }
+  if (only(t, 3, 'おやすみ')) return { text: say('oyasumi'), talk: 'greet' }
 
   // --- 予定・ToDo（Planner）
   const planDate = plannerDateOf(input, today())
@@ -172,8 +169,8 @@ export function localReply(input: string, ctx: LaraContext): LaraReply {
   }
 
   // --- それ以外: 長ければ相談、短ければなんでもない話
-  if (t.length >= 15) return { ...consultReply(r), light: !SHOP_TALK.test(t) }
-  return { text: say('chitchat') + '\n' + say('help'), talk: 'chat', light: true }
+  if (t.length >= 15) return consultReply(r)
+  return { text: say('chitchat') + '\n' + say('help'), talk: 'chat' }
 }
 
 function consultReply(r: () => number): LaraReply {

@@ -38,6 +38,7 @@ export function refreshAfterTalk(qc: QueryClient, notes: MemoryNote[]) {
   if (notes.length) void qc.invalidateQueries({ queryKey: qk.laraMemories })
   void qc.invalidateQueries({ queryKey: ['lara-usage'] })
   void qc.invalidateQueries({ queryKey: qk.laraLines })
+  void qc.invalidateQueries({ queryKey: qk.laraReplies })
 }
 
 export function useMemoryActions() {

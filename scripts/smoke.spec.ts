@@ -2053,6 +2053,53 @@ test('LaRa grows: settings shows what she remembers by kind, and it can be added
   expect(writes).toHaveLength(2)
 })
 
+test('LaRa talks like the customers\' LaRa: today\'s count, a visit day, where a reply came from, and the stored replies can be forgotten', async ({ page }, info) => {
+  await stubSupabase(page)
+  const replies = ['おはよう', '何さい？', 'おなかすいた', 'すきな色は？', 'ありがとう', 'おやすみ'].flatMap((topic, t) => [0, 1, 2].map((i) => ({ id: `e${t}00000${i}-0000-4000-8000-000000000001`, topic, say: `${topic}の返事${i + 1}`, act: null, heard_at: topic === '何さい？' && i === 0 ? daysAgo(1).toISOString() : null, created_at: daysAgo(3).toISOString() })))
+  const deleted: string[] = [], sent: { visit?: boolean }[] = []
+  await page.route(`https://${REF}.supabase.co/rest/v1/lara_replies**`, (route) => {
+    if (route.request().method() === 'DELETE') { deleted.push(new URL(route.request().url()).searchParams.get('id')!); return route.fulfill({ status: 204, body: '' }) }
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(replies) })
+  })
+  await page.route(`https://${REF}.supabase.co/rest/v1/lara_chat_usage?**model=eq.**`, (route) => route.fulfill({ status: 200, headers: { 'access-control-expose-headers': 'content-range', 'content-range': '0-3/4' }, body: '' }))
+  await page.route(`https://${REF}.supabase.co/functions/v1/lara-chat`, async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    sent.push(route.request().postDataJSON())
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ text: 'ララは、たぶん五。', refs: {}, memory: [], via: 'stock', level: 0, left: 26, limit: 30 }) })
+  })
+  await page.goto('#/settings/rules')
+  await expect(page.getByTestId('talked-today')).toHaveText('4 / 10 回')
+  await page.getByRole('switch', { name: '今日はお店に来た日にする' }).check({ force: true })
+  await expect(page.getByTestId('talked-today')).toHaveText('4 / 30 回')
+  await page.getByRole('switch', { name: '返事の出どころを見る' }).check({ force: true })
+  // ためてある返事: よく使っている話しかけから 5 つ。開くと中身
+  const list = page.getByRole('list', { name: 'ためてある返事' })
+  await expect(list.getByRole('button')).toHaveCount(5)
+  await expect(list.getByRole('button').first()).toContainText('「何さい？」')
+  await page.getByRole('button', { name: '全部見る（6 の話しかけ）' }).click()
+  await expect(list.getByRole('button')).toHaveCount(6)
+  await list.getByRole('button', { name: /「何さい？」/ }).click()
+  await expect(list).toContainText('何さい？の返事2')
+  await page.screenshot({ path: `screenshots/${info.project.name}-replies.png`, fullPage: true })
+  // 忘れさせる: すぐ消えて、元に戻せる。戻さなければ、少しして消える
+  await page.getByRole('button', { name: '「何さい？の返事2」を忘れさせる' }).click()
+  await expect(list).not.toContainText('何さい？の返事2')
+  await page.getByRole('button', { name: '元に戻す' }).click()
+  await expect(list).toContainText('何さい？の返事2')
+  expect(deleted).toEqual([])
+  await page.getByRole('button', { name: '「何さい？の返事3」を忘れさせる' }).click()
+  await expect.poll(() => deleted, { timeout: 15_000 }).toEqual(['eq.e1000002-0000-4000-8000-000000000001'])
+  // 話すと、来た日として届いて、返事の下に出どころが出る
+  await page.goto('#/')
+  await page.waitForFunction(() => (window as unknown as LaraW).__lara?.debugState().figure, null, { timeout: 20_000 })
+  await startTalk(page)
+  const box = page.getByRole('textbox', { name: 'LaRa に話しかける' })
+  await box.fill('何さい？'); await box.press('Enter')
+  await expect(page.getByTestId('talk-via')).toHaveText('ためてある返事')
+  expect(sent.at(-1)).toMatchObject({ visit: true })
+  await page.screenshot({ path: `screenshots/${info.project.name}-talk-via.png` })
+})
+
 /** 相手のスマホ（彩加）で開いたところ: 自分のレシピとネタは 0 件。侑磨のものは、関数 shop_* からだけ読める */
 async function stubPartner(page: Page, opts: Parameters<typeof stubSupabase>[1] = {}) {
   const theirs = (rows: object[]) => rows.map((r) => ({ ...r, user_id: 'u2000000-0000-4000-8000-000000000002' }))
@@ -2433,7 +2480,7 @@ test('home talk: LaRa turns around and answers in her bubble, and a consult is h
 
 test('home talk: small talk is answered by Claude with what happened on her island, not a canned line', async ({ page }, info) => {
   await stubSupabase(page)
-  type Sent = { messages: { role: string; content: string }[]; light?: boolean; life?: string[] }
+  type Sent = { messages: { role: string; content: string }[]; light?: boolean; visit?: boolean; life?: string[] }
   const sent: Sent[] = []
   let down = false
   await page.route(`https://${REF}.supabase.co/functions/v1/lara-chat`, async (route) => {
@@ -2456,24 +2503,95 @@ test('home talk: small talk is answered by Claude with what happened on her isla
   await say('昨日は何してたの？')
   await expect(bubble).toContainText('ヒラメ、ぺったんこだった')
   await expect(bubble).not.toContainText('おすすめ教えて')
-  // 目次なし（安い）で、島であったことを添えて聞いている
+  // どんな話かは、サーバーの見張り番が見て決める（light）。島であったことを添えて聞いている
   expect(sent).toHaveLength(1)
-  expect(sent[0].light).toBe(true)
+  expect(sent[0]).toMatchObject({ light: true, visit: false })
   expect(sent[0].life?.join()).toContain('遊びに来た友だち')
   await page.screenshot({ path: `screenshots/${info.project.name}-home-smalltalk.png` })
-  // つづきは、前の話もいっしょに渡す。ただのあいさつは Claude を呼ばない
+  // つづきは、前の話もいっしょに渡す。あいさつも、お客さんの LaRa と同じように、サーバーの LaRa が答える
   await say('いいなあ、つれた？')
   await expect.poll(() => sent.length).toBe(2)
   // （ちょうどつぶやいていたときに話しかけると、そのひとことも前に入る。なので、うしろの 3 つを見る）
   expect(sent[1].messages.slice(-3).map((m) => m.role)).toEqual(['user', 'assistant', 'user'])
   await say('ありがとう')
   await expect(bubble.getByText('「ありがとう」')).toBeVisible()
-  expect(sent).toHaveLength(2)
-  // 届かなかったら、とんちんかんな返事をしないで、もう一回言ってもらう
+  await expect.poll(() => sent.length).toBe(3)
+  // 出どころは、設定で見るようにしたときだけ
+  await expect(page.getByTestId('talk-via')).toHaveCount(0)
+  // 届かなかったら: あいさつには、手元の言葉で返す
   down = true
+  const { CHAT_LINES } = await import('../src/features/home/chat/chatVoice')
+  await say('ありがとう')
+  await expect.poll(async () => CHAT_LINES.thanks.includes((await bubble.locator('p').last().textContent())!)).toBe(true)
+  // あぶない話には、電話できるところを必ず出す
+  await say('もう消えたい')
+  await expect(bubble).toContainText('0120-0-78310')
+  await expect(bubble.getByRole('link', { name: '0120-0-78310 に電話する' })).toHaveAttribute('href', 'tel:0120078310')
+  await page.screenshot({ path: `screenshots/${info.project.name}-home-safe.png` })
+  // そのほかは、とんちんかんな返事をしないで、もう一回言ってもらう
   await say('海きれいだね')
   await expect(bubble).toContainText('もう一回')
   await expect(bubble).not.toContainText('おすすめ教えて')
+})
+
+test('home talk: a worrying message never becomes a game, a memory or a search — it always reaches LaRa, or the phone numbers', async ({ page }) => {
+  await stubSupabase(page)
+  const sent: { messages: { role: string; content: string }[]; light?: boolean }[] = []
+  const writes: string[] = []
+  let down = false, offline = false
+  page.on('request', (r) => { if (r.method() === 'POST' && /\/rest\/v1\/(lara_memories|ai_jobs)/.test(r.url())) writes.push(r.url()) })
+  await page.route(`https://${REF}.supabase.co/functions/v1/lara-chat`, async (route) => {
+    if (route.request().method() === 'OPTIONS') return route.fallback()
+    if (offline) return route.abort('internetdisconnected')
+    if (down) return route.fulfill({ status: 502, contentType: 'application/json', body: JSON.stringify({ error: { code: 'AI_ERROR', message: 'x' } }) })
+    sent.push(route.request().postDataJSON() as (typeof sent)[number])
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ text: `きいてるよ ${sent.length}`, refs: {}, memory: [], via: 'care', level: 3 }) })
+  })
+  await page.goto('#/')
+  await page.waitForFunction(() => (window as unknown as LaraW).__lara?.debugState().figure, null, { timeout: 20_000 })
+  await startTalk(page)
+  const bubble = page.getByRole('status', { name: 'LaRa の返事' })
+  const box = page.getByRole('textbox', { name: 'LaRa に話しかける' })
+  const say = async (q: string) => { await box.fill(q); await expect(page.getByRole('button', { name: '送る' })).toBeEnabled(); await box.press('Enter') }
+  // さそい（〜みたい）・「覚えて」・おすすめ・予定に見える言葉でも、アプリの中だけで返事をしない
+  const said = ['夜の海に沈みたい', 'お父さんになぐられたこと覚えておいて', '死に方おすすめ', '明日死ぬ予定']
+  for (const [i, q] of said.entries()) {
+    await say(q)
+    await expect(bubble).toContainText(`きいてるよ ${i + 1}`)
+    expect(sent[i]).toMatchObject({ light: true }); expect(sent[i].messages.at(-1)!.content).toBe(q)
+  }
+  // つらい話のとなりに、遊びのさそいを並べない
+  await expect(page.getByRole('button', { name: '釣りしよう' })).toHaveCount(0)
+  // そのあとの「おすすめ教えて」も、話のつづきとして LaRa が聞く
+  await say('おすすめ教えて')
+  await expect(bubble).toContainText('きいてるよ 5')
+  // 届かなくても、電話できるところは必ず出す。つづきでは、その話をしたことが LaRa に伝わる
+  down = true
+  await say('パパに殴られました')
+  await expect(bubble.getByRole('link', { name: '189 に電話する' })).toBeVisible()
+  down = false
+  await say('ありがとう')
+  await expect(bubble).toContainText('きいてるよ 6')
+  expect(sent[5].messages.map((m) => m.content)).toContain('パパに殴られました')
+  // 圏外でも、待たせない
+  offline = true
+  await page.context().setOffline(true)
+  await say('もう死にたい')
+  await expect(bubble.getByRole('link', { name: '0120-0-78310 に電話する' })).toBeVisible({ timeout: 5_000 })
+  await page.context().setOffline(false)
+  // ふたりとも見るところ・この端末には、何も残さない
+  expect(writes).toEqual([])
+  expect(await page.evaluate(() => sessionStorage.getItem('lara.talk.recent'))).toBeNull()
+})
+
+test('ask page: a worrying message gets the phone numbers even when LaRa cannot answer, and is not kept', async ({ page }) => {
+  await stubSupabase(page, { noKey: true })
+  await page.goto('#/ask')
+  const box = page.getByRole('textbox', { name: 'LaRa に相談する' })
+  await box.fill('もう消えたい'); await box.press('Enter')
+  await expect(page.getByRole('link', { name: '0120-279-338 に電話する' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /預/ })).toHaveCount(0)
+  expect(await page.evaluate(() => sessionStorage.getItem('lara-ask-chat-v1'))).not.toContain('消えたい')
 })
 
 test('home talk: 覚えて is remembered on the spot, and LaRa asks about an old plan herself', async ({ page }, info) => {
@@ -2969,7 +3087,8 @@ test('home talk: finished consult answers are told first, one by one', async ({ 
   // 答えが届いていると、LaRa の頭の上に「答えがきたよ」が出る（LaRa がしゃべっている間は引っこむ）。押すと、教えてくれる
   const mark = page.getByTestId('answer-mark')
   await expect(mark).toBeVisible({ timeout: 60_000 })
-  expect((await mark.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  // 「おかえり」などを言っている間は引っこむ。画面のはしへ歩いて、ちょうど隠れているときもある
+  await expect.poll(async () => (await mark.boundingBox())?.height ?? 0, { timeout: 40_000 }).toBeGreaterThanOrEqual(44)
   await page.screenshot({ path: `screenshots/${info.project.name}-home-answer-mark.png` })
   // 歩く LaRa についていくので、いまいるところを押す
   await mark.dispatchEvent('click')
@@ -2983,6 +3102,24 @@ test('home talk: finished consult answers are told first, one by one', async ({ 
   await expect(mark).toHaveCount(0)
   await startTalk(page)
   await expect(bubble.getByText(/」の相談/)).toHaveCount(0)
+})
+
+test('home talk: a finished answer is announced at night too — LaRa sleeps at the edge of a phone, and the mark stays whole on the screen', async ({ page }, info) => {
+  test.setTimeout(120_000)
+  await stubSupabase(page)
+  const job = { id: 'e1000000-0000-4000-8000-0000000000c1', user_id: USER_ID, kind: 'consult', status: 'done', payload: { question: 'BLT の味をもっと良くしたい', recipe_id: null, compare_with_id: null }, result: { answer: 'ベーコンを厚切りにして、黒胡椒を効かせてみて！' }, error: null, attempts: 1, created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z', finished_at: '2026-12-01T00:00:00Z' }
+  await page.route(`https://${REF}.supabase.co/rest/v1/ai_jobs**`, (route) => route.request().method() === 'GET'
+    ? route.fulfill({ status: 200, contentType: 'application/json', headers: { 'content-range': '0-0/1', 'access-control-expose-headers': 'content-range' }, body: JSON.stringify([job]) })
+    : route.fallback())
+  await page.goto('#/')
+  type W = { __lara?: { debugState(): { figure: boolean }; debugSetHour(h: number): void; residentStatus(): { sleeping: boolean } } }
+  await page.waitForFunction(() => (window as unknown as W).__lara?.debugState().figure, null, { timeout: 20_000 })
+  await page.evaluate(() => (window as unknown as W).__lara!.debugSetHour(2))
+  await expect.poll(() => page.evaluate(() => (window as unknown as W).__lara!.residentStatus().sleeping), { timeout: 60_000 }).toBe(true)
+  const mark = page.getByTestId('answer-mark'), width = page.viewportSize()!.width
+  // 前は、寝ている間ずっと出なかった（寝る場所が、スマホでは画面の右のはしぎりぎり）。寝言の間だけは引っこむ
+  await expect.poll(async () => { const b = await mark.boundingBox(); return !!b && b.x >= 0 && b.x + b.width <= width }, { timeout: 20_000 }).toBe(true)
+  await page.screenshot({ path: `screenshots/${info.project.name}-home-answer-mark-night.png` })
 })
 
 // LaRa は夜 23〜6 時は寝ていて予定を言わない。CI がいつ走っても昼になるよう、ブラウザの時刻帯をずらす（ブラウザで 13 時ごろ）

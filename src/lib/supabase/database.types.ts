@@ -71,6 +71,8 @@ export type AiPreferenceRow = Timestamps & { id: string; user_id: string; rule: 
 export type LaraMemoryRow = Timestamps & { id: string; shop_id: string; user_id: string; kind: 'shop' | 'plan' | 'person' | 'moment'; text: string }
 /** LaRa の新しいことば（お店でつぶやくひとりごと）。say は吹き出しの並び */
 export type LaraLineRow = { id: string; shop_id: string; say: string[]; scene: 'any' | 'morning' | 'day' | 'evening' | 'late' | 'tap' | 'sleep'; source: 'talk' | 'daily'; until_date: string | null; created_at: string }
+/** ためておいた返事（よくある話しかけに使う）。heard_at は最後に使った時刻（まだなら null） */
+export type LaraReplyRow = { id: string; shop_id: string; topic: string; say: string; part: 'any' | 'morning' | 'day' | 'evening' | 'night'; season: 'any' | 'spring' | 'summer' | 'autumn' | 'winter'; act: string | null; source: 'seed' | 'daily'; heard_at: string | null; created_at: string }
 /** LaRa と話すのに使った分（数だけ）。cost_usd は PostgREST の設定しだいで文字列で来ることがある */
 export type LaraChatUsageRow = { id: string; shop_id: string; user_id: string; model: string; rounds: number; input_tokens: number; cache_write_tokens: number; cache_read_tokens: number; output_tokens: number; cost_usd: number | string; created_at: string }
 export type AiInsightRow = { id: string; user_id: string; week_start: string; insights: Insight[]; model: string; created_at: string }
@@ -185,6 +187,7 @@ export type Database = {
       ai_worker_wakes: Table<AiWorkerWakeRow, 'worker'>
       lara_memories: Table<LaraMemoryRow, 'shop_id' | 'kind' | 'text'>
       lara_lines: Table<LaraLineRow, 'shop_id' | 'say'>
+      lara_replies: Table<LaraReplyRow, 'shop_id' | 'topic' | 'say'>
       lara_chat_usage: Table<LaraChatUsageRow, 'shop_id' | 'model'>
       shops: Table<ShopRow, 'name'>
       ingredient_prices: Table<IngredientPriceRow, 'name' | 'buy_amount' | 'buy_unit' | 'buy_price'>
