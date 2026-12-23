@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { createHmac } from 'node:crypto'
 import jsQR from 'jsqr'
+import { LURU_LINES } from '../src/characters/luru/lines'
 import { VOICE_LINES } from '../src/features/home/shop3d/voiceLines'
 import { clubGarden } from '../src/features/home/garden'
 import { CLUB_TERRACE_AT } from '../src/features/home/terrace'
@@ -85,7 +86,7 @@ function guestDays(): Record<string, string> {
   return Object.fromEntries([-1, 0, 1].map((n) => { const d = new Date(); d.setDate(d.getDate() + n); const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; return [day, guestOfDay(day).id] }))
 }
 
-async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[]; name?: string; menu?: object[] | 'missing'; play?: ClubDb['play']; freshGarden?: boolean; freshFinds?: boolean; freshTerrace?: boolean; freshLook?: boolean; freshTaps?: boolean; freshFish?: boolean; freshShells?: boolean; freshGuest?: boolean; freshSeasons?: boolean } = {}): Promise<ClubDb> {
+async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[]; name?: string; menu?: object[] | 'missing'; play?: ClubDb['play']; freshGarden?: boolean; freshFinds?: boolean; freshTerrace?: boolean; freshLook?: boolean; freshTaps?: boolean; freshFish?: boolean; freshShells?: boolean; freshGuest?: boolean; freshSeasons?: boolean; freshFriend?: boolean } = {}): Promise<ClubDb> {
   const s = session()
   const now = new Date().toISOString()
   const db: ClubDb = {
@@ -119,6 +120,12 @@ async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[];
     const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
     const d = new Date(), day = iso(d), night = iso(new Date(d.getTime() - (d.getHours() < 5 ? 86_400_000 : 0)))
     localStorage.setItem('lara.club.events:1001', JSON.stringify({ said: { newyear: day, tanabata: day, tsukimi: day, halloween: day, christmas: day, drift: day, sky: night } }))
+  })
+  // 友達（LuRu）は、今日はもう来たことにしておく（昼間は遊びに来て、LaRa を外へさそったり、先に話しはじめたりする）。そのテスト（freshFriend）では、まだ来ていないところから
+  if (!opts.freshFriend) await page.addInitScript(() => {
+    if (localStorage.getItem('lara.club.visits')) return
+    const d = new Date(), date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    localStorage.setItem('lara.club.visits', JSON.stringify({ date, rolled: {}, done: { luru: true } }))
   })
   // 浜辺に落ちているものは、今日はもう拾ったことにしておく（地面や家具のタップの邪魔をしないように）。そのテスト（freshFinds）では、まだ拾っていないところから
   if (!opts.freshFinds) await page.addInitScript(() => {
@@ -654,6 +661,38 @@ test('club world: she walks outside when you tap there, and the sound can be swi
   await page.waitForFunction(() => { const s = (window as unknown as World).__lara!.debugState(); return s.area === 'outside' && s.shell === 1 }, null, { timeout: 45_000 })
   await expect(page.getByRole('button', { name: 'お店にもどる' })).toBeVisible()
   await page.screenshot({ path: `screenshots/${info.project.name}-club-world-outside.png` })
+  expect(db.strays).toEqual([])
+})
+
+test('club world: on a day with a stamp, LuRu comes to play — he surprises LaRa, answers a tap in 宮崎弁, and goes home', async ({ page }, info) => {
+  test.setTimeout(240_000)
+  const db = await stubClub(page, { days: [jstDay(0)], freshFriend: true })
+  await stubWeather(page)
+  await watchSays(page)
+  // 友達が来るのは昼間だけなので、いつ走っても昼の 2 時に
+  await page.addInitScript(() => { Date.prototype.getHours = () => 14 })
+  await page.goto(`${CLUB}#/world`)
+  await worldReady(page)
+  type W = { __lara?: { friendStatus(): { phase: string; area: string } | null; friendScreenPos(): { x: number; y: number } | null; sendFriendHome(): void } }
+  const friend = () => page.evaluate(() => (window as unknown as W).__lara!.friendStatus())
+  // スタンプを押した日は、かならず来る（開いてから 15〜35 秒後）
+  const says = page.getByRole('status', { name: 'LuRu のセリフ' })
+  await expect(says).toBeVisible({ timeout: 70_000 })
+  await expect.poll(async () => (await friend())?.phase, { timeout: 110_000 }).toBe('play')
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-world-luru.png` })
+  // 来たことは、お店側のアプリとは別に覚える
+  expect(await page.evaluate(() => [JSON.parse(localStorage.getItem('lara.club.visits')!).done.luru, localStorage.getItem('lara.visits')])).toEqual([true, null])
+  // タップすると、ひとこと。動き回るので、外れたら今の場所を取り直して押し直す
+  const heard = (lines: string[][]) => async () => { const said = await saidSoFar(page); return lines.some((l) => said.includes(`LuRu${l[0]}`)) }
+  await expect(async () => {
+    const pos = await page.evaluate(() => (window as unknown as W).__lara!.friendScreenPos())
+    await page.mouse.click(pos!.x, pos!.y + 40)
+    await expect.poll(heard(LURU_LINES.tap), { timeout: 2000 }).toBe(true)
+  }).toPass({ timeout: 40_000 })
+  await expect(page).toHaveURL(/#\/world$/)
+  await page.evaluate(() => (window as unknown as W).__lara!.sendFriendHome())
+  await expect.poll(friend, { timeout: 100_000 }).toBeNull()
+  expect(await heard(LURU_LINES.leave)()).toBe(true)
   expect(db.strays).toEqual([])
 })
 

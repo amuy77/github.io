@@ -1,3 +1,6 @@
+/** 吹き出し 1 つを出しておく時間（ミリ秒。短いセリフほど早く次へ） */
+export const bubbleMs = (text: string) => 1600 + text.length * 90
+
 /** 吹き出しの 1 行に入る文字数（お店側 13px・幅 240px、LaRa Club 14px・幅 260px のどちらでも入る数） */
 export const BUBBLE_LINE = 16
 /** ここで分けたい文字（このあとで行を変える） */
