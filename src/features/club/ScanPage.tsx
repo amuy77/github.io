@@ -4,7 +4,6 @@ import { PageHeader, SectionTitle } from '@/components/ui/Page'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Field'
 import { IconCamera, IconCheck, IconMoon, IconX } from '@/components/ui/icons'
-import { useToast } from '@/components/ui/Toast'
 import { MascotSays } from '@/components/mascot/Mascot'
 import { celebrate } from '@/features/game/celebrate'
 import { paths } from '@/app/routes'
@@ -37,13 +36,14 @@ function useTodayCount(day: string) {
  * 数字が正しいかは、データベースが確かめる（この画面は、読んだ数字を渡すだけ）
  */
 export function ClubScanPage() {
-  const toast = useToast()
   const qc = useQueryClient()
   // 日本時間の今日。開いたまま日付が変わっても、次に押したときに数え直す
   const [day, setDay] = useState(() => jstDay(Date.now()))
   const today = useTodayCount(day)
   const [outcome, setOutcome] = useState<CheckinOutcome | null>(null)
   const [busy, setBusy] = useState(false)
+  /** 取り消せなかったわけ（結果の画面の中に出す） */
+  const [undoFailed, setUndoFailed] = useState('')
   const [no, setNo] = useState('')
   const [code, setCode] = useState('')
   // 結果を見せている間・問い合わせている間は、カメラに何が映っても読まない
@@ -52,7 +52,7 @@ export function ClubScanPage() {
 
   const send = useCallback(async (memberNo: number, digits: string) => {
     paused.current = true
-    setBusy(true)
+    setBusy(true); setUndoFailed('')
     const o = await checkin(memberNo, digits)
     setBusy(false)
     setOutcome(o)
@@ -79,7 +79,7 @@ export function ClubScanPage() {
   // 開いたらすぐカメラをつける（押す手間をひとつ減らす）。だめだったら、わけと「もう一度」を出す
   useEffect(() => { void start() }, [start])
 
-  const next = () => { setOutcome(null); paused.current = false; if (camera !== 'on') void start() }
+  const next = () => { setOutcome(null); setUndoFailed(''); paused.current = false; if (camera !== 'on') void start() }
   const submit = (e: FormEvent) => {
     e.preventDefault()
     const p = parseClubCode(`${no.trim()}-${code.replace(/\s/g, '')}`)
@@ -89,11 +89,11 @@ export function ClubScanPage() {
 
   /** 押しまちがい: 今日の 1 個を取り消す。同じ会員証を、すぐ読みなおせるようにする */
   const undo = async (memberNo: number) => {
-    setBusy(true)
+    setBusy(true); setUndoFailed('')
     const o = await undoCheckin(memberNo)
     setBusy(false)
     // 取り消せなかったときは、結果の画面をそのまま残す（消すと「取り消す」も消えて、押しまちがいを直せなくなる）
-    if (o.kind !== 'undone' && o.kind !== 'nothing') { const t = outcomeText(o); toast(`取り消せなかったよ。${t.body}`, 'error'); return }
+    if (o.kind !== 'undone' && o.kind !== 'nothing') { setUndoFailed(`取り消せなかったよ。${outcomeText(o).body}`); return }
     setOutcome(o)
     last.current = null
     void qc.invalidateQueries({ queryKey: qk.clubToday(jstDay(Date.now())) })
@@ -136,13 +136,15 @@ export function ClubScanPage() {
 
           {text && outcome && !busy && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-paper p-5 text-center" role="status" aria-live="polite" data-testid="scan-result" data-kind={outcome.kind}>
-              <span className={cx('grid size-16 place-items-center rounded-full', text.tone === 'good' ? 'bg-mustard-400 text-espresso-900' : text.tone === 'info' ? 'bg-green-600 text-white' : 'bg-oat-100 text-brick-500')}>
+              {/* 小さいスマホでも入りきるように、わけを出すときは絵をしまう */}
+              {!undoFailed && <span className={cx('grid size-16 place-items-center rounded-full', text.tone === 'good' ? 'bg-mustard-400 text-espresso-900' : text.tone === 'info' ? 'bg-green-600 text-white' : 'bg-oat-100 text-brick-500')}>
                 {text.tone === 'good' ? <IconMoon size={34} /> : text.tone === 'info' ? <IconCheck size={32} /> : <IconX size={32} />}
-              </span>
+              </span>}
               <p className="text-[20px] font-bold leading-snug">{text.title}</p>
               <p className="text-[16px] leading-relaxed text-espresso-700">{text.body}</p>
               <Button className="mt-1" icon={<IconCamera size={18} />} onClick={next}>{text.tone === 'warn' ? 'もう一度読む' : 'つぎの人を読む'}</Button>
               {(outcome.kind === 'stamped' || outcome.kind === 'already') && <Button variant="ghost" size="sm" onClick={() => void undo(outcome.memberNo)}>今日のスタンプを取り消す</Button>}
+              {undoFailed && <p role="alert" className="text-[14px] font-bold leading-snug text-brick-500">{undoFailed}</p>}
             </div>
           )}
         </section>

@@ -4640,7 +4640,8 @@ test('club scan: typing the numbers from a member card stamps it, once a day', a
   // 押しまちがいを取り消そうとしたら、電波が切れた: 取り消せなかったと言って、ボタンはそのまま残る
   await page.route('**/rest/v1/rpc/club_checkin_undo', (route) => route.abort('internetdisconnected'))
   await result.getByRole('button', { name: '今日のスタンプを取り消す' }).click()
-  await expect(page.getByRole('alert').filter({ hasText: '取り消せなかったよ。電波のいいところで、もう一度ためしてね。' })).toBeVisible({ timeout: 15_000 })
+  await expect(result.getByRole('alert')).toHaveText('取り消せなかったよ。電波のいいところで、もう一度ためしてね。', { timeout: 15_000 })
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-scan-undo-failed.png`, fullPage: true })
   await expect(result).toHaveAttribute('data-kind', 'already')
   expect(undone).toEqual([])
   await page.unroute('**/rest/v1/rpc/club_checkin_undo')
@@ -4649,6 +4650,7 @@ test('club scan: typing the numbers from a member card stamps it, once a day', a
   await result.getByRole('button', { name: '今日のスタンプを取り消す' }).click()
   await expect(result).toHaveAttribute('data-kind', 'undone')
   await expect(result).toContainText('今日のスタンプを取り消したよ')
+  await expect(result.getByRole('alert')).toHaveCount(0)
   await expect(result).toContainText('はな さんは、いま 2 個だよ。')
   expect(undone).toEqual([{ p_member_no: 1001 }])
   await expect(result.getByRole('button', { name: '今日のスタンプを取り消す' })).toHaveCount(0)
