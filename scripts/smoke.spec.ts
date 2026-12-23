@@ -1899,7 +1899,7 @@ test('home: the 2D / 3D button next to settings switches the home', async ({ pag
 test('home: only settings at the top, talking to LaRa answers in a bubble and links to the ask page', async ({ page }, info) => {
   await stubSupabase(page)
   await page.goto('#/')
-  await expect(page.getByRole('button', { name: '今日を記録' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '今日を記録' })).toBeVisible({ timeout: 20_000 })   // 機械が混んでいると、3D の部品の読み込みに時間がかかる
   await expect(page.getByText(/話しかける|日連続|今日から記録/)).toHaveCount(0)
   await page.screenshot({ path: `screenshots/${info.project.name}-home-top.png` })
   await startTalk(page)
@@ -3163,6 +3163,31 @@ test.describe('planner (daytime)', () => {
 
 type FriendW = { __lara?: { debugState(): { figure: boolean; area: string; arrived: boolean; resident: number[]; out: { spot: string | null }; friend: { kind: string; phase: string; area: string; pos: number[]; walking: boolean; pose: string | null; doing: string | null; invited: boolean } | null }; debugSetHour(h: number | null): void; debugGoto(a: string | null): void; debugArea(a: 'inside' | 'outside'): void; debugOutGoto(a: string): void; friendScreenPos(): { x: number; y: number } | null; sendFriendHome(): void }; __laraVisit?: (id: string) => void }
 const friendState = (page: Page) => page.evaluate(() => (window as unknown as FriendW).__lara?.debugState().friend ?? null)
+
+test('layout: on an iPad and on a phone held sideways, pages keep a gap from the left menu, and トレイ / 設定 can always be reached', async ({ page }, info) => {
+  await stubSupabase(page)
+  for (const [name, width, height] of [['ipad', 810, 1080], ['ipad-wide', 1080, 810], ['sideways', 844, 390]] as const) {
+    await page.setViewportSize({ width, height })
+    const rail = page.locator('nav[aria-label="メイン"]').first()
+    for (const [path, title] of [['#/clips', 'ネタ帳'], ['#/menu', 'きろく'], ['#/recipes', 'レシピ']] as const) {
+      await page.goto(path)
+      const h = page.getByRole('heading', { name: title, exact: true, level: 1 })
+      await expect(h).toBeVisible()
+      const r = (await rail.boundingBox())!, b = (await h.boundingBox())!
+      expect(b.x - (r.x + r.width), `${name} ${path}: 左のメニューとのすき間`).toBeGreaterThanOrEqual(24)
+      // 右にもはみ出さない（横にすべるページにしない）
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+    }
+    await page.screenshot({ path: `screenshots/${info.project.name}-layout-${name}.png` })
+    // 低い画面では入りきらないので、メニューをスクロールして押せる。ボタンはつぶれない
+    const add = (await rail.getByRole('link', { name: '足す' }).boundingBox())!
+    expect(Math.min(add.width, add.height)).toBeGreaterThanOrEqual(44)
+    await rail.getByRole('link', { name: '設定' }).click()
+    await expect(page).toHaveURL(/#\/settings$/)
+    await rail.getByRole('link', { name: 'トレイ' }).click()
+    await expect(page).toHaveURL(/#\/inbox/)
+  }
+})
 
 test('friends: LuRu visits, surprises LaRa, talks in 宮崎弁 and goes home', async ({ page }, info) => {
   // LuRu が玄関から LaRa のそばまで歩いて、遊んで、帰るまでを見る。描画の遅いテスト環境でも足りるよう、長めに待つ

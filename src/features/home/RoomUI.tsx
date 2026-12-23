@@ -68,7 +68,7 @@ export function RoomEditor({ room, owned, sceneRef, bottomClass, above }: { room
         )
       })}
 
-      <div className={cx('pointer-events-none absolute inset-x-0 bottom-0 flex flex-col gap-2 px-4', bottomClass ?? 'pb-3')}>
+      <div className={cx('pointer-events-none absolute inset-x-0 bottom-0 flex flex-col gap-2 pl-[max(16px,var(--safe-left))] pr-[max(16px,var(--safe-right))]', bottomClass ?? 'pb-3')}>
         {above && <div className="flex gap-2 empty:hidden">{above}</div>}
         <div role="group" aria-label="模様替え" data-testid="room-panel" className="pointer-events-auto rounded-card border border-line bg-paper/95 p-3 shadow-card backdrop-blur">
           <div className="flex items-center justify-between gap-3">
