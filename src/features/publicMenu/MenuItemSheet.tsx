@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Sheet } from '@/components/ui/Sheet'
 import { Button } from '@/components/ui/Button'
 import { Chip } from '@/components/ui/Chip'
@@ -10,7 +10,7 @@ import { useToast } from '@/components/ui/Toast'
 import { photoUrl } from '@/lib/images/upload'
 import type { Allergen, MenuItemRow, MenuSection, RecipeRow } from '@/lib/supabase/database.types'
 import { useMenuItemMutations, type MenuItemDraft } from './api'
-import { ALLERGEN_COUNT, ALLERGENS, BLURB_MAX, guessAllergens, guessSection, MENU_SECTIONS, NAME_MAX, nextSort, sortAllergens } from './menu'
+import { ALLERGEN_COUNT, allergenHint, ALLERGENS, BLURB_MAX, guessAllergens, guessSection, MENU_SECTIONS, NAME_MAX, needsRecheck, nextSort, sortAllergens, startAllergens } from './menu'
 import { MenuItemCard } from './MenuItemCard'
 
 /**
@@ -45,10 +45,18 @@ function SheetBody({ onClose, recipe, recipeId, item, items, shopId, genreName, 
   // 写真: 直すときは今の通り。新しく出すときは、レシピに写真があれば出す（下の見え方で確かめられる）
   const photoSrc = recipe?.hero_image ?? item?.photo ?? null
   const [showPhoto, setShowPhoto] = useState(() => (item ? !!item.photo : !!recipe?.hero_image))
-  const [allergens, setAllergens] = useState<Allergen[]>(() => item?.allergens ?? guessed)
+  const [allergens, setAllergens] = useState<Allergen[]>(() => startAllergens(item, guessed))
   // 特定原材料を全部確かめたか。確かめるまでは、お客さんには「お店の人に聞いてね」と出す（「使っていない」と言い切らない）
   const [checked, setChecked] = useState(() => item?.allergens != null)
   const [visible, setVisible] = useState(() => item?.visible ?? true)
+  // 確かめ直しで開いたときは、アレルギーの欄から見せる（いちばん上の名前には、キーボードを出さない）
+  const allergyRef = useRef<HTMLElement>(null)
+  const [recheck] = useState(() => !!item && needsRecheck(item))
+  useEffect(() => {
+    if (!recheck) return
+    allergyRef.current?.focus({ preventScroll: true })
+    allergyRef.current?.scrollIntoView({ block: 'start' })
+  }, [recheck])
 
   const priceNum = price === '' ? null : Number(price)
   const draft: MenuItemDraft = {
@@ -107,13 +115,9 @@ function SheetBody({ onClose, recipe, recipeId, item, items, shopId, genreName, 
         </div>
       )}
 
-      <section className="flex flex-col gap-2.5 rounded-card border border-line bg-oat-50 p-3.5" aria-label="アレルギー">
+      <section ref={allergyRef} tabIndex={-1} className="flex scroll-mt-3 flex-col gap-2.5 rounded-card border border-line bg-oat-50 p-3.5 outline-none" aria-label="アレルギー">
         <p className="text-[16px] font-bold">アレルギー（特定原材料 {ALLERGEN_COUNT}）</p>
-        <p className="text-[14px] leading-relaxed text-muted">
-          {item ? '使っているものに、印をつけてね。' : recipe && recipe.ingredients.length > 0
-            ? (guessed.length ? '材料から、入っていそうなものに印をつけたよ。かならず確かめてね。' : '材料からは見つからなかったよ。かならず確かめてね。')
-            : '使っているものに、印をつけてね。'}
-        </p>
+        <p className="text-[14px] leading-relaxed text-muted" data-testid="allergen-hint">{allergenHint(item, guessed, !!recipe && recipe.ingredients.length > 0)}</p>
         <div className="flex flex-wrap gap-2" role="group" aria-label="使っているもの">
           {ALLERGENS.map((a) => <Chip key={a.key} active={allergens.includes(a.key)} className="h-11" onClick={() => toggle(a.key)}>{a.label}</Chip>)}
         </div>

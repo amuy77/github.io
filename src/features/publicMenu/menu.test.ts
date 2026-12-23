@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { ALLERGENS, allergenLine, groupMenu, guessAllergens, guessSection, moveInSection, nextSort, priceLabel, sortAllergens } from './menu'
+import { allergenHint, ALLERGENS, allergenLine, groupMenu, guessAllergens, guessSection, moveInSection, needsRecheck, nextSort, priceLabel, sortAllergens, startAllergens } from './menu'
+import type { Allergen } from '@/lib/supabase/database.types'
 
 const ing = (...names: string[]) => names.map((name) => ({ name, amount: '' }))
 
@@ -100,5 +101,29 @@ describe('menu order', () => {
     expect(priceLabel(680)).toBe('¥680')
     expect(priceLabel(1200)).toBe('¥1,200')
     expect(priceLabel(null)).toBeNull()
+  })
+})
+
+describe('材料が変わったあとの、確かめ直し', () => {
+  const waiting = { allergens: null, allergens_before: ['wheat', 'walnut'] as Allergen[] }
+  it('見直し待ちは、「まだ確かめていない」とは別', () => {
+    expect(needsRecheck(waiting)).toBe(true)
+    expect(needsRecheck({ allergens: null, allergens_before: null })).toBe(false)
+    expect(needsRecheck({ allergens: null })).toBe(false) // データベースの更新の前（列が無い）
+    expect(needsRecheck({ allergens: [], allergens_before: null })).toBe(false)
+    expect(needsRecheck({ allergens: null, allergens_before: [] })).toBe(true) // 「どれも使っていない」と確かめた品に、材料が増えた
+  })
+  it('前の印を残して、いまの材料から見つかったものを足す', () => {
+    expect(startAllergens(waiting, ['wheat', 'milk'])).toEqual(['walnut', 'wheat', 'milk'])
+    expect(startAllergens({ allergens: ['egg'], allergens_before: null }, ['milk'])).toEqual(['egg']) // 確かめたものは変えない
+    expect(startAllergens(null, ['milk'])).toEqual(['milk'])
+  })
+  it('ふえたものを名前で言う', () => {
+    expect(allergenHint(waiting, ['wheat', 'milk'], true)).toBe('レシピに新しい材料が入ったよ。乳 がふえたみたい（印をつけたよ）。もう一度、かならず確かめてね。')
+    expect(allergenHint(waiting, ['wheat'], true)).toBe('レシピに新しい材料が入ったよ。もう一度、かならず確かめてね。')
+    expect(allergenHint({ allergens: ['egg'] }, ['egg'], true)).toBe('使っているものに、印をつけてね。')
+    expect(allergenHint(null, ['egg'], true)).toMatch(/^材料から、入っていそうなものに/)
+    expect(allergenHint(null, [], true)).toMatch(/^材料からは見つからなかったよ/)
+    expect(allergenHint(null, [], false)).toBe('使っているものに、印をつけてね。')
   })
 })

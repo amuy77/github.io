@@ -159,6 +159,8 @@ export type Allergen = 'shrimp' | 'cashew' | 'crab' | 'walnut' | 'wheat' | 'buck
 export type MenuItemRow = Timestamps & {
   id: string; shop_id: string; recipe_id: string; name: string; blurb: string; price: number | null; section: MenuSection
   allergens: Allergen[] | null; photo: ImageRef | null; visible: boolean; sort: number; created_by: string | null
+  /** 材料が増えて「確かめた」がはずれる前の印（20261227010000）。データベースの更新の前は列が無い。お客さんには読めない */
+  allergens_before?: Allergen[] | null
 }
 /** お客さん（ログインしていない人も）が読める列だけ */
 export type PublicMenuItem = Pick<MenuItemRow, 'id' | 'shop_id' | 'name' | 'blurb' | 'price' | 'section' | 'allergens' | 'photo' | 'sort' | 'updated_at'>

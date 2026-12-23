@@ -11,6 +11,7 @@ import { useGenres } from '@/features/genres/hooks'
 import { useMenuItems, useRemoveMenuItem } from './api'
 import { MenuItemCard } from './MenuItemCard'
 import { MenuItemSheet } from './MenuItemSheet'
+import { needsRecheck } from './menu'
 
 /**
  * レシピの画面の「お客さんのメニュー」。お店のメニューのレシピ（と、もう出している品）にだけ出す。
@@ -36,7 +37,12 @@ export function RecipeMenuCard({ recipe }: { recipe: RecipeRow }) {
         <>
           <p className="text-[14px] text-muted" data-testid="recipe-menu-state">{item.visible ? 'LaRa Club のメニューに出しているよ' : 'いまは休み（お客さんには見えないよ）'}</p>
           <MenuItemCard item={item} className={item.visible ? '' : 'opacity-60'} />
-          <Button variant="secondary" full onClick={() => setOpen(true)}>直す</Button>
+          {needsRecheck(item) && (
+            <p className="rounded-card border border-mustard-300 bg-mustard-300/30 px-3.5 py-2.5 text-[14px] font-bold leading-relaxed" data-testid="recipe-menu-recheck">
+              レシピに新しい材料が入ったから、アレルギーをもう一度確かめてね。それまで、お客さんには「お店の人に聞いてね」と出しておくよ。
+            </p>
+          )}
+          <Button variant={needsRecheck(item) ? 'primary' : 'secondary'} full onClick={() => setOpen(true)}>{needsRecheck(item) ? 'アレルギーを確かめる' : '直す'}</Button>
         </>
       ) : (
         <>

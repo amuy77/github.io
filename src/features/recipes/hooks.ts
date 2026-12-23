@@ -4,6 +4,7 @@ import { isSupabaseConfigured } from '@/lib/supabase/client'
 import type { RecipeRow } from '@/lib/supabase/database.types'
 import { deleteRecipe, getRecipe, insertRecipe, listRecipes, setMainRecipe, updateRecipe, updateRecipesGenre, type RecipeInsert, type RecipeUpdate } from './api'
 import { useHidePendingDeletes } from '@/lib/undoDelete'
+import { MENU_ITEMS_KEY } from '@/features/publicMenu/api'
 
 /** 全レシピ（draft 込み）。図鑑では published だけを見せる */
 export function useRecipes(enabled = true) {
@@ -50,10 +51,12 @@ export function useUpdateRecipe() {
     },
     // 失敗したら一覧も詳細も元に戻す
     onError: (_e, { id }, ctx) => { if (ctx?.prev) qc.setQueryData(qk.recipes, ctx.prev); if (ctx?.prevOne !== undefined) qc.setQueryData(qk.recipe(id), ctx.prevOne) },
-    onSuccess: (updated) => {
+    onSuccess: (updated, { patch }) => {
       qc.setQueryData<RecipeRow[]>(qk.recipes, (old) => old?.map((r) => (r.id === updated.id ? updated : r)))
       qc.setQueryData(qk.recipe(updated.id), updated)
       inv()
+      // 値段・写真・材料が変わると、データベースがお客さんのメニューもそろえる（材料が増えたら、アレルギーは確かめ直し待ちになる）
+      if ('price' in patch || 'hero_image' in patch || 'ingredients' in patch) void qc.invalidateQueries({ queryKey: MENU_ITEMS_KEY })
     },
   })
 }

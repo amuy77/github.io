@@ -1,4 +1,4 @@
-import type { Allergen, Ingredient, MenuSection, PublicMenuItem } from '@/lib/supabase/database.types'
+import type { Allergen, Ingredient, MenuItemRow, MenuSection, PublicMenuItem } from '@/lib/supabase/database.types'
 
 /**
  * 公開メニュー（LaRa Club でお客さんに見せるメニュー）の決まり。画面は持たない（単体テストつき）。
@@ -70,6 +70,24 @@ export function guessAllergens(ingredients: readonly Pick<Ingredient, 'name'>[])
     }
   }
   return sortAllergens([...found])
+}
+
+/** 材料が変わって、確かめ直しを待っている品（お客さんには「お店の人に聞いてね」と出ている） */
+export const needsRecheck = (item: Pick<MenuItemRow, 'allergens' | 'allergens_before'>) => item.allergens == null && item.allergens_before != null
+
+/** シートを開いたときの、はじめの印。確かめ直しのときは、前の印に、いまの材料から見つかったものを足す */
+export function startAllergens(item: Pick<MenuItemRow, 'allergens' | 'allergens_before'> | null, guessed: readonly Allergen[]): Allergen[] {
+  return sortAllergens(item?.allergens ?? [...(item?.allergens_before ?? []), ...guessed])
+}
+
+/** シートの説明のひとこと */
+export function allergenHint(item: Pick<MenuItemRow, 'allergens' | 'allergens_before'> | null, guessed: readonly Allergen[], hasIngredients: boolean): string {
+  if (item && needsRecheck(item)) {
+    const added = sortAllergens(guessed.filter((k) => !item.allergens_before?.includes(k))).map((k) => ALLERGENS.find((a) => a.key === k)?.label ?? k)
+    return `レシピに新しい材料が入ったよ。${added.length ? `${added.join('・')} がふえたみたい（印をつけたよ）。` : ''}もう一度、かならず確かめてね。`
+  }
+  if (item || !hasIngredients) return '使っているものに、印をつけてね。'
+  return guessed.length ? '材料から、入っていそうなものに印をつけたよ。かならず確かめてね。' : '材料からは見つからなかったよ。かならず確かめてね。'
 }
 
 /**

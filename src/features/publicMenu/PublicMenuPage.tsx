@@ -14,7 +14,7 @@ import { useShopMembers } from '@/features/settings/shopHooks'
 import { useRecipes } from '@/features/recipes/hooks'
 import { startPreview } from '@/club/preview'
 import { useMenuItemMutations, useMenuItems, useRemoveMenuItem } from './api'
-import { groupMenu, moveInSection, priceLabel } from './menu'
+import { groupMenu, moveInSection, needsRecheck, priceLabel } from './menu'
 import { MenuItemSheet } from './MenuItemSheet'
 
 /**
@@ -33,6 +33,7 @@ export function PublicMenuPage() {
   const me = members.data?.find((m) => m.user_id === user?.id)
   const rows = menu.data?.rows ?? []
   const shown = rows.filter((r) => r.visible).length
+  const rechecks = rows.filter(needsRecheck).length
 
   const header = <PageHeader title="お客さんのメニュー" sub={menu.data?.ready && rows.length ? `${rows.length}品（お客さんに見せている ${shown}品）` : undefined} back={paths.shopMenu} />
   if (menu.isLoading) return <>{header}<Skeleton className="h-40" /></>
@@ -50,7 +51,7 @@ export function PublicMenuPage() {
     <>
       {header}
       <div className="flex flex-col gap-4">
-        <MascotSays size={48}>ここに並べた品が、LaRa Club のメニューに出るよ。</MascotSays>
+        <MascotSays size={48}>{rechecks > 0 ? `材料が変わった品が ${rechecks} 品あるよ。アレルギーを、もう一度確かめてね。` : 'ここに並べた品が、LaRa Club のメニューに出るよ。'}</MascotSays>
         <Button variant="secondary" full onClick={openClub} data-testid="public-menu-open-club">お客さんの画面で見る</Button>
         {rows.length === 0 ? (
           <EmptyState emoji="🍽️" title="まだ 1 品も出していないよ" body="お店のメニューのレシピを開いて、「お客さんのメニューに出す」を押してね"
@@ -67,7 +68,7 @@ export function PublicMenuPage() {
                   <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[14px] text-muted">
                     {priceLabel(row.price) ?? '値段なし'}
                     {!row.visible && <Tag className="whitespace-nowrap">いまは休み</Tag>}
-                    {row.allergens == null && <Tag className="whitespace-nowrap">アレルギーまだ</Tag>}
+                    {row.allergens == null && <Tag className={needsRecheck(row) ? 'whitespace-nowrap border-mustard-300 bg-mustard-300/40' : 'whitespace-nowrap'}>{needsRecheck(row) ? 'アレルギーを見直す' : 'アレルギーまだ'}</Tag>}
                   </span>
                 </span>
               </ReorderRow>
