@@ -45,15 +45,6 @@ export async function buildBackup(): Promise<{ filename: string; json: string }>
   return { filename: `lara-backup-${today()}.json`, json: JSON.stringify(data, null, 1) }
 }
 
-/** ブラウザにファイルとして保存させる */
-export function downloadText(filename: string, text: string, type = 'application/json') {
-  const url = URL.createObjectURL(new Blob([text], { type }))
-  const a = document.createElement('a')
-  a.href = url; a.download = filename; a.rel = 'noopener'
-  document.body.appendChild(a); a.click(); a.remove()
-  window.setTimeout(() => URL.revokeObjectURL(url), 10_000)
-}
-
 const LAST = 'lara.backup'
 /** この端末で前に保存した日（YYYY-MM-DD）。まだなら null */
 export function lastBackup(): string | null {

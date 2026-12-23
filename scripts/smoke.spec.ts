@@ -3733,6 +3733,29 @@ test('gaps: settings can export a backup file with everything in it', async ({ p
   for (const t of ['menu_items', 'ingredient_prices', 'day_weather', 'ai_insights'] as const) expect((data as unknown as Record<string, unknown[]>)[t], t).toHaveLength(fixtures[t].length)
 })
 
+test('gaps: closing the phone\'s share sheet does not count as a backup', async ({ page }) => {
+  // スマホの「共有」のかわり: 1 回目はやめる、2 回目は置き場所をえらぶ
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'maxTouchPoints', { get: () => 5 })
+    const w = window as unknown as { __shared: string[] }
+    w.__shared = []
+    let n = 0
+    navigator.canShare = () => true
+    navigator.share = async (d) => { if (!n++) throw new DOMException('cancel', 'AbortError'); for (const f of d?.files ?? []) w.__shared.push(`${f.name.replace(/\d/g, '0')} ${f.type} ${f.size > 1000}`) }
+  })
+  await stubSupabase(page)
+  await page.goto('#/settings')
+  const save = page.getByRole('button', { name: '保存する' })
+  await save.click()
+  await expect(save).toBeEnabled()
+  await expect(page.getByText('まだ保存したことがないよ')).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: 'データを保存したよ' })).toHaveCount(0)
+  await save.click()
+  await expect(page.getByRole('status').filter({ hasText: 'データを保存したよ' })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText('前に保存したのは 今日')).toBeVisible()
+  expect(await page.evaluate(() => (window as unknown as { __shared: string[] }).__shared)).toEqual(['lara-backup-0000-00-00.json application/json true'])
+})
+
 test('gaps: a backup that could not read everything is not saved as if it were complete', async ({ page }) => {
   await stubSupabase(page)
   // 会話でおぼえたことだけ、読めない（電波が切れたなど）。表がまだ無いだけなら、空のまま保存する

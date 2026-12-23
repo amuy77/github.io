@@ -3,7 +3,8 @@ import { useToast } from '@/components/ui/Toast'
 import { SettingsRow } from '@/components/ui/Settings'
 import { friendlyError } from '@/lib/errors'
 import { relativeDay } from '@/lib/dates'
-import { buildBackup, downloadText, lastBackup, rememberBackup } from './backup'
+import { saveFile } from '@/lib/saveFile'
+import { buildBackup, lastBackup, rememberBackup } from './backup'
 
 /** 設定の「データを保存する」。ネタ帳・レシピ・記録・お客さんのメニューなどを 1 つのファイルにして手元に保存する（写真は含まない） */
 export function BackupRow() {
@@ -14,7 +15,8 @@ export function BackupRow() {
     setBusy(true)
     try {
       const { filename, json } = await buildBackup()
-      downloadText(filename, json)
+      // スマホは「共有」から、置き場所（ファイル・ドライブ・LINE など）をえらぶ。やめたときは、保存したことにしない
+      if (await saveFile(new Blob([json], { type: 'application/json' }), filename) === 'cancel') return
       setLast(rememberBackup())
       toast('データを保存したよ', 'success')
     } catch (e) { toast(friendlyError(e, '保存できませんでした'), 'error') } finally { setBusy(false) }
