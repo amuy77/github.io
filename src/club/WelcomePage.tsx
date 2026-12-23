@@ -18,7 +18,7 @@ export function WelcomePage({ back }: { back: LineReturn | 'working' }) {
   const says = back === 'working' ? 'LINE から戻ってきたね。いま、会員証を用意してるよ。'
     : back === 'cancelled' ? 'ログインをやめたんだね。また、いつでもどうぞ。'
     : back === 'failed' ? 'うまくログインできなかったみたい。もう一度ためしてね。'
-    : clubConfigured ? 'いらっしゃい。ここは LaRa の会員証だよ。' : 'いらっしゃい。LaRa は 2027 年 3 月、宮崎にオープンするよ。'
+    : clubConfigured ? 'いらっしゃい。ここは LaRa の会員証だよ。' : 'いらっしゃい。LaRa は 2027 年 4 月、宮崎にオープンするよ。'
   return (
     <div className="flex flex-col gap-6 pt-[calc(32px+var(--safe-top))]">
       <header className="flex flex-col items-center gap-2 text-center">
