@@ -104,7 +104,8 @@ export default defineConfig({
     }),
   ],
   build: {
-    target: 'es2022',
+    // お下がりの iPad（iPadOS 15.4 から）でも開けるように、新しすぎる書き方は、つくるときに古い書き方へ直す（src/lib/oldPhones.test.ts）
+    target: ['es2022', 'safari15.4'],
     outDir: CLUB ? 'dist/club' : 'dist',
   },
 })

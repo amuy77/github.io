@@ -1,13 +1,25 @@
 import { readdirSync, readFileSync } from 'node:fs'
-import { expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
-// iOS 16.3 までの iPhone は、後ろを見る正規表現（後読み）を読めない。1 つでもあると、読みこんだところでアプリごと止まって、まっ白になる
-it('古い iPhone でも開けるように、後読みの正規表現を使わない', () => {
-  for (const dir of ['src', 'supabase/functions/_shared']) {
-    for (const f of readdirSync(dir, { recursive: true, encoding: 'utf8' })) {
-      if (!/\.tsx?$/.test(f) || f.includes('.test.')) continue
-      const code = readFileSync(`${dir}/${f}`, 'utf8').split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n')
-      expect(code, `${dir}/${f}`).not.toMatch(/\(\?<[!=]/)
-    }
-  }
+// お下がりの iPhone・iPad（iOS 15.4 から）でも開けるように。文の書き方はビルドが直してくれるが（vite.config.ts の target）、次の 2 つは直らない
+const files = ['src', 'supabase/functions/_shared'].flatMap((dir) => readdirSync(dir, { recursive: true, encoding: 'utf8' }).map((f) => `${dir}/${f}`))
+  .filter((f) => /\.tsx?$/.test(f) && !f.includes('.test.'))
+/** 説明の行をのぞいた中身 */
+const code = (f: string) => readFileSync(f, 'utf8').split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n')
+
+/** アプリが読みこむ分だけ（_shared には、サーバーだけで動くものもある） */
+const used = new Set(files.filter((f) => f.startsWith('src')).flatMap((f) => [...code(f).matchAll(/_shared\/(\w+)'/g)].map((m) => `supabase/functions/_shared/${m[1]}.ts`)))
+const inApp = files.filter((f) => f.startsWith('src') || used.has(f))
+
+describe('古い iPhone・iPad', () => {
+  it('後読みの正規表現（iOS 16.4 から）を使わない。1 つでもあると、読みこんだところでアプリごと止まって、まっ白になる', () => {
+    for (const f of files) expect(code(f), f).not.toMatch(/\(\?<[!=]/)
+  })
+  it('iOS 15.4 に無い命令を使わない（toSorted・toSpliced・Object.groupBy・AbortSignal.any など）', () => {
+    expect(used.size).toBeGreaterThan(0)
+    for (const f of inApp) expect(code(f), f).not.toMatch(/\.(toSorted|toReversed|toSpliced|canParse|withResolvers|isSubsetOf|symmetricDifference)\(|\b(Object|Map)\.groupBy\(|\bAbortSignal\.(any|timeout)\(|\bArray\.fromAsync\(/)
+  })
+  it('ビルドで、iOS 15.4 でも読める書き方に直す', () => {
+    expect(readFileSync('vite.config.ts', 'utf8')).toMatch(/target: \[[^\]]*'safari15\.4'/)
+  })
 })
