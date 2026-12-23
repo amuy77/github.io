@@ -2411,10 +2411,12 @@ test('home talk: small talk is answered by Claude with what happened on her isla
   type Sent = { messages: { role: string; content: string }[]; light?: boolean; life?: string[] }
   const sent: Sent[] = []
   let down = false
-  await page.route(`https://${REF}.supabase.co/functions/v1/lara-chat`, (route) => {
+  await page.route(`https://${REF}.supabase.co/functions/v1/lara-chat`, async (route) => {
     if (route.request().method() === 'OPTIONS') return route.fallback()
     if (down) return route.fulfill({ status: 502, contentType: 'application/json', body: JSON.stringify({ error: { code: 'AI_ERROR', message: 'LaRa に届きませんでした' } }) })
     sent.push(route.request().postDataJSON() as Sent)
+    // 本物と同じように、少し考えてから答える
+    await new Promise((ok) => setTimeout(ok, 500))
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ text: '昨日はね、桟橋で釣りしてたの。ヒラメ、ぺったんこだった…。ナギさんも見てたよ。侑磨は、なにしてたの？', refs: {}, memory: [] }) })
   })
   await page.goto('#/')
@@ -2424,8 +2426,9 @@ test('home talk: small talk is answered by Claude with what happened on her isla
   const box = page.getByRole('textbox', { name: 'LaRa に聞く' })
   // iPhone は、16px より小さい入力欄を押すと画面を拡大したままにする
   expect(await box.evaluate((e) => parseFloat(getComputedStyle(e).fontSize))).toBeGreaterThanOrEqual(16)
-  await box.fill('昨日は何してたの？')
-  await box.press('Enter')
+  // LaRa が考えているあいだは送れないので、送れるようになってから送る
+  const say = async (q: string) => { await box.fill(q); await expect(page.getByRole('button', { name: '送る' })).toBeEnabled(); await box.press('Enter') }
+  await say('昨日は何してたの？')
   await expect(bubble).toContainText('ヒラメ、ぺったんこだった')
   await expect(bubble).not.toContainText('おすすめ教えて')
   // 目次なし（安い）で、島であったことを添えて聞いている
@@ -2434,18 +2437,15 @@ test('home talk: small talk is answered by Claude with what happened on her isla
   expect(sent[0].life?.join()).toContain('遊びに来た友だち')
   await page.screenshot({ path: `screenshots/${info.project.name}-home-smalltalk.png` })
   // つづきは、前の話もいっしょに渡す。ただのあいさつは Claude を呼ばない
-  await box.fill('いいなあ、つれた？')
-  await box.press('Enter')
+  await say('いいなあ、つれた？')
   await expect.poll(() => sent.length).toBe(2)
   expect(sent[1].messages.map((m) => m.role)).toEqual(['user', 'assistant', 'user'])
-  await box.fill('ありがとう')
-  await box.press('Enter')
+  await say('ありがとう')
   await expect(bubble.getByText('「ありがとう」')).toBeVisible()
   expect(sent).toHaveLength(2)
   // 届かなかったら、とんちんかんな返事をしないで、もう一回言ってもらう
   down = true
-  await box.fill('海きれいだね')
-  await box.press('Enter')
+  await say('海きれいだね')
   await expect(bubble).toContainText('もう一回')
   await expect(bubble).not.toContainText('おすすめ教えて')
 })
