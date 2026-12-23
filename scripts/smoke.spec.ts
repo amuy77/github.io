@@ -172,7 +172,7 @@ function guestDays(): Record<string, string> {
   return Object.fromEntries([-1, 0, 1].map((n) => { const d = iso(daysAgo(-n)); return [d, guestOfDay(d).id] }))
 }
 
-async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean; agenda?: (date: string) => object; weather?: StubWeather; rpc?: Record<string, (args: unknown) => unknown>; freshGarden?: boolean; freshTerrace?: boolean; freshLook?: boolean; freshAsk?: boolean; freshFish?: boolean; freshShells?: boolean; freshGuest?: boolean; freshSeasons?: boolean } = {}) {
+async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean; agenda?: (date: string) => object; weather?: StubWeather; rpc?: Record<string, (args: unknown) => unknown>; freshGarden?: boolean; freshTerrace?: boolean; freshLook?: boolean; freshQuiz?: boolean; freshAsk?: boolean; freshFish?: boolean; freshShells?: boolean; freshGuest?: boolean; freshSeasons?: boolean } = {}) {
   const s = session()
   // お客さんのメニューは、直した分（並べ替えなど）を覚えておく（読み直したときに、もとに戻らないように）。テストごとに別の写し
   const menuItems = structuredClone(fixtures.menu_items) as { id: string }[]
@@ -214,6 +214,11 @@ async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean
   if (!opts.freshAsk) await page.addInitScript(() => {
     const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
     localStorage.setItem('lara.home.ask', JSON.stringify({ day, n: 99, rest: 0, last: null }))
+  })
+  // LaRa が家族のことを聞くのも、今日はもう済んだことにしておく（同じ理由）。そのテスト（freshQuiz）では、これから
+  if (!opts.freshQuiz) await page.addInitScript(() => {
+    const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    localStorage.setItem('lara.talk.quiz', JSON.stringify({ day, a: {} }))
   })
   // 桟橋で釣りができることも、もう知っていることにしておく（同じ理由）。釣りのテスト（freshFish）では、まだ知らないところから始める
   if (!opts.freshFish) await page.addInitScript(() => localStorage.setItem('lara.home.fishHint', '1'))
@@ -2448,7 +2453,8 @@ test('home talk: small talk is answered by Claude with what happened on her isla
   // つづきは、前の話もいっしょに渡す。ただのあいさつは Claude を呼ばない
   await say('いいなあ、つれた？')
   await expect.poll(() => sent.length).toBe(2)
-  expect(sent[1].messages.map((m) => m.role)).toEqual(['user', 'assistant', 'user'])
+  // （ちょうどつぶやいていたときに話しかけると、そのひとことも前に入る。なので、うしろの 3 つを見る）
+  expect(sent[1].messages.slice(-3).map((m) => m.role)).toEqual(['user', 'assistant', 'user'])
   await say('ありがとう')
   await expect(bubble.getByText('「ありがとう」')).toBeVisible()
   expect(sent).toHaveLength(2)
@@ -2656,6 +2662,49 @@ test('home talk: when Claude says yes to an invitation, LaRa goes too; on the 2D
 /** LaRa に「つり、しない？」などとさそってもらう（ふだんは、ときどき自分からさそう） */
 const laraAsks = (page: Page, act: string) => page.evaluate((a) => (window as unknown as { __laraAsk(a: string): void }).__laraAsk(a), act)
 
+test('home quiz: LaRa asks one thing about you a day; one tap is remembered in one line per person, and can be taken back', async ({ page }, info) => {
+  test.setTimeout(150_000)
+  await stubSupabase(page, { noKey: true, freshQuiz: true })
+  // 覚えたことは、書いたとおりに読み返せるように（侑磨のことは、もう 1 件にまとまっている。彩加のことも覚えている）
+  const mem = (id: number, text: string) => ({ id: `i200000${id}-0000-4000-8000-000000000001`, user_id: USER_ID, shop_id: SHOP_ID, kind: 'person', text, created_at: ts(3), updated_at: ts(3) })
+  const rows = [mem(1, '侑磨のこと: 朝型'), mem(2, '彩加のこと: 甘いもの派')], writes: string[] = []
+  await page.route(`https://${REF}.supabase.co/rest/v1/lara_memories**`, (route) => {
+    const r = route.request()
+    if (r.method() === 'GET') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) })
+    if (r.method() !== 'PATCH') return route.fallback()
+    const id = new URL(r.url()).searchParams.get('id')!.replace('eq.', ''), { text } = r.postDataJSON() as { text: string }
+    rows.find((m) => m.id === id)!.text = text; writes.push(text)
+    return route.fulfill({ status: 204, body: '' })
+  })
+  await page.goto('#/')
+  await page.waitForFunction(() => (window as unknown as TalkW).__lara?.debugState().figure, null, { timeout: 20_000 })
+  await page.evaluate(() => { const l = (window as unknown as TalkW).__lara; l.debugSetHour(14); l.debugGoto('counter') })
+  const { QUIZZES } = await import('../src/features/memory/quiz')
+  await tapLara(page)
+  const bubble = page.getByRole('status', { name: 'LaRa の返事' })
+  // タップのひとことのあとで、1 つ聞く。もう知っていること（朝型）は聞かない
+  const secret = bubble.getByRole('button', { name: 'ひみつ' })
+  await expect(secret).toBeVisible({ timeout: 30_000 })
+  const asked = (await bubble.locator('p').first().innerText()).replace(/\s/g, '')
+  const quiz = QUIZZES.find((q) => q.ask.replace('{you}', '侑磨').replace(/\s/g, '') === asked)!
+  expect(quiz, asked).toBeTruthy(); expect(quiz.id).not.toBe('clock')
+  const pick = bubble.getByRole('button', { name: quiz.choices[0].label, exact: true })
+  for (const b of [pick, secret]) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await page.screenshot({ path: `screenshots/${info.project.name}-quiz.png` })
+  await pick.click()
+  const notes = bubble.getByRole('list', { name: 'おぼえたこと' })
+  await expect(notes).toContainText(`おぼえたよ「${quiz.choices[0].note}」`)
+  // 1 件ずつ増やさず、前からの 1 件に書き足す
+  expect(writes).toEqual([`侑磨のこと: 朝型・${quiz.choices[0].note}`])
+  await page.screenshot({ path: `screenshots/${info.project.name}-quiz-answer.png` })
+  await notes.getByRole('button', { name: '元に戻す' }).click()
+  await expect(notes).toHaveText('元に戻したよ')
+  expect(rows[0].text).toBe('侑磨のこと: 朝型')
+  // 今日はもう聞かない
+  const day = await page.evaluate(() => (JSON.parse(localStorage.getItem('lara.talk.quiz')!) as { day: string }).day)
+  expect(day).toBe(iso(daysAgo(0)))
+})
+
 test('home ask: LaRa invites you; あとでね lets her be, and いいよ！ really starts it', async ({ page }, info) => {
   test.setTimeout(120_000)
   await stubSupabase(page, { noKey: true, freshAsk: true })
@@ -2753,11 +2802,19 @@ test('home welcome: after a while away, LaRa runs up to you and waves', async ({
   await page.clock.setFixedTime(at)
   await stubSupabase(page)
   await page.addInitScript((t) => { localStorage.setItem('lara.lastSeen', String(t)) }, at.getTime() - 3 * 3600_000)
+  // 件数は、かけよってくる途中で届く（電波が弱いときなど）。届いている郵便に気づいても、先に手をふりに来る
+  let late = 0
+  await page.route(`https://${REF}.supabase.co/rest/v1/ai_jobs**`, async (route) => {
+    await page.waitForFunction(() => (window as unknown as TalkW).__lara?.debugState().state === 'wander', null, { timeout: 60_000 })
+    late++; await route.fallback()
+  })
   await page.goto('#/')
   await page.waitForFunction(() => (window as unknown as TalkW).__lara?.debugState().figure, null, { timeout: 20_000 })
   // お店のいちばん手前の広い所（テーブルの陰にならない所）まで来る
   await expect.poll(() => page.evaluate(() => { const [x, , z] = (window as unknown as { __lara: { debugState(): { resident: number[] } } }).__lara.debugState().resident; return Math.hypot(x + 0.9, z - 3.4) < 0.1 }), { timeout: 60_000 }).toBe(true)
   expect((await talkState(page)).state).toBe('wander')
+  expect(late).toBeGreaterThan(0)
+  expect(await page.evaluate(() => (window as unknown as { __lara: { debugState(): { counts: { inbox: number } } } }).__lara.debugState().counts.inbox)).toBeGreaterThan(0)
 })
 
 test('home talk: the easygoing voice still says the facts (counts, names, buttons)', async ({ page }) => {

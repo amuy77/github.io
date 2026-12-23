@@ -7,6 +7,7 @@ import { Mascot } from '@/components/mascot/Mascot'
 import { Link } from 'react-router'
 import { paths } from '@/app/routes'
 import { MemoryNotes } from '@/features/memory/MemoryNotes'
+import { SECRET_LABEL } from '@/features/memory/quiz'
 import { bubbleLines } from '../shop3d/bubbleLines'
 
 const isExternal = (to: string) => /^https?:\/\//.test(to)
@@ -41,6 +42,12 @@ export function TalkBubbleBody({ talk, onLink }: { talk: LaraTalk; onLink: (to: 
       <p className="whitespace-pre-wrap"><TalkText text={l.text} /></p>
       <MemoryNotes notes={l.memory ?? []} onUndone={talk.undone} />
       {l.ask && <AskButtons disabled={talk.busy} onAnswer={(yes) => talk.answerAsk(yes)} />}
+      {l.quiz && (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {l.quiz.choices.map((x, i) => <button key={x.label} type="button" disabled={talk.busy} onClick={() => void talk.answerQuiz(i)} className="min-h-11 rounded-chip border border-green-600/40 bg-paper px-3 text-[14px] font-bold text-green-700">{x.label}</button>)}
+          <button type="button" disabled={talk.busy} onClick={() => void talk.answerQuiz(-1)} className="min-h-11 rounded-chip px-2 text-[14px] font-bold text-muted">{SECRET_LABEL}</button>
+        </div>
+      )}
       {l.plan && (
         <div className="mt-2 flex flex-wrap gap-2">
           <button type="button" disabled={talk.busy} onClick={() => void talk.answerPlan(true)} className="min-h-11 rounded-chip border border-green-600/40 bg-paper px-4 text-[14px] font-bold text-green-700">終わったよ</button>
@@ -65,7 +72,7 @@ export function TalkBubbleBody({ talk, onLink }: { talk: LaraTalk; onLink: (to: 
  */
 export function TalkBar({ talk, onClose, hideClose, focus = true, can = [], onTouch, onDraft }: { talk: LaraTalk; onClose: () => void; hideClose?: boolean; focus?: boolean; can?: LaraAct[]; onTouch?: () => void; onDraft?: (text: string) => void }) {
   const [text, setText] = useState('')
-  const write = (s: string) => { setText(s); onDraft?.(s) }
+  const write = (s: string) => { setText(s); if (s) talk.typed(); onDraft?.(s) }
   const send = (q: string) => { write(''); void talk.send(q) }
   const key = can.join()
   const chips = useMemo(() => suggestions(new Date().getHours(), key ? key.split(',') as LaraAct[] : []), [key])

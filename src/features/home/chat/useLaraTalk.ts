@@ -13,6 +13,7 @@ import { askLara, isTalkOff } from '@/features/ask/api'
 import { paths } from '@/app/routes'
 import { refreshAfterTalk, useMemories, useMemoryActions, type MemoryNote } from '@/features/memory/api'
 import { markPlanAsked, planToAsk } from '@/features/memory/planAsk'
+import { noteInto, noteQuizAnswer, noteQuizAsked, pickQuiz, quizText, readQuiz, SECRET_LABEL, type Quiz } from '@/features/memory/quiz'
 import type { LaraMemoryRow } from '@/lib/supabase/database.types'
 import { localReply, plannerDateOf, type LaraContext, type LaraReply } from './localLara'
 import { AgendaError, agendaQuery, usePlannerAgenda } from '@/features/planner/api'
@@ -45,6 +46,8 @@ export interface TalkLine {
   memory?: MemoryNote[]
   /** 「あれ、どうなった？」と聞いている、やりかけのこと */
   plan?: LaraMemoryRow
+  /** LaRa が知りたがっていること（ひと押しで答えられる） */
+  quiz?: Quiz
   /** さそいにのって、LaRa がこれから始めること（始めるのは画面の側） */
   act?: LaraAct
   /** LaRa のほうからさそっていること（「いいよ！」「あとでね」で答えられる） */
@@ -88,6 +91,8 @@ export function useLaraTalk({ counts, streak, active = true, can, onAskNo }: { c
   const waiting = useRef(false)
   // LaRa のほうから言ったひとこと（まだ会話に入れていない）。返事をもらったら、その前の発言として会話に入れる
   const lead = useRef<string | null>(null)
+  // もう何か書きはじめている（LaRa のほうから聞くのは、やめておく）
+  const typing = useRef(false)
 
   const showAnswer = () => {
     const a = queue.current.shift()
@@ -106,6 +111,7 @@ export function useLaraTalk({ counts, streak, active = true, can, onAskNo }: { c
     queue.current = [...unseen]
     waiting.current = false
     lead.current = null
+    typing.current = false
     if (showAnswer()) { history.current = []; return }
     const saved = loadTalk()
     history.current = saved?.history ?? []
@@ -116,23 +122,37 @@ export function useLaraTalk({ counts, streak, active = true, can, onAskNo }: { c
     if (saved || ask) return
     waiting.current = true
     // 言ったばかりのひとことは、読めるだけ待ってから
-    if (said) window.setTimeout(() => void askPlan(), 1500 + said.length * 90)
+    if (said) window.setTimeout(() => void askPlan(true), 1500 + said.length * 90)
     else void askPlan()
   }
 
   /** 話している間にもう一度タップされた: 別のひとこと。答え・考え中・聞いていることが出ているときは、消さない（false） */
   const chatter = (said: string) => {
-    if (!line || thinking || line.q || line.plan || line.ask || line.more !== undefined) return false
+    if (!line || thinking || line.q || line.plan || line.ask || line.quiz || line.more !== undefined) return false
     lead.current = said
     setLine({ text: said, mood: 'happy' })
     return true
   }
 
-  /** 前に「これからやる」と言っていたことがあれば、LaRa のほうから聞く（1 日 1 つまで。Claude は呼ばない） */
-  const askPlan = async () => {
+  /**
+   * 前に「これからやる」と言っていたことがあれば、LaRa のほうから聞く（1 日 1 つまで。Claude は呼ばない）。
+   * 無ければ、LaRa をタップしたとき（tapped）だけ、家族のことを 1 つ聞く（「話す」を押したのは、言いたいことがあるときなので、じゃましない）
+   */
+  const askPlan = async (tapped = false) => {
     const m = memories.data ?? (await memories.refetch()).data
     const plan = m?.ready ? planToAsk(m.rows) : null
-    if (!plan || !waiting.current) return
+    if (!waiting.current) return
+    if (!plan) {
+      const quiz = tapped && m?.ready && memory.canWrite && !typing.current ? pickQuiz(readQuiz(), today(), memory.you, m.rows) : null
+      if (!quiz) return
+      waiting.current = false
+      noteQuizAsked(today())
+      const text = quizText(quiz, memory.you)
+      lead.current = null
+      history.current = [{ role: 'user', content: '（LaRa に話しかけた）' }, { role: 'assistant', content: text }]
+      setLine({ text, quiz, mood: 'wave' })
+      return
+    }
     waiting.current = false
     markPlanAsked(plan.id)
     const text = chatLine('planAsk', { title: plan.text })
@@ -150,6 +170,32 @@ export function useLaraTalk({ counts, streak, active = true, can, onAskNo }: { c
       await memory.remove.mutateAsync(plan.id)
       setLine({ text: chatLine('planDone'), memory: [{ op: 'drop', id: plan.id, kind: plan.kind, text: plan.text }], mood: 'happy' })
     } catch { /* 失敗は global のトーストが知らせる。聞いたままにしておく */ }
+  }
+
+  /** 「どっちがすき？」に答える（ボタンでも、ボタンの言葉を書いても）。i は選んだ番号、−1 は「ひみつ」 */
+  const answerQuiz = async (i: number) => {
+    const quiz = line?.quiz, choice = quiz?.choices[i], you = memory.you
+    if (!quiz || thinking) return
+    const q = choice?.label ?? SECRET_LABEL
+    let text = choice?.reply ?? chatLine('quizSecret'), note: MemoryNote | null = null
+    if (choice) {
+      setThinking(true)
+      try {
+        // もう 1 人が書き足しているかもしれないので、読み直してから足す
+        const { data, error } = await memories.refetch()
+        if (error || !data?.ready) throw error ?? new Error('memories')
+        const to = noteInto(data.rows, you, choice.note)
+        if (to.id) {
+          await memory.update.mutateAsync({ id: to.id, text: to.text })
+          note = { op: 'fix', id: to.id, kind: 'person', text: to.text, before: to.before, added: choice.note }
+        } else note = { ...await memory.add.mutateAsync({ kind: 'person', text: to.text }), added: choice.note }
+      } catch { text = chatLine('rememberFail') } finally { setThinking(false) }
+    }
+    if (!choice || note) noteQuizAnswer(quiz.id, today())
+    history.current.push({ role: 'user', content: q }, { role: 'assistant', content: text })
+    // うまくおぼえられなかったら、もう一度押せるように、聞いたままにしておく
+    const next: TalkLine = choice && !note ? { text, quiz, mood: 'think' } : { text, q, memory: note ? [note] : undefined, mood: choice ? 'happy' : 'nod' }
+    setLine(next); saveTalk(next, history.current)
   }
 
   /** LaRa のさそいに答える（ボタンでも、「うん」「あとでね」と書いても） */
@@ -172,6 +218,10 @@ export function useLaraTalk({ counts, streak, active = true, can, onAskNo }: { c
     if (!q || thinking) return
     const toAsk = line?.ask ? answerOf(q) : null
     if (toAsk !== null) { answerAsk(toAsk, q); return }
+    // 「どっちがすき？」に、ボタンの言葉で返したら、押したのと同じ
+    const aboutQuiz = line?.quiz
+    const picked = aboutQuiz ? [...aboutQuiz.choices.map((x) => x.label), SECRET_LABEL].indexOf(q.replace(/[。！!〜ー]+$/, '')) : -1
+    if (aboutQuiz && picked >= 0) { await answerQuiz(picked < aboutQuiz.choices.length ? picked : -1); return }
     waiting.current = false
     if (lead.current) { history.current.push({ role: 'user', content: '（LaRa に話しかけた）' }, { role: 'assistant', content: lead.current }); lead.current = null }
     // 「どうなった？」への返事は、短くても会話として考える
@@ -208,7 +258,9 @@ export function useLaraTalk({ counts, streak, active = true, can, onAskNo }: { c
     }
     const known = memories.data ?? (await memories.refetch()).data
     const local = localReply(q, { hour: new Date().getHours(), counts, streak, todayLogged: ls.some((l) => l.log_date === today()), recipes: [...rs, ...ors], clips: [...cs, ...ocs], writerOf, notServed: notServedRecently(ls, rs).map((x) => x.recipe), planner, memories: known?.ready && memory.canWrite ? known.rows : undefined })
-    const reply = aboutPlan && !local.remember ? { text: chatLine('consultOffer'), consult: true, links: undefined } : local
+    // 「どっちがすき？」に自分の言葉で返したら（「モンブラン」など）、探しものではなく、会話として考える
+    const free = aboutQuiz && !planDate && !local.remember && !/[?？]$|教えて|おしえて/.test(q)
+    const reply: LaraReply = aboutPlan && !local.remember ? { text: chatLine('consultOffer'), consult: true } : free ? { text: chatLine('quizFree'), talk: 'chat', light: true } : local
     // 「覚えて」: その場でおぼえる
     if (reply.remember) {
       const note = await memory.add.mutateAsync(reply.remember).catch(() => null)
@@ -263,6 +315,6 @@ export function useLaraTalk({ counts, streak, active = true, can, onAskNo }: { c
   })
 
   // やめる（×）は会話も消す。シートを閉じるだけ・画面を移るだけ・ほかの所をタップしてしまっただけ（leave）なら残る
-  return { line, thinking, busy: thinking || enqueue.isPending, start, chatter, send, consult, answerPlan, answerAsk, undone, next: showAnswer, leave: () => { waiting.current = false; lead.current = null; setLine(null) }, stop: () => { waiting.current = false; lead.current = null; setLine(null); saveTalk(null, []) } }
+  return { line, thinking, busy: thinking || enqueue.isPending, start, chatter, send, consult, answerPlan, answerAsk, answerQuiz, typed: () => { typing.current = true }, undone, next: showAnswer, leave: () => { waiting.current = false; lead.current = null; setLine(null) }, stop: () => { waiting.current = false; lead.current = null; setLine(null); saveTalk(null, []) } }
 }
 export type LaraTalk = ReturnType<typeof useLaraTalk>

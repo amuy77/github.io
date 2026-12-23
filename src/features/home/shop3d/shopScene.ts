@@ -340,6 +340,8 @@ export class ShopScene {
   private turnedUntil = -1
   /** かけよってきて、着いたら手をふる（アプリを開いたとき） */
   private welcoming = false
+  /** かけよってきて、この時刻まで手をふっている */
+  private wavingUntil = -1
   /** 次の「ふらふら」の行き先（決めておくとき） */
   private wanderTo: string | null = null
   /** 確認用に時刻を固定する（null なら今の時刻） */
@@ -2777,6 +2779,8 @@ export class ShopScene {
     const want = this.forcedActivity(), s = this.residentState
     // なでられている間は、郵便も寝る時間も、少しあとで
     if (!force && (this.pet || this.lastT < this.pettedUntil)) { this.nextScheduleCheck = Math.min(this.nextScheduleCheck, this.lastT + 2); return }
+    // かけよってくる途中・着いて手をふっている間に件数が届いたら（開いてすぐは、まだ数えていないことがある）、郵便はあいさつのあとで
+    if (!force && want === 'mailbox' && (this.welcoming || this.lastT < this.wavingUntil)) { this.mailHeld = this.counts.inbox; return }
     // 浜辺に落ちているものを頼まれて拾いに行く途中は、先にそれを済ませる（郵便や寝る時間は、拾ってから）
     if (!force && this.findGoing && (this.area === 'outside' || s === 'outside')) return
     // 外にいる間: 寝る時間や新しい郵便が来たら、お店へ帰る（中に戻ってから、そっちへ行く）。
@@ -2840,7 +2844,7 @@ export class ShopScene {
     const spot = SPOTS[this.residentState]
     if (this.residentState === 'mailbox') this.mailSeen = Math.max(this.mailSeen, this.counts.inbox)
     this.setResidentProp(spot.prop ?? 'none')
-    if (this.welcoming) { this.welcoming = false; this.react = { pose: 'stand', waving: true, until: t + 2.6 }; this.showEmote('♪') }
+    if (this.welcoming) { this.welcoming = false; this.wavingUntil = t + 2.6; this.react = { pose: 'stand', waving: true, until: this.wavingUntil }; this.showEmote('♪') }
     // 夜の窓辺では月と星を眺めて ☆
     const emote = this.residentState === 'window' && (this.mode === 'night' || lifePart(this.hourNow()) === 'late') ? '☆' : spot.emote
     if (emote) this.showEmote(emote)

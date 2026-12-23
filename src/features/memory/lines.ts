@@ -6,8 +6,11 @@ import type { LaraLineRow } from '@/lib/supabase/database.types'
 import { isMissingTable } from '@/features/publicMenu/api'
 import { useSession } from '@/features/auth/useSession'
 import { useShopMembers } from '@/features/settings/shopHooks'
-import { setLearnedLines, setVoiceFamily } from '@/features/home/shop3d/laraVoice'
+import { setKnownLines, setLearnedLines, setVoiceFamily } from '@/features/home/shop3d/laraVoice'
 import { useUndoableDelete } from '@/lib/useUndoableDelete'
+import { today } from '@/lib/dates'
+import { useMemories } from './api'
+import { knownLines, readQuiz } from './quiz'
 import { goodSay } from '../../../supabase/functions/_shared/laraLines'
 
 /** お店で言うのは、新しいほうから 300 個まで（古いことばは、だんだん言わなくなる） */
@@ -22,13 +25,16 @@ async function listLines(): Promise<LaraLineRow[]> {
 
 export const useLaraLines = () => useQuery({ queryKey: qk.laraLines, queryFn: listLines, enabled: isSupabaseConfigured, staleTime: 10 * 60_000 })
 
-/** お店の LaRa に、おぼえた言葉と、いま話している家族の呼び名を渡す（3D のお店を開いているあいだ） */
+/** お店の LaRa に、おぼえた言葉と、家族のことで覚えていることと、いま話している家族の呼び名を渡す（3D のお店を開いているあいだ） */
 export function useLaraVoice() {
   const lines = useLaraLines().data
   const { userId } = useSession()
-  const name = useShopMembers().data?.find((m) => m.user_id === userId)?.display_name ?? ''
+  const members = useShopMembers().data
+  const name = members?.find((m) => m.user_id === userId)?.display_name ?? ''
+  const memories = useMemories().data
   useEffect(() => { setLearnedLines(lines ?? []) }, [lines])
   useEffect(() => { setVoiceFamily(name) }, [name])
+  useEffect(() => { setKnownLines(knownLines(memories?.rows ?? [], name.trim(), (members ?? []).map((m) => m.display_name.trim()), readQuiz(), today())) }, [memories, members, name])
 }
 
 /** 「忘れさせる」。すぐ消えて、6 秒のあいだは元に戻せる */
