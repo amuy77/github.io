@@ -17,11 +17,22 @@ describe('LaRa との会話: 渡す形', () => {
   it('モデルは Opus 5.6。日付・記憶は、キャッシュの目印（目次の終わり）より後ろ', () => {
     const a = req({ memory: '覚えていること A' }), b = req({ memory: '覚えていること B', situation: '今日は 2026-12-23。' })
     expect(a.model).toBe('claude-opus-5-6')
-    // 目印は 2 つ: 目次の終わりと、いちばん新しい発言
-    expect(cached(a)).toEqual([1, 4])
+    // 目印は 3 つ: 人物の決まりの終わり・目次の終わり・いちばん新しい発言
+    expect(cached(a)).toEqual([0, 1, 4])
     // 日付や記憶が変わっても、目印までは 1 文字も変わらない
     expect(JSON.stringify([a.tools, a.system.slice(0, 2)])).toBe(JSON.stringify([b.tools, b.system.slice(0, 2)]))
     expect(a.system.slice(0, 2).map((s) => s.text).join()).not.toMatch(/2026-12-22|覚えていること A/)
+  })
+  it('なんでもない話（light）: 目次は渡さず、探す道具は渡す。人物の決まりまでは相談のときと同じ（キャッシュが効く）', () => {
+    const a = req({ light: true }), b = req()
+    expect(JSON.stringify(a.system)).not.toContain('BLT サンド')
+    expect(a.system[1].text).toContain('look')
+    expect(cached(a)).toEqual([0, 3])
+    expect(JSON.stringify([a.tools, a.system[0]])).toBe(JSON.stringify([b.tools, b.system[0]]))
+  })
+  it('LaRa は自分の毎日の話ができる。お店の本当のことは作らない・AI かと聞かれたら正直に', () => {
+    const s = req().system[0].text
+    for (const w of ['昨日は何してたの？', '桟橋で釣り', 'お店の本当のこと', 'うそはつかない']) expect(s).toContain(w)
   })
   it('続きの質問は、前の質問までがそのまま前に付く（会話の履歴もキャッシュが効く）', () => {
     const strip = (r: ReturnType<typeof req>) => JSON.stringify(r.messages, (k, v: unknown) => (k === 'cache_control' ? undefined : v))

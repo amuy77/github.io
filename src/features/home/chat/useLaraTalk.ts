@@ -10,6 +10,7 @@ import { useMenuLogs } from '@/features/menu/hooks'
 import { notServedRecently } from '@/features/menu/aggregate'
 import { useEnqueueJob, useWhenRead } from '@/features/ai/hooks'
 import { askLara, isTalkOff } from '@/features/ask/api'
+import { paths } from '@/app/routes'
 import { refreshAfterTalk, useMemories, useMemoryActions, type MemoryNote } from '@/features/memory/api'
 import { markPlanAsked, planToAsk } from '@/features/memory/planAsk'
 import type { LaraMemoryRow } from '@/lib/supabase/database.types'
@@ -51,7 +52,8 @@ const answerLine = (a: UnseenAnswer, more: number): TalkLine => ({
 })
 
 /**
- * ホームで LaRa に話しかけるときのやりとり。その場で返せるものはアプリのデータから、じっくりした相談は預かって毎時の Routine が答える。
+ * ホームで LaRa に話しかけるときのやりとり。あいさつ・件数・予定・探しものは、その場でアプリのデータから。
+ * 相談となんでもない話は、Claude に考えてもらう。Claude が使えないときは、相談なら預かって（定期処理が答える）、なんでもない話なら決まったひとことで返す。
  * 返事に使うデータ（レシピ・ネタ・60 日分の記録・予定）は話しかけている間（active）だけ読む。ホームを開くたびに全部読まない
  */
 export function useLaraTalk({ counts, streak, active = true }: { counts: HomeCounts; streak: number; active?: boolean }) {
@@ -162,22 +164,28 @@ export function useLaraTalk({ counts, streak, active = true }: { counts: HomeCou
       setLine(next); saveTalk(next, history.current)
       return
     }
-    // じっくり相談: API キーがあれば即答、無ければ預かる
-    if (reply.consult && !noKey.current) {
+    // 相談・なんでもない話・見つからなかった探しもの: Claude に考えてもらう
+    let missed = false
+    if ((reply.consult || reply.talk) && !noKey.current) {
       setThinking(true)
       setLine({ text: chatLine('thinking'), q, mood: 'think' })
       try {
-        const ans = await askLara([...history.current.slice(-KEEP), { role: 'user', content: q }])
+        const ans = await askLara([...history.current.slice(-KEEP), { role: 'user', content: q }], { light: reply.light })
         const text = ans.text.replace(/\[\[([RC]\d+)\]\]/g, (_, k: string) => `「${ans.refs[k]?.title ?? k}」`)
         history.current.push({ role: 'user', content: q }, { role: 'assistant', content: text })
-        const next: TalkLine = { text, q, memory: ans.memory, mood: 'nod' }
+        // 話に出たレシピ・ネタは、すぐ開けるように（3 つまで）
+        const links = Object.values(ans.refs).slice(0, 3).map((x) => ({ label: `${x.type === 'recipe' ? '📖' : '📌'} ${x.title}`, to: x.type === 'recipe' ? paths.recipe(x.id) : paths.clip(x.id) }))
+        const next: TalkLine = { text, q, links, memory: ans.memory, mood: 'nod' }
         setLine(next); saveTalk(next, history.current)
         refreshAfterTalk(qc, ans.memory)
         return
       } catch (e) {
         if (isTalkOff(e)) noKey.current = true
+        else missed = true
       } finally { setThinking(false) }
     }
+    // 電波などで届かなかった: なんでもない話に、とんちんかんな返事をしない（もう一回言ってもらう。会話には残さない）
+    if (missed && reply.talk === 'chat') { setLine({ text: chatLine('talkMissed'), q, mood: 'think' }); return }
     history.current.push({ role: 'user', content: q }, { role: 'assistant', content: reply.text })
     const next: TalkLine = { text: reply.text, q, links: reply.links, consultOf: reply.consult ? q : undefined, mood: reply.consult ? 'nod' : reply.links?.length ? 'happy' : 'wave' }
     setLine(next); saveTalk(next, history.current)

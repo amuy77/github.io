@@ -53,12 +53,12 @@ function session() {
 const G = { coffee: 'aaaaaaaa-0000-4000-8000-000000000001', american: 'aaaaaaaa-0000-4000-8000-000000000002', croissant: 'aaaaaaaa-0000-4000-8000-000000000003', bev: 'aaaaaaaa-0000-4000-8000-000000000004' }
 const SHOP_ID = 's1000000-0000-4000-8000-000000000001'
 const base = { user_id: USER_ID, created_at: ts(3), updated_at: ts(3) }
-/** 日本時間の今日（スタンプは日本時間で数える） */
-const jstToday = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10)
+/** 日本時間の今日（スタンプは日本時間で数える）。テストの途中で 0 時をまたいでもずれないように、使うときに数える */
+const jstToday = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10)
 const fixtures: Record<string, object[]> = {
   club_visits: [
-    { id: 'e1000000-0000-4000-8000-000000000001', user_id: '22222222-2222-4222-8222-222222222222', shop_id: 's1', day: jstToday, staff_id: USER_ID, created_at: ts(0) },
-    { id: 'e1000000-0000-4000-8000-000000000002', user_id: '22222222-2222-4222-8222-222222222223', shop_id: 's1', day: jstToday, staff_id: USER_ID, created_at: ts(0) },
+    { id: 'e1000000-0000-4000-8000-000000000001', user_id: '22222222-2222-4222-8222-222222222222', shop_id: 's1', get day() { return jstToday() }, staff_id: USER_ID, created_at: ts(0) },
+    { id: 'e1000000-0000-4000-8000-000000000002', user_id: '22222222-2222-4222-8222-222222222223', shop_id: 's1', get day() { return jstToday() }, staff_id: USER_ID, created_at: ts(0) },
   ],
   genres: [
     { ...base, id: G.coffee, name: 'コーヒー', color: 'wood', emoji: '', sort_order: 1 },
@@ -1699,6 +1699,11 @@ async function fakePush(page: Page, permission: 'default' | 'denied' = 'default'
     Object.defineProperty(navigator.serviceWorker, 'getRegistration', { value: async () => reg })
   }, permission)
 }
+/**
+ * 「お知らせを受け取る」のスイッチを、見えている部分の真ん中で押す。
+ * 中の input は読み上げ用の 1px で、スイッチの左はしの外にある。それを force で押すと、少しずれただけで空振りする
+ */
+const pressNotifySwitch = (page: Page) => page.locator('label').filter({ has: page.getByRole('switch', { name: 'お知らせを受け取る' }) }).click()
 /** push_subscriptions の 1 行を覚えておく、にせものの表。送られた書き込みも残す */
 async function stubPushTable(page: Page) {
   const state: { row: Record<string, unknown> | null; writes: { method: string; body: Record<string, unknown> | null }[]; tests: unknown[] } = { row: null, writes: [], tests: [] }
@@ -1771,7 +1776,7 @@ test('notify: お知らせ can be turned on for this device, tuned, tried, and t
   await page.getByRole('link', { name: /お知らせ/ }).click()
 
   // オフにする: 行を消して、宛先も手放す
-  await page.getByRole('switch', { name: 'お知らせを受け取る' }).click({ force: true })
+  await pressNotifySwitch(page)
   await expect(page.getByText('お知らせをオフにしたよ')).toBeVisible()
   expect(db.writes.at(-1)).toEqual({ method: 'DELETE', body: null })
   await expect(page.getByRole('region', { name: '知らせること' })).toHaveCount(0)
@@ -1784,7 +1789,7 @@ test('notify: logging out turns お知らせ off on this device, so the next per
   await stubSupabase(page)
   const db = await stubPushTable(page)
   await page.goto('#/settings/notify')
-  await page.getByRole('switch', { name: 'お知らせを受け取る' }).click({ force: true })
+  await pressNotifySwitch(page)
   await expect(page.getByText('お知らせをオンにしたよ')).toBeVisible()
   await page.getByRole('button', { name: '戻る' }).click()
   await page.getByRole('button', { name: 'ログアウト' }).click()
@@ -1800,7 +1805,7 @@ test('notify: when the phone says no, or cannot take notifications, LaRa explain
   const db = await stubPushTable(page)
   await page.goto('#/settings/notify')
   await expect(page.getByTestId('push-denied')).toContainText('「設定」→「通知」→「LaRa」')
-  await page.getByRole('switch', { name: 'お知らせを受け取る' }).click({ force: true })
+  await pressNotifySwitch(page)
   await expect(page.getByText('お知らせが「許可しない」になってるみたい')).toBeVisible()
   expect(db.writes).toEqual([])
   await expect(page.getByRole('switch', { name: 'お知らせを受け取る' })).not.toBeChecked()
@@ -2401,6 +2406,50 @@ test('home talk: LaRa turns around and answers in her bubble, and a consult is h
   await expect(page).toHaveURL(/#\/inbox$/)
 })
 
+test('home talk: small talk is answered by Claude with what happened on her island, not a canned line', async ({ page }, info) => {
+  await stubSupabase(page)
+  type Sent = { messages: { role: string; content: string }[]; light?: boolean; life?: string[] }
+  const sent: Sent[] = []
+  let down = false
+  await page.route(`https://${REF}.supabase.co/functions/v1/lara-chat`, async (route) => {
+    if (route.request().method() === 'OPTIONS') return route.fallback()
+    if (down) return route.fulfill({ status: 502, contentType: 'application/json', body: JSON.stringify({ error: { code: 'AI_ERROR', message: 'LaRa に届きませんでした' } }) })
+    sent.push(route.request().postDataJSON() as Sent)
+    // 本物と同じように、少し考えてから答える
+    await new Promise((ok) => setTimeout(ok, 500))
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ text: '昨日はね、桟橋で釣りしてたの。ヒラメ、ぺったんこだった…。ナギさんも見てたよ。侑磨は、なにしてたの？', refs: {}, memory: [] }) })
+  })
+  await page.goto('#/')
+  await page.waitForFunction(() => (window as unknown as LaraW).__lara?.debugState().figure, null, { timeout: 20_000 })
+  await page.getByRole('button', { name: 'LaRa に聞く' }).click()
+  const bubble = page.getByRole('status', { name: 'LaRa の返事' })
+  const box = page.getByRole('textbox', { name: 'LaRa に聞く' })
+  // iPhone は、16px より小さい入力欄を押すと画面を拡大したままにする
+  expect(await box.evaluate((e) => parseFloat(getComputedStyle(e).fontSize))).toBeGreaterThanOrEqual(16)
+  // LaRa が考えているあいだは送れないので、送れるようになってから送る
+  const say = async (q: string) => { await box.fill(q); await expect(page.getByRole('button', { name: '送る' })).toBeEnabled(); await box.press('Enter') }
+  await say('昨日は何してたの？')
+  await expect(bubble).toContainText('ヒラメ、ぺったんこだった')
+  await expect(bubble).not.toContainText('おすすめ教えて')
+  // 目次なし（安い）で、島であったことを添えて聞いている
+  expect(sent).toHaveLength(1)
+  expect(sent[0].light).toBe(true)
+  expect(sent[0].life?.join()).toContain('遊びに来た友だち')
+  await page.screenshot({ path: `screenshots/${info.project.name}-home-smalltalk.png` })
+  // つづきは、前の話もいっしょに渡す。ただのあいさつは Claude を呼ばない
+  await say('いいなあ、つれた？')
+  await expect.poll(() => sent.length).toBe(2)
+  expect(sent[1].messages.map((m) => m.role)).toEqual(['user', 'assistant', 'user'])
+  await say('ありがとう')
+  await expect(bubble.getByText('「ありがとう」')).toBeVisible()
+  expect(sent).toHaveLength(2)
+  // 届かなかったら、とんちんかんな返事をしないで、もう一回言ってもらう
+  down = true
+  await say('海きれいだね')
+  await expect(bubble).toContainText('もう一回')
+  await expect(bubble).not.toContainText('おすすめ教えて')
+})
+
 test('home talk: 覚えて is remembered on the spot, and LaRa asks about an old plan herself', async ({ page }, info) => {
   await stubSupabase(page, { noKey: true })
   const plan = { ...base, id: 'i1000000-0000-4000-8000-0000000000bb', shop_id: SHOP_ID, kind: 'plan', text: 'カヌレの型を見に行く', created_at: ts(3), updated_at: ts(3) }
@@ -2571,7 +2620,7 @@ test.describe('planner (daytime)', () => {
   })
 })
 
-type FriendW = { __lara?: { debugState(): { figure: boolean; friend: { kind: string; phase: string } | null }; friendScreenPos(): { x: number; y: number } | null; sendFriendHome(): void }; __laraVisit?: (id: string) => void }
+type FriendW = { __lara?: { debugState(): { figure: boolean; area: string; arrived: boolean; resident: number[]; out: { spot: string | null }; friend: { kind: string; phase: string; area: string; pos: number[]; walking: boolean; pose: string | null; doing: string | null; invited: boolean } | null }; debugSetHour(h: number | null): void; debugGoto(a: string | null): void; debugArea(a: 'inside' | 'outside'): void; debugOutGoto(a: string): void; friendScreenPos(): { x: number; y: number } | null; sendFriendHome(): void }; __laraVisit?: (id: string) => void }
 const friendState = (page: Page) => page.evaluate(() => (window as unknown as FriendW).__lara?.debugState().friend ?? null)
 
 test('friends: LuRu visits, surprises LaRa, talks in 宮崎弁 and goes home', async ({ page }, info) => {
@@ -2598,6 +2647,46 @@ test('friends: LuRu visits, surprises LaRa, talks in 宮崎弁 and goes home', a
   // 帰ってもらうと、郵便受けまで歩いていなくなる
   await page.evaluate(() => (window as unknown as FriendW).__lara!.sendFriendHome())
   await expect.poll(() => friendState(page), { timeout: 100_000 }).toBeNull()
+})
+
+test('friends: LuRu asks LaRa out to play, does what she does beside her, and comes back in with her', async ({ page }, info) => {
+  test.setTimeout(240_000)
+  await stubSupabase(page)
+  await page.goto('#/')
+  await page.waitForFunction(() => (window as unknown as FriendW).__lara?.debugState().figure, null, { timeout: 20_000 })
+  // 届いているものは先に見ておく（郵便があるうちは、LaRa は出かけない）。晴れた昼に
+  await page.evaluate(() => { const l = (window as unknown as FriendW).__lara!; l.debugSetHour(14); l.debugGoto('mailbox') })
+  await page.evaluate(() => (window as unknown as FriendW).__laraVisit?.('luru'))
+  expect(await friendState(page)).toMatchObject({ area: 'inside' })
+  // しばらく中で遊んだら「外で遊ぼう」とさそって、LaRa のあとから出てくる
+  await expect.poll(async () => { const f = await friendState(page); return f && f.invited && f.area }, { timeout: 120_000 }).toBe('outside')
+  expect(await page.evaluate(() => (window as unknown as FriendW).__lara!.debugState().area)).toBe('outside')
+  // LaRa が海を見に行くと、となりに来て、いっしょに見る（何をするかの抽選は、テストでは「いっしょに」にする）
+  await page.evaluate(() => { Math.random = () => 0.5; (window as unknown as FriendW).__lara!.debugOutGoto('sea') })
+  await expect.poll(async () => { const f = await friendState(page); return f && !f.walking && `${f.doing} ${f.pose}` }, { timeout: 60_000 }).toBe('sea gaze')
+  const [lara, luru] = await page.evaluate(() => { const s = (window as unknown as FriendW).__lara!.debugState(); return [s.resident, s.friend!.pos] })
+  expect(Math.hypot(lara[0] - luru[0], lara[2] - luru[2])).toBeLessThan(2.5)
+  await page.screenshot({ path: `screenshots/${info.project.name}-home-luru-outside.png` })
+  // LaRa がお店に帰ると、いっしょに中へ
+  await page.getByRole('button', { name: 'お店にもどる' }).click()
+  await expect.poll(async () => (await friendState(page))?.area, { timeout: 90_000 }).toBe('inside')
+})
+
+test('friends: when LaRa is already outside, LuRu comes to her there and goes home from there', async ({ page }) => {
+  test.setTimeout(180_000)
+  await stubSupabase(page)
+  await page.goto('#/')
+  await page.waitForFunction(() => (window as unknown as FriendW).__lara?.debugState().figure, null, { timeout: 20_000 })
+  await page.evaluate(() => { const l = (window as unknown as FriendW).__lara!; l.debugSetHour(14); l.debugGoto('mailbox') })
+  await page.waitForTimeout(1500)
+  await page.evaluate(() => { const l = (window as unknown as FriendW).__lara!; l.debugArea('outside'); (window as unknown as FriendW).__laraVisit?.('luru') })
+  // 前は、LaRa がお店に帰るまで来なかった
+  expect(await friendState(page)).toMatchObject({ kind: 'luru', area: 'outside', phase: 'enter' })
+  await expect(page.getByRole('status', { name: 'LuRu のセリフ' })).toBeVisible()
+  await expect.poll(async () => (await friendState(page))?.phase, { timeout: 60_000 }).toBe('play')
+  expect(await page.evaluate(() => (window as unknown as FriendW).__lara!.debugState().area)).toBe('outside')
+  await page.evaluate(() => (window as unknown as FriendW).__lara!.sendFriendHome())
+  await expect.poll(() => friendState(page), { timeout: 60_000 }).toBeNull()
 })
 
 test('friends: settings lists LuRu and 今すぐ呼ぶ brings him to the shop', async ({ page }, info) => {

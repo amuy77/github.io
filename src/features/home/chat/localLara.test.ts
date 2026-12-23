@@ -86,6 +86,32 @@ describe('localReply', () => {
     expect(plannerDateOf('おすすめ教えて', today())).toBeNull()
     expect(plannerDateOf('スケジュール教えて', today())).toBe(today())
   })
+  it('なんでもない話は、決まった返事で終わらせず Claude に考えてもらう（talk）。あいさつの言葉が入っていても同じ', () => {
+    for (const q of ['昨日は何してたの？', '今日は何してたの？', '元気？', 'おはよう、昨日は何してたの？', 'こんにちは、元気？', '今日はいい気分なんだ', 'いいことあった？', '海きれいだね', '迷うなあ', '新しい木のトレイ買ったよ', '荷物が届いてうれしかった']) {
+      const r = localReply(q, ctx())
+      expect([q, !!r.talk || !!r.consult]).toEqual([q, true])
+    }
+    // 目次なしで渡す（安い）
+    expect(localReply('昨日は何してたの？', ctx())).toMatchObject({ talk: 'chat', light: true })
+    expect(localReply('昨日は彩加と海に行ってきて、すごく楽しかったよ', ctx())).toMatchObject({ consult: true, light: true })
+    // お店や料理の話は、目次を見ながら
+    expect(localReply('新しいサンドのレシピ、パンは何がいいかな', ctx()).light).toBeFalsy()
+  })
+  it('決まった返事でよいもの（あいさつ・件数・やること）は、今までどおりすぐ答える', () => {
+    for (const q of ['おはよう', 'おはようございます！', 'おはよう LaRa', 'こんにちは〜', 'やっほー', 'お疲れさまでした', '今日も疲れたよ', 'ありがとうね', 'おやすみなさい🌙', '確認待ちある？', '今日なにしよう？', '今日のやることは？', '記録どう？', 'おすすめ教えて', '今日のおすすめは？', 'ネタちょうだい', '相談したい', '今日の予定は？']) {
+      const r = localReply(q, ctx())
+      expect([q, r.talk, r.consult]).toEqual([q, undefined, undefined])
+    }
+  })
+  it('予定の話をしてくれただけなら、予定を読み上げない', () => {
+    expect(plannerDateOf('開店の予定が3月に決まったよ', today())).toBeNull()
+    expect(plannerDateOf('来週の金曜のスケジュール', today())).not.toBeNull()
+  })
+  it('手元で見つからなかった探しものは、Claude にもう一度さがしてもらう（使えなければ「見つからなかった」）', () => {
+    const r = localReply('ドリアンある？', ctx())
+    expect(r).toMatchObject({ talk: 'find' }); expect(r.light).toBeFalsy()
+    expect(r.text).toContain('「ドリアン」')
+  })
   it('長い相談は預かる（consult）', () => {
     const r = localReply('新しい秋メニューを考えたいんだけど、栗を使って何か良い案はある？', ctx())
     expect(r.consult).toBe(true)

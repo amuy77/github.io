@@ -10,8 +10,12 @@ import { PLANNER_URL } from '@/features/planner/api'
 import { parseAgendaDate } from '@/features/planner/parseDate'
 import { asksMemory, parseRemember, type Remember } from '@/features/memory/remember'
 
-/** LaRa の返事 1 つ。links はタップで開ける画面、consult は「預ける」ボタンを出す、remember はおぼえること（書きこむのは呼んだ側） */
-export interface LaraReply { text: string; links?: { label: string; to: string }[]; consult?: boolean; remember?: Exclude<Remember, string> }
+/**
+ * LaRa の返事 1 つ。links はタップで開ける画面、consult は「預ける」ボタンを出す、remember はおぼえること（書きこむのは呼んだ側）。
+ * talk は「ほんとうは Claude に考えてほしい」しるし（chat = なんでもない話、find = 手元の検索では見つからなかった）。text は、Claude が使えないときの返事。
+ * light は、ノートの目次がいらない話（渡さないので安い）
+ */
+export interface LaraReply { text: string; links?: { label: string; to: string }[]; consult?: boolean; remember?: Exclude<Remember, string>; talk?: 'chat' | 'find'; light?: boolean }
 
 export interface LaraContext {
   hour: number
@@ -34,6 +38,14 @@ export interface LaraContext {
 }
 
 const has = (t: string, ...words: string[]) => words.some((w) => t.includes(w))
+/**
+ * その言葉「だけ」を言っているか。「おはよう」は決まった返事でよいけれど、「おはよう、昨日は何してたの？」は会話なので Claude に考えてもらう。
+ * 言葉・呼びかけ・ていねいな言い方・記号を取った残りが room 文字までなら「だけ」
+ */
+const only = (t: string, room: number, ...words: string[]) => has(t, ...words)
+  && [...words.reduce((s, w) => s.split(w).join(''), t).replace(/lara|ララ|らら|ちゃん|教えて|おしえて|ございま(す|した)|さま|様|でした|です|ました|ます|[\s\p{P}\p{S}\p{Cf}\p{Mn}ー〜]/gu, '')].length <= room
+/** 聞いている・見せてほしい言い方 */
+const ASKING = /[?？]\s*$|教えて|おしえて|見せて|みせて|ある(かな|っけ)?$|は$/
 const PLAN_WORDS = ['予定', 'スケジュール', 'todo', 'ｔｏｄｏ', 'タスク', 'やることリスト']
 const TASK_WORDS = ['todo', 'ｔｏｄｏ', 'タスク', 'やることリスト']
 
@@ -44,7 +56,8 @@ const TASK_WORDS = ['todo', 'ｔｏｄｏ', 'タスク', 'やることリスト'
 export function plannerDateOf(input: string, todayIso: string): string | null {
   const t = input.trim().toLowerCase()
   const date = parseAgendaDate(t, todayIso)
-  if (has(t, ...PLAN_WORDS)) return date ?? todayIso
+  // 「開店の予定が 3 月になったよ」は、予定を聞いているのではなく、話してくれている
+  if (has(t, ...PLAN_WORDS) && (t.length <= 10 || ASKING.test(t) || PLAN_WORDS.some((w) => t.endsWith(w)))) return date ?? todayIso
   if (date && date !== todayIso && has(t, '何がある', 'なにがある', '何かある', 'なにかある', '何ある', 'なにある', '空いて', 'あいて', '空き')) return date
   return null
 }
@@ -55,7 +68,10 @@ const isNight = (h: number) => dayPartOfHour(h) === 'night'
 /** 相談っぽい言い方（その場では答えず、預かる） */
 export const looksLikeConsult = (t: string) => has(t, '相談', 'どうしたら', 'どうすれば', 'アドバイス', '改善', '良くしたい', 'よくしたい', '美味しく', 'おいしく', 'どう思う', '悩', '迷って', 'コツ')
 
-/** その場で返せる返事を組み立てる。返せないもの（相談・長い文）は consult を付けて返す */
+/** お店や料理の話（ノートの目次を見ながら答えたほうがよい） */
+const SHOP_TALK = /レシピ|ネタ|メニュー|試作|仕込|原価|値段|価格|材料|味|料理|食べ|作[りるろっ]|焼|サンド|パン|ケーキ|タルト|スイーツ|お菓子|おかし|デザート|ドリンク|コーヒー|ランチ|ソース|クリーム|季節|旬|お客|提案|案|合う|合い/
+
+/** その場で返せる返事を組み立てる。返せないものは、相談・長い文なら consult、なんでもない話なら talk を付けて返す */
 export function localReply(input: string, ctx: LaraContext): LaraReply {
   const t = input.trim().toLowerCase()
   const r = ctx.random ?? Math.random
@@ -79,12 +95,12 @@ export function localReply(input: string, ctx: LaraContext): LaraReply {
 
   // --- あいさつ・お礼・ねぎらい
   // 朝ごはんや起きたばかりの話は、朝（6〜10 時）だけ
-  if (has(t, 'おはよ')) return { text: say(isNight(ctx.hour) ? 'ohayoNight' : ctx.hour < 10 ? 'ohayo' : 'ohayoDay') + streakLine(streak, r) }
-  if (has(t, 'こんにちは', 'こんちは', 'やっほ', 'ハロー', 'hello')) return { text: say(isNight(ctx.hour) ? 'helloNight' : 'hello') + streakLine(streak, r) }
-  if (has(t, 'こんばんは')) return { text: say('konbanwa') + streakLine(streak, r) }
-  if (has(t, 'おつかれ', 'お疲れ', 'つかれた', '疲れた')) return { text: say('tired') + (ctx.todayLogged ? '' : '\n' + say('tiredLog')), links: ctx.todayLogged ? undefined : [{ label: '今日のメニューを記録', to: paths.menuDay(today()) }] }
-  if (has(t, 'ありがと', 'サンキュー', 'thanks')) return { text: say('thanks') }
-  if (has(t, 'おやすみ')) return { text: say('oyasumi') }
+  if (only(t, 2, 'おはよ')) return { text: say(isNight(ctx.hour) ? 'ohayoNight' : ctx.hour < 10 ? 'ohayo' : 'ohayoDay') + streakLine(streak, r) }
+  if (only(t, 1, 'こんにちは', 'こんちは', 'やっほ', 'ハロー', 'hello')) return { text: say(isNight(ctx.hour) ? 'helloNight' : 'hello') + streakLine(streak, r) }
+  if (only(t, 1, 'こんばんは')) return { text: say('konbanwa') + streakLine(streak, r) }
+  if (only(t, 4, 'おつかれ', 'お疲れ', 'つかれた', '疲れた')) return { text: say('tired') + (ctx.todayLogged ? '' : '\n' + say('tiredLog')), links: ctx.todayLogged ? undefined : [{ label: '今日のメニューを記録', to: paths.menuDay(today()) }] }
+  if (only(t, 2, 'ありがと', 'サンキュー', 'thanks')) return { text: say('thanks') }
+  if (only(t, 3, 'おやすみ')) return { text: say('oyasumi') }
 
   // --- 予定・ToDo（Planner）
   const planDate = plannerDateOf(input, today())
@@ -106,12 +122,13 @@ export function localReply(input: string, ctx: LaraContext): LaraReply {
   }
 
   // --- 今の状況
-  if (has(t, '確認待ち', '受信トレイ', 'トレイ', '届いて')) {
+  if (only(t, 6, '確認待ち', '受信トレイ', 'トレイ', '届いて')) {
     if (counts.inbox === 0 && counts.pendingJobs === 0) return { text: say('inboxZero') }
     const parts = [counts.inbox > 0 ? say('inboxSome', { n: counts.inbox }) : say('inboxNone'), counts.pendingJobs > 0 ? say('pending', { n: counts.pendingJobs }) : ''].filter(Boolean)
     return { text: parts.join('、') + '。', links: [{ label: 'トレイを開く', to: paths.inbox }] }
   }
-  if (has(t, '今日なに', '今日何', '今日は何', 'なにしよ', '何しよ', 'やること')) {
+  // 「今日は何してたの？」は LaRa のことを聞いているので、ここでは答えない
+  if (only(t, 5, 'なにしよ', '何しよ', 'なにする', '何する', 'なにすれば', '何すれば', 'なにやろ', '何やろ', 'やること')) {
     const todo: string[] = []
     if (counts.inbox > 0) todo.push(say('todoInbox', { n: counts.inbox }))
     if (!ctx.todayLogged) todo.push(say('todoLog'))
@@ -120,10 +137,10 @@ export function localReply(input: string, ctx: LaraContext): LaraReply {
     if (!todo.length) return { text: say('todoDone') + streakLine(streak, r) }
     return { text: `${say('todoHead')}\n・${todo.join('\n・')}`, links: [...(counts.inbox > 0 ? [{ label: 'トレイ', to: paths.inbox }] : []), ...(!ctx.todayLogged ? [{ label: '今日のメニューを記録', to: paths.menuDay(today()) }] : [])] }
   }
-  if (has(t, '記録', '連続')) return { text: ctx.todayLogged ? say('recordDone', { streak }) : streak > 0 ? say('recordNotYetStreak', { streak }) : say('recordNotYetZero'), links: ctx.todayLogged ? undefined : [{ label: '今日のメニューを記録', to: paths.menuDay(today()) }] }
+  if (only(t, 6, '記録', '連続')) return { text: ctx.todayLogged ? say('recordDone', { streak }) : streak > 0 ? say('recordNotYetStreak', { streak }) : say('recordNotYetZero'), links: ctx.todayLogged ? undefined : [{ label: '今日のメニューを記録', to: paths.menuDay(today()) }] }
 
   // --- おすすめ
-  if (has(t, 'おすすめ', 'オススメ', 'なに作', '何作', '気分', '迷う')) {
+  if (only(t, 4, 'おすすめ', 'オススメ', 'なに作', '何作')) {
     const menu = ctx.recipes.filter((x) => x.status === 'published' && x.purpose === 'menu')
     if (!menu.length) return { text: say('recommendNone'), links: [{ label: 'レシピ', to: paths.recipes }] }
     const top = [...menu].sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0))[0]
@@ -133,7 +150,7 @@ export function localReply(input: string, ctx: LaraContext): LaraReply {
   }
 
   // --- ネタちょうだい
-  if (has(t, 'ネタちょうだい', 'ネタください', 'アイデアちょうだい', 'ひらめき', 'インスピ', 'ネタ頂戴')) {
+  if (only(t, 4, 'ネタちょうだい', 'ネタください', 'アイデアちょうだい', 'ひらめき', 'インスピ', 'ネタ頂戴')) {
     const pool = ctx.clips.filter((c) => c.purpose === 'idea' || c.favorite)
     const src = pool.length ? pool : ctx.clips
     if (!src.length) return { text: say('ideaEmpty') }
@@ -142,7 +159,7 @@ export function localReply(input: string, ctx: LaraContext): LaraReply {
   }
 
   // --- 相談（その場では答えず預かる）
-  if (has(t, '相談したい', '相談がある', '相談いい')) return { text: say('consultAsk') }
+  if (only(t, 4, '相談したい', '相談がある', '相談いい')) return { text: say('consultAsk') }
   if (looksLikeConsult(t)) return consultReply(r)
 
   // --- 探す（「○○ある？」「○○のレシピ」「探して」など）
@@ -150,12 +167,13 @@ export function localReply(input: string, ctx: LaraContext): LaraReply {
   if (q && q.length <= 20) {
     const hits = searchLocal(q, ctx.recipes, ctx.clips).slice(0, 3)
     if (hits.length) return { text: say('found', { q }), links: hits.map((h) => h.type === 'recipe' ? { label: label(`📖 ${h.item.title}${h.item.variant_label ? `（${h.item.variant_label}）` : ''}`, h.item), to: paths.recipe(h.item.id) } : { label: label(`📌 ${clipTitle(h.item)}`, h.item), to: paths.clip(h.item.id) }) }
-    if (has(t, 'ある', '探', 'さが', 'どこ', 'レシピ', 'ネタ')) return { text: say('notFound', { q }) }
+    // 言いかえや材料から探せるかもしれないので、Claude が使えれば、もう一度さがしてもらう
+    if (has(t, 'ある', '探', 'さが', 'どこ', 'レシピ', 'ネタ')) return { text: say('notFound', { q }), talk: 'find' }
   }
 
-  // --- それ以外: 短ければ雑談、長ければ相談として預かる
-  if (t.length >= 15) return consultReply(r)
-  return { text: say('chitchat') + '\n' + say('help') }
+  // --- それ以外: 長ければ相談、短ければなんでもない話
+  if (t.length >= 15) return { ...consultReply(r), light: !SHOP_TALK.test(t) }
+  return { text: say('chitchat') + '\n' + say('help'), talk: 'chat', light: true }
 }
 
 function consultReply(r: () => number): LaraReply {

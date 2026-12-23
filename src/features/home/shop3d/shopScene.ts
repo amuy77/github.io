@@ -41,21 +41,13 @@ export interface ShopSceneOptions {
   onDrift?: (id: string) => void
 }
 export type ResidentMood = 'idle' | 'worried'
-/** 友達の出来事。arrive: 来た / prank: LaRa を驚かせた（LaRa も驚く） / oops: 自分がころんだ / idle: 遊んでいる合間 / leave: 帰りはじめた / gone: いなくなった */
-export type FriendEvent = 'arrive' | 'prank' | 'oops' | 'idle' | 'leave' | 'gone'
-/** 友達が遊んでいる間にすること（場所・向き・仕草・いる秒数） */
-const FRIEND_PLAY: { node: string; face: 'camera' | 'lara' | number; pose: LaraPose; stay: [number, number]; oops?: boolean }[] = [
-  { node: 'dance', face: 'camera', pose: 'dance', stay: [6, 9] },
-  { node: 'FM', face: 'camera', pose: 'chase', stay: [4, 6] },
-  { node: 'window', face: Math.PI, pose: 'gaze', stay: [7, 10] },
-  { node: 'roll', face: Math.PI / 2, pose: 'lie', stay: [7, 10] },
-  { node: 'B', face: 'lara', pose: 'lookaround', stay: [4, 6] },
-  { node: 'sweep', face: 'camera', pose: 'trip', stay: [3, 4], oops: true },
-  { node: 'FL', face: 'camera', pose: 'stretch', stay: [4, 6] },
-  { node: 'mailbox', face: Math.PI / 2, pose: 'peek', stay: [4, 6] },
-]
-/** 友達が出入りする場所（手前右の郵便受けのあたり） */
-const FRIEND_DOOR = 'mailbox'
+/**
+ * 友達の出来事。arrive: 来た / prank: LaRa を驚かせた（LaRa も驚く） / oops: 自分がころんだ / idle: 遊んでいる合間 / leave: 帰りはじめた / gone: いなくなった /
+ * invite: 「外で遊ぼう」とさそった / follow: 出かける LaRa についていく / comeIn: LaRa について、お店に入ってきた
+ */
+export type FriendEvent = 'arrive' | 'prank' | 'oops' | 'idle' | 'leave' | 'gone' | 'invite' | 'follow' | 'comeIn'
+/** 友達が歩く道の 1 点。node: お店の中の通り道の点 / to: ここを通ったら中・外が変わる / seat: 座面へ上がる（地面の高さに合わせない） */
+interface FriendStep { p: THREE.Vector3; node?: string; to?: FriendArea; seat?: boolean }
 
 // 海辺のカフェの色: 白っぽい木・明るいオーク・砂・コンクリート・ミント/海の青・コーラル・ロゴのオレンジ
 const C = {
@@ -153,6 +145,7 @@ function makeRand(seed: number) {
 }
 
 import { ROOM, GRASS, SAND, SAND_Z, SHORE_Z, DOOR_X, DOOR_SPOT, DOOR_POTS, MAILBOX, SIGNBOARD, DECK, TABLE, CHAIR, CHAIR2, SEAT_TOP, BED, PALMS, UMBRELLA, TOWEL, ROCKS, LANTERNS, TERRACE_PLANT, BENCH, TABLE2, STOOLS, HAMMOCK, OUT_SPOTS, OUT_PLAN, OUT_PLAN_RAIN, OUT_PLAN_SNOW, OUT_NEEDS, OUT_DECOR, STROLL_POINTS, PIER, PIER_POSTS, DECOR_AT, DECKCHAIR, ROD_BASE, FLOAT_AT, PIER_WATCH, findOutsidePath, groundY, guestStand, inRoom, nearestFree, onPier, type OutActivity, type OutSpot } from './outside'
+import { DOOR_WAIT, FRIEND_DOOR, FRIEND_PLAY, friendPath, palmSpot, pickOutPlay, spotNear, type FriendArea, type FriendFace, type FriendPlay } from './friendPlay'
 import { isSoftwareRenderer, MAX_FRAME_DT, renderPixelRatio } from './renderBudget'
 import { LOOK, LOOK_HOME, ROOM_PIVOT, WALLS_ALL, WALLS_HOME, WALL_NAMES, clampPitch, clampTarget, clampZoom, lookTurned, pitchPerPx, shopHides, turnAbout, wallsCrossed, wallsFor, wrapAngle, yawPerPx, type Look, type WallName, type Walls } from './lookAround'
 import { GARDEN_FULL, GARDEN_PLOTS, gardenPlotAt } from '@/features/home/garden'
@@ -260,13 +253,22 @@ export class ShopScene {
   private friend: {
     kind: FigureKind; group: THREE.Group; fig: LaraFigure
     phase: 'enter' | 'prank' | 'play' | 'leave'
-    path: THREE.Vector3[]; nodes: string[]; at: string
-    /** 着いてからの仕草と、次へ移る時刻 */
-    pose: LaraPose | null; face: 'camera' | 'lara' | number; until: number
+    /** お店の中にいるか、外にいるか。at は、中にいるときの通り道の点 */
+    area: FriendArea; path: FriendStep[]; at: string
+    /** 着いてからの仕草・持ちもの・次へ移る時刻 */
+    pose: LaraPose | null; prop: LaraProp; face: FriendFace; until: number
     /** 帰る時刻・出入りの大きさ（0→1 で現れ、1→0 で消える）・まばたき */
     leaveAt: number; scale: number; blinkAt: number; blinkUntil: number; react: { pose: LaraPose; until: number } | null
-    /** 遊びで向かっている先（着いたらこの仕草） */
-    play: (typeof FRIEND_PLAY)[number] | null
+    /** 遊びで向かっている先（着いたらこの仕草）と、直前にしたこと */
+    play: Pick<FriendPlay, 'pose' | 'stay' | 'prop' | 'oops'> | null; last: string | null
+    /** ドアを通って、LaRa のいる方へ行くところか・LaRa が帰るのをドアのそばで待っているか */
+    crossing: boolean; waiting: boolean
+    /** LaRa が出かけはじめたのに気づいた時刻（-1 = 出かけていない）。友達が外へ出るまで、壁と屋根をかぶせるのを待つ */
+    outAt: number
+    /** 「外で遊ぼう」とさそったか（来るたび 1 回）と、その返事のあとに出かける時刻 */
+    invited: boolean; goAt: number; plays: number
+    /** 前に見たときの、外での LaRa の行き先（変わったら、ついていく） */
+    laraDest: [number, number] | null
   } | null = null
   /** 寝返り（頭を傾ける向き）と次の寝返りの時刻 */
   private sleepSide = 1
@@ -415,7 +417,6 @@ export class ShopScene {
    */
   private out: { spot: OutSpot | null; path: [number, number][]; left: number; home: false | 'walk' | 'open' | 'enter'; seat: THREE.Vector3 | null; dest: [number, number] | null; then: [number, number] | null } = { spot: null, path: [], left: 0, home: false, seat: null, dest: null, then: null }
   /** 外にいる間に友達が来たら、LaRa が戻ってから呼ぶ */
-  private pendingFriend: { kind: FigureKind; stay?: number } | null = null
   /** 浜辺に落ちているもの（1 日 1 つ）: 砂の小山から何かがのぞいていて、上で光がきらっとする。at が null なら置いていない。goneAt: 拾われた時刻（消える動きの途中） */
   private treasure: { g: THREE.Group; body: THREE.Group; glint: THREE.Sprite; at: [number, number] | null; goneAt: number } | null = null
   /** LaRa が拾いに向かっている。findAt: しゃがんでから拾う時刻（0 = まだ着いていない） */
@@ -670,7 +671,7 @@ export class ShopScene {
   }
 
   /** デバッグ用の状態 */
-  debugState() { return { lively: this.lively, softwareGl: this.softwareGl, pixels: this.el.width * this.el.height, resident: this.resident ? this.resident.position.toArray() : null, state: this.residentState, arrived: this.arrivedAt >= 0, path: this.residentNodes, target: this.residentTarget.toArray(), counts: this.counts, mode: this.mode, figure: !!this.figure, outfit: this.residentOutfit, life: lifePart(this.hourNow()), mailSeen: this.mailSeen, forced: this.forcedActivity(), gesture: this.gesture?.pose ?? null, listening: this.listening, radius: this.radius, look: { yaw: this.yaw, home: this.yawBase, pitch: this.pitch, zoom: this.look.zoom, pan: [this.look.panX, this.look.panZ], turned: this.lookWasTurned, back: this.lookBack, face: this.faceYaw, target: this.target.toArray(), cam: this.camera.position.toArray() }, walls: { ...this.wallK }, roomBox: [this.roomBox.min.toArray(), this.roomBox.max.toArray()], friend: this.friend ? { kind: this.friend.kind, phase: this.friend.phase, at: this.friend.at } : null, ballDecor: this.ballDecor?.visible ?? null, season: this.season, decor: this.decorTiers.filter((o) => o.visible).length, garden: this.gardenPlots.map((p) => p.stage), gardenGrew: this.gardenGrew, gardenInView: this.gardenInView(), terrace: this.terraceShown, guest: this.guestOn ? { id: this.guestOn.live.id, at: this.guestOn.at, visible: this.guestOn.live.g.visible } : null, dayEvent: this.dayEventOn, drift: [...this.driftItems].filter(([, d]) => d.g.visible && d.goneAt < 0).map(([id]) => id), sky: { watch: this.skyWatch, show: this.skyShow ? { moon: this.skyShow.moon ? +this.skyShow.moon.lit.toFixed(3) : null, meteors: this.skyShow.meteors, fireworks: this.skyShow.fireworks, milkyWay: this.skyShow.milkyWay, stars: this.skyShow.stars } : null, meteors: this.skyFx?.activeMeteors() ?? 0, bursts: this.skyFx?.activeBursts() ?? 0, mode: this.camMode() }, treasure: this.treasure?.at ? { at: this.treasure.at, going: this.findGoing, gone: this.treasure.goneAt >= 0 } : null, fishing: this.fishingState(), decorOn: [...this.decorOn], decorSeen: [...this.decorPieces].filter(([, g]) => g.visible).map(([id]) => id), focus: !!this.focus, decorShows: this.decorShows, float: this.floatId, room: { ...this.roomLook, seen: [...this.furnPieces].filter(([, g]) => g.visible).map(([id]) => id), edit: this.roomEdit, peek: this.roomView(), skins: { wall: this.roomSkins.wall[0]?.visible ?? false, floor: this.roomSkins.floor[0]?.visible ?? false, rug: this.roomSkins.rug[0]?.visible ?? false }, use: this.furnUse?.slot.id ?? null }, area: this.currentArea(), shell: this.shellK, out: { spot: this.out.spot?.id ?? null, dest: this.out.dest, left: this.out.left, home: this.out.home, then: this.out.then }, weather: { ...this.wx, lamp: this.lampNow, drops: this.fall && (this.fall.rain.visible || this.fall.snow.visible) ? this.fall.n : 0 }, prop: this.figure?.prop() ?? null } }
+  debugState() { return { lively: this.lively, softwareGl: this.softwareGl, pixels: this.el.width * this.el.height, resident: this.resident ? this.resident.position.toArray() : null, state: this.residentState, arrived: this.arrivedAt >= 0, path: this.residentNodes, target: this.residentTarget.toArray(), counts: this.counts, mode: this.mode, figure: !!this.figure, outfit: this.residentOutfit, life: lifePart(this.hourNow()), mailSeen: this.mailSeen, forced: this.forcedActivity(), gesture: this.gesture?.pose ?? null, listening: this.listening, radius: this.radius, look: { yaw: this.yaw, home: this.yawBase, pitch: this.pitch, zoom: this.look.zoom, pan: [this.look.panX, this.look.panZ], turned: this.lookWasTurned, back: this.lookBack, face: this.faceYaw, target: this.target.toArray(), cam: this.camera.position.toArray() }, walls: { ...this.wallK }, roomBox: [this.roomBox.min.toArray(), this.roomBox.max.toArray()], friend: this.friend ? { kind: this.friend.kind, phase: this.friend.phase, at: this.friend.at, area: this.friend.area, pos: this.friend.group.position.toArray(), walking: this.friend.path.length > 0, pose: this.friend.pose, doing: this.friend.last, invited: this.friend.invited, prop: this.friend.fig.prop() } : null, ballDecor: this.ballDecor?.visible ?? null, season: this.season, decor: this.decorTiers.filter((o) => o.visible).length, garden: this.gardenPlots.map((p) => p.stage), gardenGrew: this.gardenGrew, gardenInView: this.gardenInView(), terrace: this.terraceShown, guest: this.guestOn ? { id: this.guestOn.live.id, at: this.guestOn.at, visible: this.guestOn.live.g.visible } : null, dayEvent: this.dayEventOn, drift: [...this.driftItems].filter(([, d]) => d.g.visible && d.goneAt < 0).map(([id]) => id), sky: { watch: this.skyWatch, show: this.skyShow ? { moon: this.skyShow.moon ? +this.skyShow.moon.lit.toFixed(3) : null, meteors: this.skyShow.meteors, fireworks: this.skyShow.fireworks, milkyWay: this.skyShow.milkyWay, stars: this.skyShow.stars } : null, meteors: this.skyFx?.activeMeteors() ?? 0, bursts: this.skyFx?.activeBursts() ?? 0, mode: this.camMode() }, treasure: this.treasure?.at ? { at: this.treasure.at, going: this.findGoing, gone: this.treasure.goneAt >= 0 } : null, fishing: this.fishingState(), decorOn: [...this.decorOn], decorSeen: [...this.decorPieces].filter(([, g]) => g.visible).map(([id]) => id), focus: !!this.focus, decorShows: this.decorShows, float: this.floatId, room: { ...this.roomLook, seen: [...this.furnPieces].filter(([, g]) => g.visible).map(([id]) => id), edit: this.roomEdit, peek: this.roomView(), skins: { wall: this.roomSkins.wall[0]?.visible ?? false, floor: this.roomSkins.floor[0]?.visible ?? false, rug: this.roomSkins.rug[0]?.visible ?? false }, use: this.furnUse?.slot.id ?? null }, area: this.currentArea(), shell: this.shellK, out: { spot: this.out.spot?.id ?? null, dest: this.out.dest, left: this.out.left, home: this.out.home, then: this.out.then }, weather: { ...this.wx, lamp: this.lampNow, drops: this.fall && (this.fall.rain.visible || this.fall.snow.visible) ? this.fall.n : 0 }, prop: this.figure?.prop() ?? null } }
   /** 確認用（見せる画像を撮るとき）: CPU で描いている環境でも、画面のままの細かさで描く */
   debugSharp(on = true) { this.sharp = on; this.fit() }
   /** デバッグ用: 時刻を固定する（null で今の時刻に戻す） */
@@ -713,31 +714,35 @@ export class ShopScene {
     this.nextSwitch = this.lastT + 1e6
   }
 
-  /** 吹き出し表示用: 住人の頭上の画面座標 */
   /** 友達を呼ぶ（kind は laraFigure.ts の体の種類）。もう誰か来ていれば何もしない。stay 秒たったら帰る */
   visitFriend(kind: FigureKind, stay = 100 + Math.random() * 60) {
     if (this.friend || !this.resident) return
-    // 外にいるときは、LaRa がお店に戻ってから来てもらう。出かけようとしていたら、やめて迎える
-    if (this.area === 'outside') { this.pendingFriend = { kind, stay }; this.goInside(); return }
-    if (this.residentState === 'outside') this.goTo(this.baseActivity())
     const fig = buildLaraFigure(kind)
     const g = fig.group
     g.userData.hot = 'friend'
     g.traverse((o) => { o.userData.hotRoot = g })
-    g.position.fromArray(NODES[FRIEND_DOOR]); g.scale.setScalar(0.001)
+    // LaRa がお店にいれば玄関から、外にいればヤシの木のかげから
+    const area: FriendArea = this.area
+    if (area === 'inside') g.position.fromArray(NODES[FRIEND_DOOR])
+    else { const [x, z] = palmSpot(this.laraXZ()); g.position.set(x, groundY(x, z), z) }
+    g.scale.setScalar(0.001)
     this.hotspots.push(g)
     this.scene.add(g)
     const t = this.lastT
-    this.friend = { kind, group: g, fig, phase: 'enter', path: [], nodes: [], at: FRIEND_DOOR, pose: 'hop', face: 'camera', until: t + 1.2, leaveAt: t + stay, scale: 0, blinkAt: t + 2, blinkUntil: 0, react: null, play: null }
+    this.friend = {
+      kind, group: g, fig, phase: 'enter', area, path: [], at: FRIEND_DOOR, pose: 'hop', prop: 'none', face: area === 'inside' ? 'camera' : 'lara', until: t + (area === 'inside' ? 1.2 : 2),
+      leaveAt: t + stay, scale: 0, blinkAt: t + 2, blinkUntil: 0, react: null, play: null, last: null,
+      crossing: false, waiting: false, outAt: -1, invited: area === 'outside', goAt: 0, plays: 0, laraDest: null,
+    }
     this.opts.onFriend?.('arrive')
     this.invalidate()
   }
-  /** 友達に帰ってもらう（郵便受けまで歩いて消える） */
+  /** 友達に帰ってもらう（中なら郵便受け、外ならヤシの木のかげまで歩いて消える） */
   sendFriendHome() { if (this.friend && this.friend.phase !== 'leave') this.friendLeave() }
-  /** 友達の様子（吹き出しを出してよいか） */
+  /** 友達の様子（吹き出しを出してよいか・中と外のどちらのセリフか） */
   friendStatus() {
     const f = this.friend
-    return f ? { kind: f.kind, phase: f.phase, walking: f.path.length > 0 } : null
+    return f ? { kind: f.kind, phase: f.phase, walking: f.path.length > 0, area: f.area } : null
   }
   friendScreenPos(): { x: number; y: number } | null {
     const f = this.friend
@@ -745,6 +750,7 @@ export class ShopScene {
     f.group.updateMatrixWorld()
     f.fig.headTop(this.tmp)
     this.tmp.project(this.camera)
+    if (this.tmp.z > 1) return null   // カメラのうしろ
     const r = this.el.getBoundingClientRect()
     return { x: r.left + ((this.tmp.x + 1) / 2) * r.width, y: r.top + ((1 - this.tmp.y) / 2) * r.height }
   }
@@ -755,12 +761,23 @@ export class ShopScene {
     if (f.path.length) f.fig.spin()
     else f.react = { pose: 'hop', until: this.lastT + 1.2 }
   }
-  /** 友達を通り道の点へ歩かせる */
-  private friendWalk(to: string) {
+  private laraXZ(): [number, number] { const p = this.resident!.position; return [p.x, p.z] }
+  /** お店の中の通り道の点まで、点を順に */
+  private friendNodes(to: string): FriendStep[] {
     const f = this.friend!
     const nodes = shortestPath(f.at, to)
     if (nodes.length > 1 && nodes[0] === f.at) nodes.shift()
-    f.nodes = nodes; f.path = nodes.map((n) => new THREE.Vector3(...NODES[n])); f.pose = null
+    return nodes.map((n) => ({ p: new THREE.Vector3(...NODES[n]), node: n }))
+  }
+  /** 外の道（いくつかの場所を順に通る） */
+  private friendRoute(from: [number, number], ...stops: [number, number][]): FriendStep[] {
+    return friendPath(from, stops).map(([x, z]) => ({ p: new THREE.Vector3(x, groundY(x, z), z) }))
+  }
+  /** 友達を歩かせる（お店の中の点へ / 外の場所へ） */
+  private friendWalk(to: string | [number, number][]) {
+    const f = this.friend!, p = f.group.position
+    f.path = typeof to === 'string' ? this.friendNodes(to) : this.friendRoute([p.x, p.z], ...to)
+    f.pose = null; f.prop = 'none'
   }
   /** LaRa のいる場所のそばで、LaRa の行き先と重ならない床の点 */
   private nodeNearLara(): string {
@@ -774,23 +791,76 @@ export class ShopScene {
     }
     return best
   }
+  /** 次の遊びへ: 中なら決まった場所のどれか。外なら、LaRa がしていることをいっしょに、または LaRa のそばで */
   private friendPlay() {
     const f = this.friend!
+    f.phase = 'play'; f.until = Infinity
+    if (f.area === 'outside') {
+      const p = pickOutPlay({ doing: this.out.home ? null : this.out.spot?.id ?? null, last: f.last, lara: this.laraXZ(), dest: this.out.dest, rain: this.umbrellaUp() })
+      this.friendWalk([...(p.via ?? []), p.at])
+      if (p.seat) f.path.push({ p: new THREE.Vector3(...p.seat), seat: true })
+      f.face = p.face; f.play = p; f.last = p.id; f.laraDest = this.out.dest
+      return
+    }
+    // 2 つめの遊びの前に、「外で遊ぼう」とさそう（天気がよくて、LaRa が出かけられるとき）
+    if (!f.invited && f.plays > 0 && this.canGoPlay()) {
+      f.invited = true; f.pose = 'hop'; f.prop = 'none'; f.face = 'lara'
+      f.goAt = this.lastT + 5; f.until = f.goAt + 2   // LaRa の返事が終わってから
+      this.opts.onFriend?.('invite')
+      return
+    }
+    f.plays++
     const taken = new Set([this.residentAt, this.residentNodes[this.residentNodes.length - 1], f.at])
     const options = FRIEND_PLAY.filter((p) => !taken.has(p.node))
     const p = options[Math.floor(Math.random() * options.length)] ?? FRIEND_PLAY[0]
-    f.phase = 'play'
     this.friendWalk(p.node)
-    f.face = p.face
-    f.until = Infinity
-    f.play = p
+    f.face = p.face; f.play = p; f.last = p.node
+  }
+  /** 友達にさそわれて、LaRa が外へ遊びに行けるか（雨や雪の日・寝る時間・郵便があるとき・何かしている途中は行かない） */
+  private canGoPlay(): boolean {
+    return !!this.resident && !this.opts.reducedMotion && this.area === 'inside' && this.residentState !== 'outside' && !this.listening && !this.focus && !this.fishOn && !this.skyWatch
+      && !this.roomEdit && !this.roomView() && this.wx.fall === 0 && !this.forcedActivity() && lifePart(this.hourNow()) !== 'sleep'
   }
   private friendLeave() {
     const f = this.friend!
-    f.phase = 'leave'
-    this.friendWalk(FRIEND_DOOR)
+    f.phase = 'leave'; f.crossing = false; f.waiting = false; f.goAt = 0
+    this.friendWalk(f.area === 'inside' ? FRIEND_DOOR : [palmSpot(this.laraXZ())])
     f.face = 'camera'; f.until = Infinity
     this.opts.onFriend?.('leave')
+  }
+  /**
+   * LaRa といっしょに出入りする: LaRa が出かけたら、少し遅れてドアから外へ。LaRa が帰りはじめたら、ドアのそばで待って、いっしょに中へ。
+   * 外で LaRa が次の場所へ向かったら、ついていく
+   */
+  private friendFollow(t: number) {
+    const f = this.friend!
+    if (f.phase === 'leave') return
+    const going = this.area === 'outside' || this.residentState === 'outside'
+    f.outAt = !going ? -1 : f.outAt < 0 ? t : f.outAt
+    if (f.goAt && t > f.goAt) { f.goAt = 0; if (this.canGoPlay()) this.goOutside() }
+    if (f.crossing) return
+    const p = f.group.position
+    if (f.area === 'inside' && going) {
+      // LaRa が先。友達は、ひと呼吸おいてから追いかける
+      if (t < f.outAt + 1) return
+      const [x, z] = DOOR_WAIT.left
+      f.path = [...this.friendNodes('door'), { p: new THREE.Vector3(DOOR_SPOT[0], 0, DOOR_SPOT[1]), to: 'outside' }, ...this.friendRoute(DOOR_SPOT, [x, z])]
+      f.crossing = true; f.pose = null; f.prop = 'none'
+      f.leaveAt = Math.max(f.leaveAt, t + 75)   // 出てすぐに帰らない
+      if (!f.invited) this.opts.onFriend?.('follow')
+      f.invited = true
+    } else if (f.area === 'outside' && !going) {
+      f.path = [...this.friendRoute([p.x, p.z], DOOR_SPOT), { p: new THREE.Vector3(...NODES.door), node: 'door', to: 'inside' }, { p: new THREE.Vector3(...NODES.E), node: 'E' }]
+      f.crossing = true; f.waiting = false; f.pose = null; f.prop = 'none'
+    } else if (f.area === 'outside') {
+      if (this.out.home && !f.waiting) {
+        f.waiting = true
+        // LaRa が歩いてくる方と、反対の側で待つ（テラスの方から帰ってくるなら左、浜辺や花壇からなら右）
+        this.friendWalk([this.laraXZ()[0] > 4 ? DOOR_WAIT.left : DOOR_WAIT.right])
+        f.face = 'lara'; f.play = null; f.until = Infinity
+      } else if (!this.out.home && f.waiting) { f.waiting = false; f.until = t }
+      else if (f.phase === 'play' && !f.waiting && !f.path.length && this.out.dest !== f.laraDest) { f.laraDest = this.out.dest; f.until = Math.min(f.until, onPier(p.x, p.z) ? t : t + 0.6 + Math.random() * 1.6) }   // 桟橋はせまいので、先に降りる
+    }
   }
   /** 友達が驚かせたときの LaRa: 跳ねて「!」（寝ていたら起きる）。話しかけられている間は驚かない */
   private surpriseResident() {
@@ -810,7 +880,7 @@ export class ShopScene {
     this.friend = null
     this.opts.onFriend?.('gone')
   }
-  /** 毎フレーム: 友達を歩かせ、着いたら仕草。来たら LaRa のそばへ行って驚かせ、しばらく遊んで帰る */
+  /** 毎フレーム: 友達を歩かせ、着いたら仕草。来たら LaRa のそばへ行って驚かせ、しばらく（中でも外でも）遊んで帰る */
   private updateFriend(t: number, dt: number) {
     const f = this.friend
     if (!f) return
@@ -819,43 +889,63 @@ export class ShopScene {
     f.scale += (wantScale - f.scale) * Math.min(1, dt * 6)
     f.group.scale.setScalar(Math.max(0.001, f.scale))
     if (f.phase === 'leave' && !f.path.length && f.scale < 0.02) { this.removeFriend(); return }
-    const p = f.group.position
+    this.friendFollow(t)
+    const p = f.group.position, lara = this.resident?.position
+    // 外で LaRa から離れているとき・追いかけているときは、走る
+    const run = f.area === 'outside' && !!lara && (f.phase === 'enter' || f.crossing || Math.hypot(lara.x - p.x, lara.z - p.z) > 3.5)
     let walking = false, facing: number | null = null
     if (f.path.length) {
-      const d = f.path[0].clone().sub(p), dist = d.length()
-      if (dist > 0.02) { facing = Math.atan2(d.x, d.z); p.add(d.normalize().multiplyScalar(Math.min(dist, dt * 1.9))); walking = true }
+      const s = f.path[0], out = f.area === 'outside' && !s.seat && !s.to
+      const d = s.p.clone().sub(p)
+      if (out) d.y = 0
+      const dist = d.length()
+      if (dist > 0.02) { facing = Math.atan2(d.x, d.z); p.add(d.normalize().multiplyScalar(Math.min(dist, dt * (run ? 2.7 : 1.9)))); walking = true }
       else {
-        f.at = f.nodes.shift() ?? f.at; f.path.shift(); walking = f.path.length > 0
+        if (s.node) f.at = s.node
+        if (s.to) { f.area = s.to; if (s.to === 'inside') { f.leaveAt = Math.max(f.leaveAt, t + 20); this.opts.onFriend?.('comeIn') } }
+        f.path.shift(); walking = f.path.length > 0
         if (!f.path.length) {
           // 着いた
-          if (f.phase === 'enter') { f.phase = 'prank'; f.face = 'lara'; f.pose = 'hop'; f.until = t + 1.4; this.surpriseResident(); this.opts.onFriend?.('prank') }
+          if (f.crossing) { f.crossing = false; f.until = t }
+          else if (f.waiting) f.pose = 'lookaround'
+          else if (f.phase === 'enter') { f.phase = 'prank'; f.face = 'lara'; f.pose = 'hop'; f.until = t + 1.4; this.surpriseResident(); this.opts.onFriend?.('prank') }
           else if (f.phase === 'play') {
             const next = f.play ?? FRIEND_PLAY[0]
-            f.pose = next.pose; f.until = t + next.stay[0] + Math.random() * (next.stay[1] - next.stay[0])
+            f.pose = next.pose; f.prop = next.prop ?? 'none'; f.until = t + next.stay[0] + Math.random() * (next.stay[1] - next.stay[0])
             if (next.oops) this.opts.onFriend?.('oops')
             else if (Math.random() < 0.35) this.opts.onFriend?.('idle')
           }
         }
       }
-    } else if (f.phase === 'enter' && t > f.until) {
+      // デッキや桟橋に上がる・降りるときは、なめらかに高さを変える
+      if (out) p.y += (groundY(p.x, p.z) - p.y) * Math.min(1, dt * 14)
+    } else if (f.phase === 'enter' && t > f.until && !f.waiting) {
       // 現れて跳ねたら、LaRa のそばへ忍び寄る
-      this.friendWalk(this.nodeNearLara())
-    } else if (f.phase !== 'leave' && t > f.until) {
+      this.friendWalk(f.area === 'inside' ? this.nodeNearLara() : [spotNear(this.laraXZ(), this.out.dest ? [this.out.dest] : [])])
+    } else if (f.phase !== 'leave' && t > f.until && !f.waiting) {
       if (t > f.leaveAt) this.friendLeave()
       else this.friendPlay()
     }
-    if (walking && !this.opts.reducedMotion) { const n = Math.floor((t * 9) / Math.PI); if (n !== this.beat.friend) { this.beat.friend = n; this.opts.onSound?.({ kind: 'step', surface: 'wood', soft: true }) } }
+    if (walking && !this.opts.reducedMotion) {
+      const n = Math.floor((t * 9) / Math.PI)
+      if (n !== this.beat.friend) { this.beat.friend = n; this.opts.onSound?.({ kind: 'step', surface: f.area === 'inside' || groundY(p.x, p.z) > 0 ? 'wood' : p.z > SAND_Z ? 'sand' : 'grass', soft: true }) }
+    }
     if (!walking) {
       const face = f.face
-      if (face === 'lara') facing = this.resident ? Math.atan2(this.resident.position.x - p.x, this.resident.position.z - p.z) : this.faceYaw
+      if (face === 'lara') facing = lara ? Math.atan2(lara.x - p.x, lara.z - p.z) : this.faceYaw
       else facing = face === 'camera' ? this.faceYaw : face
     }
+    // 雨の日の外では、傘をさす
+    f.fig.setProp(f.area === 'outside' && this.umbrellaUp() ? 'umbrella' : f.prop)
+    // 夜空を見る間、カメラのすぐそばを通るあいだは見せない（LaRa と同じ）
+    const c = this.camera.position
+    f.group.visible = !(this.skyWatch && this.camMode() === 'sky' && Math.hypot(p.x - c.x, p.z - c.z) < SKY_NEAR)
     if (f.react && t > f.react.until) f.react = null
     if (t >= f.blinkAt) { f.blinkUntil = t + 0.14; f.blinkAt = t + 2.5 + Math.random() * 4 }
     f.fig.setExpression({ blink: t < f.blinkUntil, worried: f.pose === 'trip' && !walking, sleeping: false })
     f.fig.update(t, dt, {
       walking, facing, reduced: !!this.opts.reducedMotion, pose: walking ? undefined : f.react?.pose ?? f.pose ?? 'stand',
-      skip: walking && f.phase === 'enter', sleepSide: 1, waving: !walking && f.phase === 'leave', brewing: false, sleeping: false, worried: false,
+      skip: walking && (f.phase === 'enter' || run), sleepSide: 1, waving: !walking && f.phase === 'leave', brewing: false, sleeping: false, worried: false,
     })
     this.invalidate()
   }
@@ -2695,7 +2785,6 @@ export class ShopScene {
     if (this.counts.inbox > 0) add('mailbox', 2)
     if (this.residentMood === 'worried') { add('counter', 3); add('chalkboard', 2) }
     if (this.counts.inbox > 0) w.delete('peek')   // 何か届いているときは「からっぽ」をのぞかない
-    if (this.friend || this.pendingFriend) w.delete('outside')   // 友達が来ているときは出かけない
     // 模様替えで置いた家具を使う: 望遠鏡は暗くなってから、ストーブは火が入っているとき、水やりは昼まで
     const life = lifePart(this.hourNow()), dark = this.mode === 'evening' || this.mode === 'night' || life === 'late'
     const furn: Record<FurnActivity, number> = { tend: life === 'morning' || life === 'day' ? 1 : 0, cushion: 2, plush: 1, record: life === 'late' ? 1 : 2, aquarium: 2, stove: this.stoveLit() ? 2 : 0, telescope: dark ? 3 : 0 }
@@ -3251,7 +3340,7 @@ export class ShopScene {
   private notifyArea() { if (this.look.panX || this.look.panZ) this.panBack = true; this.opts.onArea?.(this.currentArea()) }
   /**
    * 「そと」: 玄関マットまで歩いて、ドアからそのまま庭へ出る（dest があれば、出たあとそこへ向かう）。
-   * 友達が来ていたら先に帰ってもらう。省エネ設定なら歩かずにドアの前へ
+   * 友達が来ていたら、いっしょに出かける（friendFollow）。省エネ設定なら歩かずにドアの前へ
    */
   goOutside(dest?: [number, number]) {
     if (!this.resident) return
@@ -3263,7 +3352,6 @@ export class ShopScene {
     if (this.residentState === 'outside') { if (dest) this.out.then = dest; return }
     // 寝ている時間は出かけない（Zz のまま）
     if (lifePart(this.hourNow()) === 'sleep') { this.showEmote('z'); return }
-    if (this.friend) this.sendFriendHome()
     if (this.opts.reducedMotion) { this.residentState = 'outside'; this.out.then = null; this.stepOut(true); return }
     this.goTo('outside'); this.out.then = dest ?? null
     this.showEmote('♪'); this.emitSay('goOut'); this.notifyArea()
@@ -3286,8 +3374,8 @@ export class ShopScene {
     const t = this.lastT, then = this.out.then
     this.area = 'outside'; this.residentState = 'outside'
     this.setResidentProp(this.umbrellaUp() ? 'umbrella' : 'none'); this.gesture = null; this.react = null; this.pauseUntil = 0
-    // 友達が来るのを待たせているときは、すぐに帰る。雨の日は 1〜2 か所だけ回って帰る
-    this.out = { spot: null, path: [DOOR_SPOT], left: this.pendingFriend ? 0 : this.umbrellaUp() ? 1 + Math.floor(Math.random() * 2) : 3 + Math.floor(Math.random() * 3), home: false, seat: null, dest: DOOR_SPOT, then }
+    // 雨の日は 1〜2 か所だけ回って帰る
+    this.out = { spot: null, path: [DOOR_SPOT], left: this.umbrellaUp() ? 1 + Math.floor(Math.random() * 2) : 3 + Math.floor(Math.random() * 3), home: false, seat: null, dest: DOOR_SPOT, then }
     this.arrivedAt = -1; this.nextSwitch = 0
     if (teleport) {
       this.resident.position.set(DOOR_SPOT[0], 0, DOOR_SPOT[1])
@@ -3308,7 +3396,7 @@ export class ShopScene {
     if (snap) { this.shellK = 0; this.shellGoal = 0; this.stepCamera(1); this.stepWalls(9); this.applyShell() }
     this.invalidate()
   }
-  /** 外から帰ってきた: 「ただいま」。寝る時間・郵便があればそっちへ、なければ次の行動を選び直す。待たせていた友達も呼ぶ */
+  /** 外から帰ってきた: 「ただいま」。寝る時間・郵便があればそっちへ、なければ次の行動を選び直す */
   private enterInside(snap = false) {
     this.showInside(snap)
     this.residentState = 'outside'   // pickNext がすぐにまた「外」を選ばないように
@@ -3317,13 +3405,15 @@ export class ShopScene {
     if (want) this.goTo(want)
     else if (this.opts.reducedMotion) this.goTo(this.baseActivity())
     else this.pickNext()
-    if (this.pendingFriend) { const f = this.pendingFriend; this.pendingFriend = null; this.visitFriend(f.kind, f.stay) }
     this.notifyArea()
   }
   /** LaRa が外にいて、ドアから離れている（＝ 壁と屋根をかぶせる）。帰ってきてドアの前に着いたら外す */
   private outsideAway(): boolean {
     if (this.area !== 'outside' || !this.resident) return false
     if (this.out.home === 'open' || this.out.home === 'enter') return false
+    // いっしょに出かける友達が、まだお店の中にいる: ドアを出るまで待つ
+    const f = this.friend
+    if (f && f.area === 'inside' && f.phase !== 'leave' && this.lastT < (f.outAt < 0 ? this.lastT : f.outAt) + 12) return false
     const p = this.resident.position
     return p.z > ROOM.z1 + 0.5 || p.x > ROOM.x1 + 0.6
   }
@@ -3765,14 +3855,14 @@ export class ShopScene {
   }
   /**
    * お客さんに話しかけた（お客さんがぴょんとはねるのは tap()）: LaRa が「!」と言ってあいさつに行く（お店の中にいたらドアから出て向かう）。
-   * LaRa が動けないとき（寝ている・話を聞いている・家具に寄っている・友達が来ている・拾いものや釣りの途中・お店へ入るところ・動きを減らす設定）は、
+   * LaRa が動けないとき（寝ている・話を聞いている・家具に寄っている・拾いものや釣りの途中・お店へ入るところ・動きを減らす設定）は、
    * お客さんがはねるだけ
    */
   private meetGuest() {
     const on = this.guestOn
     if (!on) return
     const o = this.out
-    const cannot = !this.resident || !!this.opts.reducedMotion || this.listening || !!this.focus || !!this.friend || this.findGoing || this.fishOn || lifePart(this.hourNow()) === 'sleep' || (this.area === 'outside' && (o.home === 'open' || o.home === 'enter'))
+    const cannot = !this.resident || !!this.opts.reducedMotion || this.listening || !!this.focus || this.findGoing || this.fishOn || lifePart(this.hourNow()) === 'sleep' || (this.area === 'outside' && (o.home === 'open' || o.home === 'enter'))
     if (cannot) return
     const [x, z] = nearestFree(...guestStand(on.at))
     if (Math.hypot(this.resident!.position.x - x, this.resident!.position.z - z) < 0.3 && this.area === 'outside') { this.showEmote('♪'); return }
@@ -3802,7 +3892,7 @@ export class ShopScene {
   }
   /**
    * 浜辺に落ちているものをタップ: LaRa が歩いていって、しゃがんで拾う（お店の中にいたら、ドアから出て向かう）。
-   * LaRa が動けないとき（寝ている・話を聞いている・家具に寄っている・友達が来ている・お店へ入るところ・動きを減らす設定）は、その場で拾える
+   * LaRa が動けないとき（寝ている・話を聞いている・家具に寄っている・お店へ入るところ・動きを減らす設定）は、その場で拾える
    */
   private tapTreasure() {
     const tr = this.treasure
@@ -3810,7 +3900,7 @@ export class ShopScene {
     this.bounces.push({ g: tr.g, t: 0 }); this.opts.onSound?.({ kind: 'tap' })
     try { navigator.vibrate?.(10) } catch { /* noop */ }
     const o = this.out
-    const cannot = !this.resident || !!this.opts.reducedMotion || this.listening || !!this.focus || !!this.friend || lifePart(this.hourNow()) === 'sleep' || (this.area === 'outside' && (o.home === 'open' || o.home === 'enter'))
+    const cannot = !this.resident || !!this.opts.reducedMotion || this.listening || !!this.focus || lifePart(this.hourNow()) === 'sleep' || (this.area === 'outside' && (o.home === 'open' || o.home === 'enter'))
     if (cannot) { this.foundTreasure(false); return }
     const [x, z] = tr.at, stand = nearestFree(x - 0.5, z)
     if (this.area === 'inside') { this.goOutside(stand); this.findGoing = true }
@@ -3850,7 +3940,7 @@ export class ShopScene {
   }
   /**
    * 夜空を見る（true）/ やめる: カメラが桟橋のつけ根から海の上の空を見上げる。LaRa は動けるなら桟橋の先で、いっしょに見る
-   * （寝ている・話を聞いている・友達が来ている・動きを減らす設定 などのときは来ない。それでも空は見られる）
+   * （寝ている・話を聞いている・動きを減らす設定 などのときは来ない。それでも空は見られる）
    */
   setSkyWatch(on: boolean) {
     if (this.skyWatch === on) return
@@ -3862,7 +3952,7 @@ export class ShopScene {
     if (f) { if (f.rod.parent) f.rod.parent.visible = !on; f.float.visible = !on; f.line.visible = !on }
     if (on) {
       const o = this.out
-      const cannot = !this.resident || !!this.opts.reducedMotion || this.listening || !!this.focus || !!this.friend || this.findGoing || lifePart(this.hourNow()) === 'sleep' || (this.area === 'outside' && (o.home === 'open' || o.home === 'enter'))
+      const cannot = !this.resident || !!this.opts.reducedMotion || this.listening || !!this.focus || this.findGoing || lifePart(this.hourNow()) === 'sleep' || (this.area === 'outside' && (o.home === 'open' || o.home === 'enter'))
       if (!cannot) {
         if (this.area === 'inside') this.goOutside(PIER_WATCH)
         else {
@@ -3965,7 +4055,7 @@ export class ShopScene {
 
   /**
    * 釣りを始める（true）/ 終える: カメラが桟橋の先へ向く。LaRa は動けるなら桟橋まで見に来る
-   * （寝ている・話を聞いている・友達が来ている・動きを減らす設定 などのときは来ない。それでも釣りはできる）
+   * （寝ている・話を聞いている・動きを減らす設定 などのときは来ない。それでも釣りはできる）
    */
   setFishing(on: boolean) {
     if (this.fishOn === on) return
@@ -3974,7 +4064,7 @@ export class ShopScene {
     if (this.look.panX || this.look.panZ) this.panBack = true
     if (on) {
       const o = this.out
-      const cannot = !this.resident || !!this.opts.reducedMotion || this.listening || !!this.focus || !!this.friend || this.findGoing || lifePart(this.hourNow()) === 'sleep' || (this.area === 'outside' && (o.home === 'open' || o.home === 'enter'))
+      const cannot = !this.resident || !!this.opts.reducedMotion || this.listening || !!this.focus || this.findGoing || lifePart(this.hourNow()) === 'sleep' || (this.area === 'outside' && (o.home === 'open' || o.home === 'enter'))
       if (!cannot) {
         if (this.area === 'inside') this.goOutside(PIER_WATCH)
         else {
@@ -4005,6 +4095,8 @@ export class ShopScene {
       if (phase === 'bite') this.showEmote('!')
       else if (phase === 'catch') { this.gesture = { pose: 'hop', until: this.lastT + 1.2 }; this.showEmote('☆') }
     }
+    // いっしょに見ている友達も、釣れたらよろこぶ
+    if (phase === 'catch' && this.friend?.area === 'outside' && !this.friend.path.length && !still) this.friend.react = { pose: 'hop', until: this.lastT + 1.2 }
     if (phase === 'bite') { this.fishRing(true); try { navigator.vibrate?.(30) } catch { /* noop */ } }
     if (phase === 'miss') this.fishRing(false)
     this.invalidate()
@@ -4194,12 +4286,12 @@ export class ShopScene {
   }
   /**
    * 今タップできる物: 見えている物だけ（下がっている壁の黒板やコルクボードは数えない）。
-   * 壁と屋根がかぶさっている間は、お店の中の家具と友達はタップできない。ドアは、外から見ているときだけ
+   * 壁と屋根がかぶさっている間は、お店の中の家具と、中にいる友達はタップできない。ドアは、外から見ているときだけ
    */
   private pickList(): THREE.Group[] {
     const closed = this.shellK > 0.5
     const inside = (o: THREE.Object3D | null) => { for (; o; o = o.parent) if (o === this.roomGroup) return true; return false }
-    return this.hotspots.filter((g) => this.shown(g) && (closed ? !(inside(g) || g === this.friend?.group) : g.userData.hot !== 'door'))
+    return this.hotspots.filter((g) => this.shown(g) && (closed ? !(inside(g) || (g === this.friend?.group && this.friend.area === 'inside')) : g.userData.hot !== 'door'))
   }
   /** 地面のタップをさえぎる物: お店（部屋・壁・屋根）。下がっている壁と外してある屋根は、ぺたんこなので当たらない */
   private blockers(): THREE.Object3D[] {

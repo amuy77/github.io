@@ -42,7 +42,7 @@ CI（`.github/workflows/deploy.yml`）は push のたびに typecheck・lint・�
 ## 構成
 
 - `src/` — Vite + React 19 + TypeScript + Tailwind v4。`features/` に機能ごと、`components/ui/` に共通部品
-- `src/features/home/shop3d/` — three.js のお店ジオラマ（`shopScene.ts` が絵と動き、`shopLayout.ts` が通り道・行動・時間割のデータ、`laraFigure.ts` が LaRa / LuRu の体、`outside.ts` がお店の外、`lookAround.ts` が指で見まわすときの決まり（回せる範囲・どの壁を下げるか・お店が LaRa を隠す向きか）、`renderBudget.ts` が描く細かさと 1 コマの時間の決めごと）
+- `src/features/home/shop3d/` — three.js のお店ジオラマ（`shopScene.ts` が絵と動き、`shopLayout.ts` が通り道・行動・時間割のデータ、`laraFigure.ts` が LaRa / LuRu の体、`outside.ts` がお店の外、`friendPlay.ts` が遊びに来た友達のすること、`lookAround.ts` が指で見まわすときの決まり（回せる範囲・どの壁を下げるか・お店が LaRa を隠す向きか）、`renderBudget.ts` が描く細かさと 1 コマの時間の決めごと）
 - `src/features/home/fishing.ts` — 桟橋の釣り（釣れるもの・出やすさ・うきの動き・えさ・図鑑の決まり。単体テストつき）。`FishArt.tsx` が図鑑の絵、`useFishing.ts` が進め方、`FishingUI.tsx` が下のパネルと図鑑、3D の桟橋・竿・うきは `shop3d/shopScene.ts` の `stepFishing`。お店側のホームと LaRa Club で同じもの
 - `src/features/home/shells.ts` — 貝がら（ゲームの中だけのお金）と日替わりのカタログの決まり（たまり方・今日の 4 つ・買う・しまう・えさのおかわり。単体テストつき）。`ShopArt.tsx` が品の絵、`useShells.ts` が進め方、`ShellsUI.tsx` が貝がらのボタンとカタログ、3D の飾りとうきは `shop3d/shopScene.ts`（`buildDecor`・`setDecor`・`showDecor`・`setFloat`）
 - `src/features/home/room.ts` — 模様替えの決まり（置き場所・置く・しまう・かべ紙やゆかを替える。単体テストつき）。品は `shells.ts`（`dailyRoomCatalog`）、`useRoom.ts` が進め方、`RoomUI.tsx` が置き場所のボタンとえらぶシート、3D の家具と柄は `shop3d/roomPieces.ts`、置くのは `shop3d/shopScene.ts` の `setRoom`。お店側のホームと LaRa Club で同じもの
@@ -52,7 +52,7 @@ CI（`.github/workflows/deploy.yml`）は push のたびに typecheck・lint・�
 - `supabase/migrations/` — DB スキーマ（RLS 込み）。`supabase/functions/link-preview` — URL プレビュー取得、`wake-worker` — 待っている仕事があるときに裏方（定期処理）を起こす
 - `src/features/shopBook/` — 同じお店の、ほかの人のレシピとネタ（見るだけ）。LaRa への相談・手元の検索・話しかけで使う（しくみは `docs/supabase-setup.md`）
 - `src/features/planner/` — 兄弟アプリ Planner（予定・ToDo、https://planner-mu-lovat.vercel.app）との連携。ログイン中のアクセストークンで Planner の `GET /api/v1/agenda?date=` を読み、ホームのひとこと・案内カードと「今日の予定は？」の返事に使う（同じ Supabase・同じアカウントなので本人の分だけ読める。Planner 側は CORS で `https://amuy77.github.io` だけ許可）。届かないときは何も出さない
-- `src/characters/` — キャラの名簿（LaRa と、幼なじみの LuRu）。友達は `role: 'friend'` で、設定の「LaRa の友達」に並び、昼間（10〜20 時）にホームの 3D のお店へ遊びに来る（LaRa を「わっ！」と驚かせて、しばらく遊んで帰る。セリフは `luru/lines.ts`、宮崎弁）。3D の体は `laraFigure.ts` の `FigureKind`（体・仕草は共通で、頭・顔・しっぽだけ変える）。LuRu の透過画像は `node scripts/luru-cutout.mjs` で `public/brand/luru-source.jpg` から作る。新しい友達の足し方は `src/characters/index.ts` の先頭
+- `src/characters/` — キャラの名簿（LaRa と、幼なじみの LuRu）。友達は `role: 'friend'` で、設定の「LaRa の友達」に並び、昼間（10〜20 時）にホームの 3D のお店へ遊びに来る（LaRa を「わっ！」と驚かせて、「外で遊ぼう」とさそって、浜辺やテラスでいっしょに過ごして帰る。LaRa が外にいる日は、ヤシの木のかげから来る。外遊びの決まりは `shop3d/friendPlay.ts`、セリフは `luru/lines.ts`、宮崎弁）。3D の体は `laraFigure.ts` の `FigureKind`（体・仕草は共通で、頭・顔・しっぽだけ変える）。LuRu の透過画像は `node scripts/luru-cutout.mjs` で `public/brand/luru-source.jpg` から作る。新しい友達の足し方は `src/characters/index.ts` の先頭
 - `routines/` — Claude Code Routine（AI 裏方）のプロンプト
 - `.github/workflows/deploy.yml` — GitHub Pages への自動デプロイ
 

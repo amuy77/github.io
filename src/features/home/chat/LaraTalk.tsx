@@ -48,7 +48,7 @@ export function TalkBar({ talk, onClose, hideClose }: { talk: LaraTalk; onClose:
       </div>
       <form className="flex items-center gap-2 rounded-card border border-line bg-paper/95 p-2 shadow-card backdrop-blur" onSubmit={(e) => { e.preventDefault(); send(text) }}>
         <input value={text} onChange={(e) => setText(e.target.value)} placeholder="LaRa に聞く" aria-label="LaRa に聞く" enterKeyHint="send" autoFocus
-          className="h-10 min-w-0 flex-1 rounded-chip border border-line bg-paper px-4 text-[15px] focus:border-green-600 focus:outline-none" />
+          className="h-10 min-w-0 flex-1 rounded-chip border border-line bg-paper px-4 text-[16px] focus:border-green-600 focus:outline-none" />
         <button type="submit" disabled={!text.trim() || talk.busy} className="h-10 shrink-0 rounded-chip bg-green-600 px-4 text-[14px] font-bold text-white disabled:opacity-40">送る</button>
         {!hideClose && <button type="button" onClick={onClose} aria-label="話すのをやめる" className="grid size-10 shrink-0 place-items-center rounded-full text-muted"><IconX /></button>}
       </form>

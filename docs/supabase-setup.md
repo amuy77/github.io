@@ -152,7 +152,7 @@ Dashboard で確認したい場合: <https://supabase.com/dashboard/project/bzww
    - **`lara-chat` は入れ替え済み（2026-12-21、店主の OK で）**: `npx supabase functions deploy lara-chat --use-api --remote=bzwwprtctvwinkesdfks --yes` → v5（`ACTIVE`・`verify_jwt = true`）。
      新しい LaRa の自己紹介（LaRa Cafe & Sweets Lab）も一緒に入った。前の本番は 2026-10-04 の v4 で、ほかの違いは「ネタのジャンル名を読む」（本番に `clips.genre_id` があるのを確かめた）と「記録を 1000 件より多く読む」だけ。
      確かめたこと: ログインなし → 401（入口で断る）／ログインしていない鍵（anon）→ 関数が起動して 401「ログインが必要です」。
-     Edge Function Secrets に `ANTHROPIC_API_KEY` はまだ無いので、お店のメンバーが呼ぶと今まで通り 503 `NO_API_KEY` → アプリが相談を預けて、AI ワーカー（定期処理）が答える
+     このとき（12-22 の昼）Edge Function Secrets に `ANTHROPIC_API_KEY` はまだ無かったので、お店のメンバーが呼ぶと今まで通り 503 `NO_API_KEY` → アプリが相談を預けて、AI ワーカー（定期処理）が答える
    - `link-preview`・`lara-push` は、まだ（お客さんを入れる前にやる）
 4. マイグレーション `20261221000000_club.sql` を当てる → `supabase/tests/club_inventory.sql` を流して、お客さんにさわれるものが想定どおりか見る
 5. `npx supabase functions deploy club-auth --use-api --remote=bzwwprtctvwinkesdfks --yes`
@@ -341,7 +341,7 @@ LaRa Club に「LaRa のメニュー」を出す。**会員でなくても（ロ
 
 - マイグレーション `20260928010000_review_rating_versions.sql` を適用済み（`clips.rating` / `clips.needs_review`、`recipes.rating` / `family_id` / `variant_label` / `is_main`、`ai_jobs.kind` に `consult`）
 - Edge Function `lara-chat` をデプロイ済み（`verify_jwt = true`）。Claude API で、呼び出した本人のレシピとネタだけを読んで答える（いまの作りは、下の「追加（2026-12-22）」）
-- **リアルタイムの「LaRa に聞く」には Claude API キーが必要（未設定）。** 未設定のあいだは、アプリが相談を `ai_jobs`（`consult`）に預け、定期処理（8:00〜23:00 の毎時）が答えて受信トレイに返す
+- **リアルタイムの「LaRa に聞く」には Claude API キーが必要（2026-12-23 0:08 に店主が入れた）。** キーが無い・残高が無いあいだは、アプリが相談を `ai_jobs`（`consult`）に預け、定期処理（8:00〜23:00 の毎時）が答えて受信トレイに返す
 - キーを入れる手順: Claude Console（https://platform.claude.com）で API キーを作る → Supabase ダッシュボード → Edge Functions → Secrets に `ANTHROPIC_API_KEY` を追加。再デプロイ不要
   - 料金の用意（2026-12-22 に公式ページで確認）: Claude の Max / Ultra プランには、毎月の API クレジットが付く（Max 100 ドル・Ultra 200 ドル。Pro と無料には付かない）。Claude の 設定 › Billing の「API credits」で Console の組織をつなぐ（つなぎ先は自分では変えられない。入って 7 日たってから）。使い切ると止まるだけで、請求はされない。付かないプランは、Console の Billing でクレジットを買う（1 年で期限切れ・返金なし）
   - 参考: https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers
@@ -357,6 +357,7 @@ LaRa Club に「LaRa のメニュー」を出す。**会員でなくても（ロ
 - 変わらないもの（LaRa の決まりごと → 目次）を前に、変わるもの（おぼえたこと → 今日の日付や、いま見ているレシピ）を後ろに置く。続けて話す（5 分以内）と、前の部分はキャッシュから 1/20 の値段で読まれる
 - 目次の番号は作った順。ネタを足しても、前の番号はずれない
 - 「覚えて」「なに覚えてる？」「あれ、どうなった？」は、アプリの中だけで返す（Claude を呼ばないので 0 円）
+- なんでもない話には、目次も渡さない（2026-12-23。下の「なんでもない話も、LaRa が自分で考えて答える」）
 - 使った分は 1 回ごとに `lara_chat_usage` に数だけ残して（会話の中身は残さない）、設定に「LaRa と話した分　約◯円」と出す
 
 料金の目安（**見積もり**。1 字 = 1 トークン、1 ドル = 150 円として計算。本物の請求で確かめたものではない）:
@@ -408,6 +409,18 @@ LaRa Club に「LaRa のメニュー」を出す。**会員でなくても（ロ
 4. **済み（2026-12-22、店主の OK で）** マイグレーション `20261222010000_lara_lines.sql` を当てる（表を 1 つ足すだけ）。当てた日から、ひとりごとが増え始める
 5. **済み（2026-12-22）** アプリを公開する（main に入れる。PR #18 はマージ後の画面テストが落ちて公開が飛ばされ、テストを直した PR #19 といっしょに公開された）。1〜4 と順番が前後しても、アプリは壊れない
 
+### なんでもない話も、LaRa が自分で考えて答える（2026-12-23）
+
+キーを入れて最初に話しかけた「昨日は何してたの？」が、決まった返事（使い方の案内）になった。ホームの「聞く」は、15 文字より短い雑談を Claude に渡していなかったため。
+
+- **アプリの中だけで返すもの（0 円）**: あいさつだけ・お礼・件数・予定・今日やること・記録・おすすめ・手元の検索・「覚えて」。その言葉「だけ」のとき（`localLara.ts` の `only`）。「おはよう、昨日は何してたの？」のように続きがあれば Claude へ
+- **Claude に渡すもの**: 相談、なんでもない話（`talk: chat`）、手元で見つからなかった探しもの（`talk: find`）。Claude が使えないときは今まで通り（相談は預かる・雑談は決まったひとこと）
+- **雑談には目次を渡さない**（`light`）。レシピの話になれば、LaRa が `look` で探す。5 分以内に目次を渡していたら（相談のつづきなど）、渡したまま続ける
+- **LaRa 自身の毎日**（`_shared/laraLife.ts`）: 島の暮らし・昨日と今日の本物の天気（`day_weather`）・最近のひとりごと（`lara_lines` の新しい 12 個）と、その端末の島であったこと（釣り・浜辺・花壇・服・遊びに来た友だち。`lifeNotes.ts`）を渡す。作り話にしてよいのは LaRa と島のことだけで、お店の本当のことは作らない。AI かとまじめに聞かれたら、正直に答える
+- 料金の目安（**見積もり**。本番のノートの大きさで計算、1 ドル = 157 円）: 話しはじめ 約 5〜6 円、つづき（5 分以内）約 2 円。目次つきのままだと、話しはじめが約 24〜36 円だった
+
+本番に入れる手順: `npx supabase functions deploy lara-chat --use-api --remote=bzwwprtctvwinkesdfks --yes`（データベースは変えない）と、アプリの公開。どちらが先でも壊れない。**受け口は済み（2026-12-23、店主の OK で。v12。ログインなし・公開の鍵だけ → 401）**。版の番号は、秘密の値を入れ直したときにも進む（入れ替える前に、本番の中身が元の版と同じことを確かめた）
+
 ### だれが相談しても、家族みんなのノートから答える
 
 - LaRa は 1 匹なので、だれが聞いても、同じお店のみんなのレシピとネタを見て答える。図鑑・ネタ帳・記録の一覧は、今まで通り自分の分だけ。直す・消すも、書いた人だけ
@@ -426,7 +439,7 @@ LaRa Club に「LaRa のメニュー」を出す。**会員でなくても（ロ
 
 手元で確かめたこと: `supabase/tests/lara_access.sql`（同じお店の 2 人は全部見える・直せる・忘れさせられる／ほかのお店・お客さん・ログインなしからは何も見えない）、単体テスト（`src/features/ask/lara*.test.ts`・`src/features/memory/*.test.ts`・`src/features/home/voice.test.ts`）、画面のテスト（`LaRa grows`・`home voice`）、受け口をにせものの Supabase と Claude につないで通しで動かす。**本物の Claude とは、まだ 1 回もつないでいない**（API キーがまだ無い）
 
-## 追加（2026-12-22）: 送ったらすぐ、LaRa の裏方が起きる — **本番に入れた。動き出すのは、合言葉（手順 2）を入れてから**
+## 追加（2026-12-22）: 送ったらすぐ、LaRa の裏方が起きる — **本番で動いている**
 
 今までは、写真を送っても、次の毎時の回まで待っていた（調べたら、待ち時間の真ん中の値は 74 分。読むのにかかるのは 2 分くらい）。定期処理は 1 時間より短くできない（Claude の決まり）ので、間隔を縮めるかわりに、仕事が来たら起こす。
 
@@ -437,13 +450,13 @@ LaRa Club に「LaRa のメニュー」を出す。**会員でなくても（ロ
 - 動かしているのは Claude のプランの使用量（API の料金ではない）。試験中の機能なので、決まりが変わることがある。止まっても、定期の回が拾う
 - 合言葉: `wake-worker` は `verify_jwt = false`。入口で `x-lara-cron`（`lara-push` と同じ `LARA_PUSH_CRON_SECRET`）を確かめる。アプリからは呼べない
 
-本番に入れる手順（1・3・4 は店主の OK で済み）:
+本番に入れる手順（1〜4 は済み）:
 
 1. **済み（2026-12-22）** マイグレーション `20261224000000_wake_workers.sql` を当てる（表と関数だけ。まだ何も動かない）
-2. 店主が、Claude の定期処理の画面（https://claude.ai/code/routines）で `LaRa AI ワーカー` と `LaRa AI ワーカー（Opus 精読）3` に API トリガーを足し（エージェントが作った定期処理は、一覧の下の「非表示のスケジュール済みタスク ・ 表示」の中にある）、出てきた合言葉（1 回しか出ない）を Supabase の Edge Functions › Secrets に入れる: `LARA_WORKER_FIRST_TOKEN`（一次）・`LARA_WORKER_DEEP_TOKEN`（精読）。チャットや GitHub には貼らない
+2. **済み（2026-12-22）** 店主が、Claude の定期処理の画面（https://claude.ai/code/routines）で `LaRa AI ワーカー` と `LaRa AI ワーカー（じっくり読む係）` に API トリガーを足し（エージェントが作った定期処理は、一覧の下の「非表示のスケジュール済みタスク ・ 表示」の中にある）、出てきた合言葉（1 回しか出ない）を Supabase の Edge Functions › Secrets に入れる: `LARA_WORKER_FIRST_TOKEN`（一次）・`LARA_WORKER_DEEP_TOKEN`（精読）。チャットや GitHub には貼らない
 3. **済み（2026-12-22）** 宛先（秘密ではない）を同じ場所に入れる: `LARA_WORKER_FIRST_URL`・`LARA_WORKER_DEEP_URL`（`https://api.anthropic.com/v1/claude_code/routines/<trig_…>/fire`）。続けて `npx supabase functions deploy wake-worker --use-api --remote=bzwwprtctvwinkesdfks --yes`
 4. **済み（2026-12-22）** マイグレーション `20261224000100_wake_workers_cron.sql` を当てる。確かめたこと: 1 分ごとに動いている・データベースから呼ぶと `NO_TOKEN` が記録される・合言葉なし／ちがいは 401・GET は 405・`wake_ai_workers()` は API の役からは呼べない
-   - **まだ**: 2 のあとで、写真を 1 枚送って、`ai_worker_wakes.status` が `OK` になり、数分でトレイに届くのを確かめる
+   - **済み（2026-12-22 23:43）**: 店主が写真を 1 枚送って確かめた。39 秒で一次が読み始め → 値札が読みにくくて精読へ → 精読もすぐ起きて、**送ってから 2 分 43 秒で** トレイに届いた（毎時の回が終わったあとの時間で、前なら翌朝 8 時まで待っていた）
 5. アプリを公開する（1〜4 より先に公開しても、後でも、壊れない）
 6. しばらく動いているのを見てから、定期の回を 1 日数回に減らす（一次の「毎日のひとりごと」があるので、一次は 1 日 1 回は残す）。減らすときは `src/features/ai/api.ts` の時刻の案内もいっしょに直す
 

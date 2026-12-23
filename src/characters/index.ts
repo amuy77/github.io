@@ -45,6 +45,8 @@ export function planVisit(id: CharacterId, chance: number, date: string, random 
   if (v.rolled[id] === undefined) { v.rolled[id] = random() < chance; writeVisits(v) }
   return !!v.rolled[id]
 }
+/** その日に遊びに来たか（この端末で。おぼえているのは、最後に開いた日の分だけ） */
+export const visitedOn = (id: CharacterId, date: string) => !!readVisits(date).done[id]
 export function markVisited(id: CharacterId, date: string) {
   const v = readVisits(date)
   v.done[id] = true

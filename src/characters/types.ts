@@ -28,6 +28,20 @@ export interface FriendLines {
   /** 帰るとき */
   leave: Say[]
   leaveReply: Say[]
+  /** お店の外（庭・テラス・浜辺）で遊ぶときのセリフ */
+  outside: {
+    /** 外にいる LaRa のところへ来たとき */
+    arrive: Say[]
+    /** お店の中で「外で遊ぼう」とさそうとき */
+    invite: Say[]
+    inviteReply: Say[]
+    /** 出かける LaRa についていくとき / いっしょにお店へ入ってきたとき */
+    follow: Say[]
+    comeIn: Say[]
+    /** 外で遊んでいる間のひとりごと / 雨の日 */
+    idle: Say[]
+    rain: Say[]
+  }
 }
 
 export interface CharacterDef {
