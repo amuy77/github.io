@@ -41,6 +41,10 @@
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --tabbar-h: 64px;
+  /* スマホを横にしたときの、切り欠きのぶん。左のメニュー（md から出る）は、そのぶん太くする */
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --rail-w: calc(88px + var(--safe-left));
 }
 
 html, body, #root { height: 100%; }

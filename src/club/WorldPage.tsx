@@ -533,7 +533,7 @@ function World({ onContextLost }: { onContextLost: () => void }) {
       <div className="pointer-events-none absolute inset-x-0 top-0 h-28" style={{ background: `linear-gradient(to bottom, ${skyHaze(part, sky)}, transparent)` }} />
 
       {/* 上: 会員証へ戻る・いまの宮崎の空・音 */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-3 px-4 pt-[calc(10px+var(--safe-top))]">
+      <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-3 pl-[max(16px,var(--safe-left))] pr-[max(16px,var(--safe-right))] pt-[calc(10px+var(--safe-top))]">
         <div className="flex flex-col items-start gap-2">
           <Link to="/" aria-label="会員証にもどる" className={FLOAT_BTN}><IconArrowLeft size={20} /> 会員証</Link>
           {/* 押すと LaRa が天気を教えてくれる */}
@@ -569,7 +569,7 @@ function World({ onContextLost }: { onContextLost: () => void }) {
       <FriendBubble bubble={friend.bubble} max={BUBBLE_MAX} className="text-[14px]" />
 
       {/* 下: することのボタン（多いときは上へ折り返す）。おでかけは、庭や浜辺をタップ（ボタンは置かない。はじめの 1 回だけ LaRa が教える） */}
-      {!room.edit && <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col gap-2 px-4 pb-[calc(12px+var(--safe-bottom))]">
+      {!room.edit && <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col gap-2 pb-[calc(12px+var(--safe-bottom))] pl-[max(16px,var(--safe-left))] pr-[max(16px,var(--safe-right))]">
         {!seasons.sky.watching && <div className="flex flex-wrap-reverse items-end gap-2">
           {/* 見えないけれど、キーボードと読み上げでは押せる（3D の絵の中は、指でしかさわれないので） */}
           {!fishing.on && toOutside && <button type="button" aria-label="お店の外へ" className={cx(FLOAT_BTN, 'key-only')} onClick={() => { sound.play({ kind: 'click' }); sceneRef.current?.goOutside() }}><IconPalm size={20} /> そと</button>}

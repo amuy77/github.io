@@ -746,7 +746,7 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
   const openPlace = (h: Place) => { sound.play({ kind: 'click' }); const sc = sceneRef.current; if (!sc) { nav(HOT[h].to); return } void sc.focusOn(h).then(() => nav(HOT[h].to)) }
 
   return (
-    <div className="fixed inset-x-0 top-0 bottom-[calc(var(--tabbar-h)+var(--safe-bottom))] md:bottom-0 md:left-[88px]">
+    <div className="fixed inset-x-0 top-0 bottom-[calc(var(--tabbar-h)+var(--safe-bottom))] md:bottom-0 md:left-[var(--rail-w)] md:[--safe-left:0px]">
       <div ref={ref} className="absolute inset-0" />
       <div ref={badgeRef} className="pointer-events-none absolute hidden -translate-x-1/2 -translate-y-1/2 rounded-chip bg-brick-500 px-1.5 text-center text-[12px] font-bold leading-[22px] text-white shadow-card" style={{ minWidth: 22, height: 22 }} />
 
@@ -758,7 +758,7 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
       {/* 空のかすみ: 上のふちを空の色でうっすら覆って、店名と日付を読みやすくする（お店の奥は海と空） */}
       <div className="pointer-events-none absolute inset-x-0 top-0 h-28" style={{ background: `linear-gradient(to bottom, ${skyHaze(part, sky)}, transparent)` }} />
       {/* 上部: ブランド + 日付 + 3D/2D の切り替え + 設定 */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-3 px-4 pt-[calc(10px+var(--safe-top))] max-[359px]:px-3">
+      <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-3 pl-4 pr-[max(16px,var(--safe-right))] pt-[calc(10px+var(--safe-top))] max-[359px]:pl-3 max-[359px]:pr-3">
         {/* 夜はお店の背景が暗いので、店名と日付を明るい色に */}
         {/* 右の 4 つに文字が付いたので、左は少し小さく（スマホの幅で 1 行に収まるように） */}
         <div className="shrink-0">
@@ -817,7 +817,7 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
       )}
 
       {/* 下部: 案内シート。枠そのものはタップを受け止めない（ボタンの無いところは、うしろの庭や浜辺にさわれる） */}
-      {!room.edit && <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col gap-2 px-4 pb-3">
+      {!room.edit && <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col gap-2 pb-3 pl-4 pr-[max(16px,var(--safe-right))]">
         {/* 小物を選んだときは、その名前と「開く」。× で閉じられる。出ていても下のボタンは消さない */}
         {info && !talking && !fishing.on && !seasons.sky.watching && (
           <motion.div layout role="group" aria-label={info.name} className="pointer-events-auto flex items-center gap-2 rounded-card border border-line bg-paper/95 py-2 pl-4 pr-1 shadow-card backdrop-blur sm:gap-3">
