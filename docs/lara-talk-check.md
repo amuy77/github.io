@@ -1,7 +1,9 @@
 # お客さんの LaRa と話すときの設定（下書き）と、確かめるときの話しかけ
 
-まだどこでも使っていない。LaRa Club で自由に話せるようにするときの、もとになるもの（決まりの全体は `docs/lara-village.md`）。
-店主がお店の LaRa と話すときの設定は、`supabase/functions/_shared/laraChat.ts`。
+LaRa Club で自由に話せるようにするときの、もとになったもの（決まりの全体は `docs/lara-village.md`）。
+**いま使っている設定は `supabase/functions/_shared/laraPersona.ts`（性格と聞き方）・`laraChat.ts`・`laraRoute.ts`（見張り番）**。お店の LaRa も、お客さんの LaRa も、同じものを使う。直すときは、そちらを直す。
+
+下の試しに使った下書きには「ねこのきぐるみを着た小さな子」とあるが、これはまちがい。本当の LaRa は、三日月のかぶりものと太陽のしっぽの、ねこの女の子（`src/characters/lara.ts`）。いま使っている設定とためた返事は、直してある。
 
 ## 設定の下書き
 

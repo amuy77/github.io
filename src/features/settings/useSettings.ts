@@ -14,9 +14,13 @@ export interface Settings {
   sound: boolean
   /** 宮崎の本物の天気を、お店の世界に映す（オフならいつも晴れ） */
   weather: boolean
+  /** お客さんの LaRa を試すとき: この日は「お店に来た日」として話す（話せる回数が増える） */
+  visitDay: string | null
+  /** お客さんの LaRa を試すとき: 返事の下に、どこから来た返事かを小さく出す */
+  showVia: boolean
 }
 const KEY = 'lara.settings'
-const DEFAULTS: Settings = { home3d: true, outfit: 'auto', friends: {}, ratingDetail: false, sound: true, weather: true }
+const DEFAULTS: Settings = { home3d: true, outfit: 'auto', friends: {}, ratingDetail: false, sound: true, weather: true, visitDay: null, showVia: false }
 const listeners = new Set<() => void>()
 let cache: Settings | null = null
 

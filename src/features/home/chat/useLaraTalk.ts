@@ -9,7 +9,7 @@ import { useOthersClips, useOthersRecipes, useWriterOf } from '@/features/shopBo
 import { useMenuLogs } from '@/features/menu/hooks'
 import { notServedRecently } from '@/features/menu/aggregate'
 import { useEnqueueJob, useWhenRead } from '@/features/ai/hooks'
-import { askLara, isTalkOff } from '@/features/ask/api'
+import { askLara, isTalkOff, type Via } from '@/features/ask/api'
 import { paths } from '@/app/routes'
 import { refreshAfterTalk, useMemories, useMemoryActions, type MemoryNote } from '@/features/memory/api'
 import { markPlanAsked, planToAsk } from '@/features/memory/planAsk'
@@ -18,6 +18,7 @@ import type { LaraMemoryRow } from '@/lib/supabase/database.types'
 import { localReply, plannerDateOf, type LaraContext, type LaraReply } from './localLara'
 import { AgendaError, agendaQuery, usePlannerAgenda } from '@/features/planner/api'
 import { chatLine } from './chatVoice'
+import { safeReply, soundsUrgent } from '../../../../supabase/functions/_shared/laraRules'
 import { inviteOf, type LaraAct } from './acts'
 import { answerOf } from './askOut'
 import { markAnswersSeen, useUnseenAnswers, type UnseenAnswer } from './unseenAnswers'
@@ -52,6 +53,8 @@ export interface TalkLine {
   act?: LaraAct
   /** LaRa のほうからさそっていること（「いいよ！」「あとでね」で答えられる） */
   ask?: LaraAct
+  /** 返事の出どころ（設定で「出どころを出す」にしたときだけ見せる） */
+  via?: Via
   mood: 'nod' | 'wave' | 'think' | 'happy'
 }
 
@@ -60,8 +63,8 @@ const answerLine = (a: UnseenAnswer, more: number): TalkLine => ({
 })
 
 /**
- * ホームで LaRa に話しかけるときのやりとり。あいさつ・件数・予定・探しものは、その場でアプリのデータから。
- * 相談となんでもない話は、Claude に考えてもらう。Claude が使えないときは、相談なら預かって（定期処理が答える）、なんでもない話なら決まったひとことで返す。
+ * ホームで LaRa に話しかけるときのやりとり。件数・予定・探しものは、その場でアプリのデータから。
+ * あいさつ・なんでもない話・相談は、サーバーの LaRa が答える（お客さんの LaRa と同じ流れ。_shared/laraTalk.ts）。Claude が使えないときは、相談なら預かって（定期処理が答える）、なんでもない話なら決まったひとことで返す。
  * 返事に使うデータ（レシピ・ネタ・60 日分の記録・予定）は話しかけている間（active）だけ読む。ホームを開くたびに全部読まない。
  * can は、さそわれたら LaRa がいま本当に始められること（3D のホームだけ。ほかの画面では無し）。onAskNo は、LaRa のさそいに「あとでね」と言われたとき
  */
@@ -260,7 +263,7 @@ export function useLaraTalk({ counts, streak, active = true, can, onAskNo }: { c
     const local = localReply(q, { hour: new Date().getHours(), counts, streak, todayLogged: ls.some((l) => l.log_date === today()), recipes: [...rs, ...ors], clips: [...cs, ...ocs], writerOf, notServed: notServedRecently(ls, rs).map((x) => x.recipe), planner, memories: known?.ready && memory.canWrite ? known.rows : undefined })
     // 「どっちがすき？」に自分の言葉で返したら（「モンブラン」など）、探しものではなく、会話として考える
     const free = aboutQuiz && !planDate && !local.remember && !/[?？]$|教えて|おしえて/.test(q)
-    const reply: LaraReply = aboutPlan && !local.remember ? { text: chatLine('consultOffer'), consult: true } : free ? { text: chatLine('quizFree'), talk: 'chat', light: true } : local
+    const reply: LaraReply = aboutPlan && !local.remember ? { text: chatLine('consultOffer'), consult: true } : free ? { text: chatLine('quizFree'), talk: 'chat' } : local
     // 「覚えて」: その場でおぼえる
     if (reply.remember) {
       const note = await memory.add.mutateAsync(reply.remember).catch(() => null)
@@ -276,12 +279,12 @@ export function useLaraTalk({ counts, streak, active = true, can, onAskNo }: { c
       setThinking(true)
       setLine({ text: chatLine('thinking'), q, mood: 'think' })
       try {
-        const ans = await askLara([...history.current.slice(-KEEP), { role: 'user', content: q }], { light: reply.light, can: able })
+        const ans = await askLara([...history.current.slice(-KEEP), { role: 'user', content: q }], { light: true, can: able })
         const text = ans.text.replace(/\[\[([RC]\d+)\]\]/g, (_, k: string) => `「${ans.refs[k]?.title ?? k}」`)
         history.current.push({ role: 'user', content: q }, { role: 'assistant', content: text })
         // 話に出たレシピ・ネタは、すぐ開けるように（3 つまで）
-        const links = Object.values(ans.refs).slice(0, 3).map((x) => ({ label: `${x.type === 'recipe' ? '📖' : '📌'} ${x.title}`, to: x.type === 'recipe' ? paths.recipe(x.id) : paths.clip(x.id) }))
-        const next: TalkLine = { text, q, links, memory: ans.memory, act: ans.act, mood: ans.act ? 'happy' : 'nod' }
+        const links = [...Object.values(ans.refs).slice(0, 3).map((x) => ({ label: `${x.type === 'recipe' ? '📖' : '📌'} ${x.title}`, to: x.type === 'recipe' ? paths.recipe(x.id) : paths.clip(x.id) })), ...(reply.links ?? [])]
+        const next: TalkLine = { text, q, links, memory: ans.memory, act: ans.act, via: ans.via, mood: ans.act ? 'happy' : 'nod' }
         setLine(next); saveTalk(next, history.current)
         refreshAfterTalk(qc, ans.memory)
         return
@@ -290,6 +293,8 @@ export function useLaraTalk({ counts, streak, active = true, can, onAskNo }: { c
         else missed = true
       } finally { setThinking(false) }
     }
+    // 命や体のあぶない話には、LaRa が考えられないときでも、電話できるところだけは必ず伝える（会話には残さない）
+    if ((reply.consult || reply.talk) && soundsUrgent(q)) { setLine({ text: safeReply(), q, mood: 'nod' }); return }
     // 電波などで届かなかった: なんでもない話に、とんちんかんな返事をしない（もう一回言ってもらう。会話には残さない）
     if (missed && reply.talk === 'chat') { setLine({ text: chatLine('talkMissed'), q, mood: 'think' }); return }
     history.current.push({ role: 'user', content: q }, { role: 'assistant', content: reply.text })

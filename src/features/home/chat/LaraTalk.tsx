@@ -10,6 +10,12 @@ import { MemoryNotes } from '@/features/memory/MemoryNotes'
 import { SECRET_LABEL } from '@/features/memory/quiz'
 import { bubbleLines } from '../shop3d/bubbleLines'
 import { useHeadMark, type Point } from '../useHeadMark'
+import type { Via } from '@/features/ask/api'
+import { useSettings } from '@/features/settings/useSettings'
+import { phonesIn } from '../../../../supabase/functions/_shared/laraRules'
+
+/** 返事の出どころの言い方（設定で「返事の出どころを見る」にしたときだけ） */
+const VIA: Record<Via, string> = { stock: 'ためてある返事', closed: '今日の分は、話しおわったよ', talk: 'その場で考えたよ', care: 'じっくり考えたよ（気になる話）', work: 'じっくり考えたよ（お店の相談）' }
 
 const isExternal = (to: string) => /^https?:\/\//.test(to)
 
@@ -36,11 +42,19 @@ export function AskButtons({ onAnswer, disabled }: { onAnswer: (yes: boolean) =>
 /** 吹き出しの中身: 店主の言葉、LaRa の返事、開ける画面・預ける・次の答えのボタン */
 export function TalkBubbleBody({ talk, onLink }: { talk: LaraTalk; onLink: (to: string) => void }) {
   const l = talk.line
+  const { showVia } = useSettings()
   if (!l) return null
+  const phones = phonesIn(l.text)
   return (
     <>
       {l.q && <p className="mb-1 truncate text-[11px] font-bold text-muted">「{l.q}」</p>}
       <p className="whitespace-pre-wrap"><TalkText text={l.text} /></p>
+      {!!phones.length && (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {phones.map((n) => <a key={n} href={`tel:${n.replaceAll('-', '')}`} aria-label={`${n} に電話する`} className="inline-flex min-h-11 items-center rounded-chip border border-green-600/40 bg-paper px-3 text-[14px] font-bold text-green-700">📞 {n}</a>)}
+        </div>
+      )}
+      {showVia && l.via && <p data-testid="talk-via" className="mt-1 text-[11px] text-muted">{VIA[l.via]}</p>}
       <MemoryNotes notes={l.memory ?? []} onUndone={talk.undone} />
       {l.ask && <AskButtons disabled={talk.busy} onAnswer={(yes) => talk.answerAsk(yes)} />}
       {l.quiz && (

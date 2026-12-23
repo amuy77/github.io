@@ -14,6 +14,7 @@ import { ShopCard } from './ShopCard'
 import { FriendsCard } from './FriendsCard'
 import { LearnedRules } from './LearnedRules'
 import { LaraMemories, LaraNewWords } from './LaraMemories'
+import { LaraReplies, LaraTalkCard } from './LaraReplies'
 
 /** 設定の下の画面の共通の枠: 見出し（← 設定に戻る）と、PC でも広がりすぎない幅 */
 function SubPage({ title, sub, children }: { title: string; sub?: string; children: ReactNode }) {
@@ -71,7 +72,7 @@ export function SettingsFriendsPage() {
 }
 
 export function SettingsRulesPage() {
-  return <SubPage title="LaRa が覚えたこと"><LaraMemories /><LaraNewWords /><LearnedRules /></SubPage>
+  return <SubPage title="LaRa が覚えたこと"><LaraTalkCard /><LaraMemories /><LaraNewWords /><LaraReplies /><LearnedRules /></SubPage>
 }
 
 export function SettingsGenresPage() {

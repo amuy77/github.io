@@ -2053,6 +2053,53 @@ test('LaRa grows: settings shows what she remembers by kind, and it can be added
   expect(writes).toHaveLength(2)
 })
 
+test('LaRa talks like the customers\' LaRa: today\'s count, a visit day, where a reply came from, and the stored replies can be forgotten', async ({ page }, info) => {
+  await stubSupabase(page)
+  const replies = ['おはよう', '何さい？', 'おなかすいた', 'すきな色は？', 'ありがとう', 'おやすみ'].flatMap((topic, t) => [0, 1, 2].map((i) => ({ id: `e${t}00000${i}-0000-4000-8000-000000000001`, topic, say: `${topic}の返事${i + 1}`, act: null, heard_at: topic === '何さい？' && i === 0 ? daysAgo(1).toISOString() : null, created_at: daysAgo(3).toISOString() })))
+  const deleted: string[] = [], sent: { visit?: boolean }[] = []
+  await page.route(`https://${REF}.supabase.co/rest/v1/lara_replies**`, (route) => {
+    if (route.request().method() === 'DELETE') { deleted.push(new URL(route.request().url()).searchParams.get('id')!); return route.fulfill({ status: 204, body: '' }) }
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(replies) })
+  })
+  await page.route(`https://${REF}.supabase.co/rest/v1/lara_chat_usage?**model=eq.**`, (route) => route.fulfill({ status: 200, headers: { 'access-control-expose-headers': 'content-range', 'content-range': '0-3/4' }, body: '' }))
+  await page.route(`https://${REF}.supabase.co/functions/v1/lara-chat`, async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    sent.push(route.request().postDataJSON())
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ text: 'ララは、たぶん五。', refs: {}, memory: [], via: 'stock', level: 0, left: 26, limit: 30 }) })
+  })
+  await page.goto('#/settings/rules')
+  await expect(page.getByTestId('talked-today')).toHaveText('4 / 10 回')
+  await page.getByRole('switch', { name: '今日はお店に来た日にする' }).check({ force: true })
+  await expect(page.getByTestId('talked-today')).toHaveText('4 / 30 回')
+  await page.getByRole('switch', { name: '返事の出どころを見る' }).check({ force: true })
+  // ためてある返事: よく使っている話しかけから 5 つ。開くと中身
+  const list = page.getByRole('list', { name: 'ためてある返事' })
+  await expect(list.getByRole('button')).toHaveCount(5)
+  await expect(list.getByRole('button').first()).toContainText('「何さい？」')
+  await page.getByRole('button', { name: '全部見る（6 の話しかけ）' }).click()
+  await expect(list.getByRole('button')).toHaveCount(6)
+  await list.getByRole('button', { name: /「何さい？」/ }).click()
+  await expect(list).toContainText('何さい？の返事2')
+  await page.screenshot({ path: `screenshots/${info.project.name}-replies.png`, fullPage: true })
+  // 忘れさせる: すぐ消えて、元に戻せる。戻さなければ、少しして消える
+  await page.getByRole('button', { name: '「何さい？の返事2」を忘れさせる' }).click()
+  await expect(list).not.toContainText('何さい？の返事2')
+  await page.getByRole('button', { name: '元に戻す' }).click()
+  await expect(list).toContainText('何さい？の返事2')
+  expect(deleted).toEqual([])
+  await page.getByRole('button', { name: '「何さい？の返事3」を忘れさせる' }).click()
+  await expect.poll(() => deleted, { timeout: 15_000 }).toEqual(['eq.e1000002-0000-4000-8000-000000000001'])
+  // 話すと、来た日として届いて、返事の下に出どころが出る
+  await page.goto('#/')
+  await page.waitForFunction(() => (window as unknown as LaraW).__lara?.debugState().figure, null, { timeout: 20_000 })
+  await startTalk(page)
+  const box = page.getByRole('textbox', { name: 'LaRa に話しかける' })
+  await box.fill('何さい？'); await box.press('Enter')
+  await expect(page.getByTestId('talk-via')).toHaveText('ためてある返事')
+  expect(sent.at(-1)).toMatchObject({ visit: true })
+  await page.screenshot({ path: `screenshots/${info.project.name}-talk-via.png` })
+})
+
 /** 相手のスマホ（彩加）で開いたところ: 自分のレシピとネタは 0 件。侑磨のものは、関数 shop_* からだけ読める */
 async function stubPartner(page: Page, opts: Parameters<typeof stubSupabase>[1] = {}) {
   const theirs = (rows: object[]) => rows.map((r) => ({ ...r, user_id: 'u2000000-0000-4000-8000-000000000002' }))
@@ -2433,7 +2480,7 @@ test('home talk: LaRa turns around and answers in her bubble, and a consult is h
 
 test('home talk: small talk is answered by Claude with what happened on her island, not a canned line', async ({ page }, info) => {
   await stubSupabase(page)
-  type Sent = { messages: { role: string; content: string }[]; light?: boolean; life?: string[] }
+  type Sent = { messages: { role: string; content: string }[]; light?: boolean; visit?: boolean; life?: string[] }
   const sent: Sent[] = []
   let down = false
   await page.route(`https://${REF}.supabase.co/functions/v1/lara-chat`, async (route) => {
@@ -2456,21 +2503,32 @@ test('home talk: small talk is answered by Claude with what happened on her isla
   await say('昨日は何してたの？')
   await expect(bubble).toContainText('ヒラメ、ぺったんこだった')
   await expect(bubble).not.toContainText('おすすめ教えて')
-  // 目次なし（安い）で、島であったことを添えて聞いている
+  // どんな話かは、サーバーの見張り番が見て決める（light）。島であったことを添えて聞いている
   expect(sent).toHaveLength(1)
-  expect(sent[0].light).toBe(true)
+  expect(sent[0]).toMatchObject({ light: true, visit: false })
   expect(sent[0].life?.join()).toContain('遊びに来た友だち')
   await page.screenshot({ path: `screenshots/${info.project.name}-home-smalltalk.png` })
-  // つづきは、前の話もいっしょに渡す。ただのあいさつは Claude を呼ばない
+  // つづきは、前の話もいっしょに渡す。あいさつも、お客さんの LaRa と同じように、サーバーの LaRa が答える
   await say('いいなあ、つれた？')
   await expect.poll(() => sent.length).toBe(2)
   // （ちょうどつぶやいていたときに話しかけると、そのひとことも前に入る。なので、うしろの 3 つを見る）
   expect(sent[1].messages.slice(-3).map((m) => m.role)).toEqual(['user', 'assistant', 'user'])
   await say('ありがとう')
   await expect(bubble.getByText('「ありがとう」')).toBeVisible()
-  expect(sent).toHaveLength(2)
-  // 届かなかったら、とんちんかんな返事をしないで、もう一回言ってもらう
+  await expect.poll(() => sent.length).toBe(3)
+  // 出どころは、設定で見るようにしたときだけ
+  await expect(page.getByTestId('talk-via')).toHaveCount(0)
+  // 届かなかったら: あいさつには、手元の言葉で返す
   down = true
+  const { CHAT_LINES } = await import('../src/features/home/chat/chatVoice')
+  await say('ありがとう')
+  await expect.poll(async () => CHAT_LINES.thanks.includes((await bubble.locator('p').last().textContent())!)).toBe(true)
+  // あぶない話には、電話できるところを必ず出す
+  await say('もう消えたい')
+  await expect(bubble).toContainText('0120-0-78310')
+  await expect(bubble.getByRole('link', { name: '0120-0-78310 に電話する' })).toHaveAttribute('href', 'tel:0120078310')
+  await page.screenshot({ path: `screenshots/${info.project.name}-home-safe.png` })
+  // そのほかは、とんちんかんな返事をしないで、もう一回言ってもらう
   await say('海きれいだね')
   await expect(bubble).toContainText('もう一回')
   await expect(bubble).not.toContainText('おすすめ教えて')

@@ -59,6 +59,20 @@ select t.fails(format($$insert into public.lara_lines (shop_id, say) values (%L,
 select t.fails(format($$insert into public.lara_lines (shop_id, say, scene) values (%L, array['a'], 'club')$$, :'shop'), '23514');
 select t.fails($$insert into public.lara_lines (shop_id, say) values ('99999999-9999-4999-8999-999999999998', array['a'])$$, '42501');
 select t.fails($$update public.lara_lines set scene = 'any'$$, '42501');
+-- ためておいた返事: 長さ・時間・季節・始めることの決まり。直せるのは「聞いた」印だけ。よそのお店には書けない
+delete from public.lara_replies; -- はじめの分は、いったん外して数える
+insert into public.lara_replies (shop_id, topic, say, part, act) values (:'shop', 'おはよう', 'おはよう。', 'morning', null), (:'shop', 'おはよう', 'おはよ。', 'any', null), (:'shop', 'あそぼう', 'つりしよう。', 'any', 'fish');
+select t.fails(format($$insert into public.lara_replies (shop_id, topic, say) values (%L, 'おはよう', 'おはよう。')$$, :'shop'), '23505');
+select t.fails(format($$insert into public.lara_replies (shop_id, topic, say) values (%L, 'x', repeat('あ', 81))$$, :'shop'), '23514');
+select t.fails(format($$insert into public.lara_replies (shop_id, topic, say, part) values (%L, 'x', 'x', 'noon')$$, :'shop'), '23514');
+select t.fails(format($$insert into public.lara_replies (shop_id, topic, say, act) values (%L, 'x', 'x', 'fly')$$, :'shop'), '23514');
+select t.fails($$insert into public.lara_replies (shop_id, topic, say) values ('99999999-9999-4999-8999-999999999998', 'x', 'x')$$, '42501');
+select t.fails($$update public.lara_replies set say = 'x'$$, '42501');
+update public.lara_replies set heard_at = now() where say = 'おはよ。';
+select t.eq('topics with replies', (select string_agg(x, ',') from public.lara_reply_topics() x), 'あそぼう,おはよう');
+select public.lara_topic_asked('おはよう'); select public.lara_topic_asked('おはよう'); select public.lara_topic_asked('にらめっこ');
+select t.eq('asked is counted', (select string_agg(topic || asked, ',' order by topic) from public.lara_topics), 'おはよう2,にらめっこ1');
+select t.fails($$select public.lara_topic_asked('  ')$$, '23514');
 -- だれの・どのお店の、は変えられない
 select t.fails($$update public.lara_memories set user_id = 'b0000000-0000-4000-8000-000000000002'$$, '42501');
 select t.fails($$update public.lara_memories set shop_id = '99999999-9999-4999-8999-999999999998'$$, '42501');
@@ -92,6 +106,10 @@ select t.eq('new words are shared', (select say from public.lara_lines), array['
 delete from public.lara_lines;
 select t.eq('new words can be forgotten by either', (select count(*) from public.lara_lines), 0::bigint);
 insert into public.lara_lines (shop_id, say) values (:'shop', array['ひるね日和']);
+select t.eq('stored replies are shared', (select count(*) from public.lara_replies where heard_at is not null), 1::bigint);
+delete from public.lara_replies where topic = 'あそぼう';
+select t.eq('a stored reply can be forgotten by either', (select string_agg(x, ',') from public.lara_reply_topics() x), 'おはよう');
+select t.eq('topic counts are shared', (select sum(asked) from public.lara_topics), 3::bigint);
 -- 相談のとき: 1 人目のレシピとネタが読める（ないしょ・サプライズは読めない）。だれのものかも分かる
 select t.eq('LaRa reads the other owner''s recipes', (select string_agg(title, ',') from public.shop_recipes()), '秘密のソースのサンド');
 select t.eq('and clips', (select string_agg(title, ',') from public.shop_clips()), '日向夏のタルト');
@@ -110,6 +128,8 @@ select t.as_user('authenticated', 'b0000000-0000-4000-8000-000000000003');
 select t.eq('another shop sees no memories', (select count(*) from public.lara_memories), 0::bigint);
 select t.eq('another shop sees no usage', (select count(*) from public.lara_chat_usage), 0::bigint);
 select t.eq('another shop sees no words', (select count(*) from public.lara_lines), 0::bigint);
+select t.eq('another shop sees no replies of ours', (select count(*) from public.lara_replies where topic = 'おはよう' and source = 'daily'), 0::bigint);
+select t.eq('another shop sees no topics', (select count(*) from public.lara_topics), 0::bigint);
 select t.eq('another shop reads no recipes', (select count(*) from public.shop_recipes()) + (select count(*) from public.shop_clips()) + (select count(*) from public.shop_last_served('2026-01-01')), 0::bigint);
 select t.eq('another shop reads no genres of ours', (select count(*) from public.shop_genres() where name = 'テスト用のジャンル'), 0::bigint);
 reset role;
@@ -119,6 +139,10 @@ select t.as_user('club_member', 'b0000000-0000-4000-8000-000000000001');
 select t.fails($$select 1 from public.lara_memories$$, '42501');
 select t.fails($$select 1 from public.lara_chat_usage$$, '42501');
 select t.fails($$select 1 from public.lara_lines$$, '42501');
+select t.fails($$select 1 from public.lara_replies$$, '42501');
+select t.fails($$select 1 from public.lara_topics$$, '42501');
+select t.fails($$select 1 from public.lara_reply_topics()$$, '42501');
+select t.fails($$select public.lara_topic_asked('x')$$, '42501');
 select t.fails($$select 1 from public.shop_recipes()$$, '42501');
 select t.fails($$select 1 from public.shop_clips()$$, '42501');
 select t.fails($$select 1 from public.shop_genres()$$, '42501');
@@ -128,6 +152,10 @@ select t.as_user('anon', null);
 select t.fails($$select 1 from public.lara_memories$$, '42501');
 select t.fails($$select 1 from public.lara_chat_usage$$, '42501');
 select t.fails($$select 1 from public.lara_lines$$, '42501');
+select t.fails($$select 1 from public.lara_replies$$, '42501');
+select t.fails($$select 1 from public.lara_topics$$, '42501');
+select t.fails($$select 1 from public.lara_reply_topics()$$, '42501');
+select t.fails($$select public.lara_topic_asked('x')$$, '42501');
 select t.fails($$select 1 from public.shop_recipes()$$, '42501');
 select t.fails($$select 1 from public.shop_clips()$$, '42501');
 select t.fails($$select 1 from public.shop_genres()$$, '42501');

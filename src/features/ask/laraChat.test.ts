@@ -1,20 +1,21 @@
 import { describe, expect, it, vi } from 'vitest'
 import { makeBook } from '../../../supabase/functions/_shared/laraBook'
-import { buildRequest, cleanTurns, costUsd, MAX_ROUNDS, runChat, type ModelReply, type Turn } from '../../../supabase/functions/_shared/laraChat'
+import { buildRequest, cleanTurns, costUsd, MAX_ROUNDS, runChat, TALK_SYSTEM, WITH_SHOP, WORK_SYSTEM, type ModelReply, type Turn } from '../../../supabase/functions/_shared/laraChat'
+import { CARE_MODEL, TALK_MODEL, WATCH_MODEL } from '../../../supabase/functions/_shared/laraRules'
 
 const book = makeBook([{ id: 'r1', title: 'BLT サンド', genre_id: null, ingredients: [{ name: 'ベーコン', amount: '40g' }], steps: [], notes: '', rating: 3, family_id: null, variant_label: '', is_main: false, status: 'published', created_at: '2026-10-01' }], [], new Map(), new Map())
 const turns: Turn[] = [{ role: 'user', content: 'BLT をもっとおいしくしたい' }]
 const usage = { input_tokens: 10, output_tokens: 20, cache_creation_input_tokens: 30, cache_read_input_tokens: 40 }
 const say = (text: string): ModelReply => ({ content: [{ type: 'thinking' }, { type: 'text', text }], stop_reason: 'end_turn', usage })
 const open = (input: unknown, id = 't1', name = 'look'): ModelReply => ({ content: [{ type: 'thinking' }, { type: 'tool_use', id, name, input }], stop_reason: 'tool_use', usage })
-const req = (over: Partial<Parameters<typeof buildRequest>[0]> = {}) => buildRequest({ book, memory: null, situation: '今日は 2026-12-22。', turns, ...over })
+const req = (over: Partial<Parameters<typeof buildRequest>[0]> = {}) => buildRequest({ kind: 'work', book, memory: null, situation: '今日は 2026-12-22。', turns, ...over })
 const cached = (r: ReturnType<typeof req>) => {
   const blocks = [...r.system, ...r.messages.flatMap((m) => m.content as { text: string }[])]
   return blocks.flatMap((b, i) => ('cache_control' in b ? [i] : []))
 }
 
 describe('LaRa との会話: 渡す形', () => {
-  it('モデルは Opus 5.6。日付・記憶は、キャッシュの目印（目次の終わり）より後ろ', () => {
+  it('お店の相談は Opus 5.6。日付・記憶は、キャッシュの目印（目次の終わり）より後ろ', () => {
     const a = req({ memory: '覚えていること A' }), b = req({ memory: '覚えていること B', situation: '今日は 2026-12-23。' })
     expect(a.model).toBe('claude-opus-5-6')
     // 目印は 3 つ: 人物の決まりの終わり・目次の終わり・いちばん新しい発言
@@ -23,12 +24,20 @@ describe('LaRa との会話: 渡す形', () => {
     expect(JSON.stringify([a.tools, a.system.slice(0, 2)])).toBe(JSON.stringify([b.tools, b.system.slice(0, 2)]))
     expect(a.system.slice(0, 2).map((s) => s.text).join()).not.toMatch(/2026-12-22|覚えていること A/)
   })
-  it('なんでもない話（light）: 目次は渡さず、探す道具は渡す。人物の決まりまでは相談のときと同じ（キャッシュが効く）', () => {
-    const a = req({ light: true }), b = req()
+  it('なんでもない話は Sonnet 5.6、気になる話は Opus 5.6。決まりは同じで、目次は渡さず、探す道具は渡す', () => {
+    const a = req({ kind: 'talk' }), b = req({ kind: 'care' })
+    expect([a.model, b.model]).toEqual(['claude-sonnet-5-6', 'claude-opus-5-6'])
     expect(JSON.stringify(a.system)).not.toContain('BLT サンド')
-    expect(a.system[1].text).toContain('look')
-    expect(cached(a)).toEqual([0, 3])
-    expect(JSON.stringify([a.tools, a.system[0]])).toBe(JSON.stringify([b.tools, b.system[0]]))
+    expect(a.system[0].text).toContain('look')
+    expect(cached(a)).toEqual([0, 2])
+    expect(JSON.stringify({ ...a, model: '' })).toBe(JSON.stringify({ ...b, model: '' }))
+  })
+  it('お客さんの LaRa と同じ決まり（TALK_SYSTEM）には、お店のふたりだけのことを書かない。ほかの作品の名前も', () => {
+    for (const w of ['店主', 'ノート', '[[R', '原価', 'お店をやっているふたり']) expect(TALK_SYSTEM).not.toContain(w)
+    for (const s of [TALK_SYSTEM, WITH_SHOP, WORK_SYSTEM]) expect(s).not.toMatch(/ベイマックス|コジコジ|どうぶつの森|きぐるみ/)
+    // 性格・あぶない話の聞き方・電話できるところは、お店の LaRa にもお客さんの LaRa にも入る
+    for (const w of ['なんにも気にしていない', '189', '0120-0-78310', '話してくれてありがとう']) expect(TALK_SYSTEM).toContain(w)
+    expect(req({ kind: 'talk' }).system[0].text.startsWith(TALK_SYSTEM)).toBe(true)
   })
   it('LaRa は自分の毎日の話ができる。お店の本当のことは作らない・AI かと聞かれたら正直に', () => {
     const s = req().system[0].text
@@ -84,10 +93,12 @@ describe('LaRa との会話: 道具のやりとり', () => {
     await runChat({ request: req(), book, create })
     expect(create.mock.calls[1][0].messages[2].content[0]).toMatchObject({ is_error: true })
   })
-  it('料金: キャッシュから読む分は、ふつうの 20 分の 1', () => {
+  it('料金: モデルごとの値段。キャッシュから読む分は、ふつうの 20 分の 1（Haiku は 10 分の 1）', () => {
     const u = { rounds: 1, input: 0, cache_write: 0, cache_read: 0, output: 0 }
-    expect(costUsd({ ...u, input: 1_000_000 })).toBe(4)
-    expect(costUsd({ ...u, cache_read: 1_000_000 })).toBeCloseTo(0.2)
-    expect(costUsd({ ...u, cache_write: 1_000_000, output: 1_000_000 })).toBe(25)
+    expect(costUsd({ ...u, input: 1_000_000 }, CARE_MODEL)).toBe(4)
+    expect(costUsd({ ...u, cache_read: 1_000_000 }, CARE_MODEL)).toBeCloseTo(0.2)
+    expect(costUsd({ ...u, cache_write: 1_000_000, output: 1_000_000 }, CARE_MODEL)).toBe(25)
+    expect(costUsd({ ...u, input: 1_000_000, output: 1_000_000 }, TALK_MODEL)).toBe(12)
+    expect(costUsd({ ...u, input: 1_000_000, cache_read: 1_000_000, output: 1_000_000 }, WATCH_MODEL)).toBeCloseTo(0.61)
   })
 })

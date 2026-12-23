@@ -6,10 +6,13 @@ export type LineScene = 'any' | 'morning' | 'day' | 'evening' | 'late' | 'tap' |
 /** 吹き出し 1 つの文字数（お店のセリフと同じ） */
 export const BUBBLE_CHARS = 22
 
+/** LaRa は、自分のことを「ララ」と言う（店名の LaRa Club・LaRa Cafe はそのまま）。前にためた言葉も、読むときにそろえる */
+export const selfName = (s: string) => s.replace(/([^\x00-\x7f])? ?LaRa(?! ?(?:Club|Cafe))(?: (?=[^\x00-\x7f]))?/g, '$1ララ')
+
 /** 言ってよいことばにする。吹き出しは 1〜3 個、1 つ 22 文字まで。記号・リンク・番号・ないしょの話は言わない。だめなら null */
 export function goodSay(parts: unknown): string[] | null {
   if (!Array.isArray(parts)) return null
-  const say = parts.map((p) => (typeof p === 'string' ? p.replace(/\s+/g, ' ').trim() : '')).filter(Boolean)
+  const say = parts.map((p) => (typeof p === 'string' ? selfName(p.replace(/\s+/g, ' ').trim()) : '')).filter(Boolean)
   if (!say.length || say.length > 3 || say.some((b) => [...b].length > BUBBLE_CHARS || /[{}[\]<>]/.test(b))) return null
   const all = say.join('')
   return isSecretLike(all) || isPrivateTalk(all) ? null : say

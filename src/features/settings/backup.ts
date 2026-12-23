@@ -22,10 +22,12 @@ export async function buildBackup(): Promise<{ filename: string; json: string }>
   // 会話でおぼえたこと（20261222000000）も同じ
   const memories = await fetchAll(sb.from('lara_memories').select('*').order('created_at')).catch(() => [])
   const newWords = await fetchAll(sb.from('lara_lines').select('*').order('created_at')).catch(() => [])
+  // ためておいた返事（20261226000000）も同じ
+  const replies = await fetchAll(sb.from('lara_replies').select('*').order('created_at').order('id')).catch(() => [])
   const data = {
     app: 'LaRa 店主ノート', version: 1, exported_at: new Date().toISOString(),
     photo_base_url: publicPhotoUrl(''),
-    genres, clip_categories: categories, clips, recipes, menu_logs: logs, menu_log_items: items, ai_preferences: prefs, lara_memories: memories, lara_lines: newWords, places,
+    genres, clip_categories: categories, clips, recipes, menu_logs: logs, menu_log_items: items, ai_preferences: prefs, lara_memories: memories, lara_lines: newWords, lara_replies: replies, places,
   }
   return { filename: `lara-backup-${today()}.json`, json: JSON.stringify(data, null, 1) }
 }

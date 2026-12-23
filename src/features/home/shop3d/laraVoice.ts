@@ -297,7 +297,7 @@ export function lookHintLine(): Say {
 }
 /** LaRa をタップすると話せることを、まだ話しかけたことがない人に教える（はじめの 1 回だけ。お店側だけ） */
 export function talkHintLine(): Say {
-  return pickFrom(lines('talk.hint')) ?? ['LaRaをタップすると、お話できるよ']
+  return pickFrom(lines('talk.hint')) ?? ['ララをタップすると、お話できるよ']
 }
 /** 外をタップすると、LaRa がそこへおでかけすることを、まだしたことがない人に教える（はじめの 1 回だけ。お店側もお客さん側も同じ） */
 export function outHintLine(): Say {
