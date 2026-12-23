@@ -308,8 +308,8 @@ test('club menu: anyone can see the menu before joining — the shown items by s
   expect(await page.getByTestId('club-menu').locator('section').evaluateAll((s) => s.map((e) => e.getAttribute('aria-label')))).toEqual(['スイーツ', 'ドリンク', 'サンドイッチ'])
   await expect(page.getByTestId('menu-item-name')).toHaveText(['くるみのバナナブレッド', '日向夏レモネード', 'LaRa ブレンド', 'BLT サンド'])
   await expect(page.getByTestId('menu-item-price')).toHaveText(['¥420', '¥550', '¥500', '¥980'])
-  // アレルギー: まだ確かめていない品は「お店の人に聞いてね」 / 8 品目は使っていない / 使っているもの
-  await expect(page.getByTestId('menu-item-allergy')).toHaveText(['アレルギーは、お店の人に聞いてね', '特定原材料（8 品目）は使っていないよ', '特定原材料（8 品目）は使っていないよ', '小麦・卵 を使っているよ'])
+  // アレルギー: まだ確かめていない品は「お店の人に聞いてね」 / 9 品目は使っていない / 使っているもの
+  await expect(page.getByTestId('menu-item-allergy')).toHaveText(['アレルギーは、お店の人に聞いてね', '特定原材料（9 品目）は使っていないよ', '特定原材料（9 品目）は使っていないよ', '小麦・卵 を使っているよ'])
   await expect(page.getByTestId('club-menu-note')).toContainText('値段は税込だよ')
   await expect(page.getByTestId('club-menu-note')).toContainText('心配なときは、お店の人に聞いてね')
   await page.screenshot({ path: `screenshots/${info.project.name}-club-menu.png`, fullPage: true })

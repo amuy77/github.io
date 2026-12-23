@@ -5139,7 +5139,7 @@ test('public menu: a menu recipe goes on the customer menu with its own name, pr
   await sheet.getByLabel('値段（税込・円）').fill('620')
   await sheet.getByLabel('ひとこと').fill('ふわふわの卵サラダを、たっぷり')
   await sheet.getByRole('button', { name: '小麦' }).click()
-  await sheet.getByRole('switch', { name: '8 品目を確かめた' }).check({ force: true })
+  await sheet.getByRole('switch', { name: '9 品目を確かめた' }).check({ force: true })
   // 下の「お客さんには、こう見えるよ」が、その場で変わる
   await expect(sheet.getByTestId('menu-item-name')).toHaveText('たまごサラダサンド')
   await expect(sheet.getByTestId('menu-item-price')).toHaveText('¥620')
@@ -5220,7 +5220,7 @@ test('public menu: the shop sees the whole customer menu, reorders it, and check
   await expect(bar).toContainText('お客さんに見えているメニューだよ')
   await expect(page.getByTestId('menu-item-name')).toHaveText(['LaRa ブレンド', 'BLT サンド'])
   await expect(page.getByTestId('menu-item-price')).toHaveText(['¥500', '¥980'])
-  await expect(page.getByTestId('menu-item-allergy')).toHaveText(['特定原材料（8 品目）は使っていないよ', '小麦・卵 を使っているよ'])
+  await expect(page.getByTestId('menu-item-allergy')).toHaveText(['特定原材料（9 品目）は使っていないよ', '小麦・卵 を使っているよ'])
   await page.screenshot({ path: `screenshots/${info.project.name}-club-preview-menu.png`, fullPage: true })
   // お店にもどる: 来たところ（お客さんのメニュー）へ
   await bar.getByRole('button', { name: 'お店にもどる' }).click()

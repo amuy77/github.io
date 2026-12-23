@@ -64,6 +64,10 @@ select t.fails(format($$insert into public.menu_items (shop_id, recipe_id, name)
 select t.fails($$update public.menu_items set name = repeat('あ', 31) where name = 'BLT サンド'$$, '23514');
 select t.fails($$update public.menu_items set blurb = repeat('あ', 81) where name = 'BLT サンド'$$, '23514');
 select t.fails($$update public.menu_items set allergens = array['soy'] where name = 'BLT サンド'$$, '23514');
+-- 2026-04-01 に特定原材料へ加わったカシューナッツも入れられる（確かめたら、もとに戻す）
+update public.menu_items set allergens = array['cashew', 'wheat', 'egg'] where name = 'BLT サンド';
+select t.eq('cashew is one of the mandatory items', (select allergens from public.menu_items where name = 'BLT サンド'), array['cashew', 'wheat', 'egg']);
+update public.menu_items set allergens = array['wheat', 'egg'] where name = 'BLT サンド';
 select t.fails($$update public.menu_items set section = 'lunch' where name = 'BLT サンド'$$, '23514');
 select t.fails($$update public.menu_items set price = -1 where name = 'BLT サンド'$$, '23514');
 select t.fails($$update public.menu_items set photo = '"x"' where name = 'BLT サンド'$$, '23514');

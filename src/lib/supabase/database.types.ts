@@ -152,8 +152,8 @@ export type ClubCheckinResult = { ok: true; already: boolean; member_no: number;
 
 /** 公開メニューの分け方 */
 export type MenuSection = 'sandwich' | 'drink' | 'sweets' | 'other'
-/** 特定原材料 8 品目（食品表示で必ず書くもの） */
-export type Allergen = 'shrimp' | 'crab' | 'walnut' | 'wheat' | 'buckwheat' | 'egg' | 'milk' | 'peanut'
+/** 特定原材料 9 品目（食品表示で必ず書くもの。2026-04-01 にカシューナッツが加わった） */
+export type Allergen = 'shrimp' | 'cashew' | 'crab' | 'walnut' | 'wheat' | 'buckwheat' | 'egg' | 'milk' | 'peanut'
 /**
  * 公開メニューの 1 品（お店が選んで、お客さんに見せる）。もとのレシピ 1 つから 1 品。
  * allergens: null は「まだ確かめていない」、空は「どれも使っていない」。visible: false は「いまは出さない」
