@@ -4,7 +4,7 @@ import { LoadError, Skeleton } from '@/components/ui/Page'
 import { MascotSays } from '@/components/mascot/Mascot'
 import { IconArrowLeft } from '@/components/ui/icons'
 import { fetchPublicMenu, PUBLIC_MENU_KEY } from '@/features/publicMenu/api'
-import { groupMenu } from '@/features/publicMenu/menu'
+import { ALLERGEN_COUNT, ALLERGENS, groupMenu } from '@/features/publicMenu/menu'
 import { MenuItemCard } from '@/features/publicMenu/MenuItemCard'
 
 /**
@@ -40,8 +40,8 @@ export function MenuPage() {
             </section>
           ))}
           <p className="px-1 text-[14px] leading-relaxed text-muted" data-testid="club-menu-note">
-            値段は税込だよ。アレルギーは、特定原材料 8 品目（えび・かに・くるみ・小麦・そば・卵・乳・落花生）を書いているよ。
-            同じ厨房で作っているので、ほかの品の材料が少し混ざることがあるよ。心配なときは、お店の人に聞いてね。
+            値段は税込だよ。アレルギーは、特定原材料 {ALLERGEN_COUNT}（{ALLERGENS.map((a) => a.label).join('・')}）を書いているよ。
+            同じ厨房で作っているので、ほかの品の材料が少し混ざることがあるよ。ここに無いもののアレルギーや、心配なときは、お店の人に聞いてね。
           </p>
         </>
       )}

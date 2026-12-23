@@ -10,7 +10,7 @@ import { useToast } from '@/components/ui/Toast'
 import { photoUrl } from '@/lib/images/upload'
 import type { Allergen, MenuItemRow, MenuSection, RecipeRow } from '@/lib/supabase/database.types'
 import { useMenuItemMutations, type MenuItemDraft } from './api'
-import { ALLERGENS, BLURB_MAX, guessAllergens, guessSection, MENU_SECTIONS, NAME_MAX, nextSort, sortAllergens } from './menu'
+import { ALLERGEN_COUNT, ALLERGENS, BLURB_MAX, guessAllergens, guessSection, MENU_SECTIONS, NAME_MAX, nextSort, sortAllergens } from './menu'
 import { MenuItemCard } from './MenuItemCard'
 
 /**
@@ -46,7 +46,7 @@ function SheetBody({ onClose, recipe, recipeId, item, items, shopId, genreName, 
   const photoSrc = recipe?.hero_image ?? item?.photo ?? null
   const [showPhoto, setShowPhoto] = useState(() => (item ? !!item.photo : !!recipe?.hero_image))
   const [allergens, setAllergens] = useState<Allergen[]>(() => item?.allergens ?? guessed)
-  // 8 品目を確かめたか。確かめるまでは、お客さんには「お店の人に聞いてね」と出す（「使っていない」と言い切らない）
+  // 特定原材料を全部確かめたか。確かめるまでは、お客さんには「お店の人に聞いてね」と出す（「使っていない」と言い切らない）
   const [checked, setChecked] = useState(() => item?.allergens != null)
   const [visible, setVisible] = useState(() => item?.visible ?? true)
 
@@ -108,7 +108,7 @@ function SheetBody({ onClose, recipe, recipeId, item, items, shopId, genreName, 
       )}
 
       <section className="flex flex-col gap-2.5 rounded-card border border-line bg-oat-50 p-3.5" aria-label="アレルギー">
-        <p className="text-[16px] font-bold">アレルギー（特定原材料 8 品目）</p>
+        <p className="text-[16px] font-bold">アレルギー（特定原材料 {ALLERGEN_COUNT}）</p>
         <p className="text-[14px] leading-relaxed text-muted">
           {item ? '使っているものに、印をつけてね。' : recipe && recipe.ingredients.length > 0
             ? (guessed.length ? '材料から、入っていそうなものに印をつけたよ。かならず確かめてね。' : '材料からは見つからなかったよ。かならず確かめてね。')
@@ -119,10 +119,10 @@ function SheetBody({ onClose, recipe, recipeId, item, items, shopId, genreName, 
         </div>
         <div className="flex items-center gap-3 border-t border-dashed border-line pt-2.5">
           <div className="min-w-0 flex-1">
-            <p className="text-[16px] font-bold">8 品目を確かめた</p>
+            <p className="text-[16px] font-bold">{ALLERGEN_COUNT}を確かめた</p>
             <p className="text-[14px] text-muted">{checked ? 'この印のとおり、お客さんに見せるよ' : 'まだ確かめていないので「お店の人に聞いてね」と出すよ'}</p>
           </div>
-          <Toggle checked={checked} onChange={setChecked} label="8 品目を確かめた" />
+          <Toggle checked={checked} onChange={setChecked} label={`${ALLERGEN_COUNT}を確かめた`} />
         </div>
       </section>
 

@@ -1,18 +1,21 @@
 import { describe, expect, it } from 'vitest'
-import { allergenLine, groupMenu, guessAllergens, guessSection, moveInSection, nextSort, priceLabel, sortAllergens } from './menu'
+import { ALLERGENS, allergenLine, groupMenu, guessAllergens, guessSection, moveInSection, nextSort, priceLabel, sortAllergens } from './menu'
 
 const ing = (...names: string[]) => names.map((name) => ({ name, amount: '' }))
 
 describe('guessAllergens', () => {
-  it('finds the 8 items from ingredient names, in the official order', () => {
+  it('finds the 9 items from ingredient names, in the official order', () => {
     expect(guessAllergens(ing('食パン', 'ベーコン', 'レタス', 'トマト', 'マヨネーズ'))).toEqual(['wheat', 'egg'])
     expect(guessAllergens(ing('むきエビ', 'カニカマ', 'くるみ', 'そば粉', 'ピーナッツバター', '生クリーム'))).toEqual(['shrimp', 'crab', 'walnut', 'buckwheat', 'milk', 'peanut'])
     expect(guessAllergens(ing('バター', 'チーズ'))).toEqual(['milk'])
+    expect(guessAllergens(ing('カシューナッツ', 'ミックスナッツ'))).toEqual(['cashew', 'walnut', 'peanut'])
     // 醤油には小麦が入っている
     expect(guessAllergens(ing('しょうゆ'))).toEqual(['wheat'])
   })
   it('does not mistake look-alike names', () => {
     expect(guessAllergens(ing('豆乳', 'ココナッツミルク', 'アーモンドミルク', 'オーツミルク'))).toEqual([])
+    // カシューミルクは乳ではない（カシューナッツ）
+    expect(guessAllergens(ing('カシューミルク', 'カシューナッツバター'))).toEqual(['cashew'])
     expect(guessAllergens(ing('パンプキン', 'パンチェッタ', 'エッグプラント'))).toEqual([])
     // ピーナッツバターは乳ではない（落花生）
     expect(guessAllergens(ing('ピーナッツバター'))).toEqual(['peanut'])
@@ -54,6 +57,14 @@ describe('allergenLine', () => {
     expect(allergenLine(null)).toEqual({ kind: 'unknown', text: 'アレルギーは、お店の人に聞いてね' })
     expect(allergenLine([]).kind).toBe('none')
     expect(allergenLine(['milk', 'wheat', 'egg'])).toEqual({ kind: 'some', text: '小麦・卵・乳 を使っているよ' })
+  })
+  it('counts the mandatory items as the law does since 2026-04-01 (9, with cashew)', () => {
+    expect(ALLERGENS.map((a) => a.label).join('・')).toBe('えび・カシューナッツ・かに・くるみ・小麦・そば・卵・乳・落花生')
+    expect(allergenLine([]).text).toBe('特定原材料（9 品目）は使っていないよ')
+  })
+  it('asks the staff when the list has an item this version does not know', () => {
+    expect(allergenLine(['future'] as never)).toEqual({ kind: 'unknown', text: 'アレルギーは、お店の人に聞いてね' })
+    expect(allergenLine(['egg', 'future'] as never).text).toBe('卵 を使っているよ。ほかにもあるので、お店の人に聞いてね')
   })
   it('keeps the official order', () => {
     expect(sortAllergens(['peanut', 'shrimp', 'milk'])).toEqual(['shrimp', 'milk', 'peanut'])
