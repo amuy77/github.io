@@ -1825,6 +1825,9 @@ export class ShopScene {
       }
       sph(g, 0.06, C.mustard, 0, 1.2, 0, { seg: 8, emissive: C.mustard, ei: 0.6 })
       for (let k = 0; k < 7; k++) { const a = k * 0.9, y = 0.35 + k * 0.1, r = 0.38 - k * 0.04; sph(g, 0.03, [C.coral, C.mustard, C.white][k % 3], Math.cos(a) * r, y, Math.sin(a) * r, { seg: 6 }) }
+      // 電球（天井のガーランドと同じ材質なので、夕方から夜にいっしょに灯る）。枝の段のふちに沿って並べる
+      for (const [y, r, n] of [[0.24, 0.41, 9], [0.56, 0.31, 7], [0.84, 0.21, 5]] as [number, number, number][])
+        for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2 + y * 3; this.place(g, new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 6), this.festoonMat), Math.cos(a) * r, y, Math.sin(a) * r, {}) }
     } else if (m === 1) {
       this.season = 'newyear'
       cyl(g, 0.2, 0.22, 0.28, C.rattan, 0, 0.14, 0, { seg: 14 })

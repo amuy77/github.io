@@ -2,7 +2,7 @@ import { test, expect, type Locator, type Page, type Route } from '@playwright/t
 import { readFileSync } from 'node:fs'
 import qrcode from 'qrcode-generator'
 import { GARDEN_PLANTED, shopGarden } from '../src/features/home/garden'
-import { dayPartOfHour } from '../src/lib/dates'
+import { dayPart } from '../src/lib/dates'
 import { SHOP_TERRACE_AT } from '../src/features/home/terrace'
 import { TERRACE_LOOK } from '../src/features/home/shop3d/outside'
 import { LOOK, shopHides, wrapAngle } from '../src/features/home/shop3d/lookAround'
@@ -1564,7 +1564,11 @@ test('3D home: sound wakes on the first tap (waves, footsteps, ukulele), follows
   await page.evaluate(() => { const l = (window as unknown as W).__lara; l.debugSetHour(14); l.debugGoto('mailbox') })
   // 夜（20〜6 時）は虫の声が重なる。夜かどうかは、いまの本当の時刻で決まる（debugSetHour は LaRa の過ごし方だけを変える）。
   // GitHub の機械は UTC なので、日本の朝〜昼すぎに走ると「夜」になる。どちらの時間に走っても、時計のとおりであることを確かめる
-  const night = async () => dayPartOfHour(await page.evaluate(() => new Date().getHours())) === 'night'
+  // 夜かどうかは、本物の日の入りで決まる（ブラウザの時計で。テストを回す時刻や時差に左右されない）
+  const night = async () => {
+    const [y, mo, d, h, mi] = await page.evaluate(() => { const n = new Date(); return [n.getFullYear(), n.getMonth(), n.getDate(), n.getHours(), n.getMinutes()] })
+    return dayPart(new Date(y, mo, d, h, mi)) === 'night'
+  }
   // 画面に触れるまでは、音の出口を作らない（ブラウザの決まり。電池も使わない）
   expect(await snd()).toMatchObject({ enabled: true, active: true, state: 'none', ambient: false, want: { outside: 0, night: await night() } })
   // 最初のタップ（家具）で目を覚まし、そのタップの音から鳴る。お店の中では、波が遠くにかすかに
@@ -5214,6 +5218,20 @@ test('seasons: on a clear full-moon night, you look up at the sky with LaRa, and
   const book = await page.evaluate(() => JSON.parse(localStorage.getItem('lara.events') ?? '{}') as { wishes: number; wishNight: string })
   expect(book).toMatchObject({ wishes: 2, wishNight: '2026-12-24' })
   expect(errors, errors.join('\n')).toEqual([])
+})
+
+test('seasons: the light follows the real sunset in Miyazaki — 6 pm is night in December and still day in June', async ({ page }, info) => {
+  const light = () => page.waitForFunction(() => (window as unknown as { __lara?: { debugState(): { figure: boolean; mode: string } } }).__lara?.debugState().figure, null, { timeout: 20_000 })
+    .then(() => page.evaluate(() => (window as unknown as { __lara: { debugState(): { mode: string } } }).__lara.debugState().mode))
+  await quietGuestOn(page, '2026-12-24')
+  await stubSupabase(page, { freshSeasons: true })
+  await page.clock.setFixedTime(new Date(2026, 11, 24, 18, 0))
+  await page.goto('#/')
+  expect(await light()).toBe('night')
+  await page.screenshot({ path: `screenshots/${info.project.name}-light-december-18.png` })
+  await page.clock.setFixedTime(new Date(2026, 5, 21, 18, 0))
+  await page.reload()
+  expect(await light()).toBe('day')
 })
 
 test('seasons: daytime and cloudy nights have no sky button', async ({ page }) => {

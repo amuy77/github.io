@@ -1,3 +1,5 @@
+import { sunTimes } from './sun'
+
 /** Asia/Tokyo 前提の日付ヘルパー（お店は日本、端末も日本時間） */
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -72,7 +74,7 @@ export function relativeDay(isoOrTs: string): string {
 
 export type DayPart = 'morning' | 'day' | 'evening' | 'night'
 
-/** お店の照明の時間帯。「夜」の境目（20 時・6 時）はここだけで決める（セリフやタイル版のひとことも同じ境目を使う） */
+/** 時計で決める時間帯（1 年じゅう同じ）。LaRa のあいさつや話すことに使う。空や灯りの明るさは dayPart */
 export function dayPartOfHour(h: number): DayPart {
   if (h < 6) return 'night'
   if (h < 10) return 'morning'
@@ -81,8 +83,17 @@ export function dayPartOfHour(h: number): DayPart {
   return 'night'
 }
 
+/** 日の入りのどれくらい前から夕方か・日の出の前と日の入りのあと、どれくらいで空が明るい／暗いか（分） */
+const DUSK_BEFORE = 60, TWILIGHT = 30
+/**
+ * 空と灯りの時間帯。宮崎の、その日の日の出・日の入りで決める（冬の夕方 6 時はもう夜、夏はまだ明るい）。
+ * 朝は 10 時まで。夜がいちばん遅く来る日（夏至のころ）でも、8 時には夜になる
+ */
 export function dayPart(d = new Date()): DayPart {
-  return dayPartOfHour(d.getHours())
+  const m = d.getHours() * 60 + d.getMinutes(), { rise, set } = sunTimes(d)
+  if (m < rise - TWILIGHT || m >= set + TWILIGHT) return 'night'
+  if (m < 600) return 'morning'
+  return m < set - DUSK_BEFORE ? 'day' : 'evening'
 }
 
 export function greeting(d = new Date()): string {
