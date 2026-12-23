@@ -6,6 +6,7 @@ import { IconArrowLeft } from '@/components/ui/icons'
 import { fetchPublicMenu, PUBLIC_MENU_KEY } from '@/features/publicMenu/api'
 import { ALLERGEN_COUNT, ALLERGENS, groupMenu } from '@/features/publicMenu/menu'
 import { MenuItemCard } from '@/features/publicMenu/MenuItemCard'
+import { isUnreadable } from '@/lib/query'
 
 /**
  * LaRa のメニュー（お客さん用）。会員でなくても見られる（会員になる前の入口）。
@@ -16,6 +17,8 @@ export function MenuPage() {
   const menu = useQuery({ queryKey: PUBLIC_MENU_KEY, queryFn: fetchPublicMenu, staleTime: 5 * 60_000 })
   const groups = groupMenu(menu.data?.items ?? [])
   const empty = menu.isSuccess && groups.length === 0
+  // 前に読んだものを見せているだけで、いまの中身は確かめられていない（圏外・読みなおせなかった）
+  const old = !!menu.data && (menu.isError || menu.fetchStatus === 'paused')
 
   return (
     <div className="flex flex-col gap-5 pt-[calc(14px+var(--safe-top))]" data-testid="club-menu">
@@ -24,7 +27,9 @@ export function MenuPage() {
         <h1 className="font-display flex-1 text-[22px] font-extrabold leading-tight">LaRa のメニュー</h1>
       </header>
 
-      {menu.isPending ? (
+      {menu.isPending && isUnreadable(menu) ? (
+        <MascotSays mood="worried" size={56}><span data-testid="club-menu-offline">いま、電波がとどいていないみたい。つながったら、メニューを見せるね。</span></MascotSays>
+      ) : menu.isPending ? (
         <div className="flex flex-col gap-3"><Skeleton className="h-16" /><Skeleton className="h-28" /><Skeleton className="h-28" /></div>
       ) : menu.isError && !menu.data ? (
         <LoadError onRetry={() => void menu.refetch()} body="メニューを読めなかったよ。電波のいいところで、もう一度ためしてね" />
@@ -32,7 +37,11 @@ export function MenuPage() {
         <MascotSays mood="happy" size={56}><span data-testid="club-menu-soon">メニューは、いま準備しているよ。オープンを楽しみにしててね。</span></MascotSays>
       ) : (
         <>
-          <MascotSays size={56}><span data-testid="club-menu-says">気になるものは、あったかな？</span></MascotSays>
+          {old ? (
+            <MascotSays mood="worried" size={56}><span data-testid="club-menu-old">いま、電波がとどいていないみたい。前に見たメニューを出しているよ。アレルギーは、お店の人に聞いてね。</span></MascotSays>
+          ) : (
+            <MascotSays size={56}><span data-testid="club-menu-says">気になるものは、あったかな？</span></MascotSays>
+          )}
           {groups.map((g) => (
             <section key={g.key} className="flex flex-col gap-2.5" aria-label={g.label}>
               <h2 className="font-display text-[20px] font-extrabold">{g.emoji} {g.label}</h2>

@@ -32,6 +32,7 @@ import { useIngredientPrices } from './priceHooks'
 import { PURPOSE_NAME, PURPOSE_TAB_LABEL, readListView } from './listView'
 import { RecipeMenuCard } from '@/features/publicMenu/RecipeMenuCard'
 import { useMenuItems } from '@/features/publicMenu/api'
+import { isFailed, isWaiting } from '@/lib/query'
 
 const SOURCE_LABEL = { manual: '手入力', ai_image: 'LaRa（写真から）', ai_text: 'LaRa（テキストから）', text_paste: 'テキスト貼り付け' } as const
 
@@ -67,9 +68,9 @@ export function RecipeDetailPage() {
     return { index: i, total: view.order.length, tab: view.orderLabel || PURPOSE_TAB_LABEL[view.purpose ?? 'all'], prev: exists(view.order[i - 1]) ? view.order[i - 1] : null, next: exists(view.order[i + 1]) ? view.order[i + 1] : null }
   }, [r, all.data])
 
-  if (recipe.isLoading) return <><PageHeader title="レシピ" back={paths.recipes} /><Skeleton className="aspect-[4/3]" /></>
+  if (isWaiting(recipe)) return <><PageHeader title="レシピ" back={paths.recipes} /><Skeleton className="aspect-[4/3]" /></>
   // 通信の失敗と「本当に無い」は分ける
-  if (recipe.isError) return <><PageHeader title="レシピ" back={paths.recipes} /><LoadError onRetry={() => void recipe.refetch()} /></>
+  if (isFailed(recipe)) return <><PageHeader title="レシピ" back={paths.recipes} /><LoadError onRetry={() => void recipe.refetch()} /></>
   // 自分の図鑑に無ければ、お店のほかの人のものかもしれない（LaRa の答えから開いたとき）
   if (!r) return <SharedRecipe key={id} id={id} />
   const genre = genres.data?.find((g) => g.id === r.genre_id) ?? null

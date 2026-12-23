@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
-import { PageHeader, EmptyState, SectionTitle, Skeleton } from '@/components/ui/Page'
+import { PageHeader, EmptyState, LoadError, SectionTitle, Skeleton } from '@/components/ui/Page'
 import { Button } from '@/components/ui/Button'
 import { Chip } from '@/components/ui/Chip'
 import { IconPlus, IconSearch, IconHeart } from '@/components/ui/icons'
@@ -19,6 +19,7 @@ import { useNotesGenre } from '@/features/notes/notes'
 import { GenreSelect } from '@/features/notes/GenreSelect'
 import { usePickMode } from '@/features/notes/usePickMode'
 import { isTop } from '@/lib/rating'
+import { isFailed, isWaiting } from '@/lib/query'
 
 const VIEW_KEY = 'lara.clips.view'
 function readView(): Record<string, unknown> { try { return JSON.parse(sessionStorage.getItem(VIEW_KEY) ?? '{}') } catch { return {} } }
@@ -91,14 +92,14 @@ export function ClipsPage() {
             </FilterGroup>
           </FilterButton>
         </div>}
-        {!pick.picking && <GenreSelect value={genreId} onChange={setGenreId} unit="件" ideaLabel="🏠 うちでやりたい" idea={inTab.filter((c) => c.purpose === 'idea').length} count={(id) => (id === 'all' ? inTab.length : inTab.filter((c) => (id === 'none' ? (c.genre_id ?? null) === null : c.genre_id === id)).length)}
+        {!pick.picking && <GenreSelect waiting={isWaiting(clips)} value={genreId} onChange={setGenreId} unit="件" ideaLabel="🏠 うちでやりたい" idea={inTab.filter((c) => c.purpose === 'idea').length} count={(id) => (id === 'all' ? inTab.length : inTab.filter((c) => (id === 'none' ? (c.genre_id ?? null) === null : c.genre_id === id)).length)}
           onManage={() => setManaging(true)} onBulk={list.length > 0 ? pick.start : undefined} />}
         <GenreManagerSheet open={managing} onClose={() => setManaging(false)} />
 
-        {clips.isLoading ? (
+        {isWaiting(clips) ? (
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="aspect-[4/5]" />)}</div>
-        ) : clips.isError ? (
-          <EmptyState emoji="😵" title="読み込めませんでした" body={(clips.error as Error).message} action={<Button size="sm" variant="secondary" onClick={() => clips.refetch()}>もう一度</Button>} />
+        ) : isFailed(clips) ? (
+          <LoadError error={clips.error} onRetry={() => void clips.refetch()} />
         ) : list.length === 0 ? (
           (clips.data?.length ?? 0) === 0
             ? <EmptyState emoji="📌" title="まだネタがありません" body="気になったお店のメニュー写真、SNS の投稿、ワインやビールのメモをここに集めよう。" action={<Button onClick={() => setEditorOpen(true)} icon={<IconPlus size={16} />}>最初のネタを追加</Button>} />

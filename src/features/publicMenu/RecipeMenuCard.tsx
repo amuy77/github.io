@@ -4,6 +4,7 @@ import { Card } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { SectionTitle } from '@/components/ui/Page'
 import { paths } from '@/app/routes'
+import { useEditGate } from '@/lib/query'
 import type { RecipeRow } from '@/lib/supabase/database.types'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { useShopMembers } from '@/features/settings/shopHooks'
@@ -18,13 +19,15 @@ import { MenuItemSheet } from './MenuItemSheet'
  */
 export function RecipeMenuCard({ recipe }: { recipe: RecipeRow }) {
   const menu = useMenuItems()
+  const gate = useEditGate(menu)
   const members = useShopMembers()
   const genres = useGenres()
   const { user } = useAuth()
   const [open, setOpen] = useState(false)
   const removeItem = useRemoveMenuItem()
   const shopId = members.data?.[0]?.shop_id
-  if (!menu.data?.ready || !shopId) return null
+  // いま読めたものからだけ直せる（値段やアレルギーを、古い中身で上書きしない）
+  if (gate !== 'open' || !menu.data?.ready || !shopId) return null
   const item = menu.data.rows.find((r) => r.recipe_id === recipe.id) ?? null
   if (!item && recipe.purpose !== 'menu') return null
   const genreName = genres.data?.find((g) => g.id === recipe.genre_id)?.name

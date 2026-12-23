@@ -12,6 +12,7 @@ import { AskLaraButton } from '@/features/ask/AskLaraButton'
 import { useRecipe, useRecipes } from './hooks'
 import { diffIngredients, diffSteps, familyOf, latestOf, versionName } from './family'
 import { cx } from '@/lib/cx'
+import { isWaiting } from '@/lib/query'
 
 /** 同じ料理の 2 つの版を並べて、材料・手順の違いを色分けで見せる */
 export function RecipeComparePage() {
@@ -28,7 +29,7 @@ export function RecipeComparePage() {
     return i > 0 ? [fam[i - 1], fam[i]] : [fam[0], fam[1]]
   }, [fam, picked, id])
 
-  if (current.isLoading || all.isLoading) return <><PageHeader title="版を比べる" back /><Skeleton className="h-60" /></>
+  if (isWaiting(current) || isWaiting(all)) return <><PageHeader title="版を比べる" back /><Skeleton className="h-60" /></>
   if (!current.data || !pair) return <><PageHeader title="版を比べる" back /><EmptyState emoji="🔍" title="比べる版がまだないよ" body="レシピの画面で「この版から試作」を押すと、同じ料理の別の版ができます。" /></>
   const [a, b] = pair
   const latest = latestOf(fam)

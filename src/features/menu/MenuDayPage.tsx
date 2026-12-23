@@ -23,13 +23,16 @@ import { useDeleteMenuLog, useMenuLog, useMenuLogs, useSaveMenuLog } from './hoo
 import { familyKey, representativeOf, versionName } from '@/features/recipes/family'
 import { DayWeatherLine } from '@/features/weather/DayWeather'
 import { cx } from '@/lib/cx'
+import { isFailed, isWaiting, useEditGate } from '@/lib/query'
 
 export function MenuDayPage() {
   const { date = today() } = useParams()
   const log = useMenuLog(date)
-  if (log.isLoading) return <><PageHeader title={formatMD(date)} back={paths.menu} /><Skeleton className="h-40" /></>
+  const recipes = useRecipes()
+  const gate = useEditGate(log, date)
+  if (gate === 'wait' || isWaiting(recipes)) return <><PageHeader title={formatMD(date)} back={paths.menu} /><Skeleton className="h-40" /></>
   // 読めなかったときに空の編集画面を出すと、保存でその日の本物の記録を上書きしてしまうので、編集に入らせない
-  if (log.isError) return <><PageHeader title={formatMD(date)} back={paths.menu} /><LoadError onRetry={() => void log.refetch()} /></>
+  if (gate === 'failed' || isFailed(recipes)) return <><PageHeader title={formatMD(date)} back={paths.menu} /><LoadError onRetry={() => { void log.refetch(); void recipes.refetch() }} /></>
   return <DayEditor key={`${date}-${log.data?.id ?? 'new'}`} date={date} initial={log.data ?? null} />
 }
 

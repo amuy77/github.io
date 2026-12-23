@@ -15,6 +15,7 @@ import { skyOfToday, useDayWeather } from '@/features/weather/dayWeather'
 import { useWeather } from '@/features/weather/api'
 import { SkyIcon } from '@/features/weather/DayWeather'
 import { cx } from '@/lib/cx'
+import { isFailed, isUnreadable, isWaiting } from '@/lib/query'
 
 const WD = ['月', '火', '水', '木', '金', '土', '日']
 
@@ -48,13 +49,15 @@ export function MenuCalendarPage() {
     return days
   }, [from, to])
   const byDate = useMemo(() => new Map((logs.data ?? []).map((l) => [l.log_date, l])), [logs.data])
-  const loggedDays = logs.data?.length ?? 0
+  // 圏外などで読めていない間は、「0 日分」「何を出した？」と言わない（もう記録した日に、もう一度記録させてしまう）
+  const unreadable = isUnreadable(logs)
+  const loggedDays = isWaiting(logs) || isFailed(logs) ? '–' : logs.data?.length ?? 0
   const t = today()
   const todayLog = byDate.get(t)
   const todayLogged = !!todayLog
   // 「今日は N 個」を 1 行で（売数を記録していれば）
   const todaySold = todayLog ? soldOn(logs.data ?? [], t) : null
-  const todayLine = todayLog ? `今日の記録、ばっちり。${todayLog.menu_log_items.length} 品${todaySold !== null ? `で ${todaySold} 個売れた` : ''}よ。` : '今日は何を出した？タップで記録できるよ。'
+  const todayLine = unreadable ? 'いま、きろくを読めないみたい。つながったら見せるね。' : todayLog ? `今日の記録、ばっちり。${todayLog.menu_log_items.length} 品${todaySold !== null ? `で ${todaySold} 個売れた` : ''}よ。` : '今日は何を出した？タップで記録できるよ。'
 
   return (
     <>
@@ -62,7 +65,7 @@ export function MenuCalendarPage() {
         actions={<Link to={paths.menuStats} className="hit inline-flex h-9 items-center gap-1 rounded-chip border border-line bg-paper px-3 text-[13px] font-bold"><IconChart size={16} /> 分析・仕込み</Link>} />
       <div className="flex flex-col gap-4">
         <MascotSays mood={todayLogged ? 'happy' : 'idle'}>{todayLine}</MascotSays>
-        {!todayLogged && <Button size="lg" full icon={<IconPlus />} onClick={() => nav(paths.menuDay(t))}>今日を記録する</Button>}
+        {!todayLogged && !unreadable && <Button size="lg" full icon={<IconPlus />} onClick={() => nav(paths.menuDay(t))}>今日を記録する</Button>}
 
         <Card className="flex flex-col gap-2" padded={false}>
           <div className="flex items-center justify-between px-2 pt-2">
@@ -71,7 +74,7 @@ export function MenuCalendarPage() {
             <IconButton label="次の月" onClick={() => setMonth(monthStart(addDays(to, 1)))} disabled={to >= t} className={to >= t ? 'opacity-30' : ''}><IconChevronRight /></IconButton>
           </div>
           <div className="grid grid-cols-7 px-2 text-center text-[11px] font-bold text-muted">{WD.map((w) => <span key={w} className="py-1">{w}</span>)}</div>
-          {logs.isLoading ? <Skeleton className="m-2 h-56" /> : (
+          {isWaiting(logs) ? <Skeleton className="m-2 h-56" /> : (
             <div className="grid grid-cols-7 gap-1 px-2 pb-2">
               {cells.map((d, i) => {
                 if (!d) return <span key={i} />
@@ -122,7 +125,7 @@ function LogSearch() {
         <IconSearch size={18} className="text-muted" />
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="記録を探す（メモ・メニュー名）" aria-label="記録を探す" className="w-full bg-transparent text-[16px] outline-none placeholder:text-muted/70" />
       </label>
-      {needle && (logs.isLoading ? <Skeleton className="h-16" /> : hits.length === 0 ? <p className="px-1 text-xs text-muted">この 1 年の記録には見つからなかったよ</p> : (
+      {needle && (isWaiting(logs) ? <Skeleton className="h-16" /> : hits.length === 0 ? <p className="px-1 text-xs text-muted">この 1 年の記録には見つからなかったよ</p> : (
         <ul className="flex flex-col gap-1.5" data-testid="log-search-hits">
           {hits.map(({ l, names }) => (
             <li key={l.id}>

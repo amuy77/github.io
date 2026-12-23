@@ -192,7 +192,8 @@ async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean
   })
   // お店の地図のタイル（国土地理院）は外に取りに行かず、空の画像を返す
   await page.route('https://cyberjapandata.gsi.go.jp/**', (route) => route.fulfill({ status: 200, contentType: 'image/png', body: BLANK_PNG }))
-  await page.addInitScript(([key, value]) => { localStorage.setItem(key, value) }, [`sb-${REF}-auth-token`, JSON.stringify(s)])
+  // 'lara.smoke.out': ログアウトしたあとに開きなおしても、ログインしたことにしない
+  await page.addInitScript(([key, value]) => { if (!localStorage.getItem('lara.smoke.out')) localStorage.setItem(key, value) }, [`sb-${REF}-auth-token`, JSON.stringify(s)])
   // はじめての案内は見たことにしておく（案内そのもののテストでは消す）
   await page.addInitScript(() => { if (!sessionStorage.getItem('lara.smoke.keepOnboarding')) localStorage.setItem('lara.onboarded', '1') })
   // 友達（LuRu）は、テストが呼んだときだけ来る。ふだんは昼の 10〜20 時に 4 回に 1 回の抽選で遊びに来て、
@@ -1819,10 +1820,13 @@ test('notify: logging out turns お知らせ off on this device, so the next per
   await pressNotifySwitch(page)
   await expect(page.getByText('お知らせをオンにしたよ')).toBeVisible()
   await page.getByRole('button', { name: '戻る' }).click()
+  await page.evaluate(() => localStorage.setItem('lara.smoke.out', '1'))
   await page.getByRole('button', { name: 'ログアウト' }).click()
   await page.getByRole('alertdialog', { name: 'ログアウトしますか？' }).getByRole('button', { name: 'ログアウト' }).click()
   await expect.poll(() => db.writes.at(-1)).toEqual({ method: 'DELETE', body: null })
   expect(db.row).toBeNull()
+  await expect(page).toHaveURL(/#\/login$/)
+  await expect(page.getByRole('button', { name: 'ログイン', exact: true })).toBeVisible()
 })
 
 test('notify: when the phone says no, or cannot take notifications, LaRa explains instead of showing a dead switch', async ({ page }) => {
@@ -3321,6 +3325,10 @@ test('safe: a failed load shows a retry, not an empty editor or "not found"', as
   await page.goto('#/clips/c1000000-0000-4000-8000-000000000001')
   await expect(page.getByText('読み込めませんでした')).toBeVisible({ timeout: 15_000 })
   await expect(page.getByText('見つかりませんでした')).toHaveCount(0)
+  // 一覧も、わけの英語をそのまま出さない
+  await page.goto('#/clips')
+  await expect(page.getByText('つながりが悪いのかも')).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText('boom')).toHaveCount(0)
 })
 
 test('safe: a failed save is announced and the star goes back', async ({ page }) => {
@@ -3563,6 +3571,48 @@ test('comfy: the calendar keeps its month after visiting a past day, and the tab
   const nav = page.getByRole('navigation', { name: 'メイン' })
   await (await nav.count() > 1 ? nav.last() : nav.first()).getByRole('link', { name: 'きろく' }).click()
   await expect(page).toHaveURL(/#\/menu$/)
+})
+
+test('comfy: when the signal drops, screens not read yet say so instead of "empty", and the band does not cover the title', async ({ page }, info) => {
+  await stubSupabase(page)
+  await page.goto('#/settings')
+  await expect(page.getByRole('heading', { name: '設定', exact: true })).toBeVisible()
+  // 圏外になる（画面の部品は読めるままにして、データだけ止まるのをまねる）
+  const signal = (on: boolean) => page.evaluate((v) => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => v })
+    window.dispatchEvent(new Event(v ? 'online' : 'offline'))
+  }, on)
+  const to = (hash: string) => page.evaluate((h) => { location.hash = h }, hash)
+  await signal(false)
+  const band = page.getByTestId('offline')
+  await expect(band).toHaveText('圏外だよ。保存は、つながってからね')
+
+  await to('/recipes')
+  const title = page.getByRole('heading', { name: 'レシピ', exact: true })
+  await expect(title).toBeVisible()
+  await expect(band).toHaveText('圏外だよ。ここは、つながったら見られるよ')
+  await expect(page.getByText('レシピはまだ空っぽ')).toHaveCount(0)
+  await expect(page.getByTestId('genre-bar')).not.toContainText('0 品')
+  // 帯が題名に重ならない
+  await expect.poll(async () => (await title.boundingBox())!.y).toBeGreaterThanOrEqual(36)
+  await page.screenshot({ path: `screenshots/${info.project.name}-offline-recipes.png` })
+
+  await to('/recipes/d1000000-0000-4000-8000-000000000001')
+  await expect(page.getByRole('button', { name: '戻る' })).toBeVisible()
+  await expect(page.getByText('見つからなかったよ')).toHaveCount(0)
+
+  // きろく: 読めていないのに「何を出した？」と聞かない。その日の画面も、空の記録を書かせない（本物を上書きしてしまう）
+  await to('/menu')
+  await expect(page.getByText('いま、きろくを読めないみたい。つながったら見せるね。')).toBeVisible()
+  await expect(page.getByRole('button', { name: '今日を記録する' })).toHaveCount(0)
+  await to(`/menu/${iso(daysAgo(0))}`)
+  await expect(band).toHaveText('圏外だよ。ここは、つながったら見られるよ')
+  await expect(page.getByRole('button', { name: /記録する|記録ずみ/ })).toHaveCount(0)
+
+  // つながったら、そのまま読める
+  await signal(true)
+  await expect(page.getByRole('button', { name: /記録ずみ/ })).toBeVisible()
+  await expect(band).toHaveCount(0)
 })
 
 test('comfy: unticking 売れた数 saves the counts as empty', async ({ page }) => {
@@ -3869,6 +3919,103 @@ test('gaps: when the network is gone, the last-read lists still open from the de
   await expect(page.getByText('エッグサラダ')).toBeVisible()
   await page.getByRole('tablist', { name: 'ノート' }).getByRole('tab', { name: /ネタ帳/ }).click()
   await expect(page.getByText('クロックムッシュ ¥980')).toBeVisible()
+})
+
+/** 1 時間で切れるログインの鍵が、もう切れている端末（このあとの読みこみから） */
+async function expireLogin(page: Page) {
+  await page.addInitScript((key) => {
+    const s = JSON.parse(localStorage.getItem(key) ?? 'null')
+    if (s) localStorage.setItem(key, JSON.stringify({ ...s, expires_at: Math.floor(Date.now() / 1000) - 3600 }))
+  }, `sb-${REF}-auth-token`)
+}
+
+test('gaps: opened without a signal after the login key ran out, the shop still opens with what was read before', async ({ page }) => {
+  test.setTimeout(120_000)
+  await stubSupabase(page)
+  await page.goto('#/shop-menu')
+  await expect(page.getByText('エッグサラダ')).toBeVisible()
+  await page.waitForTimeout(2500)   // 端末への書き出しは 2 秒おき
+  await expireLogin(page)
+  await page.route(`https://${REF}.supabase.co/auth/v1/token**`, (route) => route.abort('internetdisconnected'))
+  // 鍵を新しくできないまま、「ログインしていない人」として読みにいかない（空っぽが返ってきて、残した中身を上書きしてしまう）
+  const asGuest: string[] = []
+  page.on('request', (r) => { if (r.url().includes('/rest/v1/') && !(r.headers().authorization ?? '').startsWith('Bearer ey')) asGuest.push(r.url()) })
+  await page.reload()
+  await expect(page.getByText('エッグサラダ')).toBeVisible()
+  await expect(page).toHaveURL(/#\/shop-menu$/)
+  // 確かめるのをあきらめたあとも（30 秒近くためす）、ログイン画面に戻さない
+  await page.waitForTimeout(32_000)
+  await expect(page.getByText('エッグサラダ')).toBeVisible()
+  expect(asGuest).toEqual([])
+})
+
+test('gaps: when the login really ended, the shop asks to log in again and forgets what it had kept', async ({ page }) => {
+  await stubSupabase(page)
+  await page.goto('#/shop-menu')
+  await expect(page.getByText('エッグサラダ')).toBeVisible()
+  await page.waitForTimeout(2500)
+  expect(await page.evaluate(() => { localStorage.setItem('lara.smoke.out', '1'); return localStorage.getItem('lara.query-cache') })).toContain('エッグサラダ')
+  await expireLogin(page)
+  await page.route(`https://${REF}.supabase.co/auth/v1/token**`, (route) => route.fulfill({ status: 400, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: JSON.stringify({ code: 'refresh_token_not_found', message: 'Invalid Refresh Token: Refresh Token Not Found' }) }))
+  await page.reload()
+  await expect(page).toHaveURL(/#\/login$/)
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('lara.query-cache') ?? '')).not.toContain('エッグサラダ')
+})
+
+test('gaps: logging out without a signal finishes in a few seconds and leaves nothing on the phone', async ({ page }) => {
+  await stubSupabase(page)
+  await page.goto('#/shop-menu')
+  await expect(page.getByText('エッグサラダ')).toBeVisible()
+  await page.waitForTimeout(2500)
+  await expireLogin(page)
+  await page.route(`https://${REF}.supabase.co/**`, (route) => route.abort('internetdisconnected'))
+  await page.reload()
+  await page.goto('#/settings')
+  await page.evaluate(() => localStorage.setItem('lara.smoke.out', '1'))
+  await page.getByRole('button', { name: 'ログアウト' }).click()
+  await page.getByRole('alertdialog', { name: 'ログアウトしますか？' }).getByRole('button', { name: 'ログアウト' }).click()
+  await expect(page).toHaveURL(/#\/login$/, { timeout: 15_000 })
+  await expect(page.getByRole('button', { name: 'ログイン', exact: true })).toBeVisible()
+  expect(await page.evaluate((key) => [localStorage.getItem(key), (localStorage.getItem('lara.query-cache') ?? '').includes('エッグサラダ')], `sb-${REF}-auth-token`)).toEqual([null, false])
+})
+
+test('gaps: a day whose record could not be read again is not opened for writing from an old copy', async ({ page }) => {
+  await stubSupabase(page)
+  const day = iso(daysAgo(40)), save = page.getByRole('button', { name: '記録する', exact: true }), failed = page.getByRole('button', { name: 'もう一度' })
+  await page.goto(`#/menu/${day}`)
+  await expect(save).toBeVisible()
+  await page.waitForTimeout(2500)
+  // 前に読んだとき（「まだ無い」）から時間がたっていて、読み直しに失敗する
+  await page.addInitScript(() => {
+    const c = JSON.parse(localStorage.getItem('lara.query-cache') ?? 'null')
+    for (const q of c?.clientState.queries ?? []) q.state.dataUpdatedAt = Date.now() - 3600_000
+    if (c) localStorage.setItem('lara.query-cache', JSON.stringify(c))
+  })
+  let down = true
+  await page.route('**/rest/v1/menu_logs?*', (route) => (down ? route.fulfill({ status: 500, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"message":"x"}' }) : route.fallback()))
+  await page.reload()
+  await expect(failed).toBeVisible({ timeout: 15_000 })
+  await expect(save).toHaveCount(0)
+  down = false
+  await failed.click()
+  await expect(save).toBeVisible()
+})
+
+test('gaps: a recipe borrowed from the list is not opened for editing until it is read again', async ({ page }) => {
+  await stubSupabase(page)
+  let down = true
+  await page.route('**/rest/v1/recipes?*', (route) => (down && route.request().url().includes('id=eq.') ? route.fulfill({ status: 500, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"message":"x"}' }) : route.fallback()))
+  // 一覧は読めている（中身はある）けれど、その 1 件をいま読めない
+  await page.goto('#/shop-menu')
+  const row = page.locator('main a[href*="#/recipes/"]').filter({ hasText: 'エッグサラダ' }).first()
+  await expect(row).toBeVisible()
+  await page.goto(`${await row.getAttribute('href')}/edit`)
+  const again = page.getByRole('button', { name: 'もう一度' }), name = page.getByRole('textbox', { name: 'レシピ名' })
+  await expect(again).toBeVisible({ timeout: 15_000 })
+  await expect(name).toHaveCount(0)
+  down = false
+  await again.click()
+  await expect(name).toHaveValue(/エッグサラダ/, { timeout: 15_000 })
 })
 
 // ---- タブバー: ノート（ネタ帳＋レシピ）と Planner、ホームの下は「話す」「今日を記録」だけ ----

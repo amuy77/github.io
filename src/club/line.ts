@@ -65,10 +65,13 @@ async function finish(search: string): Promise<LineReturn> {
   return otpError ? 'failed' : 'ok'
 }
 
-/** 退会: サーバーでアカウントごと消してもらい、この端末からもログアウトする */
-export async function leaveClub(): Promise<void> {
+/** 退会: サーバーでアカウントごと消してもらい、この端末からもログアウトする。forget: この端末に覚えているものを消す */
+export async function leaveClub(forget: () => void): Promise<void> {
   const sb = getSupabase()
   const { error } = await sb.functions.invoke('club-auth', { body: { action: 'leave' } })
   if (error) throw error
+  // ログアウトすると、画面ごと開きなおす（AuthProvider）。先に消して、そのあとで書き足されていても残らないように、閉じるときにもう一度消す
+  forget()
+  window.addEventListener('pagehide', forget, { once: true })
   await sb.auth.signOut({ scope: 'local' })
 }

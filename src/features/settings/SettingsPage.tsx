@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useIsMutating } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router'
 import { PageHeader } from '@/components/ui/Page'
 import { Card } from '@/components/ui/Card'
@@ -31,6 +32,7 @@ import { BackupRow } from './BackupCard'
  */
 export function SettingsPage() {
   const { user, signOut } = useAuth()
+  const saving = useIsMutating() > 0
   const { userId } = useSession()
   const { home3d, outfit, friends, ratingDetail, sound, weather } = useSettings()
   const push = usePush()
@@ -107,7 +109,7 @@ export function SettingsPage() {
         </Card>
         <p className="-mt-3 text-center text-[12px] text-muted">{user?.email ?? ''}</p>
       </div>
-      <Confirm open={leaving} onClose={() => setLeaving(false)} title="ログアウトしますか？" body="もう一度使うときは、メールアドレスとパスワードでログインします" confirmLabel="ログアウト" danger onConfirm={() => signOut()} />
+      <Confirm open={leaving} onClose={() => setLeaving(false)} title="ログアウトしますか？" body={saving ? 'まだ保存の途中のものがあるよ。いまログアウトすると、消えてしまうかもしれないよ。' : 'もう一度使うときは、メールアドレスとパスワードでログインします'} confirmLabel="ログアウト" danger onConfirm={() => signOut()} />
     </div>
   )
 }

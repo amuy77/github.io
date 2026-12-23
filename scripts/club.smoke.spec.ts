@@ -107,6 +107,7 @@ async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[];
   if (!opts.freshShells) await page.addInitScript(() => localStorage.setItem('lara.club.shellHint', '1'))
   // 島のお客さんとは、今日はもう話したことにしておく（話していないと「!」の吹き出しが芝生の上に出て、LaRa が 1 回教えてくれる）。そのテスト（freshGuest）では、まだ話していないところから
   if (!opts.freshGuest) await page.addInitScript((guest: Record<string, string>) => {
+    if (sessionStorage.getItem('club.smoke.out')) return   // ログアウト・退会のあとは、書き足さない
     if (localStorage.getItem('lara.club.guests:1001')) return
     const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
     localStorage.setItem('lara.club.guestHint', day)
@@ -115,6 +116,7 @@ async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[];
   // 季節と行事は、今日（今夜）の分はもう教わったことにしておく（行事の日・特別な夜だと、LaRa が 1 回教えてくれて、おくりものの知らせも出る）。
   // そのテスト（freshSeasons）では、覚えていないところから
   if (!opts.freshSeasons) await page.addInitScript(() => {
+    if (sessionStorage.getItem('club.smoke.out')) return
     if (localStorage.getItem('lara.club.events:1001')) return
     const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
     const d = new Date(), day = iso(d), night = iso(new Date(d.getTime() - (d.getHours() < 5 ? 86_400_000 : 0)))
@@ -122,6 +124,7 @@ async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[];
   })
   // 浜辺に落ちているものは、今日はもう拾ったことにしておく（地面や家具のタップの邪魔をしないように）。そのテスト（freshFinds）では、まだ拾っていないところから
   if (!opts.freshFinds) await page.addInitScript(() => {
+    if (sessionStorage.getItem('club.smoke.out')) return
     if (localStorage.getItem('lara.club.finds:1001')) return
     const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
     localStorage.setItem('lara.club.finds:1001', JSON.stringify({ treasures: {}, pickedOn: day }))
@@ -338,6 +341,60 @@ test('club menu: a member finds it under the card, and before the shop has a men
   await page.getByRole('link', { name: 'もどる' }).click()
   await expect(page.getByTestId('club-name')).toHaveText('はな さん')
   expect(db.strays).toEqual([])
+})
+
+test('club menu: with no signal and nothing read yet, LaRa says so instead of an endless grey page, and it appears once back online', async ({ page }) => {
+  await stubClub(page, { loggedIn: false })
+  await page.goto(CLUB)
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  const signal = (on: boolean) => page.evaluate((v) => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => v })
+    window.dispatchEvent(new Event(v ? 'online' : 'offline'))
+  }, on)
+  await signal(false)
+  await page.evaluate(() => { location.hash = '#/menu' })
+  await expect(page.getByTestId('club-menu-offline')).toHaveText('いま、電波がとどいていないみたい。つながったら、メニューを見せるね。')
+  await signal(true)
+  await expect(page.getByTestId('club-menu-offline')).toHaveCount(0)
+  await expect(page.getByTestId('club-menu-says').or(page.getByTestId('club-menu-soon'))).toBeVisible()
+})
+
+test('club: opened without a signal after the login key ran out, the member card and the last menu are still there', async ({ page }, info) => {
+  test.setTimeout(120_000)
+  const db = await stubClub(page, { days: [jstDay(3)] })
+  await page.goto(`${CLUB}#/menu`)
+  await expect(page.getByTestId('menu-item')).toHaveCount(MENU.length)
+  await page.goto(`${CLUB}#/`)
+  await expect(page.getByTestId('club-name')).toHaveText('はな さん')
+  await expect(page.getByTestId('club-no')).toHaveText('No. 1001')
+  await page.waitForTimeout(1500)   // 端末への書き出しは 1 秒おき
+  // 前に見たものが端末に残っていても、電波があれば開いたときに必ず読みなおす（スタンプを押してもらって、すぐ開いたとき）
+  const on = page.getByTestId('club-stamps').locator('li[data-on="true"]')
+  const n = await on.count()
+  db.days.push(jstDay(0))
+  await page.reload()
+  await expect(on).toHaveCount(n + 1)
+  await page.waitForTimeout(1500)
+  // 1 時間で切れるログインの鍵が切れていて、電波も無い（メニューも、読んでから時間がたっている）
+  await page.addInitScript(() => {
+    const s = JSON.parse(localStorage.getItem('lara-club-auth') ?? 'null')
+    if (s) localStorage.setItem('lara-club-auth', JSON.stringify({ ...s, expires_at: Math.floor(Date.now() / 1000) - 3600 }))
+    const c = JSON.parse(localStorage.getItem('lara-club.query-cache') ?? 'null')
+    for (const q of c?.clientState.queries ?? []) q.state.dataUpdatedAt = Date.now() - 3600_000
+    if (c) localStorage.setItem('lara-club.query-cache', JSON.stringify(c))
+  })
+  await page.route(`https://${REF}.supabase.co/**`, (route) => route.abort('internetdisconnected'))
+  await page.reload()
+  await expect(page.getByTestId('club-name')).toHaveText('はな さん')
+  await expect(page.getByTestId('club-code')).toContainText('1001')
+  await expect(on).toHaveCount(n + 1)
+  // メニューは前に見たもの。アレルギーは変わっているかもしれないので、お店の人に聞いてもらう
+  await page.getByTestId('club-menu-link').click()
+  await expect(page.getByTestId('menu-item')).toHaveCount(MENU.length)
+  await expect(page.getByTestId('club-menu-old')).toHaveText('いま、電波がとどいていないみたい。前に見たメニューを出しているよ。アレルギーは、お店の人に聞いてね。', { timeout: 60_000 })
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-menu-old.png` })
+  await page.getByRole('link', { name: 'もどる' }).click()
+  await expect(page.getByTestId('club-name')).toHaveText('はな さん')
 })
 
 test('club: logging in with LINE lands on a member card the shop can read', async ({ page }, info) => {

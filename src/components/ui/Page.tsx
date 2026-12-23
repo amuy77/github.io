@@ -1,8 +1,10 @@
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { IconArrowLeft } from './icons'
 import { IconButton } from './Button'
 import { cx } from '@/lib/cx'
+import { friendlyError } from '@/lib/errors'
+import { holdPlace } from '@/lib/online'
 
 /**
  * ページ共通ヘッダー。明朝の見出し + 右側にアクション。
@@ -46,15 +48,17 @@ export function EmptyState({ emoji, title, body, action }: { emoji: string; titl
   )
 }
 
-/** 読み込みに失敗したとき。「無い」と区別して、やり直せるようにする */
-export function LoadError({ onRetry, body }: { onRetry: () => void; body?: string }) {
+/** 読み込みに失敗したとき。「無い」と区別して、やり直せるようにする。error の英語は、そのまま出さない */
+export function LoadError({ onRetry, body, error }: { onRetry: () => void; body?: string; error?: unknown }) {
   return (
-    <EmptyState emoji="📡" title="読み込めませんでした" body={body ?? 'つながりが悪いのかも。もう一度試してみてね'}
+    <EmptyState emoji="📡" title="読み込めませんでした" body={body ?? friendlyError(error, 'つながりが悪いのかも。もう一度試してみてね')}
       action={<button type="button" onClick={onRetry} className="h-10 rounded-chip border border-line bg-paper px-4 text-sm font-bold">もう一度</button>} />
   )
 }
 
 export function Skeleton({ className }: { className?: string }) {
+  // 圏外の帯が「ここは、つながったら見られるよ」と言えるように、いくつ出ているかを数える
+  useEffect(() => holdPlace(), [])
   return <div className={cx('animate-pulse rounded-[10px] bg-oat-100', className)} aria-hidden />
 }
 

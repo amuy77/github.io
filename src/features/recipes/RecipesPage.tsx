@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { PageHeader, EmptyState, SectionTitle, Skeleton } from '@/components/ui/Page'
+import { PageHeader, EmptyState, LoadError, SectionTitle, Skeleton } from '@/components/ui/Page'
 import { Button } from '@/components/ui/Button'
 import { Chip } from '@/components/ui/Chip'
 import { IconPlus, IconSearch, IconHeart } from '@/components/ui/icons'
@@ -21,6 +21,7 @@ import { PublicMenuLink } from '@/features/publicMenu/PublicMenuLink'
 import { useNotesGenre } from '@/features/notes/notes'
 import { GenreSelect } from '@/features/notes/GenreSelect'
 import { usePickMode } from '@/features/notes/usePickMode'
+import { isFailed, isWaiting } from '@/lib/query'
 
 /** レシピ（ためしたい・お手本・まだ決めてない）と、ノートの「メニュー」（お店のメニュー）で同じ一覧を使う */
 export type RecipesSide = 'recipes' | 'menu'
@@ -102,13 +103,13 @@ export function RecipesPage({ side = 'recipes' }: { side?: RecipesSide }) {
             </FilterGroup>
           </FilterButton>
         </div>}
-        {!pick.picking && <GenreSelect value={genreId} onChange={setGenreId} unit="品" ideaLabel="🧪 ためしたい" idea={isMenu ? undefined : reps.filter((r) => r.purpose === 'idea').length} count={(id) => (id === 'all' ? total : reps.filter((r) => (id === 'none' ? r.genre_id === null : r.genre_id === id)).length)}
+        {!pick.picking && <GenreSelect waiting={isWaiting(recipes)} value={genreId} onChange={setGenreId} unit="品" ideaLabel="🧪 ためしたい" idea={isMenu ? undefined : reps.filter((r) => r.purpose === 'idea').length} count={(id) => (id === 'all' ? total : reps.filter((r) => (id === 'none' ? r.genre_id === null : r.genre_id === id)).length)}
           onManage={() => setManaging(true)} onBulk={filtered.length > 0 ? pick.start : undefined} />}
 
-        {recipes.isLoading || genres.isLoading ? (
+        {isWaiting(recipes) || isWaiting(genres) ? (
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="aspect-[4/5]" />)}</div>
-        ) : recipes.isError ? (
-          <EmptyState emoji="😵" title="読み込めませんでした" body={(recipes.error as Error).message} action={<Button size="sm" variant="secondary" onClick={() => recipes.refetch()}>もう一度</Button>} />
+        ) : isFailed(recipes) ? (
+          <LoadError error={recipes.error} onRetry={() => void recipes.refetch()} />
         ) : total === 0 ? (
           isMenu
             ? <EmptyState emoji="🍽️" title="お店のメニューはまだありません" body="レシピを開いて「お店のメニュー」を選ぶか、新しく作ってね。確定したレシピや写真をここにためて、ブラッシュアップしていこう。" action={<Button onClick={() => nav(newPath)} icon={<IconPlus size={16} />}>メニューを作る</Button>} />

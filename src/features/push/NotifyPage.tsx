@@ -12,6 +12,7 @@ import { friendlyError } from '@/lib/errors'
 import { MORNING_TIMES } from '../../../supabase/functions/_shared/pushText.ts'
 import { PushError, askPushPermission, pushProblemText, pushSupport } from './client'
 import { usePush } from './usePush'
+import { isWaiting } from '@/lib/query'
 
 const timeLabel = (t: string) => `${Number(t.slice(0, 2))}:${t.slice(3)}`
 
@@ -54,7 +55,7 @@ export function SettingsNotifyPage() {
           <Card className="text-[15px] leading-relaxed" data-testid="push-unsupported">このブラウザには、お知らせを届けられないみたい。iPhone なら、ホーム画面に追加した LaRa で受け取れるよ。</Card>
         )}
 
-        {support === 'ok' && (device.isLoading ? <Skeleton className="h-14" /> : device.data?.noTable ? (
+        {support === 'ok' && (isWaiting(device) ? <Skeleton className="h-14" /> : device.data?.noTable ? (
           <Card className="text-[15px] leading-relaxed" data-testid="push-not-ready">{pushProblemText['no-table']}</Card>
         ) : (
           <>
