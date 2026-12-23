@@ -38,8 +38,14 @@ jobs:
         with:
           path: dist
 
-  # 画面のスモークテスト（Supabase はスタブ。build と並行して走り、落ちたら公開しない）
+  # 画面のスモークテスト（Supabase はスタブ。build と並行して走り、落ちたら公開しない）。
+  # 1 台で全部やると 1 時間かかるので、8 台に分けて同時に走らせる（いちばん長い台で 15 分ほど）。
+  # テストの数は同じ。1 台でも落ちたら公開しない。どれが落ちたか全部見えるように、1 台落ちてもほかは止めない
   smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     # ubuntu-latest が 26.04 になってから、いまの Playwright（1.56）はそこにブラウザを入れられない（"does not support chromium on ubuntu26.04"）。
     # Playwright を 26.04 に対応した版へ上げるまで、24.04 に固定する
     runs-on: ubuntu-24.04
@@ -68,11 +74,11 @@ jobs:
           up=0
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:4173/github.io/ > /dev/null && curl -sf http://127.0.0.1:4173/github.io/club/ > /dev/null && up=1 && break; sleep 1; done
           if [ "$up" != 1 ]; then echo "preview did not start"; cat preview.log; exit 1; fi
-          npm run smoke
+          npm run smoke -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: smoke-results
+          name: smoke-results-${{ matrix.shard }}
           path: |
             test-results
             screenshots

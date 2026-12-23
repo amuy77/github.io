@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { CHAT_LINES, chatLine } from './chat/chatVoice'
+import { LARA_ACTS } from './chat/acts'
 import { VOICE_LINES } from './shop3d/voiceLines'
-import { eventLine, findHintLine, gardenGrewLine, gardenTapLine, greetLine, lookHintLine, monologue, placeLine, setLearnedLines, setVoiceFamily, setVoiceGuest, tapLine, terraceHintLine, terraceNewLine, weatherReport, youName, type VoiceCtx } from './shop3d/laraVoice'
+import { eventLine, findHintLine, gardenGrewLine, gardenTapLine, greetLine, lookHintLine, monologue, petLine, placeLine, setLearnedLines, setVoiceFamily, setVoiceGuest, tapLine, terraceHintLine, terraceNewLine, weatherReport, youName, type VoiceCtx } from './shop3d/laraVoice'
 import { TERRACE_ITEMS } from './terrace'
 import { SHOP_PLACE, buildWeather } from '@/features/weather/jma'
 import forecast from '@/features/weather/fixtures/forecast-450000.json'
@@ -28,6 +29,8 @@ describe('LaRa のセリフ', () => {
     }
     for (const l of CHAT_LINES.found) expect(l).toMatch(/「\{q\}」.*見つけた|見つけた.*「\{q\}」/)
     for (const l of CHAT_LINES.consulted) expect(l).toContain('預かった')
+    // さそうことには、さそう言葉と、さそわれたときの返事が、どちらもある
+    for (const a of Object.keys(LARA_ACTS)) for (const k of [`act_${a}`, `ask_${a}`]) expect(CHAT_LINES, k).toHaveProperty(k)
     for (const l of CHAT_LINES.answerHead) expect(l).toContain('「{q}」の相談')
   })
 
@@ -54,7 +57,7 @@ describe('LaRa のセリフ', () => {
       // 指で見まわせることを教えるとき（どちらも同じ言葉）
       'look.hint',
       // 桟橋で釣りができることを教えるとき（どちらも同じ言葉）
-      'fish.hint',
+      'fish.hint', 'pet.awake', 'pet.asleep',
       'shell.hint', 'room.hint', 'family.greet',
     ]
     expect(need.filter((k) => !VOICE_LINES[k]?.length), 'scenes without lines').toEqual([])
@@ -175,7 +178,7 @@ describe('LaRa のセリフ', () => {
         // 花壇の話も、お客さんには「来てくれた日」の話（記録の話はしない）
         said.push(...gardenGrewLine((['intro', 'grow', 'flower', 'veg', 'full'] as const)[i % 5]), ...gardenTapLine((['bare', 'growing', 'full'] as const)[i % 3]))
         // 浜辺に落ちているものに気づいたとき
-        said.push(...findHintLine(), ...lookHintLine())
+        said.push(...findHintLine(), ...lookHintLine(), ...petLine(i % 2 === 0))
         // テラスに家具が届いたとき（ひとつ / いくつも）と、届いているのに見えていないとき
         said.push(...terraceNewLine(i % 6 === 5 ? [...TERRACE_ITEMS] : [TERRACE_ITEMS[i % 5]]), ...terraceHintLine())
       }

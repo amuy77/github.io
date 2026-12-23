@@ -32,12 +32,12 @@ export VITE_SUPABASE_URL=https://lara-smoke.supabase.co VITE_SUPABASE_PUBLISHABL
 export VITE_VAPID_PUBLIC_KEY=BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8
 npm run build && npm run build:club   # お店側と LaRa Club の両方（どの値も作りもの）
 npm run preview    # http://127.0.0.1:4173/github.io/ を別ターミナルで
-npm run smoke      # phone / desktop の 2 プロジェクトで全部走る（10 分弱）。-g '<テスト名>' で絞れる
+npm run smoke      # phone / desktop の 2 プロジェクトで全部走る（1 台だと 1 時間ほど）。-g '<テスト名>' で絞れる
 ```
 
 スモークテストのブラウザは GPU を使わず CPU で 3D を描く（SwiftShader）。そのままの細かさだと 1 コマに 0.3 秒以上かかるので、CPU 描画のときだけ 3D の画素の数を約 22 万に抑えている（`src/features/home/shop3d/renderBudget.ts`。GPU のある実機は画面のままの細かさ）。人に見せる画像を撮るときは、撮る前に `window.__lara.debugSharp()` を呼ぶと画面のままの細かさになる。
 
-CI（`.github/workflows/deploy.yml`）は push のたびに typecheck・lint・単体テスト・ビルド、スモークテスト、データベースの権限の確認（`db:check`）を並行して走らせ、全部通ったときだけ `main` を公開する。
+CI（`.github/workflows/deploy.yml`）は push のたびに typecheck・lint・単体テスト・ビルド、スモークテスト、データベースの権限の確認（`db:check`）を並行して走らせ、全部通ったときだけ `main` を公開する。スモークテストは 8 台に分けて同時に走らせる（`--shard`。いちばん長い台で 15 分ほど）ので、テストは 1 本ずつ独立させておく（前のテストの続きをしない）。
 
 ## 構成
 

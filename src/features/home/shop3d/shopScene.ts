@@ -19,6 +19,8 @@ export interface ShopSceneOptions {
   onTap: (h: Hotspot) => void
   /** 話しかけられている間に、LaRa 以外の所がタップされた（会話をしまって、そっちへ） */
   onAway?: () => void
+  /** 指で LaRa をこすって、なでた（ひとなでに 1 回。asleep: 寝ている LaRa をなでた。起こさない） */
+  onPet?: (asleep: boolean) => void
   /** 浜辺に落ちていたものを拾った（byLara: LaRa が歩いていって拾った。false は、寝ている・話している などで、その場で拾ったとき） */
   onFind?: (byLara: boolean) => void
   onHover?: (h: Hotspot | null) => void
@@ -79,6 +81,8 @@ const ROD_LEN = 2.3
 const SKY_FILL = 12
 /** 夜空を見る間、LaRa をカメラからこれより近くでは見せない（m） */
 const SKY_NEAR = 3.4
+/** なでる: LaRa の上でこの長さ（px）こすったら、なでられた顔になる・ここで知らせる（onPet）・この長さごとに♡ */
+const PET_START = 24, PET_TELL = 70, PET_MARK = 90
 const ROD_TILT = { rest: 0.62, wait: 0.86, bite: 1.05, up: 0.1 }
 /** 竿の先からぶら下がっているときの、糸の長さ */
 const ROD_HANG = 0.9
@@ -328,6 +332,16 @@ export class ShopScene {
   private mailSeen = 0
   /** さそわれて遊んでいる間は、もう届いている郵便はあとで（さそったときの数。遊びおわったら 0 に戻す） */
   private mailHeld = 0
+  /** LaRa の上に置いた指の動き（なでる）。d: こすった長さ・mark: 次に♡を出す長さ・told: もう知らせたか */
+  private pet: { d: number; mark: number; told: boolean } | null = null
+  /** この時刻まで、なでられて気持ちよさそうにしている */
+  private pettedUntil = -1
+  /** この時刻まで、（立っているなら）こっちを向いている */
+  private turnedUntil = -1
+  /** かけよってきて、着いたら手をふる（アプリを開いたとき） */
+  private welcoming = false
+  /** 次の「ふらふら」の行き先（決めておくとき） */
+  private wanderTo: string | null = null
   /** 確認用に時刻を固定する（null なら今の時刻） */
   private hourOverride: number | null = null
   private nextScheduleCheck = 0
@@ -667,6 +681,26 @@ export class ShopScene {
     }
     this.showEmote('♪'); this.invalidate()
   }
+  /** アプリを開いたとき: お店のいちばん手前の広い所までかけよってきて、手をふる。寝ている・外にいるときは、しない（false） */
+  welcome(): boolean {
+    if (!this.resident || this.opts.reducedMotion || this.listening || this.area !== 'inside' || lifePart(this.hourNow()) === 'sleep') return false
+    this.mailHeld = this.counts.inbox   // 届いている郵便は、あいさつのあとで
+    this.wanderTo = 'roll'
+    this.goTo('wander')
+    this.skip = true; this.welcoming = true
+    this.invalidate()
+    return true
+  }
+  /** こっちを向いて手をふる（さそうとき）。座っている・寝ころんでいるときは、そのまま。sec の間、こっちを向いている */
+  turnToYou(sec: number) {
+    if (!this.resident || this.listening) return
+    const t = this.lastT, pose = this.area === 'outside' ? this.out.spot?.pose : SPOTS[this.residentState].pose
+    this.turnedUntil = t + sec
+    this.gesture = null
+    if (this.arrivedAt < 0 || !pose || !SEATED_POSES.includes(pose)) this.react = { pose: 'stand', waving: true, until: t + 1.8 }
+    this.showEmote('!')
+    this.invalidate()
+  }
   /** しゃべっている間など、しばらく次の場所へ歩き出さない */
   holdResident(sec: number) {
     this.nextSwitch = Math.max(this.nextSwitch, this.lastT + sec)
@@ -698,7 +732,7 @@ export class ShopScene {
       if (t >= this.blinkAt) { this.blinkUntil = t + (waking ? 0.5 : 0.14); this.blinkAt = t + (waking ? 0.8 + Math.random() : 3 + Math.random() * 5) }
     }
     const g = this.react?.pose ?? this.gesture?.pose   // いま見えている仕草（タップの反応が優先）
-    const shut = g === 'stretch' || g === 'yawn' || g === 'doze' || g === 'sneeze'   // 伸び・あくび・寝落ち・くしゃみの間は目を閉じる
+    const shut = t < this.pettedUntil || g === 'stretch' || g === 'yawn' || g === 'doze' || g === 'sneeze'   // 伸び・あくび・寝落ち・くしゃみの間は目を閉じる
     this.figure.setExpression({ blink: !sleeping && (t < this.blinkUntil || shut), worried: this.residentMood === 'worried', sleeping })
   }
 
@@ -2741,6 +2775,8 @@ export class ShopScene {
   private updateResidentState(force = false) {
     if (!this.resident) return
     const want = this.forcedActivity(), s = this.residentState
+    // なでられている間は、郵便も寝る時間も、少しあとで
+    if (!force && (this.pet || this.lastT < this.pettedUntil)) { this.nextScheduleCheck = Math.min(this.nextScheduleCheck, this.lastT + 2); return }
     // 浜辺に落ちているものを頼まれて拾いに行く途中は、先にそれを済ませる（郵便や寝る時間は、拾ってから）
     if (!force && this.findGoing && (this.area === 'outside' || s === 'outside')) return
     // 外にいる間: 寝る時間や新しい郵便が来たら、お店へ帰る（中に戻ってから、そっちへ行く）。
@@ -2765,7 +2801,7 @@ export class ShopScene {
     const seat = this.furnUse?.seat === undefined ? null : new THREE.Vector3(fs!.at[0], this.furnUse.seat, fs!.at[1])
     const target = act === 'wander' ? this.wanderNode() : fs ? fs.node : SPOTS[act].node
     this.targetNode = target
-    this.residentState = act; this.arrivedAt = -1; this.gesture = null; this.react = null; this.pauseUntil = 0; this.nextSwitch = 0
+    this.residentState = act; this.arrivedAt = -1; this.gesture = null; this.react = null; this.pauseUntil = 0; this.nextSwitch = 0; this.welcoming = false
     this.skip = !teleport && !this.opts.reducedMotion && Math.random() < 0.15
     if (!keepProp) this.setResidentProp('none')
     const p = this.resident.position
@@ -2791,6 +2827,8 @@ export class ShopScene {
   }
   /** ふらふら散歩の行き先: 今いる点以外から気まぐれに */
   private wanderNode() {
+    const to = this.wanderTo
+    if (to) { this.wanderTo = null; return to }
     const opts = WANDER.filter((n) => n !== this.residentAt)
     return opts[Math.floor(Math.random() * opts.length)]
   }
@@ -2802,6 +2840,7 @@ export class ShopScene {
     const spot = SPOTS[this.residentState]
     if (this.residentState === 'mailbox') this.mailSeen = Math.max(this.mailSeen, this.counts.inbox)
     this.setResidentProp(spot.prop ?? 'none')
+    if (this.welcoming) { this.welcoming = false; this.react = { pose: 'stand', waving: true, until: t + 2.6 }; this.showEmote('♪') }
     // 夜の窓辺では月と星を眺めて ☆
     const emote = this.residentState === 'window' && (this.mode === 'night' || lifePart(this.hourNow()) === 'late') ? '☆' : spot.emote
     if (emote) this.showEmote(emote)
@@ -3001,8 +3040,9 @@ export class ShopScene {
         // パソコン: 右ボタン（または Shift を押しながら）で引っぱると、見ている場所をずらす
         this.panDrag = e.pointerType === 'mouse' && (e.button !== 0 || e.shiftKey)
         this.pressed = this.panDrag ? null : this.pick(e)
+        this.pet = this.pressed && this.pressed === this.resident && !this.roomEdit && !this.skyWatch ? { d: 0, mark: PET_MARK, told: false } : null
       }
-      else { this.pressed = null; this.moved = 99; this.pinch = this.pinchNow(); this.pinchZoom = this.look.zoom }   // 2 本目: タップにはしない
+      else { this.pressed = null; this.pet = null; this.moved = 99; this.pinch = this.pinchNow(); this.pinchZoom = this.look.zoom }   // 2 本目: タップにはしない
     })
     el.addEventListener('pointermove', (e) => {
       const at = this.pointers.get(e.pointerId)
@@ -3024,7 +3064,10 @@ export class ShopScene {
         // 押した所からどれだけ離れたか（指の細かいふるえを足し合わせない: 長めに押しただけのタップを、なぞったことにしない）
         this.moved = Math.max(this.moved, Math.hypot(e.clientX - this.downX, e.clientY - this.downY))
         // タップのつもりの小さなぶれでは回さない。なぞったら、左右でぐるっと 360°、上下で見下ろす角
+        // LaRa の上でこすっている間は、なでる（見まわさない）。指が LaRa から離れたら、そこからは見まわす
+        if (this.pet && !this.onLara(e.clientX, e.clientY)) this.pet = null
         if (this.panDrag) this.panBy(dx, dy)
+        else if (this.pet) this.stroke(Math.hypot(dx, dy))
         else if (this.moved >= 6) this.lookBy({ yaw: -dx * yawPerPx(el.clientWidth), pitch: -dy * pitchPerPx(el.clientHeight) })
       } else if (e.pointerType === 'mouse') {
         const h = this.pick(e)
@@ -3044,7 +3087,7 @@ export class ShopScene {
       const wasDrag = this.dragging
       this.dragging = false
       if (tap && had && wasDrag && !this.panDrag && this.moved < 6) { if (this.pressed) this.tap(this.pressed); else this.tapGround(e) }
-      this.pressed = null; this.panDrag = false
+      this.pressed = null; this.pet = null; this.panDrag = false
     }
     el.addEventListener('contextmenu', (e) => e.preventDefault())
     el.addEventListener('pointerup', (e) => lift(e, true))
@@ -3055,6 +3098,34 @@ export class ShopScene {
       const d = e.deltaMode === 1 ? e.deltaY * 32 : e.deltaY
       this.lookBy({ zoom: Math.exp(THREE.MathUtils.clamp(d, -240, 240) * LOOK.wheel * (e.ctrlKey ? 4 : 1)) })
     }, { passive: false })
+  }
+  /** 画面のこの点が、LaRa の上（と、そのすぐまわり）か */
+  private onLara(x: number, y: number) {
+    const top = this.residentScreenPos()
+    if (!top || !this.resident) return false
+    const r = this.el.getBoundingClientRect(), f = this.tmp.copy(this.resident.position).project(this.camera)
+    const feet = r.top + ((1 - f.y) / 2) * r.height, h = Math.max(40, feet - top.y)
+    return Math.abs(x - (r.left + ((f.x + 1) / 2) * r.width)) < h * 0.5 + 14 && y > top.y - 20 && y < feet + 14
+  }
+  /** なでている: 目を細めて、頭をすりよせる。寝ていたら起こさず、寝たまま♡ */
+  private stroke(px: number) {
+    const p = this.pet
+    if (!p) return
+    p.d += px
+    if (p.d < PET_START) return
+    const t = this.lastT, spot = SPOTS[this.residentState], arrived = this.arrivedAt >= 0
+    const asleep = this.area === 'inside' && arrived && !!spot.sleeping && this.react?.pose !== 'wake' && !this.listening
+    this.pettedUntil = t + 0.9; this.turnedUntil = t + 1.5
+    if (!asleep) {
+      this.gesture = null
+      this.holdResident(2)
+      // 座っている・寝ころんでいるときは、その姿勢のまま目を細めるだけ
+      const pose = this.area === 'outside' ? this.out.spot?.pose : spot.pose
+      if (this.listening || !arrived || !pose || !SEATED_POSES.includes(pose)) this.react = { pose: 'pet', until: t + 0.9 }
+    }
+    if (p.d >= p.mark) { p.mark += PET_MARK; this.showEmote('♡'); try { navigator.vibrate?.(8) } catch { /* noop */ } }
+    if (!p.told && p.d >= PET_TELL) { p.told = true; this.opts.onPet?.(asleep) }
+    this.invalidate()
   }
   /** 2 本の指の間の距離と、真ん中の位置 */
   private pinchNow() {
@@ -3251,6 +3322,8 @@ export class ShopScene {
       this.lastT = t
       // 時刻で予定が変わる（夜 11 時に寝る・朝 6 時に起きる）のを 20 秒ごとに見直す
       if (t > this.nextScheduleCheck) { this.nextScheduleCheck = t + 20; this.updateResidentState() }
+      // LaRa の上に指がある間は、その場で待つ（歩いていってしまうと、なでられない）
+      if (this.pet) this.holdResident(0.6)
       this.residentExpression(t)
       if (this.listening) {
         // 話しかけられている間は歩かず、こっちを向いて立つ
@@ -3272,7 +3345,7 @@ export class ShopScene {
         const d = this.residentTarget.clone().sub(p)   // y も補間する（踏み板・ベンチ・スツール・踏み台に上る）
         const dist = d.length()
         if (dist > 0.02) {
-          const step = Math.min(dist, dt * 1.6)
+          const step = Math.min(dist, dt * (this.welcoming ? 2.3 : 1.6))
           facing = Math.atan2(d.x, d.z)
           p.add(d.normalize().multiplyScalar(step))
           walking = true
@@ -3282,11 +3355,12 @@ export class ShopScene {
           this.residentTarget.copy(this.residentPath[0])
           walking = true
           // 曲がり角でときどき立ち止まって、きょろきょろ。まれにつまずく
-          const r = this.opts.reducedMotion ? 1 : Math.random()
+          const r = this.opts.reducedMotion || this.welcoming ? 1 : Math.random()
           if (r < 0.04) { this.pauseUntil = t + 1.5; this.react = { pose: 'trip', until: t + 0.8 }; this.showEmote('!'); this.emitSay('trip') }
           else if (r < 0.22) this.pauseUntil = t + 1.2 + Math.random() * 0.8
         }
       }
+      if (paused && t < this.turnedUntil) facing = this.faceYaw   // 歩いている途中でなでられた・さそっている間は、こっちを向く
       this.stepSound(t, walking, 'wood')
       const spot = SPOTS[this.residentState]
       const arrived = !walking && !paused
@@ -3299,6 +3373,7 @@ export class ShopScene {
         // 置いた家具を見る行動（水槽・ストーブ・望遠鏡 など）は、その家具のほうを向く
         const fu = this.furnUse
         facing = fu?.look ? Math.atan2(fu.slot.at[0] - p.x, fu.slot.at[1] - p.z) : spot.face === 'camera' ? this.faceYaw : spot.face
+        if (t < this.turnedUntil && !(spot.pose && SEATED_POSES.includes(spot.pose)) && !spot.sleeping) facing = this.faceYaw
         if (this.gesture && t > this.gesture.until) {
           // 立ったまま寝落ちしかけたら、はっと起きる
           if (this.gesture.pose === 'doze') { this.react = { pose: 'hop', until: t + 1 }; this.showEmote('!'); this.emitSay('doze') }
@@ -3330,11 +3405,11 @@ export class ShopScene {
       if (this.react && t > this.react.until) this.react = null
       const waking = this.react?.pose === 'wake'
       const spotPose = this.phase2 && spot.then ? spot.then.pose : spot.pose
-      const pose = paused ? this.react?.pose ?? 'lookaround' : arrived ? this.react?.pose ?? this.gesture?.pose ?? spotPose : undefined
+      const pose = paused ? this.react?.pose ?? (t < this.turnedUntil ? 'stand' : 'lookaround') : arrived ? this.react?.pose ?? this.gesture?.pose ?? spotPose : undefined
       this.actSound(t, pose)
       this.figure.update(t, dt, {
         walking, facing, reduced: !!this.opts.reducedMotion, pose, skip: walking && this.skip, sleepSide: this.sleepSide,
-        waving: arrived && (!!spot.waving || !!this.react?.waving), brewing: arrived && !!spot.brewing && !this.react, sleeping: arrived && !!spot.sleeping && !waking,
+        waving: (arrived && !!spot.waving) || (!walking && !!this.react?.waving), brewing: arrived && !!spot.brewing && !this.react, sleeping: arrived && !!spot.sleeping && !waking,
         worried: this.residentMood === 'worried',
       })
       this.updateEmote(dt)
@@ -3728,6 +3803,7 @@ export class ShopScene {
       if (dist > 0.02) { p.add(d.normalize().multiplyScalar(Math.min(dist, dt * 1.2))); walking = true }
       else { p.copy(o.seat); o.seat = null }
     }
+    if (paused && t < this.turnedUntil) facing = this.faceYaw
     this.stepSound(t, walking, groundY(p.x, p.z) > 0 ? 'wood' : p.z > SAND_Z ? 'sand' : 'grass')
     let arrived = !walking && !paused
     // 着いたときの処理で、そのまま次の場所へ歩き出すことがある（ドアを出て、呼ばれた場所へ）。そのときは「着いた」の続きはしない
@@ -3735,7 +3811,7 @@ export class ShopScene {
     if (this.findAt && t > this.findAt) this.foundTreasure(true)
     const spot = o.spot
     if (arrived) {
-      if (spot) facing = spot.face
+      if (spot) facing = t < this.turnedUntil && !SEATED_POSES.includes(spot.pose) ? this.faceYaw : spot.face
       if (o.home === 'open') {
         // ドアの前で、壁と屋根が外れるのを待ってから、玄関マットへ入る
         facing = Math.PI
@@ -3758,7 +3834,7 @@ export class ShopScene {
       }
     }
     if (this.react && t > this.react.until) this.react = null
-    const pose = paused ? this.react?.pose ?? 'lookaround' : arrived ? this.react?.pose ?? this.gesture?.pose ?? spot?.pose ?? 'stand' : undefined
+    const pose = paused ? this.react?.pose ?? (t < this.turnedUntil ? 'stand' : 'lookaround') : arrived ? this.react?.pose ?? this.gesture?.pose ?? spot?.pose ?? 'stand' : undefined
     // ベンチでウクレレをひいている間は、お店の中と同じ拍で音を鳴らす
     this.actSound(t, pose)
     // ハンモックで寝ている間は、布をそっとゆらす（ごろごろする体と同じ拍。降りたら止める）
@@ -3768,7 +3844,7 @@ export class ShopScene {
     }
     fig.update(t, dt, {
       walking, facing, reduced: !!this.opts.reducedMotion, pose, skip: false, sleepSide: this.sleepSide,
-      waving: arrived && !!this.react?.waving, brewing: false, sleeping: false, worried: this.residentMood === 'worried',
+      waving: !walking && !!this.react?.waving, brewing: false, sleeping: false, worried: this.residentMood === 'worried',
     })
     this.updateEmote(dt)
     this.needsRender = true

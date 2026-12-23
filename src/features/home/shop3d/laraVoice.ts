@@ -214,6 +214,11 @@ export function tapLine(ctx: VoiceCtx, taps: number, walking: boolean): Say {
   ]) ?? ['ん？']
 }
 
+/** 指でなでられたとき（お店側もお客さん側も同じ言葉）。asleep: 寝ている LaRa をなでた（起きずに、寝言） */
+export function petLine(asleep: boolean): Say {
+  return pickFrom(lines(asleep ? 'pet.asleep' : 'pet.awake')) ?? (asleep ? ['むにゃ…'] : ['えへへ…'])
+}
+
 /** アプリを開いたときの最初のひとこと。away: 久しぶり（2 日以上）/ さっきも来た（10 分以内）/ ふつう */
 export function greetLine(ctx: VoiceCtx, away: 'long' | 'soon' | 'normal'): Say {
   noteSky(ctx)
