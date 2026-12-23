@@ -4835,6 +4835,20 @@ test('seasons: on a clear full-moon night, you look up at the sky with LaRa, and
   expect(errors, errors.join('\n')).toEqual([])
 })
 
+test('seasons: the light follows the real sunset in Miyazaki — 6 pm is night in December and still day in June', async ({ page }, info) => {
+  const light = () => page.waitForFunction(() => (window as unknown as { __lara?: { debugState(): { figure: boolean; mode: string } } }).__lara?.debugState().figure, null, { timeout: 20_000 })
+    .then(() => page.evaluate(() => (window as unknown as { __lara: { debugState(): { mode: string } } }).__lara.debugState().mode))
+  await quietGuestOn(page, '2026-12-24')
+  await stubSupabase(page, { freshSeasons: true })
+  await page.clock.setFixedTime(new Date(2026, 11, 24, 18, 0))
+  await page.goto('#/')
+  expect(await light()).toBe('night')
+  await page.screenshot({ path: `screenshots/${info.project.name}-light-december-18.png` })
+  await page.clock.setFixedTime(new Date(2026, 5, 21, 18, 0))
+  await page.reload()
+  expect(await light()).toBe('day')
+})
+
 test('seasons: daytime and cloudy nights have no sky button', async ({ page }) => {
   await page.clock.setFixedTime(new Date(2026, 11, 24, 14, 0))
   await quietGuestOn(page, '2026-12-24')

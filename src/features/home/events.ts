@@ -3,7 +3,7 @@
  * あらしのあとの浜辺（流れついたもの）。どれも日付・時刻・宮崎の本物の天気だけで決まる（だれが見ても同じ）。
  * 見のがしても何も減らない・義務にしない（docs/design-rules.md の 14）。お店側のホームと LaRa Club で同じ決まり。
  */
-import { addDays, isoDate } from '@/lib/dates'
+import { addDays, dayPart, isoDate } from '@/lib/dates'
 import type { Sky } from '@/features/weather/jma'
 
 // ---------- 月 ----------
@@ -50,13 +50,14 @@ export const SHOWERS = [
   { from: '12-13', to: '12-15', name: 'ふたご座流星群' },
 ] as const
 
-/** 夜のはじまり（19 時）と、おわり（5 時） */
+/** 夜のはじまり（19 時。冬は、空が暗くなったらもう夜）と、おわり（5 時。夏は、空が明るくなるまで） */
 export const NIGHT_FROM = 19, NIGHT_TO = 5
 /** その時刻が、どの日の夜か（夜でなければ null）。0〜4 時は前の日の夜 */
 export function nightOf(at: Date): string | null {
   const h = at.getHours()
-  if (h >= NIGHT_FROM) return isoDate(at)
-  if (h < NIGHT_TO) return addDays(isoDate(at), -1)
+  const dark = dayPart(at) === 'night'
+  if (h >= NIGHT_FROM || (h >= 12 && dark)) return isoDate(at)
+  if (h < NIGHT_TO && dark) return addDays(isoDate(at), -1)
   return null
 }
 

@@ -21,7 +21,7 @@ export const FURN_ACTIVITIES: readonly FurnActivity[] = ['tend', 'cushion', 'plu
 /** 吹き出しでひとこと言うきっかけになる出来事（goOut: 外へ出かける / comeHome: 外から帰ってきた） */
 export type ResidentEvent = 'sneeze' | 'trip' | 'doze' | 'foundBook' | 'gull' | 'star' | 'yawn' | 'goOut' | 'comeHome'
 /**
- * LaRa の 1 日。照明の時間帯（DayPart: 夜 8 時から暗い）とは別に時刻で決める。
+ * LaRa の 1 日。照明の時間帯（DayPart: 本物の日の出・日の入り）とは別に、時計で決める。
  * 夜ふかし（late: 夜 8〜11 時）は照明は夜でも起きていて、閉店の片付けや月を眺めて過ごす
  */
 export type LifePart = 'morning' | 'day' | 'evening' | 'late' | 'sleep'

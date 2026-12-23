@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { CHAT_LINES, chatLine } from './chat/chatVoice'
 import { LARA_ACTS } from './chat/acts'
 import { VOICE_LINES } from './shop3d/voiceLines'
-import { eventLine, findHintLine, gardenGrewLine, gardenTapLine, greetLine, lookHintLine, monologue, petLine, placeLine, setLearnedLines, setVoiceFamily, setVoiceGuest, tapLine, terraceHintLine, terraceNewLine, weatherReport, youName, type VoiceCtx } from './shop3d/laraVoice'
+import { SUNSET, eventLine, findHintLine, gardenGrewLine, gardenTapLine, greetLine, lookHintLine, monologue, petLine, placeLine, setLearnedLines, setVoiceFamily, setVoiceGuest, tapLine, terraceHintLine, terraceNewLine, weatherReport, youName, type VoiceCtx } from './shop3d/laraVoice'
 import { TERRACE_ITEMS } from './terrace'
 import { SHOP_PLACE, buildWeather } from '@/features/weather/jma'
 import forecast from '@/features/weather/fixtures/forecast-450000.json'
@@ -83,6 +83,24 @@ describe('LaRa のセリフ', () => {
     inbox: 0, answers: 0, recipes: 3, clips: 2, streak: 1, menuToday: false, ...over,
   })
   const SUNNY = /ひなた|日なた|お日さま|まぶし|きらきら|お月さま|星/
+
+  it('LaRa voice: on a winter evening that is already dark, she does not talk about the sunset', () => {
+    vi.useFakeTimers()
+    try {
+      const said = (at: Date) => {
+        vi.setSystemTime(at)
+        const out = new Set<string>()
+        for (let i = 0; i < 400; i++) for (const act of ['counter', 'daze', 'wander'] as const) {
+          for (const b of [...greetLine(ctx({ life: 'evening', activity: act }), 'normal'), ...monologue(ctx({ life: 'evening', activity: act }))]) out.add(b)
+        }
+        return [...out]
+      }
+      expect(said(new Date(2026, 11, 24, 18, 30)).filter((b) => /夕やけ|夕日|オレンジ/.test(b))).toEqual([])
+      expect(said(new Date(2026, 5, 21, 19, 10)).some((b) => /夕やけ|夕日|オレンジ/.test(b)), 'she does in summer').toBe(true)
+      // 暗い夕方でも、言うことがちゃんと残っている
+      for (const k of ['counter.evening', 'greet.evening', 'musing.evening']) expect(VOICE_LINES[k].filter((x) => !SUNSET.test(x.join(''))).length, k).toBeGreaterThanOrEqual(5)
+    } finally { vi.useRealTimers() }
+  })
 
   it('LaRa voice: on a rainy day she never talks about sunshine, and talks about the rain', () => {
     const rainy = ctx({ weather: { sky: 'rain', temp: 12 } })
