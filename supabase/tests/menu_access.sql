@@ -91,8 +91,8 @@ select t.fails('select * from public.menu_items', '42501');
 select t.fails($$insert into public.menu_items (shop_id, recipe_id, name) values ('99999999-9999-4999-8999-999999999999', 'd0000000-0000-4000-8000-000000000001', 'x')$$, '42501');
 select t.fails($$update public.menu_items set price = 1$$, '42501');
 select t.fails('delete from public.menu_items', '42501');
--- レシピそのもの（材料・作り方・原価のメモ・試作の名前）は 1 行も見えない
-select t.eq('anon sees no recipes', (select count(*) from public.recipes), 0::bigint);
+-- レシピそのもの（材料・作り方・原価のメモ・試作の名前）には、さわれない（20261227000000_lock_anon.sql）
+select t.fails('select 1 from public.recipes', '42501');
 reset role;
 
 -- ===== お客さん（club_member）として: anon と同じ =====
