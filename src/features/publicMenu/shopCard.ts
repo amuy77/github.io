@@ -72,9 +72,19 @@ const loadImage = (src: string) => new Promise<HTMLImageElement>((ok, ng) => {
   img.src = src
 })
 
+/** 字の一覧（Google Fonts の CSS）が届くのを待つ。届く前に字を頼むと「その字は無いよ」とすぐ返ってきて、端末の字で描いてしまう。届かなければ 4 秒であきらめる */
+let fontList: Promise<void> | null = null
+const fontListReady = () => (fontList ??= new Promise<void>((ok) => {
+  const link = document.querySelector<HTMLLinkElement>('link[rel="stylesheet"][href*="fonts.googleapis.com"]')
+  if (!link || link.sheet) return ok()
+  for (const e of ['load', 'error']) link.addEventListener(e, () => ok(), { once: true })
+  window.setTimeout(ok, 4000)
+}))
+
 /** カードを PNG にする。字の形がそろってから描く（読めなければ、端末の字で描く） */
 export async function makeCard(target: CardTarget, sheet: CardSheet, url: string, logoSrc: string): Promise<Blob> {
   const words = Object.values(CARD_WORDS[target]).join('')
+  await fontListReady()
   const [logo] = await Promise.all([
     loadImage(logoSrc),
     document.fonts.load(`700 88px "Shippori Mincho B1"`, words).catch(() => []),
