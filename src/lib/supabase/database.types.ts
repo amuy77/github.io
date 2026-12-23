@@ -147,6 +147,8 @@ export type ClubMemberSecretRow = { user_id: string; line_sub: string; qr_secret
 export type ClubVisitRow = { id: string; user_id: string; shop_id: string; day: string; staff_id: string | null; created_at: string }
 /** 遊んだ記録（1 人 1 行。本人だけ）。中身の形は features/play/playBook.ts。rev は書くたびに 1 ふえる */
 export type ClubPlayRow = { user_id: string; data: object; rev: number; updated_at: string }
+/** スタンプを取り消した結果（club_checkin_undo）。removed: 今日の分があって、消した */
+export type ClubUndoResult = { ok: true; removed: boolean; member_no: number; name: string | null; stamps: number } | { ok: false; reason: string }
 /** スタンプを押した結果（club_checkin） */
 export type ClubCheckinResult = { ok: true; already: boolean; member_no: number; name: string; stamps: number } | { ok: false; reason: 'bad_code' | 'no_member' | 'expired' }
 
@@ -205,6 +207,7 @@ export type Database = {
     Functions: {
       activity_days: { Args: { since: string }; Returns: string[] }
       club_checkin: { Args: { p_member_no: number; p_code: string }; Returns: ClubCheckinResult }
+      club_checkin_undo: { Args: { p_member_no: number }; Returns: ClubUndoResult }
       save_menu_log: { Args: { p_date: string; p_note: string; p_items: { recipe_id: string; sold_count: number | null }[] }; Returns: string }
       set_main_recipe: { Args: { p_ids: string[]; p_main: string | null }; Returns: null }
       delete_recipe: { Args: { p_id: string }; Returns: null }
