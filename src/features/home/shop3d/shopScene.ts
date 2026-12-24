@@ -879,6 +879,11 @@ export class ShopScene {
   debugNext() { if (!this.forcedActivity()) this.pickNext() }
   /** デバッグ用: カモメ（夜は流れ星）をすぐ飛ばす */
   debugFly() { this.flyAt = this.lastT; this.flyWaved = false; this.nextFly = this.lastT + 1e6 }
+  /** 確認用: 画面のその点をタップすると、何に当たるか（LaRa = 'resident'・友達 = 'friend'・家具などはその名前。何も無い所は null） */
+  debugPickAt(x: number, y: number): string | null {
+    const g = this.pick({ clientX: x, clientY: y } as PointerEvent)
+    return !g ? null : g === this.resident ? 'resident' : this.friend && g === this.friend.group ? 'friend' : String(g.userData.hot ?? 'thing')
+  }
   /**
    * テスト用: タップできる家具が画面のどこに見えているか。家具の範囲の中の点を順に試し、
    * カメラからの光線がいちばん手前でその家具の形に当たる点の画面座標を返す（タップの判定そのものは使わない）

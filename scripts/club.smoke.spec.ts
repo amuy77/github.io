@@ -1582,7 +1582,7 @@ test('club world: LaRa tells you once that you can tap outside to go for a walk 
 
 /** お客さんが LaRa と話せるビルドにする印（画面テスト用のビルドでだけ効く。本番のビルドでは、印があっても話せない） */
 const talkOn = (page: Page) => page.addInitScript(() => localStorage.setItem('lara.club.talk.test', '1'))
-type TalkWorld = { __lara: { debugState(): { figure: boolean; area: string; listening: boolean; fishing: { on: boolean } | null }; debugGoto(a: string): void; residentScreenPos(): { x: number; y: number } | null } }
+type TalkWorld = { __lara: { debugState(): { figure: boolean; area: string; listening: boolean; fishing: { on: boolean } | null }; debugGoto(a: string): void; residentScreenPos(): { x: number; y: number } | null; debugPickAt(x: number, y: number): string | null } }
 const listening = (page: Page) => page.evaluate(() => (window as unknown as TalkWorld).__lara.debugState().listening)
 /** 立ち止まっている LaRa をタップする（歩いている間に位置を読むと、外れることがあるので） */
 async function tapClubLara(page: Page) {
@@ -1672,14 +1672,27 @@ test('club talk: tapping LaRa makes her speak and opens the talk — the first t
   const kept = await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]))
   for (const word of ['なにしてたの', 'プリン']) expect(kept).not.toContain(word)
   // 書きかけの文があるうちは、ほかの所をさわってもしまわない。空なら、しまう（LaRa は自分のことに戻る）
-  const ground = await page.evaluate(() => { const p = (window as unknown as TalkWorld).__lara.residentScreenPos()!; return { x: p.x + 130, y: p.y + 90 } })
+  // （LaRa の立っている所とカメラの寄りぐあいで、まわりにある物やボタンが変わる。決め打ちの場所だと、物・ボタン・LaRa 自身に当たることがあるので、
+  //   タップのたびに、何も無い所を確かめてからタップする。しまわなかったときは、そのとき何があったかを言う）
+  const around = () => page.evaluate(() => {
+    const l = (window as unknown as TalkWorld).__lara, p = l.residentScreenPos()!
+    const seen = ([dx, dy]: number[]) => { const x = Math.round(p.x + dx), y = Math.round(p.y + dy), e = document.elementFromPoint(x, y); return { x, y, on: e ? e.tagName + (e.getAttribute('data-testid') ? `#${e.getAttribute('data-testid')}` : '') : null, hit: l.debugPickAt(x, y) } }
+    return { lara: { x: Math.round(p.x), y: Math.round(p.y) }, area: l.debugState().area, listening: l.debugState().listening, spots: [[130, 90], [-130, 90], [170, 20], [-170, 20], [130, 150], [-130, 150], [220, 60], [-220, 60], [0, 150]].map(seen) }
+  })
+  const tapEmpty = async () => {
+    const seen = await around(), spot = seen.spots.find((s) => s.on === 'CANVAS' && s.hit === null)
+    expect(spot, `an empty spot near LaRa: ${JSON.stringify(seen)}`).toBeTruthy()
+    await page.mouse.click(spot!.x, spot!.y)
+    return { seen, spot }
+  }
   await box.fill('まだ書いてる')
-  await page.mouse.click(ground.x, ground.y)
+  await tapEmpty()
   await expect(box).toHaveValue('まだ書いてる')
   await box.fill('')
-  await page.mouse.click(ground.x, ground.y)
+  const tapped = await tapEmpty()
+  const closed = await expect.poll(() => listening(page), { timeout: 5_000 }).toBe(false).then(() => true, () => false)
+  if (!closed) throw new Error(`tapping an empty spot did not end the talk: ${JSON.stringify({ tapped, after: await around(), box: await box.inputValue().catch(() => null), reply: await reply.count(), focus: await page.evaluate(() => document.activeElement?.tagName ?? null) })}`)
   await expect(box).toHaveCount(0)
-  expect(await listening(page)).toBe(false)
   await expect(page.getByRole('button', { name: 'つりをする' })).toBeVisible()
   expect(db.strays).toEqual([])
 })
