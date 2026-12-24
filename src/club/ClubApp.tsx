@@ -47,7 +47,7 @@ function GuestRoutes({ back }: { back: LineReturn | 'working' }) {
   return (
     <Suspense fallback={<Loading />}>
       <Routes>
-        <Route path="/menu" element={<MenuPage />} />
+        <Route path="/menu" element={<MenuPage guest />} />
         <Route path="*" element={<WelcomePage back={back} />} />
       </Routes>
     </Suspense>

@@ -82,6 +82,10 @@ const grown = (scene: string, max: number) => (guest ? 0 : Math.min(max, (learne
 let known: Say[] = []
 export function setKnownLines(says: Say[]) { known = says }
 
+/** お客さんの好み（メニュー図鑑から見つけたこと。club/menuBook.ts の findings）。key は taste.any。その人の LaRa Club でだけ言う */
+let taste: Say[] = []
+export function setTasteLines(says: Say[]) { taste = says }
+
 /** くもり・雨・雪の日には言わないセリフ（ひなた・お日さま・きらきら・お月さま・星の話） */
 const SUNNY = /ひなた|日なた|お日さま|まぶし|きらきら|キラキラ|青空|お月さま|月が|星/
 /** 冬の夕方、もう暗いときには言わないセリフ（夕やけの色・のびる影・「まだ早い」） */
@@ -91,7 +95,7 @@ let dull = false
 const noteSky = (ctx: VoiceCtx) => { dull = !!ctx.weather && ctx.weather.sky !== 'clear' }
 /** 場面のセリフの一覧。くもり・雨・雪の日は晴れた空の話を、もう暗い夕方は夕やけの話を外す（天気のセリフ自身は外さない。全部外れるときはそのまま） */
 const lines = (key: string): Say[] => {
-  const all = key === 'known.any' ? (guest ? [] : known) : key.startsWith('learned.') ? (guest ? [] : learned[key] ?? []) : VOICE_LINES[key] ?? []
+  const all = key === 'taste.any' ? (guest ? taste : []) : key === 'known.any' ? (guest ? [] : known) : key.startsWith('learned.') ? (guest ? [] : learned[key] ?? []) : VOICE_LINES[key] ?? []
   // お客さんには、お店の人向けの話をしない（その場面のセリフが全部そうなら、その場面は言わない）
   const pool = guest ? all.filter((s) => !STAFF_TALK.test(s.join(''))) : all
   const dark = key.endsWith('.evening') && dayPart() === 'night'
@@ -166,6 +170,8 @@ const guestCands = (ctx: VoiceCtx) => {
   const st = ctx.stamps
   return [
     { key: 'guest.musing', w: 2 },
+    // その人の好み: 見つかっているほど、少しだけよく言う
+    { key: 'taste.any', w: Math.min(2.4, taste.length * 0.8) },
     ...(st ? [
       { key: st.total > 0 ? 'guest.stamps' : 'guest.noStamps', w: 1, n: st.total },
       { key: 'guest.left', w: st.total > 0 && st.left > 0 ? 1 : 0, n: st.left },
@@ -220,6 +226,7 @@ export function tapLine(ctx: VoiceCtx, taps: number, walking: boolean): Say {
     { key: 'musing.any', w: 1 },
     { key: 'learned.tap', w: grown('tap', 4) },
     { key: 'learned.new', w: grown('new', 1.5) },
+    { key: 'taste.any', w: guest ? Math.min(1.5, taste.length * 0.5) : 0 },
     ...weatherCands(ctx).map((c) => ({ ...c, w: c.w * 0.6 })),
   ]) ?? ['ん？']
 }

@@ -24,7 +24,7 @@ function server(row: { data: unknown; rev: number } | null = null) {
   }
   return { s, store }
 }
-const phone = (name: string): PlayKeys => Object.fromEntries(['finds', 'fish', 'shells', 'room', 'guests', 'events', 'gacha', 'ball', 'mark'].map((p) => [p, `${name}.${p}`])) as PlayKeys
+const phone = (name: string): PlayKeys => Object.fromEntries(['finds', 'fish', 'shells', 'room', 'guests', 'events', 'gacha', 'menu', 'ball', 'mark'].map((p) => [p, `${name}.${p}`])) as PlayKeys
 const give = (k: PlayKeys, n: number) => writeShells(k.shells, earn(readShells(k.shells), n))
 const shells = (k: PlayKeys) => readShells(k.shells).n
 const D = '2026-12-24'
@@ -162,6 +162,21 @@ describe('合わせ方の決まり', () => {
     expect(m(g(5, 'haniwa', true), null, g(3, 'furin')).gacha).toEqual({ n: 5, dup: true, recent: ['haniwa'] })
     expect(m(g(3, 'furin'), g(3, 'furin'), g(6, 'bubbles')).gacha).toEqual({ n: 6, dup: false, recent: ['bubbles'] })
     expect(m({}, null, g(6, 'bubbles')).gacha).toMatchObject({ n: 6 })
+  })
+  it('メニュー図鑑: 両方で押した日を合わせる。消した日は、もどってこない', () => {
+    const e = (name: string, ...days: string[]) => ({ name, section: 'sweets', days })
+    const k = (ate: object) => ({ menu: { ate } })
+    // 2 台で別々に押した
+    expect(m(k({ a: e('プリン', '2026-12-24') }), k({}), k({ a: e('プリン', '2026-12-20'), b: e('タルト', '2026-12-21') })).menu)
+      .toEqual({ ate: { a: e('プリン', '2026-12-20', '2026-12-24'), b: e('タルト', '2026-12-21') } })
+    // このスマホで 1 日分と、1 品を消した
+    const was = k({ a: e('プリン', '2026-12-20', '2026-12-24'), b: e('タルト', '2026-12-21') })
+    expect(m(k({ a: e('プリン', '2026-12-20') }), was, was).menu).toEqual({ ate: { a: e('プリン', '2026-12-20') } })
+    // ほかのスマホで消した分は、こっちでも消える。そのあいだにこっちで押した分は残る
+    expect(m(k({ a: e('プリン', '2026-12-20', '2026-12-24', '2026-12-25'), b: e('タルト', '2026-12-21') }), was, k({ b: e('タルト', '2026-12-21') })).menu)
+      .toEqual({ ate: { a: e('プリン', '2026-12-25'), b: e('タルト', '2026-12-21') } })
+    // はじめて合わせるスマホは、足すだけ
+    expect(m(k({ a: e('プリン', '2026-12-25') }), null, was).menu).toMatchObject({ ate: { a: { days: ['2026-12-20', '2026-12-24', '2026-12-25'] }, b: { days: ['2026-12-21'] } } })
   })
   it('返事が届かなかった保存が届いていたら、それを「前の姿」にする。覚えておくスマホは 8 台まで', () => {
     const data = { v: 1, ball: 3 } as PlayData, mark = { dev: 'me', n: 5, base: null, rev: 1, sent: [{ n: 4, data }, { n: 5, data: { v: 1, ball: 4 } as PlayData }] }

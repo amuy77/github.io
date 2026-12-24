@@ -157,7 +157,8 @@ export function CardPage() {
         </Link>
       )}
 
-      <MenuLink sub="値段とアレルギーも見られるよ" />
+      {/* 来てくれた日は、食べたものをおぼえるところ（メニュー図鑑）への入口にもなる */}
+      <MenuLink sub={stampedToday ? '今日は、何を食べた？' : '値段とアレルギーも見られるよ'} />
 
       <section ref={stampsRef} aria-label="スタンプ" className="flex flex-col gap-3 rounded-card border border-line bg-paper px-4 py-5 shadow-card">
         <div className="flex items-baseline justify-between gap-3">

@@ -352,6 +352,9 @@ test('club menu: anyone can see the menu before joining — the shown items by s
   expect(await page.getByTestId('club-menu').locator('section').evaluateAll((s) => s.map((e) => e.getAttribute('aria-label')))).toEqual(['スイーツ', 'ドリンク', 'サンドイッチ'])
   await expect(page.getByTestId('menu-item-name')).toHaveText(['くるみのバナナブレッド', '日向夏レモネード', 'LaRa ブレンド', 'BLT サンド'])
   await expect(page.getByTestId('menu-item-price')).toHaveText(['¥420', '¥550', '¥500', '¥980'])
+  // 「食べたよ」は会員だけ。会員でない人には、押せないボタンを見せない
+  await expect(page.getByTestId('menu-ate')).toHaveCount(0)
+  await expect(page.getByRole('tab')).toHaveCount(0)
   // アレルギー: まだ確かめていない品は「お店の人に聞いてね」 / 9 品目は使っていない / 使っているもの
   await expect(page.getByTestId('menu-item-allergy')).toHaveText(['アレルギーは、お店の人に聞いてね', '特定原材料（9 品目）は使っていないよ', '特定原材料（9 品目）は使っていないよ', '小麦・卵 を使っているよ'])
   await expect(page.getByTestId('club-menu-note')).toContainText('値段は税込だよ')
@@ -381,6 +384,65 @@ test('club menu: a member finds it under the card, and before the shop has a men
   await page.getByRole('link', { name: 'もどる' }).click()
   await expect(page.getByTestId('club-name')).toHaveText('はな さん')
   expect(db.strays).toEqual([])
+})
+
+test('club menu book: a member marks what they ate once a day, it stays with dishes that left the menu, LaRa notices what they like, and it is kept on the server for them alone', async ({ page }, info) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const db = await stubClub(page, { days: [jstDay()] })
+  // 前に押したもの: レモンの品を 2 日分（1 つは、もうメニューに無い季節の品）
+  const [far, near] = [jstDay(40), jstDay(30)]
+  await page.addInitScript(([a, b]) => {
+    if (localStorage.getItem('lara.club.menu:1001')) return
+    localStorage.setItem('lara.club.menu:1001', JSON.stringify({ ate: {
+      m4: { name: 'くるみのバナナブレッド', section: 'sweets', days: [b] },
+      old: { name: '季節のレモンタルト', section: 'sweets', days: [a, b] },
+    } }))
+  }, [far, near])
+  await page.goto(CLUB)
+  // 来てくれた日は、入口のことばが「何を食べた？」になる
+  const link = page.getByTestId('club-menu-link')
+  await expect(link).toContainText('今日は、何を食べた？')
+  await link.click()
+  await expect(page.getByTestId('menu-ate')).toHaveText(['食べたよ', '飲んだよ', '飲んだよ', '食べたよ'])
+
+  // 押すと今日の分がつく。まちがえたら、もう一度押すと消える
+  const blend = page.getByRole('button', { name: 'LaRa ブレンド、飲んだよ' }), lemon = page.getByRole('button', { name: '日向夏レモネード、飲んだよ' })
+  expect((await blend.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await blend.click()
+  await expect(blend).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('status').filter({ hasText: 'はじめてだね。おいしかった？' })).toBeVisible()
+  await blend.click()
+  await expect(blend).toHaveAttribute('aria-pressed', 'false')
+  // 3 回目のレモン: LaRa が好みに気づく
+  await lemon.click()
+  await expect(page.getByRole('status').filter({ hasText: '3回ともレモンだよ。レモンの人だね。' })).toBeVisible()
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-menu-ate.png`, fullPage: true })
+
+  // 食べたもの: 新しい順。メニューから下げた品も残っている。のこりの数は出さない
+  await page.getByRole('tab', { name: '食べたもの' }).click()
+  const list = page.getByTestId('club-ate').getByRole('button')
+  await expect(list).toHaveText([/日向夏レモネード1 回$/, /くるみのバナナブレッド1 回$/, /季節のレモンタルト2 回$/])
+  await expect(page.getByTestId('club-ate-says')).toHaveText('3回ともレモンだよ。レモンの人だね。')
+  await expect(page.getByTestId('club-ate-note')).toContainText('お店のアプリには出ないよ。')
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-ate.png`, fullPage: true })
+  await list.nth(2).click()
+  await expect(page.getByTestId('club-ate-item')).toContainText(`${Number(far.slice(0, 4))} 年 ${Number(far.slice(5, 7))} 月 ${Number(far.slice(8))} 日`)
+  // 消せて、元に戻せる
+  await page.getByTestId('club-ate-item').getByRole('button', { name: '削除する' }).click()
+  await expect(list).toHaveCount(2)
+  await page.getByRole('button', { name: '元に戻す' }).click()
+  await expect(list).toHaveCount(3)
+
+  // サーバー（本人だけの 1 行）にも残る。読み直しても、そのまま
+  type Kept = { data: { menu?: { ate: Record<string, { days: string[] }> } } } | null
+  await expect.poll(() => Object.keys((db.play as Kept)?.data.menu?.ate ?? {}).sort(), { timeout: 15_000 }).toEqual(['m2', 'm4', 'old'])
+  await page.reload()
+  await expect(list).toHaveCount(3)
+  await page.getByRole('tab', { name: 'メニュー', exact: true }).click()
+  await expect(lemon).toHaveAttribute('aria-pressed', 'true')
+  expect(db.strays).toEqual([])
+  expect(errors, errors.join('\n')).toEqual([])
 })
 
 test('club menu: with no signal and nothing read yet, LaRa says so instead of an endless grey page, and it appears once back online', async ({ page }) => {

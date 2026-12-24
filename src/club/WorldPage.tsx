@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { ShopScene, skyColor, type ShopArea, type ShopWeather } from '@/features/home/shop3d/shopScene'
 import { noteRally } from '@/features/home/shop3d/ballPlay'
-import { ballLine, eventLine, findHintLine, fishHintLine, gachaHintLine, shellHintLine, roomHintLine, lookHintLine, outHintLine, petLine, terraceHintLine, terraceNewLine, treeHintLine, treeNewLine, treeTapLine, gardenGrewLine, gardenTapLine, greetLine, monologue, placeLine, setVoiceGuest, tapLine, visitorHintLine, visitorThanksLine, weatherReport, type Say, type VoiceCtx } from '@/features/home/shop3d/laraVoice'
+import { ballLine, eventLine, findHintLine, fishHintLine, gachaHintLine, shellHintLine, roomHintLine, lookHintLine, outHintLine, petLine, terraceHintLine, terraceNewLine, treeHintLine, treeNewLine, treeTapLine, gardenGrewLine, gardenTapLine, greetLine, monologue, placeLine, setTasteLines, setVoiceGuest, tapLine, visitorHintLine, visitorThanksLine, weatherReport, type Say, type VoiceCtx } from '@/features/home/shop3d/laraVoice'
 import { bubbleLines, bubbleMs } from '@/features/home/shop3d/bubbleLines'
 import { outfitFor } from '@/features/home/shop3d/outfit'
 import { sound } from '@/features/home/sound'
@@ -44,6 +44,8 @@ import { friendHours, useFriend } from '@/features/home/useFriend'
 import { FriendBubble } from '@/features/home/FriendUI'
 import { CLUB_VISIT_KEY, FRIENDS, VISIT_CHANCE, planVisit, visitedOn, type CharacterId } from '@/characters'
 import { useToast } from '@/components/ui/Toast'
+import { findings } from './menuBook'
+import { useMenuBook } from './useMenuBook'
 import { useSeasons } from '@/features/home/useSeasons'
 import { SkyButton, SkyPanel } from '@/features/home/SeasonUI'
 import { CARD_SIZE, jstDay, stampCard } from './stamps'
@@ -130,6 +132,9 @@ function World({ onContextLost }: { onContextLost: () => void }) {
   const toastRef = useRef(toast)
   useEffect(() => { toastRef.current = toast })
   useEffect(() => { setVoiceGuest(name); return () => setVoiceGuest(null) }, [name])
+  // メニュー図鑑から見つけた、その人の好み（「3回ともレモンだよ」）を、ひとりごとに混ぜる
+  const { book: ate } = useMenuBook(memberNo === null ? null : playKeys(memberNo).menu)
+  useEffect(() => { setTasteLines(findings(ate, today()).map((f) => f.say)); return () => setTasteLines([]) }, [ate])
 
   // スタンプ: LaRa のセリフと、お店のにぎやかさ（葉・飾り）に使う。まだ読めていない間は、スタンプの話はしない
   const visits = useClubVisits().data

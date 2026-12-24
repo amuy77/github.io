@@ -48,6 +48,8 @@ export const playKeys = (memberNo: number) => ({
   events: `lara.club.events:${memberNo}`,
   /** 来店ガチャを回した回数（features/home/gacha.ts） */
   gacha: `lara.club.gacha:${memberNo}`,
+  /** メニュー図鑑: 自分で「食べたよ」を押したもの（club/menuBook.ts） */
+  menu: `lara.club.menu:${memberNo}`,
   /** ボールがいちばん続いた回数（features/home/shop3d/ballPlay.ts） */
   ball: `lara.club.ball:${memberNo}`,
   /** サーバーと、前に合わせたときの姿（club/PlaySyncProvider.tsx） */
