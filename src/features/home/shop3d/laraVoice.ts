@@ -41,7 +41,7 @@ export interface VoiceCtx {
   /** いまの宮崎の空と気温（天気を映していないときは無し） */
   weather?: { sky: 'clear' | 'cloudy' | 'rain' | 'snow'; temp: number | null } | null
   /** お客さん（LaRa Club）のスタンプ: 全部の数、いまのカードがいっぱいになるまでの残り、今日もう押したか */
-  stamps?: { total: number; left: number; today: boolean } | null
+  stamps?: { total: number; left: number; today: boolean; half?: boolean } | null
 }
 
 /**
@@ -176,6 +176,9 @@ const guestCands = (ctx: VoiceCtx) => {
       { key: st.total > 0 ? 'guest.stamps' : 'guest.noStamps', w: 1, n: st.total },
       { key: 'guest.left', w: st.total > 0 && st.left > 0 ? 1 : 0, n: st.left },
       { key: 'guest.today', w: st.today ? 1.2 : 0 },
+      // カードがはんぶん・いっぱいになった日は、そのことをよく言う
+      { key: 'guest.half', w: st.today && st.half ? 4 : 0 },
+      { key: 'guest.full', w: st.today && st.total > 0 && st.left === 0 ? 4 : 0 },
     ] : []),
   ]
 }

@@ -3,6 +3,8 @@ import { useQuery, useMutation, useQueryClient, type UseQueryResult } from '@tan
 import { getSupabase } from '@/lib/supabase/client'
 import { qk } from '@/lib/supabase/queryKeys'
 import type { ClubMemberRow, ClubVisitRow } from '@/lib/supabase/database.types'
+import { isMissingTable } from '@/features/publicMenu/api'
+import type { RewardGiven } from './reward'
 import { PREVIEW_SECRET, previewMember, previewVisits, useClubPreview } from './preview'
 
 /** 見本の会員証のとき: データベースには聞かず、作りものを「読めた」ことにして返す（端末にも残さない） */
@@ -61,6 +63,26 @@ export function useClubVisits(enabled = true, watch = false) {
   const [now] = useState(() => Date.now())
   const fake = useMemo(() => (preview ? previewVisits(now) : null), [preview, now])
   return fake ? sample(q, fake) : q
+}
+
+const NO_REWARDS: RewardGiven[] = []
+/**
+ * お店で受け取ったごほうび。null: まだ始まっていない（データベースの更新の前）→ 画面では、ごほうびの話をしない。
+ * watch: ごほうびが待っている間は、お店で受け取ったらすぐ分かるように、数秒ごとに読み直す
+ */
+export function useClubRewards(enabled = true, watch = false) {
+  const preview = useClubPreview()
+  const q = useQuery({
+    queryKey: qk.clubRewards,
+    enabled: enabled && !preview,
+    refetchInterval: watch && !preview ? 5000 : false,
+    queryFn: async () => {
+      const { data, error } = await getSupabase().from('club_rewards').select('card_no, created_at').order('card_no', { ascending: false }).limit(1000)
+      if (error) { if (isMissingTable(error)) return null; throw error }
+      return (data ?? []) as RewardGiven[]
+    },
+  })
+  return preview ? sample<RewardGiven[] | null>(q, NO_REWARDS) : q
 }
 
 /** 呼び名を変える（自分の行だけ・この列だけ変えられる） */

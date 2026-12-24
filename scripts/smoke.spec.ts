@@ -5242,6 +5242,56 @@ test('club scan: typing the numbers from a member card stamps it, once a day', a
   expect(errors, errors.join('\n')).toEqual([])
 })
 
+test('club scan: a full card brings a reward, handed over once, and the mark can be taken back', async ({ page }, info) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  // 2 枚たまっている会員（1 枚目も、まだ受け取っていない）
+  let given = 0
+  const state = () => ({ member_no: 1001, name: 'はな', stamps: 20, rewards: 2 - given, reward_card: given < 2 ? given + 1 : null })
+  const calls: unknown[] = []
+  await stubSupabase(page, { rpc: {
+    club_checkin: () => ({ ok: true, already: false, ...state() }),
+    club_reward_give: (a) => { calls.push(a); given = (a as { p_card_no: number }).p_card_no; return { ok: true, changed: true, ...state() } },
+    club_reward_undo: (a) => { calls.push(a); given--; return { ok: true, changed: true, ...state() } },
+  } })
+  await page.goto('#/settings/club')
+  await page.getByLabel('会員番号').fill('1001')
+  await page.getByLabel('6 けたの数字').fill('123456')
+  await page.getByRole('button', { name: 'スタンプを押す' }).click()
+  const result = page.getByTestId('scan-result')
+  const reward = page.getByTestId('scan-reward')
+  await expect(result).toHaveAttribute('data-kind', 'stamped')
+  await expect(reward).toContainText('ごほうびが 2 つあるよ')
+  // 結果が枠からはみ出さない（小さいスマホでも、下のボタンまで見える）
+  const [box, stage] = await Promise.all([result.boundingBox(), page.getByTestId('scan-stage').boundingBox()])
+  expect(box!.height).toBeLessThanOrEqual(stage!.height)
+  expect(await result.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1)
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-scan-reward.png`, fullPage: true })
+
+  // 電波が切れた: つけられなかったと言って、ボタンは残る
+  await page.route('**/rest/v1/rpc/club_reward_give', (route) => route.abort('internetdisconnected'))
+  await reward.getByRole('button', { name: 'ごほうびを渡した' }).click()
+  await expect(result.getByRole('alert')).toHaveText('印をつけられなかったよ。電波のいいところで、もう一度ためしてね。', { timeout: 15_000 })
+  await page.unroute('**/rest/v1/rpc/club_reward_give')
+
+  // 渡した: 1 枚目の分に印。のこりの数を言う。続けて押せるボタンは出さない（うっかり 2 つ渡さないように）
+  await reward.getByRole('button', { name: 'ごほうびを渡した' }).click()
+  await expect(result).toHaveAttribute('data-kind', 'given')
+  await expect(result).toContainText('はな さんに、ごほうびを渡したよ')
+  await expect(result).toContainText('あと 1 つ、残ってるよ。')
+  await expect(reward).toHaveCount(0)
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-scan-given.png`, fullPage: true })
+
+  // 押しまちがい: 印を取り消すと、また 2 つにもどって、もう一度渡せる
+  await result.getByRole('button', { name: '渡した印を取り消す' }).click()
+  await expect(result).toHaveAttribute('data-kind', 'taken_back')
+  await expect(reward).toContainText('ごほうびが 2 つあるよ')
+  expect(calls).toEqual([{ p_member_no: 1001, p_card_no: 1 }, { p_member_no: 1001, p_card_no: 1 }])
+  await result.getByRole('button', { name: 'つぎの人を読む' }).click()
+  await expect(result).toHaveCount(0)
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
 test('club scan: before the database is ready, it says so instead of pretending to stamp', async ({ page }) => {
   await stubSupabase(page, { noRpc: true })
   await page.goto('#/settings/club')

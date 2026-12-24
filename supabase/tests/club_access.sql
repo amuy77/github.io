@@ -77,7 +77,7 @@ select t.as_user('club_member', 'c0000000-0000-4000-8000-000000000001');
 -- お店の表は、どれも読めない・書けない・消せない（表ごとの決まりではなく、役割に許可が無い）
 do $$ declare r record; n int := 0; begin
   -- 公開メニュー（menu_items）は、見せる列だけ読める（くわしくは menu_access.sql）
-  for r in select tablename from pg_tables where schemaname = 'public' and tablename not in ('club_members', 'club_member_secrets', 'club_visits', 'club_play', 'club_trees', 'menu_items') loop
+  for r in select tablename from pg_tables where schemaname = 'public' and tablename not in ('club_members', 'club_member_secrets', 'club_visits', 'club_play', 'club_trees', 'club_rewards', 'menu_items') loop
     perform t.fails(format('select 1 from public.%I limit 1', r.tablename), '42501');
     perform t.fails(format('insert into public.%I default values', r.tablename), '42501');
     perform t.fails(format('delete from public.%I', r.tablename), '42501');
@@ -96,6 +96,9 @@ select t.fails('select 1 from auth.users', '42501');
 -- お店の関数も呼べない
 select t.fails($$select public.club_checkin(1001, '000000')$$, '42501');
 select t.fails('select public.club_checkin_undo(1001)', '42501');
+select t.fails('select public.club_reward_give(1001, 1)', '42501');
+select t.fails('select public.club_reward_undo(1001, 1)', '42501');
+select t.fails('select public.club_reward_state(gen_random_uuid())', '42501');
 select t.fails('select public.my_shop_ids()', '42501');
 select t.fails($$select public.club_code('00', 1)$$, '42501');
 select t.fails($$select public.save_menu_log(current_date, null, '[]'::jsonb)$$, '42501');
@@ -145,6 +148,9 @@ select t.fails('select 1 from public.club_play', '42501');
 select t.fails('select grown from public.club_trees', '42501');
 select t.fails($$select public.club_checkin(1001, '000000')$$, '42501');
 select t.fails('select public.club_checkin_undo(1001)', '42501');
+select t.fails('select 1 from public.club_rewards', '42501');
+select t.fails('select public.club_reward_give(1001, 1)', '42501');
+select t.fails('select public.club_reward_undo(1001, 1)', '42501');
 reset role;
 
 -- ===== スタッフ（authenticated）として =====
@@ -201,10 +207,60 @@ do $$ declare n integer; g integer; was integer := -1; sid uuid := (select shop_
   update public.club_trees set visits = 319 where shop_id = sid;
 end $$;
 
+-- ===== スタンプのごほうび: 10 個で 1 つ。渡した印は、スタッフだけがつけられる =====
+-- いま会員 1 のスタンプは、今日の 1 個。前の日の分を足して 9 個 → 今日の分で 10 個
+insert into public.club_visits (user_id, shop_id, day) select m.user_id, m.shop_id, (now() at time zone 'Asia/Tokyo')::date - n from public.club_members m, generate_series(1, 8) n where m.member_no = :no1;
+select t.as_user('authenticated', 'a0000000-0000-4000-8000-000000000001');
+select t.eq('nine stamps: nothing to hand over', public.club_checkin(:no1, :'code1') - 'name' - 'member_no', '{"ok":true,"already":true,"stamps":9,"rewards":0,"reward_card":null}'::jsonb);
+select t.eq('nine stamps: too early', public.club_reward_give(:no1, 1) ->> 'reason', 'not_yet');
+reset role;
+insert into public.club_visits (user_id, shop_id, day) select user_id, shop_id, (now() at time zone 'Asia/Tokyo')::date - 9 from public.club_members where member_no = :no1;
+select t.as_user('authenticated', 'a0000000-0000-4000-8000-000000000001');
+select t.eq('ten stamps: one reward, for card 1', public.club_checkin(:no1, :'code1') - 'name' - 'member_no', '{"ok":true,"already":true,"stamps":10,"rewards":1,"reward_card":1}'::jsonb);
+select t.eq('a later card cannot be handed over first', public.club_reward_give(:no1, 2) ->> 'reason', 'not_yet');
+select t.eq('unknown member', public.club_reward_give(9999, 1) ->> 'reason', 'no_member');
+select t.eq('handed over', public.club_reward_give(:no1, 1) - 'name' - 'member_no', '{"ok":true,"changed":true,"stamps":10,"rewards":0,"reward_card":null}'::jsonb);
+select t.eq('pressing twice does not hand over two', (public.club_reward_give(:no1, 1) ->> 'changed')::boolean, false);
+select t.eq('one row', (select count(*) from public.club_rewards), 1::bigint);
+select t.fails('delete from public.club_rewards', '42501');
+select t.fails('insert into public.club_rewards (user_id, shop_id, card_no) select user_id, shop_id, 2 from public.club_members limit 1', '42501');
+-- 押しまちがい: 取り消せて、また渡せる
+select t.eq('undo: another card is left alone', (public.club_reward_undo(:no1, 2) ->> 'changed')::boolean, false);
+select t.eq('undo gives it back', public.club_reward_undo(:no1, 1) - 'name' - 'member_no', '{"ok":true,"changed":true,"stamps":10,"rewards":1,"reward_card":1}'::jsonb);
+select t.eq('hand over again', (public.club_reward_give(:no1, 1) ->> 'changed')::boolean, true);
+-- 渡したあとに 10 個目のスタンプを取り消しても、押し直しても、もう 1 つはもらえない
+select t.eq('taking back the tenth stamp', public.club_checkin_undo(:no1) - 'name' - 'member_no', '{"ok":true,"removed":true,"stamps":9,"rewards":0,"reward_card":null}'::jsonb);
+select t.eq('stamped again: no second reward for the same card', public.club_checkin(:no1, :'code1') - 'name' - 'member_no', '{"ok":true,"already":false,"stamps":10,"rewards":0,"reward_card":null}'::jsonb);
+-- 前の日につけた印は、画面からは消えない
+reset role;
+update public.club_rewards set created_at = now() - interval '2 days';
+select t.as_user('authenticated', 'a0000000-0000-4000-8000-000000000001');
+select t.eq('undo: only today''s mark', (public.club_reward_undo(:no1, 1) ->> 'changed')::boolean, false);
+reset role;
+-- ためておける: 30 個で、のこり 2 つ。1 枚ずつ渡す
+insert into public.club_visits (user_id, shop_id, day) select m.user_id, m.shop_id, (now() at time zone 'Asia/Tokyo')::date - n from public.club_members m, generate_series(10, 29) n where m.member_no = :no1;
+select t.as_user('authenticated', 'a0000000-0000-4000-8000-000000000001');
+select t.eq('two are waiting', public.club_reward_give(:no1, 2) - 'name' - 'member_no', '{"ok":true,"changed":true,"stamps":30,"rewards":1,"reward_card":3}'::jsonb);
+reset role;
+select t.as_user('club_member', 'c0000000-0000-4000-8000-000000000001');
+select t.eq('member sees the cards already handed over', (select string_agg(card_no::text, ',' order by card_no) from public.club_rewards), '1,2');
+select t.fails('select staff_id from public.club_rewards', '42501');
+select t.fails('delete from public.club_rewards', '42501');
+reset role;
+select t.as_user('club_member', 'c0000000-0000-4000-8000-000000000002');
+select t.eq('the other member sees no rewards', (select count(*) from public.club_rewards), 0::bigint);
+reset role;
+-- このあとのテストのために、今日の 1 個だけに戻す
+delete from public.club_visits where day < (now() at time zone 'Asia/Tokyo')::date;
+update public.club_trees set visits = 319;
+
 -- スタッフではないログイン（お店のメンバーでない authenticated）は、スタンプを押せない・会員も見えない
 select t.as_user('authenticated', 'b0000000-0000-4000-8000-000000000009');
 select t.fails(format('select public.club_checkin(%s, %L)', :no2, '000000'), '42501');
 select t.fails(format('select public.club_checkin_undo(%s)', :no1), '42501');
+select t.fails(format('select public.club_reward_give(%s, 3)', :no1), '42501');
+select t.fails(format('select public.club_reward_undo(%s, 2)', :no1), '42501');
+select t.eq('a non-member login sees no rewards', (select count(*) from public.club_rewards), 0::bigint);
 select t.eq('a non-member login sees no members', (select count(*) from public.club_members), 0::bigint);
 select t.eq('a non-member login sees no tree', (select count(*) from public.club_trees), 0::bigint);
 reset role;
@@ -228,7 +284,7 @@ reset role;
 select t.eq('tables a member may read',
   (select string_agg(n.nspname || '.' || c.relname, ',' order by c.relname) from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where c.relkind in ('r', 'v', 'm', 'p') and n.nspname not in ('pg_catalog', 'information_schema') and has_schema_privilege('club_member', n.oid, 'usage') and has_any_column_privilege('club_member', c.oid, 'select')),
-  'public.club_member_secrets,public.club_members,public.club_play,public.club_trees,public.club_visits,public.menu_items');
+  'public.club_member_secrets,public.club_members,public.club_play,public.club_rewards,public.club_trees,public.club_visits,public.menu_items');
 select t.eq('tables a member may write',
   (select string_agg(n.nspname || '.' || c.relname, ',' order by c.relname) from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where c.relkind in ('r', 'v', 'm', 'p') and n.nspname not in ('pg_catalog', 'information_schema') and has_schema_privilege('club_member', n.oid, 'usage')
@@ -253,9 +309,9 @@ select t.eq('functions a member may call',
 -- お店のメンバーは、今まで通りお店側の関数を呼べる（「だれでも」を外しても）
 select t.eq('functions staff may still call',
   (select count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace
-    and p.proname in ('activity_days', 'save_menu_log', 'set_main_recipe', 'delete_recipe', 'delete_clip_category', 'reorder_genres', 'reorder_clip_categories', 'my_shop_ids', 'club_checkin')
+    and p.proname in ('activity_days', 'save_menu_log', 'set_main_recipe', 'delete_recipe', 'delete_clip_category', 'reorder_genres', 'reorder_clip_categories', 'my_shop_ids', 'club_checkin', 'club_checkin_undo', 'club_reward_give', 'club_reward_undo')
     and has_function_privilege('authenticated', p.oid, 'execute')),
-  9::bigint);
+  12::bigint);
 
 -- ===== 退会: アカウントを消すと、会員・ひみつ・来店も消える =====
 delete from auth.users where id = 'c0000000-0000-4000-8000-000000000001';
@@ -263,6 +319,7 @@ select t.eq('leaving removes the member', (select count(*) from public.club_memb
 select t.eq('leaving removes the play record', (select count(*) from public.club_play), 0::bigint);
 select t.eq('leaving removes the secret', (select count(*) from public.club_member_secrets), 1::bigint);
 select t.eq('leaving removes the visits', (select count(*) from public.club_visits), 0::bigint);
+select t.eq('leaving removes the rewards', (select count(*) from public.club_rewards), 0::bigint);
 
 rollback;
 \o

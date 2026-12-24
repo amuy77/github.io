@@ -3,19 +3,20 @@ import { Link } from 'react-router'
 import { motion, useReducedMotion } from 'motion/react'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { Button } from '@/components/ui/Button'
-import { IconChevronRight, IconHome, IconMoon, IconSettings } from '@/components/ui/icons'
+import { IconChevronRight, IconGift, IconHome, IconMoon, IconSettings } from '@/components/ui/icons'
 import { LoadError, Skeleton } from '@/components/ui/Page'
 import { MascotSays } from '@/components/mascot/Mascot'
 import { celebrateFrom } from '@/features/game/celebrate'
 import { webglAvailable } from '@/features/home/webgl'
 import { cx } from '@/lib/cx'
-import { useClubMember, useClubSecret, useClubVisits } from './api'
+import { useClubMember, useClubRewards, useClubSecret, useClubVisits } from './api'
 import { CLUB_STEP_SEC, clubCode, clubQrText, clubSecondsLeft, clubStep, memberNoLabel } from './code'
 import { foundList, playKeys, readFinds } from './finds'
 import { GACHA_NAME, readGacha, turnsLeft } from '@/features/home/gacha'
 import { readEvents } from '@/features/home/events'
 import { EventStamps } from '@/features/home/SeasonUI'
-import { CARD_SIZE, cardLine, jstDay, stampCard } from './stamps'
+import { REWARD_WHAT, rewardsWaiting } from './reward'
+import { CARD_HALF, CARD_SIZE, cardLine, jstDay, stampCard } from './stamps'
 import { QrCode } from './QrCode'
 import { MenuLink } from './MenuLink'
 import { usePlaySync } from './playSyncContext'
@@ -59,6 +60,12 @@ export function CardPage() {
   const today = jstDay(now)
   const stampedToday = Boolean(visits.data?.some((v) => v.day === today))
   const { cardNo, filled } = stampCard(total)
+  // ごほうび（カード 1 枚で 1 つ）。待っている間は、お店で受け取ったらすぐ変わるように読み直す
+  const [watchRewards, setWatchRewards] = useState(false)
+  const rewards = useClubRewards(true, watchRewards).data
+  const waiting = visits.data && rewards ? rewardsWaiting(total, rewards) : 0
+  if (watchRewards !== waiting > 0) setWatchRewards(waiting > 0)
+  const gotToday = Boolean(rewards?.some((r) => jstDay(Date.parse(r.created_at)) === today))
 
   // 開いている間に押してもらったら、すぐ分かるように: スタンプカードまで画面を動かして、新しい 1 個をぽんと出す。
   // 「開いたときの数」より増えていたら、いま押してもらったところ（その数は、最初に読めたときに 1 回だけ控える）
@@ -73,7 +80,7 @@ export function CardPage() {
     if (seen.current !== null && total > seen.current) {
       stampsRef.current?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'center' })
       // 画面が動き終わってから、新しいスタンプのところで紙ふぶき
-      const kind = filled === CARD_SIZE ? 'big' : 'small'
+      const kind = filled === CARD_SIZE || filled === CARD_HALF ? 'big' : 'small'
       window.setTimeout(() => celebrateFrom(newestRef.current, kind), reduced ? 0 : 450)
     }
     seen.current = total
@@ -133,6 +140,17 @@ export function CardPage() {
         </div>
       </section>
 
+      {/* ごほうびが待っているとき・今日受け取ったとき。会員証といっしょに見せるので、すぐ下に。押すものではない（印をつけるのは、お店の人） */}
+      {(waiting > 0 || gotToday) && (
+        <section aria-label="ごほうび" data-testid="club-reward" data-waiting={waiting} className="flex items-center gap-3 rounded-card border border-mustard-400 bg-mustard-300/25 px-4 py-3">
+          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-mustard-400 text-espresso-900"><IconGift size={22} /></span>
+          <div className="min-w-0 flex-1">
+            <p className="text-[16px] font-bold">{waiting > 0 ? `ごほうびが、${waiting} つ待ってるよ` : 'ごほうび、受け取ったよ'}</p>
+            <p className="text-[14px] text-espresso-700">{waiting > 0 ? `${REWARD_WHAT ? `${REWARD_WHAT}。` : ''}ほしい日に、お店で教えてね` : 'えへへ。また、ためようね'}</p>
+          </div>
+        </section>
+      )}
+
       {/* LaRa のお店（3D の世界）への入口。会員証のすぐ下。3D を出せない端末では、押せる形で見せない */}
       {webglAvailable() && (
         <Link to="/world" data-testid="club-world-link" className="flex min-h-14 items-center gap-3 rounded-card border border-line bg-paper px-4 py-3 shadow-card">
@@ -179,6 +197,7 @@ export function CardPage() {
             )
           })}
         </ol>
+        {rewards && <p className="text-[14px] text-muted" data-testid="club-reward-rule">{CARD_SIZE} 個たまると、ごほうびが 1 つ{REWARD_WHAT ? `（${REWARD_WHAT}）` : ''}</p>}
         {visits.data?.[0] && <p className="text-[14px] text-muted">さいごに来た日: {Number(visits.data[0].day.slice(5, 7))} 月 {Number(visits.data[0].day.slice(8, 10))} 日</p>}
       </section>
 

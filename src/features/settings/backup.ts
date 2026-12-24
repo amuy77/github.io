@@ -20,6 +20,7 @@ export const NOT_IN_BACKUP: Record<string, string> = {
   lara_chat_usage: '話した分の費用の記録', lara_topics: '返事の題名の一覧（SQL で入れたもの）',
   club_signup_tickets: '登録の通行証（数分で消える）', club_members: 'お客さんの情報（スマホに書き出さない）', club_member_secrets: 'お客さんの情報（スマホに書き出さない）',
   club_visits: 'お客さんの情報（スマホに書き出さない）', club_play: 'お客さんの情報（スマホに書き出さない）', club_trees: 'スタンプの合計だけの表（LaRa の木。お客さんの来店とひとまとまり）',
+  club_rewards: 'お客さんの情報（スマホに書き出さない）',
 }
 
 /** 1 つの表を全部。まだ無い表（SQL を流す前）は空で入れる。読めなかったときは、足りないまま保存せずに止める */

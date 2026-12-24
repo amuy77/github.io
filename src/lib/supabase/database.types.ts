@@ -149,10 +149,16 @@ export type ClubVisitRow = { id: string; user_id: string; shop_id: string; day: 
 export type ClubPlayRow = { user_id: string; data: object; rev: number; updated_at: string }
 /** LaRa の木（お店ごとに 1 行）。visits: 今までのスタンプの合計（お店の人だけ）/ grown: きざみで切り捨てた数（お客さんは、この列だけ） */
 export type ClubTreeRow = { shop_id: string; visits: number; grown: number; updated_at: string }
+/** スタンプのごほうびを渡した印（カード 1 枚 = 1 行）。お客さんが読めるのは、自分の分の card_no と created_at だけ */
+export type ClubRewardRow = { id: string; user_id: string; shop_id: string; card_no: number; staff_id: string | null; created_at: string }
+/** まだ渡していないごほうび: いくつ / つぎに渡すカードの番号。データベースの更新の前（20261230000000）は付いてこない */
+type RewardState = { rewards?: number; reward_card?: number | null }
 /** スタンプを取り消した結果（club_checkin_undo）。removed: 今日の分があって、消した */
-export type ClubUndoResult = { ok: true; removed: boolean; member_no: number; name: string | null; stamps: number } | { ok: false; reason: string }
+export type ClubUndoResult = ({ ok: true; removed: boolean; member_no: number; name: string | null; stamps: number } & RewardState) | { ok: false; reason: string }
 /** スタンプを押した結果（club_checkin） */
-export type ClubCheckinResult = { ok: true; already: boolean; member_no: number; name: string; stamps: number } | { ok: false; reason: 'bad_code' | 'no_member' | 'expired' }
+export type ClubCheckinResult = ({ ok: true; already: boolean; member_no: number; name: string; stamps: number } & RewardState) | { ok: false; reason: 'bad_code' | 'no_member' | 'expired' }
+/** ごほうびを渡した印をつけた・取り消した結果（club_reward_give / club_reward_undo）。changed: いま、つけた（消した） */
+export type ClubRewardResult = ({ ok: true; changed: boolean; member_no: number; name: string | null; stamps: number } & RewardState) | { ok: false; reason: 'no_member' | 'not_yet' }
 
 /** 公開メニューの分け方 */
 export type MenuSection = 'sandwich' | 'drink' | 'sweets' | 'other'
@@ -206,6 +212,7 @@ export type Database = {
       club_visits: Table<ClubVisitRow, 'user_id' | 'shop_id' | 'day'>
       club_play: Table<ClubPlayRow, 'user_id' | 'data'>
       club_trees: Table<ClubTreeRow, never>
+      club_rewards: Table<ClubRewardRow, never>
       menu_items: Table<MenuItemRow, 'shop_id' | 'recipe_id' | 'name'>
     }
     Views: { [_ in never]: never }
@@ -213,6 +220,8 @@ export type Database = {
       activity_days: { Args: { since: string }; Returns: string[] }
       club_checkin: { Args: { p_member_no: number; p_code: string }; Returns: ClubCheckinResult }
       club_checkin_undo: { Args: { p_member_no: number }; Returns: ClubUndoResult }
+      club_reward_give: { Args: { p_member_no: number; p_card_no: number }; Returns: ClubRewardResult }
+      club_reward_undo: { Args: { p_member_no: number; p_card_no: number }; Returns: ClubRewardResult }
       save_menu_log: { Args: { p_date: string; p_note: string; p_items: { recipe_id: string; sold_count: number | null }[] }; Returns: string }
       set_main_recipe: { Args: { p_ids: string[]; p_main: string | null }; Returns: null }
       delete_recipe: { Args: { p_id: string }; Returns: null }

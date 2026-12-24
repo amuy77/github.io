@@ -48,7 +48,7 @@ describe('LaRa のセリフ', () => {
       'outfit.moon', 'outfit.hoodie', 'outfit.pumpkin', 'outfit.baymax', 'outfit.rose', 'outfit.mermaid', 'outfit.blossom', 'outfit.apple', 'outfit.glass',
       'events.sneeze', 'events.trip', 'events.doze', 'events.foundBook', 'events.gull', 'events.star', 'events.yawn', 'events.goOut', 'events.comeHome',
       'weather.rain', 'weather.rain.window', 'weather.rain.outside', 'weather.cloudy', 'weather.snow', 'weather.hot', 'weather.cold', 'events.goOutRain', 'events.comeHomeRain',
-      'guest.greet', 'guest.musing', 'guest.stamps', 'guest.left', 'guest.today', 'guest.noStamps', ...['recipes', 'clips', 'menu', 'inbox', 'add'].map((h) => `guest.tap.${h}`),
+      'guest.greet', 'guest.musing', 'guest.stamps', 'guest.left', 'guest.today', 'guest.half', 'guest.full', 'guest.noStamps', ...['recipes', 'clips', 'menu', 'inbox', 'add'].map((h) => `guest.tap.${h}`),
       // 花壇: はじめて見せるとき・育ったとき・タップされたとき（お店側と、お客さん向け）
       ...['garden', 'guest.garden'].flatMap((g) => [`${g}.intro`, ...['grow', 'flower', 'veg', 'full'].map((n) => `${g}.grew.${n}`), `${g}.tap.growing`, `${g}.tap.full`]), 'guest.garden.tap.bare',
       // 浜辺に落ちているものに気づいたとき（お店側もお客さん側も同じ言葉）

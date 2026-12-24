@@ -16,6 +16,9 @@ describe('stamp card', () => {
   })
   it('LaRa says something that fits', () => {
     expect(cardLine({ total: 0, stampedToday: false })).toContain('見せてね')
+    expect(cardLine({ total: 5, stampedToday: true })).toContain('はんぶん')
+    expect(cardLine({ total: 15, stampedToday: true })).toContain('はんぶん')
+    expect(cardLine({ total: 5, stampedToday: false })).toBe('あと 5 個で、このカードがいっぱいだよ。')
     expect(cardLine({ total: 3, stampedToday: true })).toBe('今日も来てくれて、ありがとう。')
     expect(cardLine({ total: 3, stampedToday: false })).toBe('あと 7 個で、このカードがいっぱいだよ。')
     expect(cardLine({ total: 10, stampedToday: true })).toContain('いっぱい')

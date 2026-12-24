@@ -48,7 +48,7 @@ import { findings } from './menuBook'
 import { useMenuBook } from './useMenuBook'
 import { useSeasons } from '@/features/home/useSeasons'
 import { SkyButton, SkyPanel } from '@/features/home/SeasonUI'
-import { CARD_SIZE, jstDay, stampCard } from './stamps'
+import { CARD_HALF, CARD_SIZE, jstDay, stampCard } from './stamps'
 import { worldCounts } from './world'
 import { WorldNote } from './WorldNote'
 
@@ -141,7 +141,7 @@ function World({ onContextLost }: { onContextLost: () => void }) {
   const total = visits?.length ?? 0
   const stampedToday = Boolean(visits?.some((v) => v.day === jstDay(Date.now())))
   const stampsRef = useRef<VoiceCtx['stamps']>(null)
-  stampsRef.current = visits ? { total, left: CARD_SIZE - stampCard(total).filled, today: stampedToday } : null
+  stampsRef.current = visits ? { total, left: CARD_SIZE - stampCard(total).filled, today: stampedToday, half: stampCard(total).filled === CARD_HALF } : null
   const totalRef = useRef(total)
   totalRef.current = total
 

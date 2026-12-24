@@ -58,6 +58,10 @@ interface ClubDb {
   days: string[]
   /** LaRa の木: みんなの来店の合計（club_trees の grown）。null: まだだれも来ていない（行が無い）/ 'missing': データベースの更新の前（表が無い） */
   tree: number | null | 'missing'
+  /** 受け取ったごほうび（club_rewards の、カードの番号と時刻）。'missing': データベースの更新の前（表が無い） */
+  rewards: { card_no: number; created_at: string }[] | 'missing'
+  /** ごほうびを読んだときの select */
+  rewardReads: string[]
   /** 木を読んだときの select（きざんだ数だけのはず） */
   treeReads: string[]
   /** 受け口（club-auth）に届いたもの */
@@ -96,7 +100,7 @@ async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[];
   const now = new Date().toISOString()
   const db: ClubDb = {
     member: { user_id: USER_ID, shop_id: '33333333-3333-4333-8333-333333333333', member_no: 1001, display_name: opts.name ?? 'はな', created_at: now, updated_at: now },
-    days: opts.days ?? [], tree: null, treeReads: [], fn: [], renames: [], logouts: 0, strays: [], token: s.access_token, menu: opts.menu ?? MENU, menuReads: [], play: opts.play ?? null, playWrites: 0,
+    days: opts.days ?? [], rewards: [], rewardReads: [], tree: null, treeReads: [], fn: [], renames: [], logouts: 0, strays: [], token: s.access_token, menu: opts.menu ?? MENU, menuReads: [], play: opts.play ?? null, playWrites: 0,
   }
   if (opts.loggedIn !== false) await page.addInitScript(([value]) => { if (!sessionStorage.getItem('club.smoke.out')) localStorage.setItem('lara-club-auth', value) }, [JSON.stringify(s)])
   // 花壇は、いまのスタンプの数の姿をもう見たことにしておく（見たことが無いと、LaRa が花壇の話を先にする）。花壇のテスト（freshGarden）では、覚えていないところから
@@ -180,6 +184,12 @@ async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[];
       if (!db.play || new URL(req.url()).searchParams.get('rev') !== `eq.${db.play.rev}`) return route.fulfill(json([]))
       db.play = { data, rev: db.play.rev + 1 }; db.playWrites++
       return route.fulfill(json([{ rev: db.play.rev }]))
+    }
+    // 受け取ったごほうび: 自分の分を読むだけ（だれが渡したかの列は、会員には読めない）
+    if (p.endsWith('/rest/v1/club_rewards') && req.method() === 'GET') {
+      db.rewardReads.push(new URL(req.url()).searchParams.get('select') ?? '')
+      if (db.rewards === 'missing') return route.fulfill(json({ code: 'PGRST205', message: "Could not find the table 'public.club_rewards' in the schema cache" }, 404))
+      return route.fulfill(json(db.rewards))
     }
     // LaRa の木: きざんだ数だけ読める（ぴったりの数の列は、会員には読めない）
     if (p.endsWith('/rest/v1/club_trees') && req.method() === 'GET') {
@@ -602,6 +612,51 @@ test('club: ten stamps fill a card, and the eleventh starts the next one', async
   db.days.push(jstDay(0))
   await expect(page.getByTestId('club-total')).toHaveText('11 個（2 枚目）', { timeout: 12_000 })
   await expect(page.getByTestId('club-stamps').locator('li[data-on="true"]')).toHaveCount(1)
+})
+
+test('club reward: half a card is celebrated, a full card brings a reward, and it goes away once the shop hands it over', async ({ page }, info) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const db = await stubClub(page, { days: Array.from({ length: 4 }, (_, i) => jstDay(i + 1)) })
+  await page.goto(CLUB)
+  const reward = page.getByTestId('club-reward')
+  await expect(page.getByTestId('club-reward-rule')).toHaveText('10 個たまると、ごほうびが 1 つ')
+  await expect(reward).toHaveCount(0)
+  // 5 個目: お店からは何も渡さない。LaRa がお祝いする
+  db.days.push(jstDay(0))
+  await expect(page.getByTestId('club-line')).toHaveText('5 個になったよ。もう、はんぶん。ばんざーい。', { timeout: 12_000 })
+  await expect(reward).toHaveCount(0)
+  // 10 個目を押してもらったら、ごほうびが 1 つ（会員証のすぐ下）
+  db.days.push(...Array.from({ length: 5 }, (_, i) => jstDay(i + 5)))
+  await expect(reward).toContainText('ごほうびが、1 つ待ってるよ', { timeout: 12_000 })
+  await expect(reward).toContainText('ほしい日に、お店で教えてね')
+  // お客さんが押すところは無い（印をつけるのは、お店の人だけ）
+  await expect(reward.getByRole('button')).toHaveCount(0)
+  await expect(reward.getByRole('link')).toHaveCount(0)
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-reward.png`, fullPage: true })
+  // お店で渡してもらった（会員証は開いたまま）
+  db.rewards = [{ card_no: 1, created_at: new Date().toISOString() }]
+  await expect(reward).toContainText('ごほうび、受け取ったよ', { timeout: 12_000 })
+  await expect(reward).toHaveAttribute('data-waiting', '0')
+  // 次の日には、もう出ない
+  db.rewards = [{ card_no: 1, created_at: `${jstDay(1)}T03:00:00Z` }]
+  await page.reload()
+  await expect(page.getByTestId('club-total')).toHaveText('10 個')
+  await expect(page.getByTestId('club-reward-rule')).toBeVisible()
+  await expect(reward).toHaveCount(0)
+  expect([...new Set(db.rewardReads)]).toEqual(['card_no,created_at'])
+  expect(db.strays).toEqual([])
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
+test('club reward: before the database knows about rewards, the card does not promise one', async ({ page }) => {
+  const db = await stubClub(page, { days: Array.from({ length: 12 }, (_, i) => jstDay(i + 1)) })
+  db.rewards = 'missing'
+  await page.goto(CLUB)
+  await expect(page.getByTestId('club-total')).toHaveText('12 個（2 枚目）')
+  await expect.poll(() => db.rewardReads.length).toBeGreaterThan(0)
+  await expect(page.getByTestId('club-reward-rule')).toHaveCount(0)
+  await expect(page.getByTestId('club-reward')).toHaveCount(0)
 })
 
 test('club: the name can be changed, and logging out takes the card off this phone', async ({ page }, info) => {
