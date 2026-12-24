@@ -1613,7 +1613,7 @@ test('club talk: tapping LaRa makes her speak and opens the talk — the first t
   const db = await stubClub(page, { days: [jstDay(2)] })
   await stubWeather(page)
   await talkOn(page)
-  const sent = await stubClubChat(page, () => ({ body: { text: 'おひるねしてたよ。\nゆめで、プリンたべた', via: 'talk', level: 0, left: 9, limit: 10 } }))
+  const sent = await stubClubChat(page, (b) => ({ body: /プリンすき/.test(b.messages[b.messages.length - 1].content) ? { text: 'だいすき', via: 'talk', level: 0, left: 8, limit: 10 } : { text: 'おひるねしてたよ。\nゆめで、プリンたべた', via: 'talk', level: 0, left: 9, limit: 10 } }))
   await page.goto(`${CLUB}#/world`)
   await worldReady(page)
   const line = page.getByRole('status', { name: 'LaRa のひとこと' }), reply = page.getByRole('status', { name: 'LaRa の返事' }), box = page.getByRole('textbox', { name: 'LaRa に話しかける' })
@@ -1668,6 +1668,9 @@ test('club talk: tapping LaRa makes her speak and opens the talk — the first t
   await expect.poll(() => sent.length).toBe(2)
   expect(sent[1].messages.slice(-3)).toEqual([{ role: 'user', content: 'なにしてたの？' }, { role: 'assistant', content: 'おひるねしてたよ。\nゆめで、プリンたべた' }, { role: 'user', content: 'プリンすきなの？' }])
   await expect(reply.getByText('「プリンすきなの？」')).toBeVisible()
+  // 返事が届くまで待つ（考えている間も、聞いた言葉は出ている。考えている間は、ほかの所をさわっても、しまわない）
+  await expect(reply.getByText('だいすき')).toBeVisible()
+  await expect(page.getByTestId('talk-note')).toContainText('今日はあと 8 回')
   // 話したことは、この端末のどこにも残さない（家族で 1 台のスマホを使うことがある）
   const kept = await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]))
   for (const word of ['なにしてたの', 'プリン']) expect(kept).not.toContain(word)
@@ -1689,9 +1692,11 @@ test('club talk: tapping LaRa makes her speak and opens the talk — the first t
   await tapEmpty()
   await expect(box).toHaveValue('まだ書いてる')
   await box.fill('')
+  // （しまわなかったときに、タップが 3D の画面へどう届いたかを言えるように、届いた合図を覚えておく）
+  await page.evaluate(() => { const w = window as unknown as { __taps: string[] }; w.__taps = []; for (const t of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'lostpointercapture']) window.addEventListener(t, (e) => { const p = e as PointerEvent; w.__taps.push(`${t}:${(e.target as Element).tagName}:${p.pointerId}:${p.pointerType}:${Math.round(p.clientX)},${Math.round(p.clientY)}`) }, true) })
   const tapped = await tapEmpty()
   const closed = await expect.poll(() => listening(page), { timeout: 5_000 }).toBe(false).then(() => true, () => false)
-  if (!closed) throw new Error(`tapping an empty spot did not end the talk: ${JSON.stringify({ tapped, after: await around(), box: await box.inputValue().catch(() => null), reply: await reply.count(), focus: await page.evaluate(() => document.activeElement?.tagName ?? null) })}`)
+  if (!closed) throw new Error(`tapping an empty spot did not end the talk: ${JSON.stringify({ tapped, after: await around(), box: await box.inputValue().catch(() => null), says: await reply.innerText().catch(() => null), taps: await page.evaluate(() => (window as unknown as { __taps: string[] }).__taps.slice(-12)), focus: await page.evaluate(() => document.activeElement?.tagName ?? null) })}`)
   await expect(box).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'つりをする' })).toBeVisible()
   expect(db.strays).toEqual([])
