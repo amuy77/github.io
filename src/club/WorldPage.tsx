@@ -260,6 +260,8 @@ function World({ onContextLost }: { onContextLost: () => void }) {
       onDrift: (id) => driftRef.current(id),
       // くしゃみ・つまずく・本を見つけた・カモメ・流れ星 などの直後に、ときどきひとこと
       onSay: (e) => {
+        // 開いてすぐは、あいさつが先（つまずいた「てへ。」が、来たばかりの人へのひとことめにならないように）
+        if (!reduced && !greetedRef.current) return
         if (fishOnRef.current || skyOnRef.current || guestOpenRef.current || bubbleRef.current || friendRef.current.saying() || Math.random() > 0.8) return
         const l = eventLine(e, weatherRef.current?.now.sky === 'rain')
         if (l) say(scene, l)

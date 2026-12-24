@@ -316,6 +316,8 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
       onDrift: (id) => driftRef.current(id),
       // くしゃみ・つまずく・寝落ちから起きる・本を見つけた・カモメ・流れ星 などの直後に、ときどきひとこと
       onSay: (e) => {
+        // 開いてすぐは、あいさつが先（つまずいた「てへ。」が、来たばかりの人へのひとことめにならないように）
+        if (!reduced && !greetedRef.current) return
         if (fishOnRef.current || skyOnRef.current || guestOpenRef.current || talkingRef.current || pickedRef.current || bubbleRef.current || friendRef.current.saying() || Math.random() > 0.8) return
         const l = eventLine(e, weatherRef.current?.now.sky === 'rain')
         if (l) say(scene, l)
