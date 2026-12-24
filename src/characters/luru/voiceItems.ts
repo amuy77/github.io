@@ -116,14 +116,14 @@ export const LURU_ITEM_LINES: Record<string, string> = {
 
   // ---------- 夜空を見ている間（大きい字と、その下の小さい字） ----------
   'sky.newyear-fw': '年こしの花火やじ！',
-  'sky.newyear-fw.sub': '今年もありがとう。来年も、あそぼうね',
+  'sky.newyear-fw.sub': '今年もありがとう。来年も、あそぼうや',
   'sky.fireworks': 'うわあ、花火やじ！',
   'sky.fireworks.sub': '夏の土曜の夜は、9 時まで上がるとよ',
   'sky.shower': '今夜は{x}やじ',
   'sky.shower.sub': '流れ星が通ったら、ねがいごとするとよ',
   'sky.milkyway': '天の川が見えるじ',
   'sky.milkyway.sub': '七夕の夜に晴れるなんて、うれしいね',
-  'sky.tsukimi': '中秋の名月やじ。お月見しよう',
+  'sky.tsukimi': '中秋の名月やじ。お月見しようや',
   'sky.tsukimi.sub': 'テラスに、おだんごを置いたとよ',
   'sky.fullmoon': 'まんまるの月や！',
   'sky.fullmoon.sub': '満月は、ひと月に 1 回だけやじ',
