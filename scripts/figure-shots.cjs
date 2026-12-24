@@ -26,10 +26,10 @@ const VARIANTS = [
   ['pumpkin-idle', 'outfit=pumpkin&still=1'],
   ['pumpkin-walk', 'outfit=pumpkin&motion=walk'],
   ['pumpkin-rest', 'outfit=pumpkin&pose=rest&prop=cup'],
-  // ベイマックス
-  ['baymax-idle', 'outfit=baymax&still=1'],
-  ['baymax-sleep', 'outfit=baymax&ex=sleep&still=1'],
-  ['baymax-walk', 'outfit=baymax&motion=walk'],
+  // しろくてふわふわ（くも）
+  ['fuwafuwa-idle', 'outfit=fuwafuwa&still=1'],
+  ['fuwafuwa-sleep', 'outfit=fuwafuwa&ex=sleep&still=1'],
+  ['fuwafuwa-walk', 'outfit=fuwafuwa&motion=walk'],
   // プリンセスのドレス 5 着（立つ・歩く・座る・寝ころぶ・ウクレレ）
   ...['rose', 'mermaid', 'blossom', 'apple', 'glass'].flatMap((o) => [
     [`${o}-idle`, `outfit=${o}&still=1`],

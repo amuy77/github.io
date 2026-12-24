@@ -45,7 +45,7 @@ describe('LaRa のセリフ', () => {
       'musing.any', ...lives.map((l) => `musing.${l}`), 'sleep.talk', 'sleep.wake', 'tap.first', 'tap.again', 'tap.many', 'tap.walking', 'worried',
       'data.inbox', 'data.answers', 'data.recipes', 'data.clips', 'data.streak', 'data.streakZero', 'data.menuDone', 'nap.wake',
       ...Array.from({ length: 12 }, (_, i) => `month.${i + 1}`), ...Array.from({ length: 7 }, (_, i) => `weekday.${i}`),
-      'outfit.moon', 'outfit.hoodie', 'outfit.pumpkin', 'outfit.baymax', 'outfit.rose', 'outfit.mermaid', 'outfit.blossom', 'outfit.apple', 'outfit.glass',
+      'outfit.moon', 'outfit.hoodie', 'outfit.pumpkin', 'outfit.fuwafuwa', 'outfit.rose', 'outfit.mermaid', 'outfit.blossom', 'outfit.apple', 'outfit.glass',
       'events.sneeze', 'events.trip', 'events.doze', 'events.foundBook', 'events.gull', 'events.star', 'events.yawn', 'events.goOut', 'events.comeHome',
       'weather.rain', 'weather.rain.window', 'weather.rain.outside', 'weather.cloudy', 'weather.snow', 'weather.hot', 'weather.cold', 'events.goOutRain', 'events.comeHomeRain',
       'guest.greet', 'guest.musing', 'guest.stamps', 'guest.left', 'guest.today', 'guest.half', 'guest.full', 'guest.noStamps', ...['recipes', 'clips', 'menu', 'inbox', 'add'].map((h) => `guest.tap.${h}`),

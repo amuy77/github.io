@@ -91,8 +91,8 @@ const COL = {
   pumpkin: 0xf7922f, pumpkinD: 0xd96a1c, stem: 0x7f9a3f, stemD: 0x5c7a2c,
   // ウクレレ（お店のベンチに立てかけてあるのと同じ色）
   uke: 0xd39a5c,
-  // ベイマックス: 少し青みの白、ひじ・ひざの薄いグレー、額と胸の「●—●」の黒
-  snow: 0xfdfdff, snowGray: 0xd8dde6, dot: 0x26272b,
+  // しろくてふわふわ（くも）: 少し青みの白、かげになる所のうすい空色、くもの線（黒だと重いので、青みの灰色）
+  snow: 0xfdfdff, snowShade: 0xe4eef9, snowInk: 0x5b6b80,
   // プリンセスのドレス（バラ・マーメイド・お花と三つ編み・りんごとリボン・ガラスのくつ）
   roseHood: 0xf6cf5a, roseRim: 0xf9dc7c, roseDress: 0xf7d465, roseSwag: 0xeebc3f, rose: 0xe0505a, leaf: 0x6f9a4a, brownHair: 0x6b4128,
   merHood: 0x8fdccf, merRim: 0xa6e6dc, merSkirt: 0x6fcfbf, lilac: 0xbfa3e3, pearl: 0xfffaf0, starfish: 0xf29a7a,
@@ -763,26 +763,38 @@ export function buildLaraFigure(kind: FigureKind = 'lara'): LaraFigure {
     for (const sd of [-1, 1]) flat(new THREE.CircleGeometry(0.02, 3), sd * 0.045, 0.405, 1, 1.3)   // 牙
   }
 
-  // ---------- ベイマックスの猫フード ----------
-  // ロゴの白い猫耳フード。額に「●—●」の顔を載せるので、かぼちゃと同じ大きめの殻（窓が狭く額の帯が広い）を使う。耳の内側はピンク
-  const baymaxHood = makeHood(); baymaxHood.visible = false
+  // ---------- しろくてふわふわ（くも）の猫フード ----------
+  // もこもこのくもを頭からかぶって、猫耳だけ出ている。くもの間から、いつもの三日月が少しのぞく
+  const cloudHood = makeHood(); cloudHood.visible = false
+  /** くものつぶ（[半径, x, y, z] の並び）。描く回数を増やさないように、同じ色は 1 つの形にまとめる */
+  type Puff = [r: number, x: number, y: number, z: number]
+  const puffs = (parent: THREE.Object3D, list: Puff[], color = COL.snow) => {
+    const m = solid(mergeGeometries(list.map(([r, x, y, z]) => new THREE.SphereGeometry(r, 16, 12).translate(x, y, z))), color, parent, { line: 0.011, ink: COL.snowInk })
+    m.raycast = () => {}
+  }
+  /** 輪に並んだつぶ（n 個・つぶの半径 r・輪の半径 ring・高さ y） */
+  const puffRing = (n: number, r: number, ring: number, y: number, from = 0): Puff[] => Array.from({ length: n }, (_, i) => { const a = ((i + from) / n) * Math.PI * 2; return [r, Math.sin(a) * ring, y, Math.cos(a) * ring] })
   {
-    solid(hoodShell(PR.x, PR.y, PR.z, PW), COL.snow, baymaxHood, { double: true, line: 0 })
-    shellOutline(baymaxHood, COL.ink, PR, PW)
-    rimRoll(baymaxHood, PR, PW, 0.03, COL.snow)
-    catEars(baymaxHood, 0.31, 0.33, COL.snow, COL.pink, COL.ink)
-    // 額の「●—●」: 殻に貼った黒い丸 2 つ（上向きの面で縦につぶれて見えないよう縦長に）と、殻の丸みに沿ってそれを結ぶ細い線
-    const dotMat = inkMat(COL.dot), FY = 0.42
-    for (const sd of [-1, 1]) {
-      const { p, n } = shellPoint(PR, sd * 0.13, FY)
-      const d = new THREE.Mesh(G(new THREE.CircleGeometry(0.042, 20)), dotMat); d.raycast = () => {}
-      d.position.copy(p); d.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n); d.scale.set(1, 1.25, 1)
-      baymaxHood.add(d)
-    }
-    const bar: THREE.Vector3[] = []
-    for (let i = 0; i <= 10; i++) bar.push(shellPoint(PR, -0.13 + (0.26 * i) / 10, FY, 0.005).p)
-    const b = new THREE.Mesh(G(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(bar), 20, 0.0085, 6, false)), dotMat); b.raycast = () => {}
-    baymaxHood.add(b)
+    solid(hoodShell(R.x, R.y, R.z, W), COL.snow, cloudHood, { double: true, line: 0 })
+    shellOutline(cloudHood, COL.snowInk)
+    rimRoll(cloudHood, R, W, 0.04, COL.snow)
+    catEars(cloudHood, 0.29, 0.36, COL.snow, COL.pink, COL.snowInk)
+    const both = (list: Puff[]): Puff[] => list.flatMap(([r, x, y, z]): Puff[] => [[r, -x, y, z], [r, x, y, z]])
+    puffs(cloudHood, [
+      [0.18, 0, 0.4, 0.05], [0.18, 0, 0.04, -0.4],
+      ...both([[0.13, 0.17, 0.36, 0.17], [0.135, 0.37, 0.24, 0.08], [0.13, 0.46, 0.05, 0.05], [0.12, 0.45, -0.14, 0.05], [0.1, 0.34, -0.29, 0.08]]),
+      // おでこの上の小さなつぶ（頭とフードのすき間をかくす）
+      ...both([0.05, 0.16, 0.27].map((x): Puff => [0.07, x, 0.35 * Math.sqrt(1 - (x / 0.41) ** 2), 0.235])),
+    ])
+    // 後ろの下のほうは、かげの色
+    puffs(cloudHood, both([[0.17, 0.2, 0.2, -0.33], [0.16, 0.27, -0.08, -0.32]]), COL.snowShade)
+    // くもからのぞく三日月（いつもの LaRa の色）
+    const c = new THREE.Shape()
+    c.absarc(0, 0, 0.12, -Math.PI * 0.62, Math.PI * 0.62, false)
+    c.absarc(-0.075, 0, 0.1155, Math.PI * 0.52, -Math.PI * 0.52, true)
+    const cg = new THREE.ExtrudeGeometry(c, { depth: 0.03, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.01, bevelSegments: 2, curveSegments: 20 })
+    const crescent = solid(cg, COL.moon, cloudHood, { line: 0.01 })
+    crescent.position.set(0.1, 0.475, 0.212); crescent.rotation.set(-0.66, 0.16, -0.35)
   }
 
   // ---------- 状態 ----------
@@ -845,26 +857,18 @@ export function buildLaraFigure(kind: FigureKind = 'lara'): LaraFigure {
     }
   }
 
-  // ---------- ベイマックスの日の体の小物 ----------
-  const baymaxBody = new THREE.Group(); baymaxBody.visible = false; root.add(baymaxBody)
-  const baymaxPads: THREE.Object3D[] = []
+  // ---------- しろくてふわふわ（くも）の体の小物 ----------
+  const cloudBody = new THREE.Group(); cloudBody.visible = false; root.add(cloudBody)
+  const cloudCuffs: THREE.Object3D[] = []
   {
-    // 胸の丸いボタン（中に小さな「●—●」）。体の表面の傾きに合わせて少し上を向ける
-    const by = 0.31
-    const badge = new THREE.Group(); badge.position.set(0, by, bodyR(by) + 0.002); badge.rotation.x = -0.34; baymaxBody.add(badge)
-    const disc = new THREE.CylinderGeometry(0.04, 0.04, 0.012, 24); disc.rotateX(Math.PI / 2)
-    solid(disc, COL.snow, badge, { line: 0.006 })
-    const dotMat = inkMat(COL.dot)
-    for (const sd of [-1, 1]) { const d = new THREE.Mesh(G(new THREE.CircleGeometry(0.008, 12)), dotMat); d.position.set(sd * 0.017, 0, 0.0065); d.raycast = () => {}; badge.add(d) }
-    const bar = new THREE.Mesh(G(new THREE.PlaneGeometry(0.034, 0.004)), dotMat); bar.position.z = 0.0065; bar.raycast = () => {}; badge.add(bar)
-    // ひざと腕の前の薄いグレー（足・腕と一緒に動くようにそれぞれの中へ）
-    const padMat = toonMat(COL.snowGray)
-    const pad = (parent: THREE.Object3D, r: number, pos: [number, number, number], scale: [number, number, number]) => {
-      const m = new THREE.Mesh(G(new THREE.SphereGeometry(r, 14, 10)), padMat); m.raycast = () => {}
-      m.position.set(...pos); m.scale.set(...scale); m.visible = false; parent.add(m); baymaxPads.push(m)
-    }
-    for (const l of legs) pad(l.leg, 0.05, [0, -0.035, 0.07], [1, 0.8, 0.4])
-    for (const a of arms) pad(a.tilt, 0.045, [0, -0.2, 0.056], [0.9, 1.1, 0.4])
+    // えりと、すそのもこもこ。すそは 1 つおきにかげの色
+    const hem = puffRing(12, 0.064, 0.185, 0.2, 0.5)
+    puffs(cloudBody, [...puffRing(10, 0.052, 0.14, 0.4), ...hem.filter((_, i) => i % 2 === 0)])
+    puffs(cloudBody, hem.filter((_, i) => i % 2 === 1), COL.snowShade)
+    // 手首と足首（腕・足と一緒に動くように、それぞれの中へ）
+    const cuff = (parent: THREE.Object3D, list: Puff[]) => { const g = new THREE.Group(); g.visible = false; parent.add(g); cloudCuffs.push(g); puffs(g, list) }
+    for (const a of arms) cuff(a.tilt, puffRing(6, 0.036, 0.056, -0.205))
+    for (const l of legs) cuff(l.leg, puffRing(7, 0.036, 0.07, -0.045))
   }
 
   // ---------- プリンセスのドレス（5 着） ----------
@@ -1133,8 +1137,8 @@ export function buildLaraFigure(kind: FigureKind = 'lara'): LaraFigure {
     hoodie: { head: catHood, extras: [strings], cloth: { body: COL.cloth, arms: COL.cloth, legs: COL.cloth }, hands: true, tipY: EAR_TIP_Y },
     // かぼちゃ: オレンジのワンピース、黒いケープの袖、黒いブーツ
     pumpkin: { head: pumpkinHood, extras: [pumpkinBody, ...bootLaces], cloth: { body: COL.pumpkin, arms: COL.cloth, legs: COL.cloth }, hands: true, tipY: 0.68 },
-    // ベイマックス: 真っ白なふわふわスーツ。袖の先は白いミトンのまま
-    baymax: { head: baymaxHood, extras: [baymaxBody, ...baymaxPads], cloth: { body: COL.snow, arms: COL.snow, legs: COL.snow }, hands: false, tipY: 0.68 },
+    // しろくてふわふわ: まっ白なくもの服。手首と足首ももこもこ、手は LaRa の色
+    fuwafuwa: { head: cloudHood, extras: [cloudBody, ...cloudCuffs], cloth: { body: COL.snow, arms: COL.snow, legs: COL.snow }, hands: true, tipY: 0.72 },
     // バラのドレス: 黄色いドレスに黄色い長い手ぶくろ
     rose: { head: roseHood, extras: [roseBody], cloth: { body: COL.roseDress, arms: COL.roseDress, legs: COL.roseDress }, hands: false, tipY: EAR_TIP_Y },
     // マーメイド: 上はクリーム、脚はミント（尾びれっぽく）

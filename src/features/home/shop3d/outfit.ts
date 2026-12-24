@@ -13,7 +13,7 @@ export const OUTFITS = [
   { id: 'hoodie', label: '黒猫パーカー', emoji: '🐈‍⬛', line: '今日は黒猫パーカーの日！' },
   // ハロウィンの季節（10 月）だけ、おまかせの日替わりに入る
   { id: 'pumpkin', label: 'かぼちゃ', emoji: '🎃', line: 'ハロウィンのかぼちゃ、似合う？🎃', months: [10] },
-  { id: 'baymax', label: 'ベイマックス', emoji: '🤍', line: 'ベイマックスの日🤍 今日も無理しないでね' },
+  { id: 'fuwafuwa', label: 'しろくてふわふわ', emoji: '☁️', line: '今日はしろくてふわふわの日☁️' },
   // プリンセスのドレス 5 着（名前は見た目で。キャラクターの名前は使わない）
   { id: 'rose', label: 'バラのドレス', emoji: '🌹', line: '今日はバラのドレスの日🌹' },
   { id: 'mermaid', label: 'マーメイド', emoji: '🐚', line: '今日はマーメイドの日🐚' },
@@ -30,6 +30,9 @@ export type OutfitPref = 'auto' | LaraOutfit
 export const outfitInfo = (id: LaraOutfit): OutfitDef => OUTFITS.find((o) => o.id === id) ?? OUTFITS[0]
 /** その日（'YYYY-MM-DD'）におまかせで着られる服（季節限定の服はその月だけ） */
 const poolFor = (date: string) => { const m = Number(date.slice(5, 7)); return (OUTFITS as readonly OutfitDef[]).filter((o) => !o.months || o.months.includes(m)) }
+/** 前に使っていた id（端末に残っている設定とアルバム）を、今の id に読みかえる */
+const RENAMED: Record<string, LaraOutfit> = { baymax: 'fuwafuwa' }
+export const outfitId = (v: string): string => (Object.hasOwn(RENAMED, v) ? RENAMED[v] : v)
 const isOutfit = (v: string): v is LaraOutfit => OUTFITS.some((o) => o.id === v)
 
 /** 同じ服が続くのは最大この日数まで */

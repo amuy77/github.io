@@ -32,9 +32,11 @@
     const mode = q.get('mode') || 'shots'
     const canvas = document.getElementById('c')
     if (mode === 'turn') { canvas.width = 560; canvas.height = 640 }
+    const W = canvas.width, H = canvas.height   // 細かい画面（DPR 2）で canvas の画素数が増えても、並べる計算はこの大きさで
+    canvas.style.width = `${W}px`; canvas.style.height = `${H}px`
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
     renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2))
-    renderer.setSize(canvas.width, canvas.height, false)
+    renderer.setSize(W, H, false)
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap
     renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05
     renderer.setScissorTest(true)
@@ -105,7 +107,6 @@
         fig.setExpression({ blink: t < blinkUntil })
       }
       fig.update(t, dt, m)
-      const W = canvas.width, H = canvas.height
       if (mode === 'turn') {
         renderer.setViewport(0, 0, W, H); renderer.setScissor(0, 0, W, H)
         cam.aspect = W / H; cam.updateProjectionMatrix(); look(yaw, 0.35, 4.4)

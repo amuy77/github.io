@@ -5,6 +5,12 @@ import { noteOutfit, noteSaying, pickTreasure, readAlbum, treasureOf } from './a
 beforeEach(() => localStorage.clear())
 
 describe('album', () => {
+  it('keeps an outfit seen under its old id', () => {
+    localStorage.setItem('lara.album', JSON.stringify({ outfits: { baymax: '2026-10-02', moon: '2026-10-01' } }))
+    expect(readAlbum().outfits).toEqual({ fuwafuwa: '2026-10-02', moon: '2026-10-01' })
+    noteOutfit('fuwafuwa', '2026-12-24')
+    expect(readAlbum().outfits.fuwafuwa).toBe('2026-10-02')
+  })
   it('remembers the first day each outfit was seen', () => {
     noteOutfit('moon', '2026-10-01')
     noteOutfit('moon', '2026-10-05')

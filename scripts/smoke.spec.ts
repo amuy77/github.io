@@ -1980,6 +1980,23 @@ test('3D home: LaRa wears each princess dress when it is fixed in settings', asy
   expect(errors, errors.join('\n')).toEqual([])
 })
 
+test('outfit: the white one picked before it was renamed is still worn, under its new name', async ({ page }, info) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await stubSupabase(page)
+  await page.addInitScript(() => {
+    localStorage.setItem('lara.settings', JSON.stringify({ home3d: true, outfit: 'baymax' }))
+    localStorage.setItem('lara.album', JSON.stringify({ outfits: { baymax: '2026-10-02' } }))
+  })
+  await page.goto('#/')
+  await page.waitForFunction(() => { const s = (window as unknown as { __lara?: { debugState(): { figure: boolean; outfit: string } } }).__lara?.debugState(); return !!s?.figure && s.outfit === 'fuwafuwa' }, null, { timeout: 20_000 })
+  await page.goto('#/settings/outfit')
+  await expect(page.getByRole('radio', { name: /しろくてふわふわ/ })).toHaveAttribute('aria-checked', 'true')
+  await expect(page.getByText(/ベイマックス/)).toHaveCount(0)
+  await page.screenshot({ path: `screenshots/${info.project.name}-outfit-renamed.png`, fullPage: true })
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
 test('home: settings button opens settings', async ({ page }) => {
   await stubSupabase(page)
   await page.goto('#/')

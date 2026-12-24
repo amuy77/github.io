@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import type { OutfitPref } from '@/features/home/shop3d/outfit'
+import { outfitId, type OutfitPref } from '@/features/home/shop3d/outfit'
 import type { CharacterId, VisitFreq } from '@/characters'
 
 export interface Settings {
@@ -27,6 +27,7 @@ let cache: Settings | null = null
 function read(): Settings {
   if (cache) return cache
   try { cache = { ...DEFAULTS, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>) } } catch { cache = { ...DEFAULTS } }
+  cache.outfit = outfitId(cache.outfit) as OutfitPref
   return cache
 }
 
