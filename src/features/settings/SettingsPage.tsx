@@ -20,6 +20,7 @@ import { useGenres } from '@/features/genres/hooks'
 import { useIngredientPrices } from '@/features/recipes/priceHooks'
 import { usePreferences } from '@/features/ai/hooks'
 import { useMemories, useMonthlyCost } from '@/features/memory/api'
+import { talkMonthSay, useClubTalkMonth } from '@/features/club/talkMonth'
 import { resetOnboarding } from '@/features/home/onboardingState'
 import { outfitFor, outfitInfo } from '@/features/home/shop3d/outfit'
 import { updateSettings, useSettings } from './useSettings'
@@ -44,6 +45,8 @@ export function SettingsPage() {
   const rules = usePreferences().data
   const memories = useMemories().data
   const cost = useMonthlyCost().data
+  // 会員証の準備（LINE ログイン）ができるまでは、聞きに行かない（まだ無い関数を、毎回たずねない）
+  const clubTalk = useClubTalkMonth(clubConfigured).data
   const [leaving, setLeaving] = useState(false)
   const today = outfitInfo(outfitFor(outfit))
   const friendValue = FRIENDS.map((f) => `${f.name}: ${VISIT_FREQS.find((v) => v.value === (friends[f.id] ?? 'sometimes'))?.label ?? ''}`).join('、')
@@ -74,6 +77,8 @@ export function SettingsPage() {
             onClick={() => { startPreview(me?.display_name || 'わたし'); window.location.assign(`${import.meta.env.BASE_URL}club/#/`) }} />
           <SettingsRow icon="🍽️" title="お客さんのメニュー" sub="LaRa Club に出す品・値段・アレルギー" to={paths.publicMenu} />
           {clubConfigured && <SettingsRow icon="🎫" title="会員証を読む" to={paths.settingsClub} />}
+          {/* お客さんの会話の準備ができてから出る（データベースの関数が無い間は、出さない）。見えるのは合計だけ */}
+          {clubTalk && <SettingsRow icon="💬" title="お客さんの会話" sub={talkMonthSay(clubTalk).sub} value={talkMonthSay(clubTalk).value} />}
         </SettingsGroup>
 
         <SettingsGroup title="LaRa">

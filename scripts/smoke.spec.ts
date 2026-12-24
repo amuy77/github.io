@@ -5682,7 +5682,8 @@ test('settings: the shop can open the customer app (LaRa Club) with a sample car
   page.on('pageerror', (e) => errors.push(e.message))
   // 見本は、データベースの会員・来店には聞きに行かない
   const club: string[] = []
-  page.on('request', (r) => { if (/\/rest\/v1\/(club_|rpc\/club_)/.test(r.url())) club.push(r.url()) })
+  // （設定の「お客さんが LaRa と話した分」は、お店の合計を読むだけなので、数えない）
+  page.on('request', (r) => { if (/\/rest\/v1\/(club_|rpc\/club_(?!talk_month))/.test(r.url())) club.push(r.url()) })
   await stubSupabase(page)
   await page.goto('#/settings')
   const row = page.getByRole('button', { name: /お客さんの画面を見る/ })
@@ -5737,7 +5738,7 @@ test("settings: with the sample card the shop can try the customer talk before i
   page.on('pageerror', (e) => errors.push(e.message))
   const club: string[] = [], sent: { messages: { role: string; content: string }[]; light?: boolean; can?: string[]; who?: string }[] = []
   page.on('request', (r) => {
-    if (/\/rest\/v1\/(club_|rpc\/club_)|\/functions\/v1\/club-/.test(r.url())) club.push(r.url())
+    if (/\/rest\/v1\/(club_|rpc\/club_(?!talk_month))|\/functions\/v1\/club-/.test(r.url())) club.push(r.url())
     if (r.method() === 'POST' && r.url().includes('/functions/v1/lara-chat')) sent.push(r.postDataJSON())
   })
   await stubSupabase(page)
@@ -5765,6 +5766,36 @@ test("settings: with the sample card the shop can try the customer talk before i
   await expect(page.getByRole('button', { name: 'こまったとき' })).toBeVisible()
   await page.screenshot({ path: `screenshots/${info.project.name}-club-preview-talk.png` })
   expect(club).toEqual([])
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
+test("settings: once customers can talk with LaRa, the shop sees this month's total — money, people and replies only — and is told when the monthly cap is near or passed", async ({ page }, info) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  // 準備がまだ（関数が何も返さない）: 行は出さない
+  let month: { usd: number; replies: number; people: number } | null = null
+  await stubSupabase(page, { rpc: { club_talk_month: () => month } })
+  await page.goto('#/settings')
+  await expect(page.getByText('お客さんの画面を見る')).toBeVisible()
+  await expect(page.getByText('お客さんの会話', { exact: true })).toHaveCount(0)
+  // ふつうの月
+  month = { usd: 2.4, replies: 310, people: 18 }
+  await page.reload()
+  const row = page.getByText('お客さんの会話', { exact: true }).locator('xpath=ancestor::*[self::div or self::a or self::button][1]')
+  await expect(row).toContainText('約 360 円')
+  await expect(row).toContainText('今月は 18 人と、310 回。上限は 5,000 円')
+  // 上限の 8 割をこえた
+  month = { usd: 28, replies: 2900, people: 61 }
+  await page.reload()
+  await expect(row).toContainText('約 4,200 円')
+  await expect(row).toContainText('もうすぐ今月の上限（5,000 円）だよ。こえると、ふだんの会話は、ためた返事だけになるよ')
+  await row.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: `screenshots/${info.project.name}-settings-club-talk-month.png` })
+  // こえた: 止めていないものも言う
+  month = { usd: 34, replies: 3400, people: 70 }
+  await page.reload()
+  await expect(row).toContainText('約 5,100 円')
+  await expect(row).toContainText('今月の上限（5,000 円）をこえたよ。ふだんの会話は、ためた返事だけ。こまった話への返事は、止めていないよ')
   expect(errors, errors.join('\n')).toEqual([])
 })
 
