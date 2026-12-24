@@ -5731,6 +5731,43 @@ test('settings: the shop can open the customer app (LaRa Club) with a sample car
   expect(errors, errors.join('\n')).toEqual([])
 })
 
+test("settings: with the sample card the shop can try the customer talk before it opens — LaRa in the customer's shop answers through the shop's own LaRa, and no customer table or customer endpoint is used", async ({ page }, info) => {
+  test.setTimeout(150_000)
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const club: string[] = [], sent: { messages: { role: string; content: string }[]; light?: boolean; can?: string[]; who?: string }[] = []
+  page.on('request', (r) => {
+    if (/\/rest\/v1\/(club_|rpc\/club_)|\/functions\/v1\/club-/.test(r.url())) club.push(r.url())
+    if (r.method() === 'POST' && r.url().includes('/functions/v1/lara-chat')) sent.push(r.postDataJSON())
+  })
+  await stubSupabase(page)
+  // 「どっちと、なかよくなる？」と、はじめての知らせは、もう済んだことにしておく（見本の会員は No. 1000）
+  await page.addInitScript(() => { localStorage.setItem('lara.club.buddyAsked:1000', '1'); localStorage.setItem('lara.club.talkIntro', '1') })
+  await page.goto('#/settings')
+  await page.getByRole('button', { name: /お客さんの画面を見る/ }).click()
+  await page.getByTestId('club-world-link').click()
+  await page.waitForFunction(() => (window as unknown as TalkW).__lara?.debugState().figure, null, { timeout: 30_000 })
+  await page.evaluate(() => (window as unknown as TalkW).__lara.debugSetHour(14))
+  const reply = page.getByRole('status', { name: 'LaRa の返事' }), box = page.getByRole('textbox', { name: 'LaRa に話しかける' })
+  // お客さんの画面では、まだ切ってある会話が、見本の会員証では試せる
+  await expect(async () => { await tapLara(page); await expect(box).toBeVisible({ timeout: 3000 }) }).toPass({ timeout: 40_000 })
+  await box.fill('きょうは何してたの？'); await box.press('Enter')
+  await expect(reply.getByText('「きょうは何してたの？」')).toBeVisible()
+  await expect(reply.getByText(/BLT サンド/).first()).toBeVisible()
+  // お店の LaRa の受け口へ、ホームで話しかけたときと同じ形で届く（お客さんの受け口・表は使わない）
+  expect(sent).toHaveLength(1)
+  expect(sent[0].light).toBe(true)
+  expect(sent[0].messages.at(-1)).toEqual({ role: 'user', content: 'きょうは何してたの？' })
+  expect(sent[0].who).toBeUndefined()
+  // ノートの記号（[[R2]]）は、お客さんの画面では開けないので、名前だけにする
+  await expect(reply).toContainText('さっぱりなら「BLT サンド（試作2）」がおすすめ')
+  await expect(reply).not.toContainText('[[')
+  await expect(page.getByRole('button', { name: 'こまったとき' })).toBeVisible()
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-preview-talk.png` })
+  expect(club).toEqual([])
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
 test('public menu: a menu recipe goes on the customer menu with its own name, price and checked allergens', async ({ page }, info) => {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))

@@ -118,6 +118,7 @@ Dashboard で確認したい場合: <https://supabase.com/dashboard/project/bzww
   さわるのは受け口だけ（サーバーの鍵で、関数 `club_talk_state`・`club_talk_replies`・`club_talk_heard`・`club_talk_used` を呼ぶ）。お店のメンバーが呼べるのは、今月の合計を返す `club_talk_month` だけ。
   入れる順番: ほかの club の SQL を全部当ててから、この SQL → `npx supabase functions deploy club-chat --use-api --remote=bzwwprtctvwinkesdfks --yes`（鍵は `lara-chat` と同じ `ANTHROPIC_API_KEY`）。
   入れる前に確かめること: `docs/lara-village.md` の「公開の前に確かめること」（数を増やした試し・専門の人の目・電話番号・お約束への書き足し）
+  画面を出すのは、いちばん最後: SQL と受け口を入れて、上の確かめが済んでから、`.env` に `VITE_CLUB_TALK=1` を足す（足すまでは、お客さんのアプリは何も変わらない）
 - Edge Function `club-auth`（`verify_jwt = false`。入口で自分で確かめる）
   - `{ action: 'line', … }`: LINE に code を渡して本人を確かめる → 会員を用意する → ログイン用の 1 回きりの合言葉を返す。**役割が `club_member` になっていることを確かめてからでないと、合言葉を返さない**（うまく付かなかったら、だれもログインさせない）
   - `{ action: 'leave' }`: 退会。ログインした本人の、お客さんのアカウントだけを消す（会員・スタンプも一緒に消える。お店のメンバーのアカウントは、この入口では消せない）

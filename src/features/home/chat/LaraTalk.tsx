@@ -22,11 +22,17 @@ const isExternal = (to: string) => /^https?:\/\//.test(to)
 /** 会話の吹き出しの 1 行に入る文字数（14px・幅 300px） */
 const TALK_LINE = 19
 /** 短いひとことが 2 行になるときは、句読点で折る（「つり、し / よ？」にならないように）。長い返事は、そのまま */
-function TalkText({ text }: { text: string }) {
+export function TalkText({ text }: { text: string }) {
   return text.split('\n').map((row, i) => {
-    const parts = [...row].length <= TALK_LINE * 2 ? bubbleLines(row, TALK_LINE) : [row]
-    return <Fragment key={i}>{i > 0 && '\n'}{parts.map((p, j) => <Fragment key={j}>{j > 0 && <br />}{p}</Fragment>)}</Fragment>
+    // 電話番号のある行は、決まった所で折らない（番号のまん中で折れてしまうので。番号は、下で 1 かたまりにする）
+    const parts = [...row].length <= TALK_LINE * 2 && !/\d-\d/.test(row) ? bubbleLines(row, TALK_LINE) : [row]
+    return <Fragment key={i}>{i > 0 && '\n'}{parts.map((p, j) => <Fragment key={j}>{j > 0 && <br />}<NoBreakNumbers text={p} /></Fragment>)}</Fragment>
   })
+}
+/** 電話番号（0120-0-78310）は、ハイフンのところで折らない（「0 / 120-0-78310」にならないように） */
+function NoBreakNumbers({ text }: { text: string }) {
+  if (!/\d-\d/.test(text)) return text
+  return text.split(/(\d[\d-]*-[\d-]*\d)/).map((t, i) => (i % 2 ? <span key={i} className="whitespace-nowrap">{t}</span> : t))
 }
 
 /** LaRa のさそいに、ひと押しで答えるボタン（ひとりごとの吹き出しと、会話の吹き出しの両方で使う） */
