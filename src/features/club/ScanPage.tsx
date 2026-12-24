@@ -20,7 +20,7 @@ import { useQrCamera } from './useQrCamera'
 /** 同じお客さんの会員証が映ったままでも、この間はもう一度押そうとしない */
 const SAME_MEMBER_QUIET_MS = 120_000
 
-/** 今日スタンプを押した人数（自分のお店の分だけが読める）。まだ表が無ければ null */
+/** 今日押したスタンプの数（自分のお店の分だけが読める）。まだ表が無ければ null */
 function useTodayCount(day: string) {
   return useQuery({
     queryKey: qk.clubToday(day),
@@ -186,7 +186,7 @@ export function ClubScanPage() {
           <Button type="submit" variant="secondary" full loading={busy} icon={<IconMoon size={18} />}>スタンプを押す</Button>
         </form>
 
-        {typeof today.data === 'number' && <p className="text-center text-[14px] text-muted" data-testid="scan-today">今日スタンプを押した人: {today.data} 人</p>}
+        {typeof today.data === 'number' && <p className="text-center text-[14px] text-muted" data-testid="scan-today">今日押したスタンプ: {today.data} 個</p>}
       </div>
     </div>
   )

@@ -10,6 +10,7 @@ export const qk = {
   pushDevice: ['push-device'] as const,
   clubMember: ['club-member'] as const,
   clubSecret: ['club-secret'] as const,
+  clubFamily: ['club-family'] as const,
   clubVisits: ['club-visits'] as const,
   clubRewards: ['club-rewards'] as const,
   laraTree: ['lara-tree'] as const,

@@ -6,15 +6,16 @@
 --   schema   net                   … Supabase の pg_net がだれにでも開けているもの。API からは届かない（API に出しているスキーマではない）
 --   table    public.club_members        select, update（update は display_name の列だけ）
 --   table    public.club_member_secrets select
---   table    public.club_visits         select
+--   table    public.club_visits         select … 家族のカード（20261231000000）を当てたあとは「一部の列」（id・来た日・時刻だけ。だれが来た日かは読めない）
 --   table    public.club_play           select, insert, update（insert は user_id と data、update は data の列だけ）… 遊んだ記録（20261225000000）を当てたあと。自分の 1 行だけ
 --   table    public.club_trees          select（一部の列）… LaRa の木（20261229000000）を当てたあと。grown の列だけ・自分のお店の 1 行だけ
 --   table    public.club_rewards        select（一部の列）… スタンプのごほうび（20261230000000）を当てたあと。自分の分の、カードの番号と渡した時刻だけ
 --   table    public.menu_items          select（一部の列）… 公開メニュー（20261221010000）を当てたあと。見せている品の、見せる列だけ
 --   table    net.*                 … 上と同じ理由で出る。API からは届かない
---   function public.club_uid            … 自分の id を読むだけ（public の関数は、これ 1 つ）
+--   function public.club_uid            … 自分の id を読むだけ
+--   function public.club_household      … SECURITY DEFINER。自分の家族の id を返すだけ（受け取るものは無い）。家族のカード（20261231000000）を当てたあと。public の関数は、この 2 つだけ
 --   function net.*                 … 上と同じ。API からは届かない
--- これ以外の行（とくに public の表、SECURITY DEFINER の関数、planner / storage / auth / vault のもの）が出たら、公開を止めて調べる。
+-- これ以外の行（とくに public の表、club_household のほかの SECURITY DEFINER の関数、planner / storage / auth / vault のもの）が出たら、公開を止めて調べる。
 with sch as (
   select n.oid, n.nspname from pg_namespace n
   where n.nspname not in ('pg_catalog', 'information_schema') and n.nspname !~ '^pg_' and has_schema_privilege('club_member', n.oid, 'usage')

@@ -2,12 +2,14 @@
 //  - { action: 'line', code, redirect_uri, code_verifier, nonce }: LINE ログインの帰り。LINE に確かめて、会員を用意して、
 //    ログイン用の 1 回きりの合言葉（token_hash）を返す。アプリはそれを verifyOtp に渡してログインする。
 //  - { action: 'leave' }: 退会。ログインした本人の、お客さんのアカウントだけを消す（会員・スタンプも一緒に消える）。
+//  - { action: 'family_code' | 'family_join' | 'family_leave' }: 家族で 1 枚のカード。合言葉を作る・入る（code）・ぬける（who で、家族のその人をはずす）。
+//    数えるのも確かめるのもデータベースの関数（20261231000000_club_family.sql）。返すものは、その関数の答えのまま（{ ok, … } / { ok: false, reason }）
 // 秘密（Edge Function Secrets）: LARA_LINE_CHANNEL_ID / LARA_LINE_CHANNEL_SECRET。任意で LARA_CLUB_EMAIL_DOMAIN。
 // ログイン前の人が呼ぶので verify_jwt = false。入口で自分で確かめる。
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.117.2'
 import { cors, json, jsonError } from '../_shared/cors.ts'
 import { requireUser } from '../_shared/auth.ts'
-import { CLUB_ROLE, clubLogin, verifyLine, type ClubStore } from '../_shared/clubAuth.ts'
+import { CLUB_ROLE, clubLogin, familyCall, verifyLine, type ClubStore } from '../_shared/clubAuth.ts'
 
 /** LINE から戻ってくる先。LINE のチャネルに登録したものと、1 文字もちがわないこと */
 const REDIRECTS = new Set(['https://amuy77.github.io/github.io/club/', 'http://localhost:5173/github.io/club/', 'http://127.0.0.1:5173/github.io/club/', 'http://localhost:4173/github.io/club/', 'http://127.0.0.1:4173/github.io/club/'])
@@ -84,6 +86,20 @@ Deno.serve(async (req) => {
     const del = await db.auth.admin.deleteUser(user.userId)
     if (del.error) { console.error('club-auth leave', del.error.message); return jsonError(req, 500, 'FAILED', '退会できませんでした') }
     return json(req, 200, { left: true })
+  }
+
+  if (typeof body.action === 'string' && body.action.startsWith('family_')) {
+    const user = await requireUser(req)
+    if (!user) return jsonError(req, 401, 'UNAUTHORIZED', 'ログインが必要です')
+    // お客さんだけ（役割は、認証サーバーが持っている値）
+    if (user.role !== CLUB_ROLE) return jsonError(req, 403, 'FORBIDDEN', 'お客さんのアカウントで使ってください')
+    const call = familyCall(body, user.userId)
+    if (!call) return jsonError(req, 400, 'BAD_REQUEST', 'たりないものがあります')
+    const { data, error } = await db.rpc(call.fn, call.args)
+    // 関数がまだ無い = データベースの更新の前
+    if (error?.code === 'PGRST202') return jsonError(req, 503, 'NOT_READY', '家族のカードの準備がまだです')
+    if (error) { console.error('club-auth', body.action, error.code); return jsonError(req, 500, 'FAILED', 'うまくいきませんでした') }
+    return json(req, 200, data)
   }
 
   return jsonError(req, 400, 'BAD_REQUEST', 'unknown action')

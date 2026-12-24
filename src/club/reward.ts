@@ -11,7 +11,7 @@ export const REWARD_WHAT: string | null = null
 /** お店で受け取ったごほうび 1 つ（どのカードの分か・いつ） */
 export type RewardGiven = Pick<ClubRewardRow, 'card_no' | 'created_at'>
 
-/** まだ受け取っていないごほうびの数。データベースの club_reward_state と同じ数え方（渡すのは、古いカードから順に） */
+/** まだ受け取っていないごほうびの数。データベースの club_reward_state と同じ数え方（いっぱいになったカードの数 − 渡した印の数。家族なら、家族の分を合わせて） */
 export function rewardsWaiting(total: number, given: RewardGiven[]): number {
-  return Math.max(0, Math.floor(total / CARD_SIZE) - given.reduce((max, r) => Math.max(max, r.card_no), 0))
+  return Math.max(0, Math.floor(total / CARD_SIZE) - given.length)
 }

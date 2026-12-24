@@ -2,8 +2,8 @@ import { getSupabase } from '@/lib/supabase/client'
 import type { ClubCheckinResult, ClubRewardResult, ClubUndoResult } from '@/lib/supabase/database.types'
 import { CARD_SIZE } from '@/club/stamps'
 
-/** 読んだ会員のいまのようす。rewards: まだ渡していないごほうびの数 / rewardCard: つぎに渡すのは、何枚目のカードの分か */
-export type Member = { name: string; memberNo: number; stamps: number; rewards: number; rewardCard: number | null }
+/** 読んだ会員のいまのようす。rewards: まだ渡していないごほうびの数 / rewardCard: つぎに渡すのは、何枚目のカードの分か / family: 家族で 1 枚のカード */
+export type Member = { name: string; memberNo: number; stamps: number; rewards: number; rewardCard: number | null; family?: true }
 
 /** スタンプを押そうとした・ごほうびを渡した結果（画面に出す形）。card: 渡した（取り消した）のは、何枚目のカードの分か */
 export type CheckinOutcome =
@@ -11,8 +11,8 @@ export type CheckinOutcome =
   | ({ kind: 'given' | 'taken_back' | 'not_given'; card: number } & Member)
   | { kind: 'not_yet' | 'expired' | 'no_member' | 'bad_code' | 'not_card' | 'not_ready' | 'not_staff' | 'offline' | 'failed' }
 
-type Reply = { member_no: number; name: string | null; stamps: number; rewards?: number; reward_card?: number | null }
-const memberOf = (r: Reply): Member => ({ name: r.name ?? '', memberNo: r.member_no, stamps: r.stamps, rewards: r.rewards ?? 0, rewardCard: r.reward_card ?? null })
+type Reply = { member_no: number; name: string | null; stamps: number; rewards?: number; reward_card?: number | null; family?: boolean }
+const memberOf = (r: Reply): Member => ({ name: r.name ?? '', memberNo: r.member_no, stamps: r.stamps, rewards: r.rewards ?? 0, rewardCard: r.reward_card ?? null, ...(r.family ? { family: true as const } : {}) })
 
 /** データベースの返事（club_checkin）を、画面に出す形に */
 export function outcomeOfResult(r: ClubCheckinResult | null | undefined): CheckinOutcome {
@@ -59,8 +59,9 @@ const who = (o: { name: string; memberNo: number }) => (o.name ? `${o.name} さ�
 /** 結果を LaRa の言葉に。good = 押せた、info = 押さなくてよかった、warn = 押せなかった */
 export function outcomeText(o: CheckinOutcome): { tone: 'good' | 'info' | 'warn'; title: string; body: string } {
   switch (o.kind) {
-    case 'stamped': return { tone: 'good', title: `${who(o)}に、スタンプを押したよ`, body: o.stamps % CARD_SIZE === 0 ? `これで ${o.stamps} 個。カードがいっぱいになったよ！` : `これで ${o.stamps} 個だよ。` }
-    case 'already': return { tone: 'info', title: `${who(o)}は、今日はもう押してあるよ`, body: `スタンプは 1 日 1 個。いま ${o.stamps} 個だよ。` }
+    case 'stamped': return { tone: 'good', title: `${who(o)}に、スタンプを押したよ`, body: `${o.family ? '家族のカードだよ。' : ''}${o.stamps % CARD_SIZE === 0 ? `これで ${o.stamps} 個。カードがいっぱいになったよ！` : `これで ${o.stamps} 個だよ。`}` }
+    // 家族のだれかが、先に押してもらっていることがある
+    case 'already': return o.family ? { tone: 'info', title: `${who(o)}の家族のカードは、今日はもう押してあるよ`, body: `スタンプは、家族で 1 日 1 個。いま ${o.stamps} 個だよ。` } : { tone: 'info', title: `${who(o)}は、今日はもう押してあるよ`, body: `スタンプは 1 日 1 個。いま ${o.stamps} 個だよ。` }
     case 'undone': return { tone: 'info', title: '今日のスタンプを取り消したよ', body: `${who(o)}は、いま ${o.stamps} 個だよ。押しなおすときは、もう一度読んでね。` }
     case 'nothing': return { tone: 'info', title: '今日のスタンプは、もう無いみたい', body: `${who(o)}は、いま ${o.stamps} 個だよ。取り消せるのは、今日押した分だけなんだ。` }
     case 'given': return { tone: 'good', title: `${who(o)}に、ごほうびを渡したよ`, body: o.rewards > 0 ? `あと ${o.rewards} つ、残ってるよ。` : 'カード 1 枚分、おめでとうだね。' }

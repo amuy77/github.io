@@ -62,6 +62,11 @@ interface ClubDb {
   rewards: { card_no: number; created_at: string }[] | 'missing'
   /** ごほうびを読んだときの select */
   rewardReads: string[]
+  /** 家族（自分のほかに、同じカードを使う人）。'missing': データベースの更新の前（family_id の列が無い） */
+  family: { user_id: string; display_name: string; member_no: number }[] | 'missing'
+  /** 家族の合言葉。入ってくる人の分の来店は joins に入れておく */
+  code: string | null
+  joins: { who: { user_id: string; display_name: string; member_no: number }; days: string[] } | null
   /** 木を読んだときの select（きざんだ数だけのはず） */
   treeReads: string[]
   /** 受け口（club-auth）に届いたもの */
@@ -100,7 +105,7 @@ async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[];
   const now = new Date().toISOString()
   const db: ClubDb = {
     member: { user_id: USER_ID, shop_id: '33333333-3333-4333-8333-333333333333', member_no: 1001, display_name: opts.name ?? 'はな', created_at: now, updated_at: now },
-    days: opts.days ?? [], rewards: [], rewardReads: [], tree: null, treeReads: [], fn: [], renames: [], logouts: 0, strays: [], token: s.access_token, menu: opts.menu ?? MENU, menuReads: [], play: opts.play ?? null, playWrites: 0,
+    days: opts.days ?? [], family: [], code: null, joins: null, rewards: [], rewardReads: [], tree: null, treeReads: [], fn: [], renames: [], logouts: 0, strays: [], token: s.access_token, menu: opts.menu ?? MENU, menuReads: [], play: opts.play ?? null, playWrites: 0,
   }
   if (opts.loggedIn !== false) await page.addInitScript(([value]) => { if (!sessionStorage.getItem('club.smoke.out')) localStorage.setItem('lara-club-auth', value) }, [JSON.stringify(s)])
   // 花壇は、いまのスタンプの数の姿をもう見たことにしておく（見たことが無いと、LaRa が花壇の話を先にする）。花壇のテスト（freshGarden）では、覚えていないところから
@@ -158,6 +163,17 @@ async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[];
       const body = req.postDataJSON() as Record<string, unknown>
       db.fn.push({ body, auth: req.headers()['authorization'] ?? '' })
       if (body.action === 'leave') { db.member = null; db.days = []; if (db.play !== 'missing') db.play = null; return route.fulfill(json({ ok: true })) }
+      // 家族で 1 枚のカード（本物のデータベースの返事と同じ形）
+      if (body.action === 'family_code') { db.code = '482913'; return route.fulfill(json({ ok: true, code: db.code, expires_at: new Date(Date.now() + 600_000).toISOString() })) }
+      if (body.action === 'family_join') {
+        if (body.code !== '271828' || !db.joins || db.family === 'missing') return route.fulfill(json({ ok: false, reason: 'bad_code' }))
+        db.family.push(db.joins.who); db.days.push(...db.joins.days)
+        return route.fulfill(json({ ok: true }))
+      }
+      if (body.action === 'family_leave') {
+        if (db.family !== 'missing' && db.joins) { const gone = [...db.joins.days]; db.family = []; db.days = db.days.filter((d) => { const i = gone.indexOf(d); if (i < 0) return true; gone.splice(i, 1); return false }) }
+        return route.fulfill(json({ ok: true }))
+      }
       return route.fulfill(body.code === 'line-code-1' ? json({ token_hash: 'hash-1', is_new: true }) : json({ error: 'line' }, 401))
     }
     const single = (req.headers()['accept'] ?? '').includes('object')
@@ -167,7 +183,11 @@ async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[];
         db.renames.push(patch)
         if (db.member) db.member = { ...db.member, ...patch }
       }
-      return route.fulfill(json(single ? db.member : db.member ? [db.member] : []))
+      const q = new URL(req.url()).searchParams
+      // 家族とつながっていると、家族の行も返る。自分の行だけがほしいときは、user_id で選んでいるはず
+      if (q.get('select')?.includes('family_id') && db.family === 'missing') return route.fulfill(json({ code: '42703', message: 'column club_members.family_id does not exist' }, 400))
+      const rows = [...(db.member ? [db.member] : []), ...(db.family === 'missing' ? [] : db.family)].filter((m) => !q.has('user_id') || q.get('user_id') === `eq.${m.user_id}`)
+      return route.fulfill(json(single ? rows[0] ?? null : rows))
     }
     if (p.endsWith('/rest/v1/club_member_secrets')) return route.fulfill(json(db.member ? [{ qr_secret: SECRET }] : []))
     if (p.endsWith('/rest/v1/club_visits')) return route.fulfill(json([...db.days].sort().reverse().map((day, i) => ({ id: `v-${day}-${i}`, day, created_at: `${day}T03:00:00Z` }))))
@@ -657,6 +677,102 @@ test('club reward: before the database knows about rewards, the card does not pr
   await expect.poll(() => db.rewardReads.length).toBeGreaterThan(0)
   await expect(page.getByTestId('club-reward-rule')).toHaveCount(0)
   await expect(page.getByTestId('club-reward')).toHaveCount(0)
+})
+
+const KEN = { user_id: '55555555-5555-4555-8555-555555555555', display_name: 'けん', member_no: 1002 }
+
+test('club family: a code on one phone brings the family onto one card — a shared day counts once, and leaving gives everyone their own back', async ({ page }, info) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const db = await stubClub(page, { days: [jstDay(9), jstDay(2)] })
+  await page.goto(CLUB)
+  await expect(page.getByTestId('club-total')).toHaveText('2 個')
+  const link = page.getByTestId('club-family-link')
+  await expect(link).toHaveText('家族で 1 枚にまとめる')
+  await link.click()
+  await expect(page.getByTestId('family-says')).toHaveText('家族のスタンプを、1 枚にまとめられるよ。家族で来たら、1 回に 1 個。')
+  await expect(page.getByTestId('family-rules')).toContainText('おたがいの呼び名と会員番号、家族のだれかが来た日が見えるよ')
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-family-start.png`, fullPage: true })
+  await page.getByRole('button', { name: '合言葉を作る' }).click()
+  await expect(page.getByTestId('family-code')).toHaveText('482 913')
+  await expect(page.getByTestId('family-code-panel')).toContainText('あと 10 分・1 回だけ使えるよ')
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-family-code.png`, fullPage: true })
+  // 家族が、自分のスマホで入れた（同じ日に来ていた 1 日は、1 個に数える）
+  db.joins = { who: KEN, days: [jstDay(2), jstDay(5), jstDay(1)] }
+  db.family = [KEN]
+  db.days.push(...db.joins.days)
+  await expect(page.getByText('けん さんが、入ったよ')).toBeVisible({ timeout: 10_000 })
+  await expect(page.getByTestId('family-code')).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'はな さんと、けん さんの 1 枚' })).toBeVisible()
+  await expect(page.getByTestId('family-says')).toHaveText('みんなで 1 枚だよ。だれの会員証でも、同じカードにたまるからね。')
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-family.png`, fullPage: true })
+  await page.getByRole('button', { name: '戻る' }).click()
+  await expect(page.getByTestId('club-total')).toHaveText('4 個')
+  await expect(page.getByTestId('club-stamps').locator('li[data-on="true"]')).toHaveCount(4)
+  await expect(page.getByTestId('club-name')).toHaveText('はな さん')
+  await expect(link).toHaveText('はな さんと、けん さんの 1 枚')
+  // ふえたのは前の日の分。いま押してもらったのではない
+  await expect(page.getByTestId('club-fresh')).toHaveCount(0)
+  // 家族のだれかが押してもらうと、このカードにも出る
+  db.days.push(jstDay(0))
+  await expect(page.getByTestId('club-fresh')).toHaveText('スタンプを押してもらったよ', { timeout: 12_000 })
+  await expect(page.getByTestId('club-total')).toHaveText('5 個')
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-family-card.png`, fullPage: true })
+  // ぬける: 聞いてから。自分が押してもらった分に戻る
+  await link.click()
+  await page.getByRole('button', { name: '家族のカードからぬける' }).click()
+  const ask = page.getByRole('alertdialog', { name: '家族のカードからぬけますか？' })
+  await expect(ask).toContainText('スタンプは、自分が押してもらった分だけに戻ります')
+  await ask.getByRole('button', { name: 'ぬける' }).click()
+  await expect(page.getByTestId('family-says')).toContainText('1 枚にまとめられるよ')
+  await page.getByRole('button', { name: '戻る' }).click()
+  await expect(page.getByTestId('club-total')).toHaveText('3 個')
+  await expect(link).toHaveText('家族で 1 枚にまとめる')
+  expect(db.fn.map((f) => f.body)).toEqual([{ action: 'family_code' }, { action: 'family_leave' }])
+  expect(db.fn.every((f) => f.auth === `Bearer ${db.token}`)).toBe(true)
+  expect(db.strays).toEqual([])
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
+test('club family: typing the code from the other phone joins, a wrong one is said kindly, and anyone can be taken off the card', async ({ page }) => {
+  const db = await stubClub(page, { days: [jstDay(9)] })
+  await page.goto(`${CLUB}#/settings`)
+  await page.getByRole('link', { name: /家族で 1 枚にまとめる/ }).click()
+  const code = page.getByLabel('合言葉（6 けたの数字）'), join = page.getByRole('button', { name: '家族のカードにする' })
+  await code.fill('123')
+  await join.click()
+  await expect(page.getByRole('alert')).toHaveText('合言葉は、6 けたの数字だよ。')
+  expect(db.fn).toEqual([])
+  await code.fill('111 111')
+  await join.click()
+  await expect(page.getByRole('alert')).toHaveText('合言葉がちがうか、古いみたい。もう一度見せてもらってね。')
+  db.joins = { who: KEN, days: [jstDay(1), jstDay(4)] }
+  await code.fill('２７１ ８２８')   // 全角の数字でも
+  await join.click()
+  await expect(page.getByText('家族のカードになったよ')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'はな さんと、けん さんの 1 枚' })).toBeVisible()
+  expect(db.fn.map((f) => f.body)).toEqual([{ action: 'family_join', code: '111111' }, { action: 'family_join', code: '271828' }])
+  await page.getByRole('button', { name: 'けん さんをはずす' }).click()
+  const ask = page.getByRole('alertdialog', { name: 'けん さんをはずしますか？' })
+  await ask.getByRole('button', { name: 'はずす' }).click()
+  await expect(page.getByText('けん さんを、はずしたよ')).toBeVisible()
+  expect(db.fn.at(-1)!.body).toEqual({ action: 'family_leave', who: KEN.user_id })
+  await page.goto(CLUB)
+  await expect(page.getByTestId('club-total')).toHaveText('1 個')
+  expect(db.strays).toEqual([])
+})
+
+test('club family: before the database knows about families, the card says nothing about it', async ({ page }) => {
+  const db = await stubClub(page, { days: [jstDay(9)] })
+  db.family = 'missing'
+  await page.goto(CLUB)
+  await expect(page.getByTestId('club-total')).toHaveText('1 個')
+  await expect(page.getByTestId('club-family-link')).toHaveCount(0)
+  await page.goto(`${CLUB}#/family`)
+  await expect(page.getByTestId('club-total')).toHaveText('1 個')
+  await page.goto(`${CLUB}#/settings`)
+  await expect(page.getByRole('textbox', { name: '呼び名' })).toHaveValue('はな')
+  await expect(page.getByText('家族のカード')).toHaveCount(0)
 })
 
 test('club: the name can be changed, and logging out takes the card off this phone', async ({ page }, info) => {

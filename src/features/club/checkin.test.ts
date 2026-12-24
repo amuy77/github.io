@@ -9,6 +9,14 @@ describe('outcomeOfResult', () => {
     expect(outcomeOfResult({ ok: true, already: false, member_no: 1001, name: 'はな', stamps: 3 })).toEqual({ kind: 'stamped', name: 'はな', memberNo: 1001, stamps: 3, ...none })
     expect(outcomeOfResult({ ok: true, already: true, member_no: 1001, name: 'はな', stamps: 3 })).toEqual({ kind: 'already', name: 'はな', memberNo: 1001, stamps: 3, ...none })
   })
+  it('says when the card is the family\'s, also when someone else of the family was stamped first', () => {
+    const at = { member_no: 1002, name: 'けん', stamps: 6, rewards: 0, reward_card: null }
+    const stamped = outcomeOfResult({ ok: true, already: false, ...at, family: true }), already = outcomeOfResult({ ok: true, already: true, ...at, family: true })
+    expect(stamped).toEqual({ kind: 'stamped', name: 'けん', memberNo: 1002, stamps: 6, family: true, ...none })
+    expect(outcomeText(stamped).body).toBe('家族のカードだよ。これで 6 個だよ。')
+    expect(outcomeText(already)).toEqual({ tone: 'info', title: 'けん さんの家族のカードは、今日はもう押してあるよ', body: 'スタンプは、家族で 1 日 1 個。いま 6 個だよ。' })
+    expect(outcomeOfResult({ ok: true, already: false, ...at, family: false })).toEqual({ kind: 'stamped', name: 'けん', memberNo: 1002, stamps: 6, ...none })
+  })
   it('passes the reasons through and treats anything else as a failure', () => {
     expect(outcomeOfResult({ ok: false, reason: 'expired' })).toEqual({ kind: 'expired' })
     expect(outcomeOfResult({ ok: false, reason: 'no_member' })).toEqual({ kind: 'no_member' })

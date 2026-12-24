@@ -139,8 +139,8 @@ export type PushSubscriptionRow = Timestamps & {
 }
 
 type GeneratedKeys = 'id' | 'user_id' | 'created_at' | 'updated_at'
-/** LaRa Club の会員（お客さん 1 人 1 行）。本人は自分の行、スタッフは自分のお店の会員が読める */
-export type ClubMemberRow = Timestamps & { user_id: string; shop_id: string; member_no: number; display_name: string }
+/** LaRa Club の会員（お客さん 1 人 1 行）。本人は自分と家族の行、スタッフは自分のお店の会員が読める。family_id: 同じカードを使う家族（20261231000000 を当てたあと） */
+export type ClubMemberRow = Timestamps & { user_id: string; shop_id: string; member_no: number; display_name: string; family_id?: string | null }
 /** 会員のひみつ（本人だけが読める）。qr_secret から、会員証の 30 秒ごとに変わる 6 けたを作る */
 export type ClubMemberSecretRow = { user_id: string; line_sub: string; qr_secret: string }
 /** 来店（スタンプ 1 個 = 1 行。1 人 1 日 1 個まで） */
@@ -151,8 +151,8 @@ export type ClubPlayRow = { user_id: string; data: object; rev: number; updated_
 export type ClubTreeRow = { shop_id: string; visits: number; grown: number; updated_at: string }
 /** スタンプのごほうびを渡した印（カード 1 枚 = 1 行）。お客さんが読めるのは、自分の分の card_no と created_at だけ */
 export type ClubRewardRow = { id: string; user_id: string; shop_id: string; card_no: number; staff_id: string | null; created_at: string }
-/** まだ渡していないごほうび: いくつ / つぎに渡すカードの番号。データベースの更新の前（20261230000000）は付いてこない */
-type RewardState = { rewards?: number; reward_card?: number | null }
+/** まだ渡していないごほうび: いくつ / つぎに渡すカードの番号（20261230000000 から）。family: 家族で 1 枚のカードか（20261231000000 から）。どちらも、データベースの更新の前は付いてこない */
+type RewardState = { rewards?: number; reward_card?: number | null; family?: boolean }
 /** スタンプを取り消した結果（club_checkin_undo）。removed: 今日の分があって、消した */
 export type ClubUndoResult = ({ ok: true; removed: boolean; member_no: number; name: string | null; stamps: number } & RewardState) | { ok: false; reason: string }
 /** スタンプを押した結果（club_checkin） */

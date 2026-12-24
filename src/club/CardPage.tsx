@@ -11,6 +11,7 @@ import { webglAvailable } from '@/features/home/webgl'
 import { cx } from '@/lib/cx'
 import { useClubMember, useClubRewards, useClubSecret, useClubVisits } from './api'
 import { CLUB_STEP_SEC, clubCode, clubQrText, clubSecondsLeft, clubStep, memberNoLabel } from './code'
+import { cardOf, useFamily } from './family'
 import { foundList, playKeys, readFinds } from './finds'
 import { GACHA_NAME, readGacha, turnsLeft } from '@/features/home/gacha'
 import { readEvents } from '@/features/home/events'
@@ -53,6 +54,7 @@ export function CardPage() {
   const member = useClubMember()
   const secret = useClubSecret()
   const visits = useClubVisits(true, true)
+  const family = useFamily()
   const { saved } = usePlaySync()
   const code = useCode(secret.data, clubStep(now))
 
@@ -68,23 +70,25 @@ export function CardPage() {
   const gotToday = Boolean(rewards?.some((r) => jstDay(Date.parse(r.created_at)) === today))
 
   // 開いている間に押してもらったら、すぐ分かるように: スタンプカードまで画面を動かして、新しい 1 個をぽんと出す。
-  // 「開いたときの数」より増えていたら、いま押してもらったところ（その数は、最初に読めたときに 1 回だけ控える）
-  const [opened, setOpened] = useState<number | null>(null)
-  if (opened === null && visits.data) setOpened(total)
-  const fresh = opened !== null && total > opened
+  // 「開いたとき、さいごに来た日」より新しい今日の分があれば、いま押してもらったところ（その日は、最初に読めたときに 1 回だけ控える）。
+  // 数では見ない: 開いている間に家族がつながると、前の日の分がまとめてふえる
+  const newest = visits.data?.[0]?.day ?? ''
+  const [opened, setOpened] = useState<string | null>(null)
+  if (opened === null && visits.data) setOpened(newest)
+  const fresh = opened !== null && stampedToday && newest > opened
   const stampsRef = useRef<HTMLElement | null>(null)
   const newestRef = useRef<HTMLLIElement | null>(null)
-  const seen = useRef<number | null>(null)
+  const seen = useRef<string | null>(null)
   useEffect(() => {
     if (!visits.data) return
-    if (seen.current !== null && total > seen.current) {
+    if (seen.current !== null && stampedToday && newest > seen.current) {
       stampsRef.current?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'center' })
       // 画面が動き終わってから、新しいスタンプのところで紙ふぶき
       const kind = filled === CARD_SIZE || filled === CARD_HALF ? 'big' : 'small'
       window.setTimeout(() => celebrateFrom(newestRef.current, kind), reduced ? 0 : 450)
     }
-    seen.current = total
-  }, [visits.data, total, filled, reduced])
+    seen.current = newest
+  }, [visits.data, stampedToday, newest, filled, reduced])
 
   if ((!member.data && isUnreadable(member)) || (!secret.data && isUnreadable(secret))) {
     // 圏外で、まだ一度も読めていない（一度読めたら、圏外でも会員証は出る）。失敗したときは、もう一度のボタンを出す
@@ -187,10 +191,10 @@ export function CardPage() {
         <ol className="grid grid-cols-5 gap-2.5" data-testid="club-stamps">
           {Array.from({ length: CARD_SIZE }, (_, i) => {
             const on = i < filled
-            const newest = fresh && i === filled - 1
+            const latest = fresh && i === filled - 1
             return (
-              <motion.li key={newest ? `new-${total}` : i} ref={newest ? newestRef : undefined} data-on={on} aria-label={on ? `${i + 1} 個目: 押してある` : `${i + 1} 個目: まだ`}
-                initial={newest && !reduced ? { scale: 0.2, rotate: -30 } : false} animate={{ scale: 1, rotate: 0 }} transition={{ type: 'spring', stiffness: 360, damping: 13 }}
+              <motion.li key={latest ? `new-${total}` : i} ref={latest ? newestRef : undefined} data-on={on} aria-label={on ? `${i + 1} 個目: 押してある` : `${i + 1} 個目: まだ`}
+                initial={latest && !reduced ? { scale: 0.2, rotate: -30 } : false} animate={{ scale: 1, rotate: 0 }} transition={{ type: 'spring', stiffness: 360, damping: 13 }}
                 className={cx('grid aspect-square place-items-center rounded-full text-[16px] font-bold', on ? 'bg-mustard-400 text-espresso-900 shadow-card' : 'border-2 border-dashed border-line text-muted')}>
                 {on ? <IconMoon size={24} /> : i + 1}
               </motion.li>
@@ -198,7 +202,14 @@ export function CardPage() {
           })}
         </ol>
         {rewards && <p className="text-[14px] text-muted" data-testid="club-reward-rule">{CARD_SIZE} 個たまると、ごほうびが 1 つ{REWARD_WHAT ? `（${REWARD_WHAT}）` : ''}</p>}
-        {visits.data?.[0] && <p className="text-[14px] text-muted">さいごに来た日: {Number(visits.data[0].day.slice(5, 7))} 月 {Number(visits.data[0].day.slice(8, 10))} 日</p>}
+        {newest && <p className="text-[14px] text-muted">さいごに来た日: {Number(newest.slice(5, 7))} 月 {Number(newest.slice(8, 10))} 日</p>}
+        {/* 家族で 1 枚のカード: つながっていれば、だれの 1 枚か。まだなら、まとめられることを知らせる */}
+        {family && (
+          <Link to="/family" data-testid="club-family-link" className="-mx-4 -mb-5 flex min-h-12 items-center gap-2 border-t border-line px-4 py-2 text-[14px] font-bold text-green-700">
+            <span className="min-w-0 flex-1">{family.length > 1 ? cardOf(family) : '家族で 1 枚にまとめる'}</span>
+            <IconChevronRight size={18} className="shrink-0 text-muted" aria-hidden />
+          </Link>
+        )}
       </section>
 
       {/* 浜辺でひろったもの（LaRa のお店の砂浜に、1 日 1 つ落ちている）。3D を出せない端末では拾えないので、何も無ければ出さない */}

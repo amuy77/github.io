@@ -5187,7 +5187,7 @@ test('club scan: typing the numbers from a member card stamps it, once a day', a
   // カメラが無い端末（このテストの環境）: わけを話して、数字でも押せると言う
   await expect(page.getByTestId('scan-camera-note')).toHaveText('この端末では、カメラが見つからなかったよ。')
   await expect(page.getByTestId('scan-says')).toHaveText('カメラが使えないみたい。下に数字を入れても押せるよ。')
-  await expect(page.getByTestId('scan-today')).toHaveText('今日スタンプを押した人: 2 人')
+  await expect(page.getByTestId('scan-today')).toHaveText('今日押したスタンプ: 2 個')
   const result = page.getByTestId('scan-result')
   const press = page.getByRole('button', { name: 'スタンプを押す' })
 
@@ -5307,6 +5307,34 @@ test('club scan: a full card brings a reward, handed over once, and the mark can
   await result.getByRole('button', { name: 'つぎの人を読む' }).click()
   await expect(result).toHaveCount(0)
   expect(errors, errors.join('\n')).toEqual([])
+})
+
+test('club scan: a family shares one card — the second card of the day is told so, kindly', async ({ page }, info) => {
+  let stamps = 5, stampedToday = false
+  const names: Record<number, string> = { 1001: 'はな', 1002: 'けん' }
+  await stubSupabase(page, { rpc: { club_checkin: (a) => {
+    const no = (a as { p_member_no: number }).p_member_no, already = stampedToday
+    if (!already) { stampedToday = true; stamps++ }
+    return { ok: true, already, member_no: no, name: names[no], stamps, family: true, rewards: 0, reward_card: null }
+  } } })
+  await page.goto('#/settings/club')
+  const result = page.getByTestId('scan-result')
+  const read = async (no: string) => {
+    await page.getByLabel('会員番号').fill(no)
+    await page.getByLabel('6 けたの数字').fill('123456')
+    await page.getByRole('button', { name: 'スタンプを押す' }).click()
+  }
+  await read('1001')
+  await expect(result).toHaveAttribute('data-kind', 'stamped')
+  await expect(result).toContainText('家族のカードだよ。これで 6 個だよ。')
+  await result.getByRole('button', { name: 'つぎの人を読む' }).click()
+  await read('1002')
+  await expect(result).toHaveAttribute('data-kind', 'already')
+  await expect(result).toContainText('けん さんの家族のカードは、今日はもう押してあるよ')
+  await expect(result).toContainText('スタンプは、家族で 1 日 1 個。いま 6 個だよ。')
+  // 結果が枠からはみ出さない
+  expect(await result.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1)
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-scan-family.png`, fullPage: true })
 })
 
 test('club scan: before the database is ready, it says so instead of pretending to stamp', async ({ page }) => {
