@@ -113,6 +113,11 @@ Dashboard で確認したい場合: <https://supabase.com/dashboard/project/bzww
 - 表（マイグレーション `20261221000000_club.sql`）: `club_members`（会員。会員番号は 1001 から）、`club_member_secrets`（LINE のだれか・会員証の合言葉のもと。本人だけが読める）、`club_visits`（来店 = スタンプ。1 人 1 日 1 行）、`club_signup_tickets`（登録の通行証。サーバーだけがさわる）
 - 登録の門（`check_allowed_email`）は「許可リストの人、**または** 通行証がある人」に変わる。通行証は受け口（`club-auth`）が LINE で確かめたあとにだけ作り、登録が済んだらすぐ消す。だから、ふつうのメール登録の窓口から勝手にお客さんにはなれない
 - スタンプを押すのは関数 `club_checkin(会員番号, 6 けた)`。お店のメンバー（`shop_members`）だけが呼べる。会員証の 6 けた（30 秒ごとに変わる・RFC 6238）が合っているかを確かめて、今日の分を 1 個だけ足す
+- お客さんと LaRa の会話（`20270103000000_club_talk.sql`・Edge Function `club-chat`。**本番にはまだ入れていない**）:
+  表 `club_talk_usage`（使った分。数だけ）・`club_reply_heard`（もう聞いた、ためた返事の印）。**話の中身を入れる表は無い。** どちらの表も、お客さんにもお店のメンバーにも見せない。
+  さわるのは受け口だけ（サーバーの鍵で、関数 `club_talk_state`・`club_talk_replies`・`club_talk_heard`・`club_talk_used` を呼ぶ）。お店のメンバーが呼べるのは、今月の合計を返す `club_talk_month` だけ。
+  入れる順番: ほかの club の SQL を全部当ててから、この SQL → `npx supabase functions deploy club-chat --use-api --remote=bzwwprtctvwinkesdfks --yes`（鍵は `lara-chat` と同じ `ANTHROPIC_API_KEY`）。
+  入れる前に確かめること: `docs/lara-village.md` の「公開の前に確かめること」（数を増やした試し・専門の人の目・電話番号・お約束への書き足し）
 - Edge Function `club-auth`（`verify_jwt = false`。入口で自分で確かめる）
   - `{ action: 'line', … }`: LINE に code を渡して本人を確かめる → 会員を用意する → ログイン用の 1 回きりの合言葉を返す。**役割が `club_member` になっていることを確かめてからでないと、合言葉を返さない**（うまく付かなかったら、だれもログインさせない）
   - `{ action: 'leave' }`: 退会。ログインした本人の、お客さんのアカウントだけを消す（会員・スタンプも一緒に消える。お店のメンバーのアカウントは、この入口では消せない）
@@ -169,7 +174,7 @@ Dashboard で確認したい場合: <https://supabase.com/dashboard/project/bzww
 メモ:
 
 - **Planner（兄弟アプリ）への申し送り**: Planner は同じ Supabase のログインを使っている。お客さんのログインも「正しいログイン」に見えるので、Planner の API 側でも、役割が `authenticated` の人だけを通すようにしておくと安心（Planner の表そのものは、お客さんの役割では読めない）。Planner は別の担当なので、こちらからは触っていない
-- 新しい Edge Function を足すときの決まり: お店側のものは `requireStaff` を使う。`requireUser` は「お客さんも通す」入口（いまは `club-auth` の退会と、家族のカードだけ）
+- 新しい Edge Function を足すときの決まり: お店側のものは `requireStaff` を使う。`requireUser` は「お客さんも通す」入口（いまは `club-auth` の退会と家族のカード、`club-chat`。`club-chat` は、役割が `club_member` の人だけを通す）
 - やめたいとき: `.env` から `VITE_LINE_CHANNEL_ID` を消して公開し直せば、入口が閉じる（表と会員は残る）。お客さんを全員消すなら、`auth.users` から `role = 'club_member'` の行を消す（会員・スタンプも一緒に消える）
 - お店が 2 つ以上になったら: いまは「最初のお店」の会員として作る。`club_members.shop_id` があるので、そのとき選べるようにする
 - スタンプを取り消したいとき（押しまちがい）: 押したあとの「今日のスタンプを取り消す」（関数 `club_checkin_undo`。お店の人だけ・今日の 1 個だけ）。前の日までの分は画面からは消えないので、`delete from club_visits where id = …`（サーバーの鍵で）

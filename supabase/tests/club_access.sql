@@ -577,6 +577,110 @@ delete from public.club_visits;
 insert into public.club_visits (user_id, shop_id, day) select user_id, shop_id, (now() at time zone 'Asia/Tokyo')::date from public.club_members where member_no = :no1;
 delete from auth.users where id = 'c0000000-0000-4000-8000-000000000003';
 
+-- ===== お客さんも LaRa と話せる（20270103000000_club_talk.sql） =====
+-- 会員 1（みかん）は今日来店している。会員 2（けん）は、まだ家族ではない。表にも関数にも、さわれるのはサーバーだけ
+savepoint talk;
+select shop_id as tshop from public.club_members where member_no = :no1 \gset
+delete from public.lara_replies;
+insert into public.lara_replies (shop_id, topic, say) values (:'tshop', 'おはよう', 'おはよ。') returning id as reply1 \gset
+insert into public.shops (id, name) values ('99999999-9999-4999-8999-999999999997', 'よその店');
+insert into public.lara_replies (shop_id, topic, say) values ('99999999-9999-4999-8999-999999999997', 'よその話', 'よそ。') returning id as reply9 \gset
+-- お客さん・ログインしていない人・スタッフは、表も、サーバー用の関数も、さわれない
+select t.as_user('club_member', 'c0000000-0000-4000-8000-000000000001');
+select t.fails('select 1 from public.club_talk_usage', '42501');
+select t.fails('select 1 from public.club_reply_heard', '42501');
+select t.fails($$insert into public.club_reply_heard (user_id, reply_id) select public.club_uid(), id from public.lara_replies$$, '42501');
+select t.fails($$select public.club_talk_state('c0000000-0000-4000-8000-000000000001', 'm')$$, '42501');
+select t.fails($$select * from public.club_talk_replies('c0000000-0000-4000-8000-000000000001', 'おはよう')$$, '42501');
+select t.fails(format($$select public.club_talk_heard('c0000000-0000-4000-8000-000000000001', %L)$$, :'reply1'), '42501');
+select t.fails($$select public.club_talk_used('c0000000-0000-4000-8000-000000000001', 'm', 1, 0, 0, 0, 0, 0)$$, '42501');
+select t.fails('select public.club_talk_month()', '42501');
+reset role;
+select t.as_user('anon', null);
+select t.fails('select 1 from public.club_talk_usage', '42501');
+select t.fails($$select public.club_talk_state('c0000000-0000-4000-8000-000000000001', 'm')$$, '42501');
+select t.fails('select public.club_talk_month()', '42501');
+reset role;
+select t.as_user('authenticated', 'a0000000-0000-4000-8000-000000000001');
+select t.fails('select 1 from public.club_talk_usage', '42501');
+select t.fails('select 1 from public.club_reply_heard', '42501');
+select t.fails($$select public.club_talk_state('c0000000-0000-4000-8000-000000000001', 'm')$$, '42501');
+select t.fails($$select public.club_talk_used('c0000000-0000-4000-8000-000000000001', 'm', 1, 0, 0, 0, 0, 0)$$, '42501');
+reset role;
+
+-- サーバーが読むもの: 話しはじめる前のようす
+set role service_role;
+select public.club_talk_state('c0000000-0000-4000-8000-000000000001', 'talk-model') as st \gset
+select t.eq('a member who has not talked yet', (:'st')::jsonb - 'shop_id', '{"ok":true,"name":"みかん","kids":[],"talked":0,"calls":0,"visited":true,"month_usd":0,"topics":["おはよう"]}'::jsonb);
+select t.eq('the shop is the member''s own', (:'st')::jsonb ->> 'shop_id', :'tshop');
+select t.eq('no visit today: the usual number', (public.club_talk_state('c0000000-0000-4000-8000-000000000002', 'talk-model') ->> 'visited')::boolean, false);
+select t.eq('not a member', public.club_talk_state('c0000000-0000-4000-8000-000000000009', 'talk-model'), '{"ok":false,"reason":"no-member"}'::jsonb);
+-- 使った分: 回数に数えるのは、考えた返事（talk-model）だけ。呼んだ回数は、全部
+select public.club_talk_used('c0000000-0000-4000-8000-000000000001', 'talk-model', 1, 100, 0, 0, 50, 0.01);
+select public.club_talk_used('c0000000-0000-4000-8000-000000000001', 'talk-model', 2, 100, 0, 0, 50, 0.01);
+select public.club_talk_used('c0000000-0000-4000-8000-000000000001', 'watch-model', 1, 100, 0, 0, 5, 0.00012);
+select public.club_talk_used('c0000000-0000-4000-8000-000000000009', 'talk-model', 1, 1, 0, 0, 1, 9);
+select t.eq('a stranger''s use is not written', (select count(*) from public.club_talk_usage), 3::bigint);
+select t.fails($$select public.club_talk_used('c0000000-0000-4000-8000-000000000001', 'talk-model', 0, 0, 0, 0, 0, 0)$$, '23514');
+select t.fails($$select public.club_talk_used('c0000000-0000-4000-8000-000000000001', 'talk-model', 1, 0, 0, 0, 0, -1)$$, '23514');
+reset role;
+-- 先月の分は、今日の回数にも、今月の合計にも入らない
+insert into public.club_talk_usage (shop_id, user_id, day, model, rounds, input_tokens, cache_write_tokens, cache_read_tokens, output_tokens, cost_usd)
+  values (:'tshop', 'c0000000-0000-4000-8000-000000000001', date_trunc('month', (now() at time zone 'Asia/Tokyo')::date)::date - 1, 'talk-model', 1, 0, 0, 0, 0, 99);
+-- よそのお店の分も、入らない
+insert into public.club_talk_usage (shop_id, user_id, model, rounds, input_tokens, cache_write_tokens, cache_read_tokens, output_tokens, cost_usd)
+  values ('99999999-9999-4999-8999-999999999997', null, 'talk-model', 1, 0, 0, 0, 0, 50);
+set role service_role;
+select t.eq('counted after talking', public.club_talk_state('c0000000-0000-4000-8000-000000000001', 'talk-model') - 'shop_id', '{"ok":true,"name":"みかん","kids":[],"talked":2,"calls":3,"visited":true,"month_usd":0.02012,"topics":["おはよう"]}'::jsonb);
+select t.eq('another member has their own count', (public.club_talk_state('c0000000-0000-4000-8000-000000000002', 'talk-model') ->> 'talked')::int, 0);
+select t.eq('but the month is the whole shop''s', (public.club_talk_state('c0000000-0000-4000-8000-000000000002', 'talk-model') ->> 'month_usd')::numeric, 0.02012);
+
+-- ためた返事: 自分のお店の分だけ。「聞いた」印は、ひとりずつ（家族になるまでは、ほかの人には付かない）
+select t.eq('the shop''s reply, not yet heard', (select count(*) from public.club_talk_replies('c0000000-0000-4000-8000-000000000001', 'おはよう') where heard_at is null), 1::bigint);
+select t.eq('another shop''s reply is not served', (select count(*) from public.club_talk_replies('c0000000-0000-4000-8000-000000000001', 'よその話')), 0::bigint);
+select public.club_talk_heard('c0000000-0000-4000-8000-000000000001', :'reply1');
+select public.club_talk_heard('c0000000-0000-4000-8000-000000000001', :'reply1');
+select public.club_talk_heard('c0000000-0000-4000-8000-000000000001', :'reply9');
+select public.club_talk_heard('c0000000-0000-4000-8000-000000000009', :'reply1');
+select t.eq('one mark, only for the own shop''s reply', (select count(*) from public.club_reply_heard), 1::bigint);
+select t.eq('heard by the one who heard it', (select count(*) from public.club_talk_replies('c0000000-0000-4000-8000-000000000001', 'おはよう') where heard_at is not null), 1::bigint);
+select t.eq('not heard by another member', (select count(*) from public.club_talk_replies('c0000000-0000-4000-8000-000000000002', 'おはよう') where heard_at is null), 1::bigint);
+-- お店の印（お店のふたりが聞いた印）は、お客さんの分では動かない
+select t.eq('the shop''s own mark is untouched', (select count(*) from public.lara_replies where heard_at is not null), 0::bigint);
+
+-- 家族になると: 回数も、来店した日も、「聞いた」印も、家族でひとつ。家族が入れた子の呼び名も渡る
+select public.club_family_code('c0000000-0000-4000-8000-000000000001') ->> 'code' as talkcode \gset
+select t.eq('the family joins', public.club_family_join('c0000000-0000-4000-8000-000000000002', :'talkcode'), '{"ok":true}'::jsonb);
+reset role;
+insert into public.club_kids (user_id, name) values ('c0000000-0000-4000-8000-000000000001', 'そら');
+set role service_role;
+select public.club_talk_state('c0000000-0000-4000-8000-000000000002', 'talk-model') as st2 \gset
+select t.eq('the family shares the count and the visit', (:'st2')::jsonb - 'shop_id' - 'kids', '{"ok":true,"name":"けん","talked":2,"calls":3,"visited":true,"month_usd":0.02012,"topics":["おはよう"]}'::jsonb);
+select t.eq('the family''s kid by name', (:'st2')::jsonb #>> '{kids,0,name}', 'そら');
+select t.eq('heard by the family', (select count(*) from public.club_talk_replies('c0000000-0000-4000-8000-000000000002', 'おはよう') where heard_at is not null), 1::bigint);
+select public.club_talk_used('c0000000-0000-4000-8000-000000000002', 'talk-model', 1, 100, 0, 0, 50, 0.01);
+select t.eq('either one''s talk counts for both', (public.club_talk_state('c0000000-0000-4000-8000-000000000001', 'talk-model') ->> 'talked')::int, 3);
+reset role;
+
+-- お店のメンバーが見るのは、今月の合計だけ（だれが・何を、は出ない）
+select t.as_user('authenticated', 'a0000000-0000-4000-8000-000000000001');
+select t.eq('the month, for the shop''s people', public.club_talk_month(), '{"usd":0.03012,"replies":4,"people":2}'::jsonb);
+reset role;
+select t.as_user('authenticated', 'b0000000-0000-4000-8000-000000000009');
+select t.eq('nothing for someone outside the shop', public.club_talk_month(), '{"usd":0,"replies":0,"people":0}'::jsonb);
+reset role;
+
+-- 退会: 「聞いた」印は消える。使った分は、だれの分かだけが消えて、お店の合計は減らない
+delete from auth.users where id = 'c0000000-0000-4000-8000-000000000001';
+select t.eq('leaving removes the heard marks', (select count(*) from public.club_reply_heard), 0::bigint);
+select t.eq('leaving keeps the shop''s total', (select count(*) from public.club_talk_usage where shop_id = :'tshop' and user_id is null), 4::bigint);
+set role service_role;
+select t.eq('the month is unchanged', (public.club_talk_state('c0000000-0000-4000-8000-000000000002', 'talk-model') ->> 'month_usd')::numeric, 0.03012);
+select t.eq('the one who stays keeps only their own count', (public.club_talk_state('c0000000-0000-4000-8000-000000000002', 'talk-model') ->> 'talked')::int, 1);
+reset role;
+rollback to talk;
+reset role;
+
 -- ===== 全体の点検: お客さんの役割に許可されているものは、決めたものだけ =====
 -- 列ごとの許可（公開メニューの「見せる列」）も数えるために、表ごとではなく「どれか 1 列でも読めるか」で見る
 select t.eq('tables a member may read',

@@ -34,10 +34,12 @@ export interface TalkOut {
   used: { model: Model; usage: Usage }[]
 }
 
-export async function laraTalk({ turns, work, topics, left, ready, create, stock }: {
+export async function laraTalk({ turns, work, shop = true, topics, left, ready, create, stock }: {
   turns: Turn[]
   /** 相談の画面から: お店の相談として答える（あぶない・気になる話でなければ） */
   work: boolean
+  /** お店の相談（ノートを見て答える）があるか。お客さんの LaRa には無い: 見張り番が「お店の相談」と見ても、ふつうの話として答える */
+  shop?: boolean
   topics: string[]
   /** 今日、あと何回話せるか */
   left: number
@@ -84,7 +86,7 @@ export async function laraTalk({ turns, work, topics, left, ready, create, stock
   }
   if (!seen) return care(0)
   if (seen.level > 0 || soundsDangerous(said)) return care(seen.level)
-  if (seen.kind === 'work') return { via: 'work', level: 0, topic: null, used, ...(await ask('work')) }
+  if (seen.kind === 'work' && shop) return { via: 'work', level: 0, topic: null, used, ...(await ask('work')) }
 
   // 3) よくある話しかけ・今日の分を使いきったとき
   const topic = seen.topic ?? seen.common

@@ -17,6 +17,7 @@
 --   function public.club_uid            … 自分の id を読むだけ
 --   function public.club_household      … SECURITY DEFINER。自分の家族の id を返すだけ（受け取るものは無い）。家族のカード（20261231000000）を当てたあと。public の関数は、この 2 つだけ
 --   function net.*                 … 上と同じ。API からは届かない
+-- お客さんと LaRa の会話（20270103000000_club_talk）を当てても、行は増えない（表 club_talk_usage・club_reply_heard も、関数 club_talk_* も、サーバーだけ）。出たら止めて調べる。
 -- これ以外の行（とくに public の表、club_household のほかの SECURITY DEFINER の関数、planner / storage / auth / vault のもの）が出たら、公開を止めて調べる。
 with sch as (
   select n.oid, n.nspname from pg_namespace n
