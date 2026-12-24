@@ -5677,7 +5677,7 @@ test('settings: the shop can open the customer app (LaRa Club) with a sample car
   const ask = page.getByRole('dialog', { name: 'どっちと、なかよくなる？' })
   await expect(ask).toBeVisible({ timeout: 30_000 })
   await ask.getByTestId('club-buddy-luru').click()
-  await expect(ask).toBeHidden()
+  await expect(ask).toBeHidden({ timeout: 30_000 })
   await expect.poll(() => page.evaluate(() => (window as unknown as { __lara?: { debugState(): { residentKind?: string } } }).__lara?.debugState().residentKind), { timeout: 30_000 }).toBe('luru')
   await page.waitForTimeout(1500)
   await page.screenshot({ path: `screenshots/${info.project.name}-club-preview-world.png` })

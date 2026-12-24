@@ -1184,7 +1184,7 @@ test('club world: each person picks their own friend — the child takes LuRu, t
   expect(await resident()).toBe('lara')
   await expect(ask).toBeVisible({ timeout: 30_000 })
   await ask.getByTestId('club-buddy-lara').click()
-  await expect(ask).toBeHidden()
+  await expect(ask).toBeHidden({ timeout: 30_000 })
   expect(await resident()).toBe('lara')
   await expect.poll(() => (db.play && db.play !== 'missing' ? db.play.data.buddy : null), { timeout: 20_000 }).toEqual({ id: 'lara' })
   expect(kidBuddy()).toEqual({ id: 'luru' })
@@ -1278,7 +1278,7 @@ test('club: leaving asks first, deletes the account on the server, and goes back
   await expect(ask).toContainText('元に戻せません')
   // やめる: 何も起きない
   await ask.getByRole('button', { name: /やめる|キャンセル/ }).click()
-  await expect(ask).toBeHidden()
+  await expect(ask).toBeHidden({ timeout: 30_000 })
   expect(db.fn).toEqual([])
   await page.getByRole('button', { name: '退会する' }).click()
   await page.getByRole('alertdialog', { name: '退会しますか？' }).getByRole('button', { name: '退会する' }).click()
@@ -1459,7 +1459,17 @@ test('club world: the first visit asks which friend to get close to — picking 
   expect(await resident()).toBe('lara')
   await page.screenshot({ path: `screenshots/${info.project.name}-club-buddy-ask.png` })
   await ask.getByTestId('club-buddy-luru').click()
-  await expect(ask).toBeHidden()
+  // TEMP-PROBE: GitHub の機械でだけ、ここでシートが 5 秒たっても消えない。何が起きているかを記録する（分かったら消す）
+  const t0 = Date.now()
+  const probe = setInterval(() => {
+    page.evaluate(() => {
+      const w = window as unknown as { __fr?: () => number; __lara?: { debugState(): { residentKind?: string } } }
+      if (!w.__fr) { let n = 0; const tick = () => { n++; requestAnimationFrame(tick) }; requestAnimationFrame(tick); w.__fr = () => n }
+      const ds = [...document.querySelectorAll<HTMLElement>('[role=dialog]')]
+      return { dialogs: ds.length, back: (ds[0]?.children[0] as HTMLElement | undefined)?.style.opacity, panel: (ds[0]?.children[1] as HTMLElement | undefined)?.style.transform, buddy: localStorage.getItem('lara.club.buddy:1001'), asked: localStorage.getItem('lara.club.buddyAsked:1001'), frames: w.__fr(), kind: w.__lara?.debugState().residentKind ?? null }
+    }).then((v) => console.log('PROBE', Date.now() - t0, JSON.stringify(v)), () => {})
+  }, 600)
+  try { await expect(ask).toBeHidden({ timeout: 30_000 }) } finally { clearInterval(probe); console.log('HIDE-MS', Date.now() - t0) }
   await expect.poll(resident, { timeout: 30_000 }).toBe('luru')
   // LuRu が、あいさつする。言うことは、全部 LuRu のセリフ（呼び名と数のところは、何が入ってもよい）
   const says = page.getByRole('status', { name: 'LuRu のひとこと' })
@@ -1519,7 +1529,7 @@ test('club world: closing the question without picking keeps LaRa and never asks
   await worldReady(page)
   await expect(ask).toBeVisible({ timeout: 30_000 })
   await page.keyboard.press('Escape')
-  await expect(ask).toBeHidden()
+  await expect(ask).toBeHidden({ timeout: 30_000 })
   expect(await page.evaluate(() => (window as unknown as { __lara?: { debugState(): { residentKind: string } } }).__lara!.debugState().residentKind)).toBe('lara')
   await page.reload()
   await worldReady(page)
