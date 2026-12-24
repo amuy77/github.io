@@ -6,6 +6,7 @@ import type { LaraLineRow } from '@/lib/supabase/database.types'
 import type { Weather } from '@/features/weather/jma'
 import type { GardenLook, GardenNews } from '@/features/home/garden'
 import type { TerraceItem } from '@/features/home/terrace'
+import type { TreeStage } from '@/features/home/tree'
 import type { GuestId } from '@/features/home/guests'
 import type { DayEventId, SkyKind } from '@/features/home/events'
 
@@ -313,6 +314,18 @@ export function fishHintLine(): Say {
 /** 来店ガチャがまわせるのに、まだまわしたことがない人に教える（はじめの 1 回だけ。お店側もお客さん側も同じ） */
 export function gachaHintLine(): Say {
   return pickFrom(lines('gacha.hint')) ?? ['お店の前のガチャ、まわしてみて']
+}
+/** LaRa の木（features/home/tree.ts）の段が上がったところを見せたとき。いくつも上がっていたら、まとめてひとこと（お店側もお客さん側も同じ言葉） */
+export function treeNewLine(news: Exclude<TreeStage, 'seed'>[]): Say {
+  return pickFrom(lines(`tree.new.${news.length === 1 ? news[0] : 'many'}`)) ?? ['見て、木がのびてる']
+}
+/** LaRa の木をタップされたとき: いまの姿のことを、ひとこと */
+export function treeTapLine(stage: TreeStage): Say {
+  return pickFrom(lines(`tree.tap.${stage}`)) ?? ['みんなの木だよ']
+}
+/** 木の段が上がったのに、まだ見ていないとき（1 日 1 回） */
+export function treeHintLine(): Say {
+  return pickFrom(lines('tree.hint')) ?? ['お店の外の木、のびたみたい']
 }
 /** カタログをまだ開いたことがない人に（貝がらがたまったら、はじめの 1 回だけ） */
 export function shellHintLine(): Say {

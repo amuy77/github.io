@@ -2,12 +2,13 @@
 -- 本番に LaRa Club のマイグレーションを当てたあと、SQL エディタで流して、下の「こうなっているはず」と見くらべる。
 --
 -- こうなっているはず（2026-12-19 に本番の「だれでも使えるもの」を調べた結果から）:
---   schema   public                … 入ってよい（中の表は、下の 5 つしか読めない）
+--   schema   public                … 入ってよい（中の表は、下の 6 つしか読めない）
 --   schema   net                   … Supabase の pg_net がだれにでも開けているもの。API からは届かない（API に出しているスキーマではない）
 --   table    public.club_members        select, update（update は display_name の列だけ）
 --   table    public.club_member_secrets select
 --   table    public.club_visits         select
 --   table    public.club_play           select, insert, update（insert は user_id と data、update は data の列だけ）… 遊んだ記録（20261225000000）を当てたあと。自分の 1 行だけ
+--   table    public.club_trees          select（一部の列）… LaRa の木（20261229000000）を当てたあと。grown の列だけ・自分のお店の 1 行だけ
 --   table    public.menu_items          select（一部の列）… 公開メニュー（20261221010000）を当てたあと。見せている品の、見せる列だけ
 --   table    net.*                 … 上と同じ理由で出る。API からは届かない
 --   function public.club_uid            … 自分の id を読むだけ（public の関数は、これ 1 つ）

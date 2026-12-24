@@ -8,7 +8,7 @@ import { useNavigate } from 'react-router'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { noteRally } from './ballPlay'
 import { ShopScene, skyColor, type Hotspot, type ShopArea, type ShopWeather } from './shopScene'
-import { ballLine, eventLine, findHintLine, fishHintLine, gachaHintLine, roomHintLine, shellHintLine, gardenGrewLine, gardenTapLine, greetLine, lookHintLine, monologue, outHintLine, petLine, talkHintLine, tapLine, terraceHintLine, terraceNewLine, visitorHintLine, visitorThanksLine, weatherReport, type Say, type VoiceCtx } from './laraVoice'
+import { ballLine, eventLine, findHintLine, fishHintLine, gachaHintLine, roomHintLine, shellHintLine, gardenGrewLine, gardenTapLine, greetLine, lookHintLine, monologue, outHintLine, petLine, talkHintLine, tapLine, terraceHintLine, terraceNewLine, treeHintLine, treeNewLine, treeTapLine, visitorHintLine, visitorThanksLine, weatherReport, type Say, type VoiceCtx } from './laraVoice'
 import { bubbleLines, bubbleMs } from './bubbleLines'
 import { paths } from '@/app/routes'
 import { IconChat, IconFish, IconHome, IconPalm, IconSofa, IconTurnBack, IconX } from '@/components/ui/icons'
@@ -19,6 +19,9 @@ import { gardenLook, shopGarden } from '@/features/home/garden'
 import { useGardenGrowth } from '@/features/home/useGarden'
 import { shopTerrace } from '@/features/home/terrace'
 import { useTerraceGrowth } from '@/features/home/useTerrace'
+import { treeStage } from '@/features/home/tree'
+import { useTreeGrowth, useTreeVisits } from '@/features/home/useTree'
+import { clubConfigured } from '@/club/config'
 import { useSettings } from '@/features/settings/useSettings'
 import { outfitFor } from './outfit'
 import { AnswerMark, AskButtons, TalkBar, TalkBubbleBody } from '@/features/home/chat/LaraTalk'
@@ -57,7 +60,7 @@ import { FRIENDS, VISIT_CHANCE, planVisit, takeFriendCall, type CharacterId } fr
 import { friendHours, useFriend } from '@/features/home/useFriend'
 import { FriendBubble } from '@/features/home/FriendUI'
 
-type Place = Exclude<Hotspot, 'resident' | 'friend' | 'door' | 'garden' | 'treasure' | 'pier' | 'guest' | 'drift' | 'ball' | 'gacha'>
+type Place = Exclude<Hotspot, 'resident' | 'friend' | 'door' | 'garden' | 'treasure' | 'pier' | 'guest' | 'drift' | 'ball' | 'gacha' | 'tree'>
 const HOT: Record<Place, { em: string; name: string; sub: string; to: string }> = {
   clips: { em: '📌', name: 'ネタ帳', sub: '気になったお店・SNS・ワインやビールのメモ', to: paths.clips },
   recipes: { em: '📖', name: 'レシピ', sub: 'ジャンル別のレシピカード', to: paths.recipes },
@@ -211,6 +214,13 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
     onNews: (arrived, scene) => say(scene, terraceNewLine(arrived)),
     onHint: (scene) => say(scene, terraceHintLine()),
   })
+  // LaRa の木: お客さんのスタンプの合計で育つ（お客さんの島と同じ木）。LaRa Club を始めるまでは、種を植えたところ
+  const tree = useTreeGrowth(sceneRef, useTreeVisits(clubConfigured), {
+    seenKey: 'lara.home.treeSeen', hintKey: 'lara.home.treeHint', day, still: !!reduced,
+    busy: () => { const st = sceneRef.current?.residentStatus(); return terrace.pending() || fishOnRef.current || skyOnRef.current || roomEditRef.current || talkingRef.current || !!pickedRef.current || guestOpenRef.current || !!bubbleRef.current || !greetedRef.current || !st || st.sleeping || st.waking },
+    onNews: (news, scene) => say(scene, treeNewLine(news)),
+    onHint: (scene) => say(scene, treeHintLine()),
+  })
   // 指で見まわす（360°）: いつもの向きから動いたら「向きを戻す」を出す。まだ回したことがない人には、LaRa がはじめの 1 回だけ教える
   const look = useLookAround(sceneRef, {
     hintKey: 'lara.home.lookHint', remake: reduced,
@@ -256,6 +266,12 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
         if (h === 'garden') {
           const st = scene.residentStatus()
           if (!talkingRef.current && !st.sleeping && !st.waking) { greetedRef.current = true; say(scene, gardenTapLine(gardenLook(garden()))) }
+          return
+        }
+        // LaRa の木: いまの姿のことを、ひとこと
+        if (h === 'tree') {
+          const st = scene.residentStatus()
+          if (!talkingRef.current && !st.sleeping && !st.waking) { greetedRef.current = true; say(scene, treeTapLine(treeStage(tree.shown() ?? 0))) }
           return
         }
         if (h === 'treasure' || h === 'drift') return   // 浜辺に落ちているもの: 3D の側で LaRa が拾いに行く（onFind）。流れついたものは onDrift
@@ -312,7 +328,7 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
     scene.setResident(true)
     // 省エネ設定の切り替えで作り直したときも、本・葉っぱ・心配顔は今の値のまま。友達は作り直したシーンにはいないので忘れる
     const d = dataRef.current
-    scene.setCounts({ books: Math.min(24, d.counts.recipes), cards: Math.min(12, d.counts.clips), leaves: d.leaves, decor: d.decor, chalk: Math.min(30, d.counts.menuLogs), inbox: d.counts.inbox, garden: garden(), terrace: terrace.shown() })
+    scene.setCounts({ books: Math.min(24, d.counts.recipes), cards: Math.min(12, d.counts.clips), leaves: d.leaves, decor: d.decor, chalk: Math.min(30, d.counts.menuLogs), inbox: d.counts.inbox, garden: garden(), terrace: terrace.shown(), tree: tree.shown() })
     scene.setResidentMood(worriedRef.current ? 'worried' : 'idle')
     friendRef.current.forget()
     sceneRef.current = scene
@@ -320,7 +336,7 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
     w.__lara = scene   // デバッグ用
     ;(window as unknown as { __laraSound?: typeof sound }).__laraSound = sound
     return () => { scene.dispose(); sceneRef.current = null; if (w.__lara === scene) delete w.__lara }
-  }, [reduced, garden, terrace, onLook, learnTalk, learnOut])
+  }, [reduced, garden, terrace, tree, onLook, learnTalk, learnOut])
   // 浜辺に 1 日 1 つ落ちているもの: 画面に見えている砂浜のどこかに置く（今日もう拾っていたら置かない）
   useBeachFind(sceneRef, ref, {
     day, waiting: foundOn !== day, remake: reduced, hintKey: 'lara.home.findHint',

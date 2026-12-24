@@ -6,6 +6,7 @@ import { GARDEN_PLANTED, shopGarden } from '../src/features/home/garden'
 import { dayPart } from '../src/lib/dates'
 import { SHOP_TERRACE_AT } from '../src/features/home/terrace'
 import { TERRACE_LOOK } from '../src/features/home/shop3d/outside'
+import { TREE_AT } from '../src/features/home/tree'
 import { LOOK, shopHides, wrapAngle } from '../src/features/home/shop3d/lookAround'
 import { VOICE_LINES } from '../src/features/home/shop3d/voiceLines'
 import { TREASURES } from '../src/features/home/album'
@@ -732,6 +733,59 @@ test('look around outside: going behind the shop takes its roof and walls off so
   await expect.poll(async () => (await state()).walls, { timeout: 8_000 }).toEqual({ front: 1, right: 1, back: 1, left: 1 })
   await expect(back).toHaveCount(0)
   expect(errors).toEqual([])
+})
+
+test("home 3D: LaRa's tree — the shop sees the same tree its guests grow, a new stage appears in front of you, and tapping it gets a word", async ({ page }, info) => {
+  test.setTimeout(240_000)
+  type S = { figure: boolean; area: string; tree: { level: number; gifts: number } | null }
+  type W = { __lara?: { debugState(): S; debugSetHour(h: number | null): void; debugGoto(a: string | null): void; treeInView(): boolean; debugHotspotScreenPos(h: string): { x: number; y: number } | null } }
+  // みんなのスタンプの合計（club_trees の grown）。テストの中で増やす
+  let grown = TREE_AT[0] - 1
+  await stubSupabase(page)
+  await page.route('**/rest/v1/club_trees**', (route) => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify([{ grown }]) }))
+  const ready = async () => {
+    await page.waitForFunction(() => !!(window as unknown as W).__lara, null, { timeout: 20_000 })
+    await page.evaluate(() => (window as unknown as W).__lara!.debugSetHour(14))
+    await page.waitForFunction(() => (window as unknown as W).__lara?.debugState().figure, null, { timeout: 20_000 })
+    await page.evaluate(() => (window as unknown as W).__lara!.debugGoto('mailbox'))
+  }
+  const state = () => page.evaluate(() => (window as unknown as W).__lara!.debugState())
+  const stored = (key: string) => page.evaluate((k) => localStorage.getItem(k), key)
+  const bubble = page.getByRole('status', { name: 'LaRa のひとこと' }).last()
+  const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const oneOf = (key: string) => new RegExp(`^(${VOICE_LINES[key].flat().map(esc).join('|')})$`)
+
+  // はじめて見る人には、いまの姿をそのまま出す（だまって）
+  await page.goto('#/')
+  await ready()
+  await expect.poll(() => stored('lara.home.treeSeen'), { timeout: 20_000 }).toBe(String(TREE_AT[0] - 1))
+  expect((await state()).tree).toMatchObject({ level: 0, gifts: 0 })
+
+  // お客さんが来て、芽が出るところまで育った。開き直すと、まず前に見た姿で出る
+  grown = TREE_AT[0]
+  await page.addInitScript(() => localStorage.removeItem('lara.query-cache'))
+  await page.reload()
+  await ready()
+  expect((await state()).tree, 'first shown as it was last time').toMatchObject({ level: 0 })
+  if (!(await page.evaluate(() => (window as unknown as W).__lara!.treeInView()))) {
+    await expect(bubble).toHaveText(oneOf('tree.hint'), { timeout: 60_000 })
+    expect(await stored('lara.home.treeHint')).toBe(iso(daysAgo(0)))
+    expect((await state()).tree, 'not shown behind your back').toMatchObject({ level: 0 })
+    await expect(bubble).toHaveCount(0, { timeout: 20_000 })
+    await tapOutside(page)
+  }
+  await expect.poll(async () => (await state()).tree?.level, { timeout: 120_000 }).toBe(1)
+  await expect(bubble).toHaveText(oneOf('tree.new.sprout'), { timeout: 15_000 })
+  expect(await stored('lara.home.treeSeen')).toBe(String(TREE_AT[0]))
+  await page.waitForTimeout(1200)
+  await page.screenshot({ path: `screenshots/${info.project.name}-tree-new.png` })
+  // タップすると、いまの姿のことを話す（ページは開かない）
+  await expect(bubble).toHaveCount(0, { timeout: 30_000 })
+  const at = await page.evaluate(() => (window as unknown as W).__lara!.debugHotspotScreenPos('tree'))
+  expect(at).not.toBeNull()
+  await page.mouse.click(at!.x, at!.y)
+  await expect(bubble).toHaveText(oneOf('tree.tap.sprout'), { timeout: 10_000 })
+  await expect(page).toHaveURL(/#\/$/)
 })
 
 test('terrace: furniture arrives as the recorded days add up — LaRa says so, leads the way once outside, and it pops in before your eyes', async ({ page }, info) => {

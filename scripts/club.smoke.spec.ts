@@ -6,6 +6,7 @@ import { VOICE_LINES } from '../src/features/home/shop3d/voiceLines'
 import { clubGarden } from '../src/features/home/garden'
 import { CLUB_TERRACE_AT } from '../src/features/home/terrace'
 import { TERRACE_LOOK } from '../src/features/home/shop3d/outside'
+import { TREE_AT } from '../src/features/home/tree'
 import { dailyCatalog } from '../src/features/home/shells'
 import { GUEST_THANKS, guestOfDay } from '../src/features/home/guests'
 import { tapOutside } from './tapOutside'
@@ -55,6 +56,10 @@ interface ClubDb {
   member: { user_id: string; shop_id: string; member_no: number; display_name: string; created_at: string; updated_at: string } | null
   /** スタンプを押した日（YYYY-MM-DD） */
   days: string[]
+  /** LaRa の木: みんなの来店の合計（club_trees の grown）。null: まだだれも来ていない（行が無い）/ 'missing': データベースの更新の前（表が無い） */
+  tree: number | null | 'missing'
+  /** 木を読んだときの select（きざんだ数だけのはず） */
+  treeReads: string[]
   /** 受け口（club-auth）に届いたもの */
   fn: { body: Record<string, unknown>; auth: string }[]
   renames: unknown[]
@@ -91,7 +96,7 @@ async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[];
   const now = new Date().toISOString()
   const db: ClubDb = {
     member: { user_id: USER_ID, shop_id: '33333333-3333-4333-8333-333333333333', member_no: 1001, display_name: opts.name ?? 'はな', created_at: now, updated_at: now },
-    days: opts.days ?? [], fn: [], renames: [], logouts: 0, strays: [], token: s.access_token, menu: opts.menu ?? MENU, menuReads: [], play: opts.play ?? null, playWrites: 0,
+    days: opts.days ?? [], tree: null, treeReads: [], fn: [], renames: [], logouts: 0, strays: [], token: s.access_token, menu: opts.menu ?? MENU, menuReads: [], play: opts.play ?? null, playWrites: 0,
   }
   if (opts.loggedIn !== false) await page.addInitScript(([value]) => { if (!sessionStorage.getItem('club.smoke.out')) localStorage.setItem('lara-club-auth', value) }, [JSON.stringify(s)])
   // 花壇は、いまのスタンプの数の姿をもう見たことにしておく（見たことが無いと、LaRa が花壇の話を先にする）。花壇のテスト（freshGarden）では、覚えていないところから
@@ -175,6 +180,12 @@ async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[];
       if (!db.play || new URL(req.url()).searchParams.get('rev') !== `eq.${db.play.rev}`) return route.fulfill(json([]))
       db.play = { data, rev: db.play.rev + 1 }; db.playWrites++
       return route.fulfill(json([{ rev: db.play.rev }]))
+    }
+    // LaRa の木: きざんだ数だけ読める（ぴったりの数の列は、会員には読めない）
+    if (p.endsWith('/rest/v1/club_trees') && req.method() === 'GET') {
+      db.treeReads.push(new URL(req.url()).searchParams.get('select') ?? '')
+      if (db.tree === 'missing') return route.fulfill(json({ code: 'PGRST205', message: "Could not find the table 'public.club_trees' in the schema cache" }, 404))
+      return route.fulfill(json(db.tree === null ? [] : [{ grown: db.tree }]))
     }
     // お店のメニュー: だれでも読める（見せる列だけ）。何を読もうとしたかを覚えておく（見せない列を読もうとしないこと）
     if (p.endsWith('/rest/v1/menu_items') && req.method() === 'GET') {
@@ -871,6 +882,72 @@ test("club world: the terrace fills up with the customer's visits — LaRa says 
   }
   await page.screenshot({ path: `screenshots/${info.project.name}-club-terrace-new.png` })
   // お客さんの役割で読めないお店の表は、読もうともしない
+  expect(db.strays).toEqual([])
+})
+
+test("club world: LaRa's tree grows with everyone's visits — it is shown growing in front of you, brings a swing for everybody, and never shrinks", async ({ page }, info) => {
+  test.setTimeout(300_000)
+  type S = { area: string; terrace: number; resident: [number, number, number] | null; tree: { level: number; size: number; gifts: number; riding: boolean } | null }
+  type L = { debugState(): S; treeInView(): boolean; debugHotspotScreenPos(h: string): { x: number; y: number } | null; debugOutGoto(a: string): void; debugOutsidePicks(n: number): string[] }
+  const state = () => page.evaluate(() => (window as unknown as { __lara: L }).__lara.debugState())
+  const stored = (key: string) => page.evaluate((k) => localStorage.getItem(k), key)
+  const picks = () => page.evaluate(() => (window as unknown as { __lara: L }).__lara.debugOutsidePicks(600))
+  const db = await stubClub(page, { days: [jstDay(4)] })
+  await stubWeather(page)
+  const bubble = page.getByRole('status', { name: 'LaRa のひとこと' }).last()
+  const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const anyOf = (...keys: string[]) => new RegExp(`^(${keys.flatMap((k) => VOICE_LINES[k].flat()).map(esc).join('|')})$`)
+
+  // 表がまだ無い（データベースの更新の前）でも、種を植えたところが出るだけ。お店のことは何も言わない
+  db.tree = 'missing'
+  await page.goto(`${CLUB}#/world`)
+  await worldReady(page)
+  await expect.poll(() => stored('lara.club.treeSeen'), { timeout: 20_000 }).toBe('0')
+  expect((await state()).tree).toMatchObject({ level: 0, gifts: 0, riding: false })
+  expect(await picks()).not.toContain('swing')
+
+  // みんなが来て、花がさくところまで育った（芽・葉・花の 3 段分）。開き直すと、まず前に見た姿で出る
+  db.tree = TREE_AT[2] + 20
+  await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (/query-cache/.test(k)) localStorage.removeItem(k) })
+  await page.reload()
+  await worldReady(page)
+  expect((await state()).tree, 'first shown as it was last time').toMatchObject({ level: 0 })
+  if (!(await page.evaluate(() => (window as unknown as { __lara: L }).__lara.treeInView()))) {
+    // 木が画面に見えていない: LaRa が「木がなんかちがう」と教える。教わったとおりに外をタップすると、LaRa が案内する
+    await expect(bubble).toHaveText(anyOf('tree.hint'), { timeout: 60_000 })
+    expect((await state()).tree, 'not shown behind their back').toMatchObject({ level: 0 })
+    await expect(bubble).toHaveCount(0, { timeout: 20_000 })
+    await tapOutside(page)
+  }
+  await expect.poll(async () => (await state()).tree?.level, { timeout: 120_000 }).toBe(3)
+  await expect(bubble).toHaveText(anyOf('tree.new.many'), { timeout: 15_000 })
+  expect(await stored('lara.club.treeSeen')).toBe(String(TREE_AT[2] + 20))
+  expect((await state()).tree!.gifts, 'sign, bench and swing').toBe(3)
+  await page.waitForTimeout(1200)
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-tree-new.png` })
+
+  // 贈りものは、みんなの島で使われる: LaRa がブランコに乗る
+  expect(await picks()).toEqual(expect.arrayContaining(['swing', 'treebench']))
+  await page.evaluate(() => (window as unknown as { __lara: L }).__lara.debugOutGoto('swing'))
+  await expect.poll(async () => (await state()).tree?.riding, { timeout: 90_000 }).toBe(true)
+  await page.waitForTimeout(2500)
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-tree-swing.png` })
+  // 木をタップすると、いまの姿のことを話す
+  await expect(bubble).toHaveCount(0, { timeout: 30_000 })
+  const at = await page.evaluate(() => (window as unknown as { __lara: L }).__lara.debugHotspotScreenPos('tree'))
+  expect(at).not.toBeNull()
+  await page.mouse.click(at!.x, at!.y)
+  await expect(bubble).toHaveText(anyOf('tree.tap.flower'), { timeout: 10_000 })
+
+  // お店がスタンプを取り消して数がへっても、木は小さくならない。もう見た姿なので、もう一度は言わない
+  db.tree = TREE_AT[1]
+  await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (/query-cache/.test(k)) localStorage.removeItem(k) })
+  await page.reload()
+  await worldReady(page)
+  await page.waitForTimeout(3000)
+  expect((await state()).tree).toMatchObject({ level: 3, gifts: 3 })
+  // 読むのは、きざんだ数だけ。ほかの表は読もうともしない
+  expect(new Set(db.treeReads)).toEqual(new Set(['grown']))
   expect(db.strays).toEqual([])
 })
 

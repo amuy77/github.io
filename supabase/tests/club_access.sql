@@ -77,7 +77,7 @@ select t.as_user('club_member', 'c0000000-0000-4000-8000-000000000001');
 -- お店の表は、どれも読めない・書けない・消せない（表ごとの決まりではなく、役割に許可が無い）
 do $$ declare r record; n int := 0; begin
   -- 公開メニュー（menu_items）は、見せる列だけ読める（くわしくは menu_access.sql）
-  for r in select tablename from pg_tables where schemaname = 'public' and tablename not in ('club_members', 'club_member_secrets', 'club_visits', 'club_play', 'menu_items') loop
+  for r in select tablename from pg_tables where schemaname = 'public' and tablename not in ('club_members', 'club_member_secrets', 'club_visits', 'club_play', 'club_trees', 'menu_items') loop
     perform t.fails(format('select 1 from public.%I limit 1', r.tablename), '42501');
     perform t.fails(format('insert into public.%I default values', r.tablename), '42501');
     perform t.fails(format('delete from public.%I', r.tablename), '42501');
@@ -142,6 +142,7 @@ select t.fails('select 1 from public.club_members', '42501');
 select t.fails('select 1 from public.club_visits', '42501');
 select t.fails('select 1 from public.club_member_secrets', '42501');
 select t.fails('select 1 from public.club_play', '42501');
+select t.fails('select grown from public.club_trees', '42501');
 select t.fails($$select public.club_checkin(1001, '000000')$$, '42501');
 select t.fails('select public.club_checkin_undo(1001)', '42501');
 reset role;
@@ -170,6 +171,9 @@ select public.club_checkin(:no1, :'code1_old') as second \gset
 select t.eq('second scan the same day does not add', (:'second'::jsonb ->> 'already')::boolean, true);
 select t.eq('still one stamp', (:'second'::jsonb ->> 'stamps')::int, 1);
 select t.eq('staff sees the visit', (select count(*) from public.club_visits), 1::bigint);
+-- LaRa の木: スタンプ 1 個で 1 のびる（同じ日の 2 回目・はじかれた合言葉では、のびない）
+select t.eq('the first stamp is the sprout of the tree', (select visits from public.club_trees), 1);
+select t.fails('update public.club_trees set visits = 9', '42501');
 select t.eq('the visit is today in Japan', (select day from public.club_visits), (now() at time zone 'Asia/Tokyo')::date);
 -- 押しまちがえたら取り消せる。消えるのは今日の 1 個だけ（前の日のスタンプは残る）
 reset role;
@@ -181,19 +185,39 @@ select t.eq('undo takes today''s stamp away', (:'undone'::jsonb ->> 'removed')::
 select t.eq('undo keeps the day before', (:'undone'::jsonb ->> 'stamps')::int, 1);
 select t.eq('undo: a second press takes nothing', (public.club_checkin_undo(:no1) ->> 'removed')::boolean, false);
 select t.eq('after undo, the card can be stamped again', (public.club_checkin(:no1, :'code1') ->> 'already')::boolean, false);
+-- 取り消しても、木は小さくならない（前の日の 1・取り消して押し直した 1 が足されて 3）
+select t.eq('undo never makes the tree smaller', (select visits from public.club_trees), 3);
 reset role;
 delete from public.club_visits where day < (now() at time zone 'Asia/Tokyo')::date;
+select t.eq('a removed visit never makes the tree smaller', (select visits from public.club_trees), 3);
+-- お客さんに見せる数は、きざみで切り捨てる。段が上がる数（src/features/home/tree.ts の TREE_AT）は、ぴったり見える
+do $$ declare n integer; g integer; was integer := -1; sid uuid := (select shop_id from public.club_trees); begin
+  for n in 0..1600 loop
+    update public.club_trees set visits = n where shop_id = sid returning grown into g;
+    if g > n or n - g > n / 20 or g < was then raise exception 'TEST FAILED: grown % for %', g, n using errcode = 'TF001'; end if;
+    if n in (0, 1, 100, 300, 700, 1500) and g <> n then raise exception 'TEST FAILED: the step % is hidden (%)', n, g using errcode = 'TF001'; end if;
+    was := g;
+  end loop;
+  update public.club_trees set visits = 319 where shop_id = sid;
+end $$;
 
 -- スタッフではないログイン（お店のメンバーでない authenticated）は、スタンプを押せない・会員も見えない
 select t.as_user('authenticated', 'b0000000-0000-4000-8000-000000000009');
 select t.fails(format('select public.club_checkin(%s, %L)', :no2, '000000'), '42501');
 select t.fails(format('select public.club_checkin_undo(%s)', :no1), '42501');
 select t.eq('a non-member login sees no members', (select count(*) from public.club_members), 0::bigint);
+select t.eq('a non-member login sees no tree', (select count(*) from public.club_trees), 0::bigint);
 reset role;
 
 -- お客さんは、自分の来店だけ見える
 select t.as_user('club_member', 'c0000000-0000-4000-8000-000000000001');
 select t.eq('member sees own stamp', (select count(*) from public.club_visits), 1::bigint);
+-- みんなの木は、丸めた数だけ見える（ぴったりの数・どのお店か・いつ押されたかは見えない）
+select t.eq('member sees how far the tree has grown', (select grown from public.club_trees), 315);
+select t.fails('select visits from public.club_trees', '42501');
+select t.fails('select updated_at from public.club_trees', '42501');
+select t.fails('update public.club_trees set visits = 9', '42501');
+select t.fails('delete from public.club_trees', '42501');
 reset role;
 select t.as_user('club_member', 'c0000000-0000-4000-8000-000000000002');
 select t.eq('the other member sees none', (select count(*) from public.club_visits), 0::bigint);
@@ -204,7 +228,7 @@ reset role;
 select t.eq('tables a member may read',
   (select string_agg(n.nspname || '.' || c.relname, ',' order by c.relname) from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where c.relkind in ('r', 'v', 'm', 'p') and n.nspname not in ('pg_catalog', 'information_schema') and has_schema_privilege('club_member', n.oid, 'usage') and has_any_column_privilege('club_member', c.oid, 'select')),
-  'public.club_member_secrets,public.club_members,public.club_play,public.club_visits,public.menu_items');
+  'public.club_member_secrets,public.club_members,public.club_play,public.club_trees,public.club_visits,public.menu_items');
 select t.eq('tables a member may write',
   (select string_agg(n.nspname || '.' || c.relname, ',' order by c.relname) from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where c.relkind in ('r', 'v', 'm', 'p') and n.nspname not in ('pg_catalog', 'information_schema') and has_schema_privilege('club_member', n.oid, 'usage')

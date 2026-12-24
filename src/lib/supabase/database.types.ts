@@ -147,6 +147,8 @@ export type ClubMemberSecretRow = { user_id: string; line_sub: string; qr_secret
 export type ClubVisitRow = { id: string; user_id: string; shop_id: string; day: string; staff_id: string | null; created_at: string }
 /** 遊んだ記録（1 人 1 行。本人だけ）。中身の形は features/play/playBook.ts。rev は書くたびに 1 ふえる */
 export type ClubPlayRow = { user_id: string; data: object; rev: number; updated_at: string }
+/** LaRa の木（お店ごとに 1 行）。visits: 今までのスタンプの合計（お店の人だけ）/ grown: きざみで切り捨てた数（お客さんは、この列だけ） */
+export type ClubTreeRow = { shop_id: string; visits: number; grown: number; updated_at: string }
 /** スタンプを取り消した結果（club_checkin_undo）。removed: 今日の分があって、消した */
 export type ClubUndoResult = { ok: true; removed: boolean; member_no: number; name: string | null; stamps: number } | { ok: false; reason: string }
 /** スタンプを押した結果（club_checkin） */
@@ -203,6 +205,7 @@ export type Database = {
       club_member_secrets: Table<ClubMemberSecretRow, 'user_id' | 'line_sub' | 'qr_secret'>
       club_visits: Table<ClubVisitRow, 'user_id' | 'shop_id' | 'day'>
       club_play: Table<ClubPlayRow, 'user_id' | 'data'>
+      club_trees: Table<ClubTreeRow, never>
       menu_items: Table<MenuItemRow, 'shop_id' | 'recipe_id' | 'name'>
     }
     Views: { [_ in never]: never }

@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { ShopScene, skyColor, type ShopArea, type ShopWeather } from '@/features/home/shop3d/shopScene'
 import { noteRally } from '@/features/home/shop3d/ballPlay'
-import { ballLine, eventLine, findHintLine, fishHintLine, gachaHintLine, shellHintLine, roomHintLine, lookHintLine, outHintLine, petLine, terraceHintLine, terraceNewLine, gardenGrewLine, gardenTapLine, greetLine, monologue, placeLine, setVoiceGuest, tapLine, visitorHintLine, visitorThanksLine, weatherReport, type Say, type VoiceCtx } from '@/features/home/shop3d/laraVoice'
+import { ballLine, eventLine, findHintLine, fishHintLine, gachaHintLine, shellHintLine, roomHintLine, lookHintLine, outHintLine, petLine, terraceHintLine, terraceNewLine, treeHintLine, treeNewLine, treeTapLine, gardenGrewLine, gardenTapLine, greetLine, monologue, placeLine, setVoiceGuest, tapLine, visitorHintLine, visitorThanksLine, weatherReport, type Say, type VoiceCtx } from '@/features/home/shop3d/laraVoice'
 import { bubbleLines, bubbleMs } from '@/features/home/shop3d/bubbleLines'
 import { outfitFor } from '@/features/home/shop3d/outfit'
 import { sound } from '@/features/home/sound'
@@ -12,6 +12,9 @@ import { clubGarden, gardenLook } from '@/features/home/garden'
 import { useGardenGrowth } from '@/features/home/useGarden'
 import { clubTerrace } from '@/features/home/terrace'
 import { useTerraceGrowth } from '@/features/home/useTerrace'
+import { treeStage } from '@/features/home/tree'
+import { useTreeGrowth, useTreeVisits } from '@/features/home/useTree'
+import { PREVIEW_TREE, useClubPreview } from './preview'
 import { useWeather } from '@/features/weather/api'
 import { WeatherChip } from '@/features/weather/WeatherChip'
 import { updateSettings, useSettings } from '@/features/settings/useSettings'
@@ -183,6 +186,13 @@ function World({ onContextLost }: { onContextLost: () => void }) {
     onNews: (arrived, scene) => say(scene, terraceNewLine(arrived)),
     onHint: (scene) => say(scene, terraceHintLine()),
   })
+  // LaRa の木: みんなのスタンプの合計で育つ（だれの島にも、同じ木）。見せ方はテラスの家具と同じで、テラスの知らせが先
+  const tree = useTreeGrowth(sceneRef, useTreeVisits(!!member, useClubPreview() ? PREVIEW_TREE : null), {
+    seenKey: 'lara.club.treeSeen', hintKey: 'lara.club.treeHint', day, still: !!reduced,
+    busy: () => busyOrAsleep() || terrace.pending(),
+    onNews: (news, scene) => say(scene, treeNewLine(news)),
+    onHint: (scene) => say(scene, treeHintLine()),
+  })
   // 指で見まわす（360°）: いつもの向きから動いたら「向きを戻す」を出す。まだ回したことがない人には、LaRa がはじめの 1 回だけ教える
   const look = useLookAround(sceneRef, {
     hintKey: 'lara.club.lookHint', remake: reduced,
@@ -224,7 +234,7 @@ function World({ onContextLost }: { onContextLost: () => void }) {
           return
         }
         // 家具と花壇: ページは開かない。LaRa がそのことをひとこと（寝ているときは起こさない）
-        if (!st.sleeping && !st.waking) say(scene, h === 'garden' ? gardenTapLine(gardenLook(garden())) : placeLine(h))
+        if (!st.sleeping && !st.waking) say(scene, h === 'garden' ? gardenTapLine(gardenLook(garden())) : h === 'tree' ? treeTapLine(treeStage(tree.shown() ?? 0)) : placeLine(h))
       },
       // なでた: 気持ちよさそうにひとこと
       onPet: (asleep) => { greetedRef.current = true; if (!guestOpenRef.current) say(scene, petLine(asleep)) },
@@ -260,13 +270,13 @@ function World({ onContextLost }: { onContextLost: () => void }) {
     scene.setWeather(weatherRef.current ? { sky: weatherRef.current.now.sky, fall: weatherRef.current.now.fall } : null)
     scene.setResidentOutfit(outfitRef.current)
     scene.setResident(true)
-    scene.setCounts({ ...worldCounts(totalRef.current), garden: garden(), terrace: terrace.shown() })
+    scene.setCounts({ ...worldCounts(totalRef.current), garden: garden(), terrace: terrace.shown(), tree: tree.shown() })
     friendRef.current.forget()   // 作り直した世界には、友達はもういない
     sceneRef.current = scene
     const w = window as unknown as { __lara?: ShopScene }
     w.__lara = scene   // デバッグ・確認用
     return () => { scene.dispose(); sceneRef.current = null; if (w.__lara === scene) delete w.__lara }
-  }, [reduced, garden, terrace, onLook, learnOut])
+  }, [reduced, garden, terrace, tree, onLook, learnOut])
   // 浜辺に 1 日 1 つ落ちているもの: 画面に見えている砂浜のどこかに置く（会員が分かるまで・今日もう拾っていたら置かない）
   useBeachFind(sceneRef, ref, {
     day, waiting: memberNo !== null && (foundOn ?? readFinds(memberNo).pickedOn) !== day, remake: reduced, hintKey: 'lara.club.findHint',

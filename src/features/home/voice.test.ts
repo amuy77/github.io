@@ -2,8 +2,9 @@ import { describe, expect, it, vi } from 'vitest'
 import { CHAT_LINES, chatLine } from './chat/chatVoice'
 import { LARA_ACTS } from './chat/acts'
 import { VOICE_LINES } from './shop3d/voiceLines'
-import { SUNSET, eventLine, findHintLine, gardenGrewLine, gardenTapLine, greetLine, lookHintLine, monologue, petLine, placeLine, setLearnedLines, setVoiceFamily, setVoiceGuest, tapLine, terraceHintLine, terraceNewLine, weatherReport, youName, type VoiceCtx } from './shop3d/laraVoice'
+import { SUNSET, eventLine, findHintLine, gardenGrewLine, gardenTapLine, greetLine, lookHintLine, monologue, petLine, placeLine, setLearnedLines, setVoiceFamily, setVoiceGuest, tapLine, terraceHintLine, terraceNewLine, treeHintLine, treeNewLine, treeTapLine, weatherReport, youName, type VoiceCtx } from './shop3d/laraVoice'
 import { TERRACE_ITEMS } from './terrace'
+import { TREE_STAGES } from './tree'
 import { SHOP_PLACE, buildWeather } from '@/features/weather/jma'
 import forecast from '@/features/weather/fixtures/forecast-450000.json'
 import point from '@/features/weather/fixtures/point-87376.json'
@@ -60,6 +61,7 @@ describe('LaRa のセリフ', () => {
       'talk.hint', 'out.hint',
       // 桟橋で釣りができることを教えるとき（どちらも同じ言葉）
       'ball.catch', 'ball.rally', 'ball.best', 'fish.hint', 'pet.awake', 'pet.asleep',
+      'tree.hint', 'tree.new.many', ...TREE_STAGES.map((s) => `tree.tap.${s}`), ...TREE_STAGES.slice(1).map((s) => `tree.new.${s}`),
       'gacha.hint', 'shell.hint', 'room.hint', 'family.greet',
     ]
     expect(need.filter((k) => !VOICE_LINES[k]?.length), 'scenes without lines').toEqual([])
@@ -257,6 +259,18 @@ describe('LaRa のセリフ', () => {
     for (const l of VOICE_LINES['guest.garden.intro']) expect(l.join('')).toMatch(/来た日に、ひとつ咲く/)
   })
 
+  it('LaRa voice: the shared tree — every stage has its own words, and nobody is ranked', () => {
+    const of = (k: string) => VOICE_LINES[k].map((l) => l.join('/'))
+    for (let i = 0; i < 20; i++) {
+      for (const s of TREE_STAGES) expect(of(`tree.tap.${s}`)).toContain(treeTapLine(s).join('/'))
+      for (const s of TREE_STAGES) if (s !== 'seed') expect(of(`tree.new.${s}`)).toContain(treeNewLine([s]).join('/'))
+      expect(of('tree.new.many')).toContain(treeNewLine(['leaf', 'flower']).join('/'))
+      expect(of('tree.hint')).toContain(treeHintLine().join('/'))
+    }
+    // 見にいき方を言う・人数や順位、おまけの話はしない
+    for (const l of VOICE_LINES['tree.hint']) expect(l.join('')).toMatch(/木.*外をタップ/)
+    for (const key of Object.keys(VOICE_LINES).filter((k) => k.startsWith('tree.'))) for (const b of VOICE_LINES[key].flat()) expect(b, `${key}: 「${b}」`).not.toMatch(/[0-9０-９]|何人|いちばん(多|来)|記録|もらえる|無料|割引|特典|あと少し/)
+  })
   it('LaRa voice: the terrace — each piece has its own words, several at once are told together, and the first one says how more will come', () => {
     const of = (key: string) => VOICE_LINES[key].map((l) => l.join('/'))
     for (let i = 0; i < 60; i++) {
