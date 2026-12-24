@@ -60,7 +60,7 @@ describe('LaRa のセリフ', () => {
       'talk.hint', 'out.hint',
       // 桟橋で釣りができることを教えるとき（どちらも同じ言葉）
       'ball.catch', 'ball.rally', 'ball.best', 'fish.hint', 'pet.awake', 'pet.asleep',
-      'shell.hint', 'room.hint', 'family.greet',
+      'gacha.hint', 'shell.hint', 'room.hint', 'family.greet',
     ]
     expect(need.filter((k) => !VOICE_LINES[k]?.length), 'scenes without lines').toEqual([])
     const withN = new Set(['ball.rally', 'ball.best', 'data.inbox', 'data.recipes', 'data.clips', 'data.streak', 'guest.stamps', 'guest.left'])

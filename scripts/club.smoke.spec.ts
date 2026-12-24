@@ -86,7 +86,7 @@ function guestDays(): Record<string, string> {
   return Object.fromEntries([-1, 0, 1].map((n) => { const d = new Date(); d.setDate(d.getDate() + n); const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; return [day, guestOfDay(day).id] }))
 }
 
-async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[]; name?: string; menu?: object[] | 'missing'; play?: ClubDb['play']; freshGarden?: boolean; freshFinds?: boolean; freshTerrace?: boolean; freshLook?: boolean; freshTaps?: boolean; freshFish?: boolean; freshShells?: boolean; freshGuest?: boolean; freshSeasons?: boolean; freshFriend?: boolean } = {}): Promise<ClubDb> {
+async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[]; name?: string; menu?: object[] | 'missing'; play?: ClubDb['play']; freshGarden?: boolean; freshFinds?: boolean; freshTerrace?: boolean; freshLook?: boolean; freshTaps?: boolean; freshFish?: boolean; freshGacha?: boolean; freshShells?: boolean; freshGuest?: boolean; freshSeasons?: boolean; freshFriend?: boolean } = {}): Promise<ClubDb> {
   const s = session()
   const now = new Date().toISOString()
   const db: ClubDb = {
@@ -104,6 +104,8 @@ async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[];
   if (!opts.freshTaps) await page.addInitScript(() => localStorage.setItem('lara.club.outHint', '1'))
   // 桟橋で釣りができることも、もう知っていることにしておく（同じ理由）。そのテスト（freshFish）では、まだ知らないところから
   if (!opts.freshFish) await page.addInitScript(() => localStorage.setItem('lara.club.fishHint', '1'))
+  // お店の前のガチャのことも（スタンプがあると、まわせるよと 1 回教えてくれる）。そのテスト（freshGacha）では、まだ知らないところから
+  if (!opts.freshGacha) await page.addInitScript(() => localStorage.setItem('lara.club.gachaHint', '1'))
   // 貝がらのカタログのことも、もう知っていることにしておく（貝がらがたまると、LaRa が 1 回教えてくれる）。そのテスト（freshShells）では、まだ知らないところから
   if (!opts.freshShells) await page.addInitScript(() => localStorage.setItem('lara.club.shellHint', '1'))
   // 島のお客さんとは、今日はもう話したことにしておく（話していないと「!」の吹き出しが芝生の上に出て、LaRa が 1 回教えてくれる）。そのテスト（freshGuest）では、まだ話していないところから
@@ -978,6 +980,95 @@ test("club world: fishing at the pier — LaRa says there is a rod, the catch go
   await expect(panel).toContainText('来てくれた日は、ふしぎな生きものも来るよ')
   await page.getByRole('button', { name: 'やめる' }).click()
   // お店の中身は読みに行かない
+  expect(db.strays).toEqual([])
+})
+
+test('club world: the visit gacha — one turn per stamp from the card, the machine itself can be tapped, what comes out is kept per member, and a repeat turns into shells', async ({ page }, info) => {
+  test.setTimeout(300_000)
+  type G = { on: boolean; ready: boolean; turning: boolean; watching: boolean; wear: string[]; screen: { x: number; y: number } }
+  const state = () => page.evaluate(() => (window as unknown as { __lara: { debugState(): { gacha: G } } }).__lara.debugState().gacha)
+  const kept = () => page.evaluate(() => ({ gacha: JSON.parse(localStorage.getItem('lara.club.gacha:1001') ?? '{}') as { n?: number }, shells: JSON.parse(localStorage.getItem('lara.club.shells:1001') ?? '{}') as { n?: number; owned?: Record<string, string> }, shop: localStorage.getItem('lara.gacha') }))
+  const db = await stubClub(page, { days: [jstDay(4), jstDay(3)] })
+  await stubWeather(page)
+  await page.goto(CLUB)
+  // 会員証: まわせるときだけ、入口が出る。押すと、すぐ機械の前へ
+  const link = page.getByTestId('club-gacha-link')
+  await expect(link).toContainText('ガチャが、2 回まわせるよ')
+  await link.click()
+  await worldReady(page)
+  const panel = page.getByTestId('gacha-panel'), left = page.getByTestId('gacha-left'), got = page.getByTestId('gacha-got')
+  await expect(panel).toHaveAttribute('data-stage', 'ready', { timeout: 20_000 })
+  await expect(page).toHaveURL(/#\/world$/)
+  await expect(left).toHaveText('あと 2 回')
+  // ガチャの間は、ほかのボタンをしまう。会員証へ戻るボタンは残る
+  await expect(page.getByRole('button', { name: /お店の外へ|お店にもどる|釣りをする/ })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: '会員証にもどる' })).toBeVisible()
+  // LaRa が見に来る（来なくても、まわせる）
+  await expect.poll(async () => (await state()).watching, { timeout: 90_000 }).toBe(true)
+  await page.waitForTimeout(900)
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-gacha-ready.png` })
+
+  // 機械をタップしても、まわる。開くまでは、何回まわしたかも、出たものも覚えない（途中で閉じても損をしない）
+  const at = (await state()).screen
+  expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName, [at.x, at.y]), `the machine is in view: ${JSON.stringify(at)}`).toBe('CANVAS')
+  await page.mouse.click(at.x, at.y)
+  await expect(panel).toHaveAttribute('data-stage', 'turning')
+  expect((await kept()).gacha.n ?? 0).toBe(0)
+  await expect(panel).toHaveAttribute('data-stage', 'got', { timeout: 15_000 })
+  await expect(got).toHaveAttribute('data-item', 'wear-ribbon')
+  await expect(got).toContainText('はじめて！')
+  await expect(left).toHaveText('あと 1 回')
+  expect(await kept()).toMatchObject({ gacha: { n: 1 }, shells: { owned: { 'wear-ribbon': jstDay(0) } }, shop: null })
+  expect((await state()).wear).toEqual(['wear-ribbon'])
+  await page.waitForTimeout(700)
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-gacha-got.png` })
+
+  // もう 1 回。うたは、その場できける。使い切ったら、まわすボタンは無くなる
+  await page.getByTestId('gacha-turn').click()
+  await expect(got).toHaveAttribute('data-item', 'song-umi', { timeout: 15_000 })
+  await expect(page.getByTestId('gacha-turn')).toHaveCount(0)
+  await page.getByRole('button', { name: 'きいてみる' }).click()
+  await page.getByRole('button', { name: 'おわる' }).click()
+  await expect(panel).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '釣りをする' })).toBeVisible()
+
+  // まわせない日も、機械の前で「あつめたもの」は見られる。まだのものは、名前を出さない
+  const open = page.getByRole('button', { name: 'ガチャ', exact: true })
+  await open.focus()
+  await page.keyboard.press('Enter')
+  await expect(panel).toContainText('また、お店に来たらまわせるよ')
+  await expect(page.getByTestId('gacha-turn')).toHaveCount(0)
+  await page.getByRole('button', { name: 'あつめたもの' }).click()
+  const list = page.getByTestId('gacha-list')
+  await expect(list).toContainText('12 しゅるいのうち、2 しゅるい あつまったよ')
+  await expect(list.locator('li')).toHaveCount(12)
+  await expect(list.locator('button[data-owned]')).toHaveCount(2)
+  await expect(list.locator('button[data-item="haniwa"]')).toHaveText('？？？')
+  await page.waitForTimeout(600)
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-gacha-list.png` })
+  // 身につけるものは、はずせる
+  await list.locator('button[data-item="wear-ribbon"]').click()
+  await page.getByRole('switch', { name: 'しっぽのリボンをつける' }).uncheck({ force: true })
+  await expect.poll(async () => (await state()).wear).toEqual([])
+
+  // 10 回目はかぶり: 貝がらになる（会員証の入口も、来た日がふえたらまた出る）
+  const owned = ['wear-ribbon', 'song-umi', 'furin', 'bubbles', 'haniwa', 'wear-kazaguruma', 'song-oyatsu', 'luru-plush', 'wear-pochette']
+  await page.evaluate(([ids, day]) => {
+    localStorage.setItem('lara.club.gacha:1001', JSON.stringify({ n: 9, dup: false, recent: [...ids].reverse().slice(0, 6) }))
+    localStorage.setItem('lara.club.shells:1001', JSON.stringify({ n: 7, owned: Object.fromEntries((ids as string[]).map((id) => [id, day])), off: [] }))
+  }, [owned, jstDay(3)] as const)
+  db.days.splice(0, db.days.length, ...Array.from({ length: 10 }, (_, i) => jstDay(3 + i)))
+  await page.goto(CLUB)
+  await page.reload()
+  await expect(link).toContainText('ガチャが、1 回まわせるよ')
+  await link.click()
+  await worldReady(page)
+  await expect(panel).toHaveAttribute('data-stage', 'ready', { timeout: 20_000 })
+  await page.getByTestId('gacha-turn').click()
+  await expect(got).toHaveAttribute('data-item', 'wear-ribbon', { timeout: 15_000 })
+  await expect(got).toContainText('かぶったよ')
+  await expect(page.getByTestId('gacha-shells')).toContainText('+20')
+  expect(await kept()).toMatchObject({ gacha: { n: 10 }, shells: { n: 27 } })
   expect(db.strays).toEqual([])
 })
 

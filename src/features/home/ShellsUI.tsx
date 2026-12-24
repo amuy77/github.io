@@ -108,7 +108,8 @@ export function CatalogSheet({ shells, room, open, onClose, guest, onBought, onR
           </section>
 
           <section className="mt-5" data-testid="catalog-mine">
-            <h3 className="font-display text-[16px] font-bold">もちもの（{count.all} このうち {count.got} こ）</h3>
+            <h3 className="font-display text-[16px] font-bold">もちもの</h3>
+            <p className="text-[14px] text-muted" data-testid="catalog-count">カタログとお礼の品は、{count.all} このうち {count.got} こ</p>
             {mine.length === 0 && <p className="mt-1 text-[16px]">まだ、何も持っていないよ。気に入ったものを、ひとつ選んでみてね。</p>}
             {decor.length > 0 && (
               <ul className="mt-2 flex flex-col gap-2">

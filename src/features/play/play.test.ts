@@ -24,7 +24,7 @@ function server(row: { data: unknown; rev: number } | null = null) {
   }
   return { s, store }
 }
-const phone = (name: string): PlayKeys => Object.fromEntries(['finds', 'fish', 'shells', 'room', 'guests', 'events', 'ball', 'mark'].map((p) => [p, `${name}.${p}`])) as PlayKeys
+const phone = (name: string): PlayKeys => Object.fromEntries(['finds', 'fish', 'shells', 'room', 'guests', 'events', 'gacha', 'ball', 'mark'].map((p) => [p, `${name}.${p}`])) as PlayKeys
 const give = (k: PlayKeys, n: number) => writeShells(k.shells, earn(readShells(k.shells), n))
 const shells = (k: PlayKeys) => readShells(k.shells).n
 const D = '2026-12-24'
@@ -156,6 +156,12 @@ describe('合わせ方の決まり', () => {
   it('図鑑: 回数は足す・大きさは大きいほう・はじめての日は早いほう', () => {
     const f = (n: number, best: number, first: string) => ({ fish: { caught: { aji: { n, best, first } }, day: null, used: 0, more: 0, taught: true } })
     expect(m(f(5, 30, '2026-12-20'), f(3, 22, '2026-12-20'), f(4, 41, '2026-12-19')).fish).toMatchObject({ caught: { aji: { n: 6, best: 41, first: '2026-12-19' } } })
+  })
+  it('来店ガチャ: たくさん回したほうを残す（回した分が戻って、もう一度回せたりしない）', () => {
+    const g = (n: number, last: string, dup = false) => ({ gacha: { n, dup, recent: [last] } })
+    expect(m(g(5, 'haniwa', true), null, g(3, 'furin')).gacha).toEqual({ n: 5, dup: true, recent: ['haniwa'] })
+    expect(m(g(3, 'furin'), g(3, 'furin'), g(6, 'bubbles')).gacha).toEqual({ n: 6, dup: false, recent: ['bubbles'] })
+    expect(m({}, null, g(6, 'bubbles')).gacha).toMatchObject({ n: 6 })
   })
   it('返事が届かなかった保存が届いていたら、それを「前の姿」にする。覚えておくスマホは 8 台まで', () => {
     const data = { v: 1, ball: 3 } as PlayData, mark = { dev: 'me', n: 5, base: null, rev: 1, sent: [{ n: 4, data }, { n: 5, data: { v: 1, ball: 4 } as PlayData }] }

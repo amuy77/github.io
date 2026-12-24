@@ -11,7 +11,8 @@ import { webglAvailable } from '@/features/home/webgl'
 import { cx } from '@/lib/cx'
 import { useClubMember, useClubSecret, useClubVisits } from './api'
 import { CLUB_STEP_SEC, clubCode, clubQrText, clubSecondsLeft, clubStep, memberNoLabel } from './code'
-import { foundList, readFinds } from './finds'
+import { foundList, playKeys, readFinds } from './finds'
+import { GACHA_NAME, readGacha, turnsLeft } from '@/features/home/gacha'
 import { readEvents } from '@/features/home/events'
 import { EventStamps } from '@/features/home/SeasonUI'
 import { CARD_SIZE, cardLine, jstDay, stampCard } from './stamps'
@@ -103,6 +104,8 @@ export function CardPage() {
   const found = foundList(readFinds(m.member_no))
   const events = readEvents(`lara.club.events:${m.member_no}`)
   const eventsSeen = Object.keys(events.seen).length > 0
+  // 来店ガチャが、あと何回まわせるか（スタンプがまだ読めていない間は、出さない）
+  const turns = visits.data ? turnsLeft(total, readGacha(playKeys(m.member_no).gacha)) : 0
 
   return (
     <div className="flex flex-col gap-5 pt-[calc(14px+var(--safe-top))]">
@@ -137,6 +140,18 @@ export function CardPage() {
           <span className="min-w-0 flex-1">
             <span className="block text-[16px] font-bold">LaRa のお店をのぞく</span>
             <span className="block text-[14px] text-muted">スタンプで、にぎやかになるよ</span>
+          </span>
+          <IconChevronRight className="shrink-0 text-muted" />
+        </Link>
+      )}
+
+      {/* 来店ガチャ: まわせるときだけ出る。押すと、お店の前の機械のところへ */}
+      {turns > 0 && webglAvailable() && (
+        <Link to="/world?gacha" data-testid="club-gacha-link" className="flex min-h-14 items-center gap-3 rounded-card border border-line bg-paper px-4 py-3 shadow-card">
+          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-mustard-300/50 text-espresso-900"><IconMoon size={22} /></span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[16px] font-bold">{GACHA_NAME}が、{turns} 回まわせるよ</span>
+            <span className="block text-[14px] text-muted">お店に来てくれた日のおたのしみ</span>
           </span>
           <IconChevronRight className="shrink-0 text-muted" />
         </Link>

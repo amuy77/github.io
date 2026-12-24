@@ -15,6 +15,9 @@ import { FURN_USE } from '../src/features/home/room'
 import { GIFT_AT, GUEST_THANKS, askText, easyFish, guestOfDay } from '../src/features/home/guests'
 import { tapOutside } from './tapOutside'
 
+/** カタログとお礼の品の数（来店ガチャのものは、数えない） */
+const CATALOG_ALL = ITEMS.filter((i) => !i.gacha).length
+
 // ビルド時に VITE_SUPABASE_URL=https://lara-smoke.supabase.co を渡している前提
 const REF = 'lara-smoke'
 const USER_ID = '11111111-1111-4111-8111-111111111111'
@@ -174,7 +177,7 @@ function guestDays(): Record<string, string> {
   return Object.fromEntries([-1, 0, 1].map((n) => { const d = iso(daysAgo(-n)); return [d, guestOfDay(d).id] }))
 }
 
-async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean; agenda?: (date: string) => object; weather?: StubWeather; rpc?: Record<string, (args: unknown) => unknown>; freshGarden?: boolean; freshTerrace?: boolean; freshLook?: boolean; freshTaps?: boolean; freshQuiz?: boolean; freshAsk?: boolean; freshFish?: boolean; freshShells?: boolean; freshGuest?: boolean; freshSeasons?: boolean } = {}) {
+async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean; agenda?: (date: string) => object; weather?: StubWeather; rpc?: Record<string, (args: unknown) => unknown>; freshGarden?: boolean; freshTerrace?: boolean; freshLook?: boolean; freshTaps?: boolean; freshQuiz?: boolean; freshAsk?: boolean; freshFish?: boolean; freshGacha?: boolean; freshShells?: boolean; freshGuest?: boolean; freshSeasons?: boolean } = {}) {
   const s = session()
   // お客さんのメニューは、直した分（並べ替えなど）を覚えておく（読み直したときに、もとに戻らないように）。テストごとに別の写し
   const menuItems = structuredClone(fixtures.menu_items) as { id: string }[]
@@ -227,6 +230,8 @@ async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean
   })
   // 桟橋で釣りができることも、もう知っていることにしておく（同じ理由）。釣りのテスト（freshFish）では、まだ知らないところから始める
   if (!opts.freshFish) await page.addInitScript(() => localStorage.setItem('lara.home.fishHint', '1'))
+  // お店の前のガチャのことも（テストのデータの「記録した日」は 3 日なので、いつもまわせる）。そのテスト（freshGacha）では、まだ知らないところから
+  if (!opts.freshGacha) await page.addInitScript(() => localStorage.setItem('lara.home.gachaHint', '1'))
   // 貝がらのカタログのことも、もう知っていることにしておく（釣れると貝がらがたまって、LaRa が 1 回教えてくれる）。そのテスト（freshShells）では、まだ知らないところから
   if (!opts.freshShells) await page.addInitScript(() => localStorage.setItem('lara.home.shellHint', '1'))
   // 島のお客さんとは、今日はもう話したことにしておく（話していないと「!」の吹き出しが芝生の上に出て、LaRa が 1 回教えてくれる。
@@ -869,6 +874,50 @@ test("beach find: today's treasure lies on the sand — tap it and LaRa walks ou
   expect(errors, errors.join('\n')).toEqual([])
 })
 
+test('gacha: LaRa says once that the machine can be turned, a recorded day is one turn, and what comes out can be seen right away', async ({ page }, info) => {
+  test.setTimeout(240_000)
+  type G = { on: boolean; watching: boolean; wear: string[] }
+  type W = { __lara?: { debugState(): { figure: boolean; gacha: G }; debugSetHour(h: number | null): void; debugGoto(a: string | null): void } }
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await stubSupabase(page, { freshGacha: true })
+  await page.goto('#/')
+  await page.waitForFunction(() => !!(window as unknown as W).__lara, null, { timeout: 20_000 })
+  await page.evaluate(() => (window as unknown as W).__lara!.debugSetHour(12))
+  await page.waitForFunction(() => (window as unknown as W).__lara?.debugState().figure, null, { timeout: 20_000 })
+  await page.evaluate(() => (window as unknown as W).__lara!.debugGoto('mailbox'))
+  // まだまわしたことがなくて、まわせる人には、LaRa が 1 回だけ教えてくれる
+  await expect(page.getByRole('status', { name: 'LaRa のひとこと' }).last()).toHaveText(new RegExp(`^(${VOICE_LINES['gacha.hint'].flat().join('|')})$`), { timeout: 60_000 })
+  expect(await page.evaluate(() => localStorage.getItem('lara.home.gachaHint'))).toBe('1')
+
+  // 画面のボタンは増やさない（キーボードと読み上げの人には、ボタンがある）
+  const open = page.getByRole('button', { name: 'ガチャ', exact: true })
+  await open.focus()
+  await page.keyboard.press('Enter')
+  const panel = page.getByTestId('gacha-panel'), got = page.getByTestId('gacha-got')
+  await expect(panel).toHaveAttribute('data-stage', 'ready')
+  // テストのデータの「記録をつけた日」は 3 日
+  await expect(page.getByTestId('gacha-left')).toHaveText('あと 3 回')
+  await expect(panel).toContainText('記録をつけた日に 1 回')
+  await page.getByTestId('gacha-turn').click()
+  await expect(got).toHaveAttribute('data-item', 'wear-kazaguruma', { timeout: 15_000 })
+  // LuRu がつけるものは、LuRu が来たときに見られる（見にいくボタンは無い）
+  await expect(page.getByTestId('gacha-look')).toHaveCount(0)
+  await page.getByTestId('gacha-turn').click()
+  await expect(got).toHaveAttribute('data-item', 'wear-pochette', { timeout: 15_000 })
+  await page.waitForTimeout(700)
+  await page.screenshot({ path: `screenshots/${info.project.name}-gacha-got.png` })
+  // LaRa がつけるものは、すぐ見られる: ガチャを終えて、カメラが LaRa のそばへ
+  await page.getByRole('button', { name: '見てみる' }).click()
+  await expect(panel).toHaveCount(0)
+  const g = await page.evaluate(() => (window as unknown as W).__lara!.debugState().gacha)
+  expect({ on: g.on, wear: [...g.wear].sort() }).toEqual({ on: false, wear: ['wear-kazaguruma', 'wear-pochette'] })
+  await page.waitForTimeout(1800)
+  await page.screenshot({ path: `screenshots/${info.project.name}-gacha-wear.png` })
+  expect(await page.evaluate(() => ({ n: (JSON.parse(localStorage.getItem('lara.gacha') ?? '{}') as { n?: number }).n, owned: Object.keys((JSON.parse(localStorage.getItem('lara.shells') ?? '{}') as { owned?: object }).owned ?? {}).sort() }))).toEqual({ n: 2, owned: ['wear-kazaguruma', 'wear-pochette'] })
+  expect(errors).toEqual([])
+})
+
 test('fishing: つり takes the camera to the pier — pulling too early or too late loses nothing, a sunk float and ひく！ lands a catch, and it goes in the book', async ({ page }, info) => {
   test.setTimeout(300_000)
   type F = { on: boolean; phase: string; landed: boolean; watching: boolean; shadow: boolean; screen: { x: number; y: number } }
@@ -1026,7 +1075,7 @@ test('shells: the chip opens the catalog — four things a day, a thin purse is 
   expect(await cells.evaluateAll((els) => els.map((e) => e.getAttribute('data-item')))).toEqual(today4.map((i) => i.id))
   for (const i of today4) await expect(catalog.locator(`ul.grid button[data-item="${i.id}"]`)).toContainText(['ring', 'float-duck'].includes(i.id) ? 'もっているよ' : String(i.price))
   expect((await book()).seen).toBe(true)
-  await expect(page.getByTestId('catalog-mine')).toContainText(`もちもの（${ITEMS.length} このうち 2 こ）`)
+  await expect(page.getByTestId('catalog-count')).toHaveText(`カタログとお礼の品は、${CATALOG_ALL} このうち 2 こ`)
   await page.waitForTimeout(600)
   await page.screenshot({ path: `screenshots/${info.project.name}-shells-catalog.png` })
 
@@ -1083,7 +1132,7 @@ test('shells: the chip opens the catalog — four things a day, a thin purse is 
 
   // もちもの: 飾りは、しまえる / また置ける
   const mine = page.getByTestId('catalog-mine')
-  await expect(mine).toContainText(`もちもの（${ITEMS.length} このうち 3 こ）`)
+  await expect(page.getByTestId('catalog-count')).toHaveText(`カタログとお礼の品は、${CATALOG_ALL} このうち 3 こ`)
   const ring = mine.getByRole('switch', { name: 'うきわを置く' })
   await expect(ring).toBeChecked()
   await expect(mine.locator('li[data-item="ring"]')).toContainText('桟橋に置いてあるよ')

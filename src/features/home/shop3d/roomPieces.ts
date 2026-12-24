@@ -277,6 +277,37 @@ export function buildRoomPieces(k: RoomKit): { pieces: Map<string, THREE.Group>;
   noShadow(box(ca, 0.1, 0.045, 0.006, 0x3f2b1f, 0.16, -0.06, 0.062)); noShadow(box(ca, 0.03, 0.06, 0.006, 0x3f2b1f, 0.22, -0.065, 0.062, { rz: -0.6 }))
   for (const x of [0.125, 0.19]) noShadow(box(ca, 0.012, 0.05, 0.006, 0x3f2b1f, x, -0.095, 0.062))
 
+  // ---------- 来店ガチャから出てくるもの ----------
+  // LuRu のぬいぐるみ: すわっている。緑のキャップ・ヤシの葉のえり・ぬい目のおなか
+  const lp = piece('luru-plush'), DOLL = 0xf3ead8, CAP = 0x1f7a3d
+  sph(lp, 0.2, DOLL, 0, 0.19, 0, { seg: 14, sy: 0.95, sz: 0.88, rough: 1 })
+  for (const sx of [-1, 1]) {
+    sph(lp, 0.085, DOLL, sx * 0.12, 0.08, 0.17, { seg: 10, sy: 0.85, sz: 1.25, rough: 1 })
+    sph(lp, 0.06, DOLL, sx * 0.2, 0.24, 0.07, { seg: 8, sx: 0.8, sy: 1.35, rz: sx * 0.6, rough: 1 })
+    sph(lp, 0.024, P.ink, sx * 0.085, 0.475, 0.215, { seg: 7, sy: 1.15, sz: 0.5 })
+    box(lp, 0.075, 0.014, 0.012, P.ink, sx * 0.087, 0.515, 0.22, { rz: -sx * 0.32 })
+    sph(lp, 0.03, 0xf2a99a, sx * 0.15, 0.425, 0.185, { seg: 7, sz: 0.3 })
+  }
+  sph(lp, 0.24, DOLL, 0, 0.48, 0, { seg: 16, sy: 0.88, sz: 0.94, rough: 1 })
+  sph(lp, 0.012, P.ink, 0, 0.445, 0.228, { seg: 5 })
+  const dollCap = place(lp, new THREE.Mesh(new THREE.SphereGeometry(0.25, 18, 9, 0, Math.PI * 2, 0, Math.PI / 2), M(CAP, { rough: 1 })), 0, 0.52, -0.01, {}); dollCap.scale.y = 0.8
+  cyl(lp, 0.12, 0.13, 0.02, CAP, 0, 0.535, -0.24, { seg: 14 })
+  sph(lp, 0.022, CAP, 0, 0.725, -0.01, { seg: 7 })
+  for (let i = 0; i < 9; i++) { const a = -1.5 + (i / 8) * 3; noShadow(cone(lp, 0.034, 0.1, i % 2 ? P.leaf : P.leafD, Math.sin(a) * 0.15, 0.3, Math.cos(a) * 0.135, 5, { rx: Math.PI - 0.35 * Math.cos(a), rz: 0.35 * Math.sin(a) })) }
+
+  // LaRa と LuRu の絵: 木の枠に、クレヨンでかいたふたりの顔と、太陽
+  const da = piece('duo-art')
+  box(da, 0.74, 0.54, 0.04, P.oak, 0, 0, 0.02)
+  noShadow(box(da, 0.66, 0.46, 0.01, 0xfffaf0, 0, 0, 0.042)); noShadow(box(da, 0.66, 0.1, 0.011, 0x9fcf9a, 0, -0.18, 0.043))
+  const disc2 = (r: number, color: number, x: number, y: number, z: number, sy = 1) => { const m = noShadow(cyl(da, r, r, 0.006, color, x, y, z, { seg: 20, rx: Math.PI / 2 })); m.scale.z = sy; return m }
+  for (const sx of [-1, 1]) noShadow(cone(da, 0.05, 0.13, 0xe9cf5a, -0.155 + sx * 0.075, 0.085, 0.052, 4, { rz: -sx * 0.32 })).scale.z = 0.12
+  disc2(0.115, 0xe9cf5a, -0.155, -0.02, 0.053); disc2(0.085, 0xfff4dd, -0.155, -0.035, 0.058, 0.92)
+  disc2(0.115, 0xfff0dc, 0.155, -0.03, 0.053, 0.95)
+  const cap2 = noShadow(place(da, new THREE.Mesh(new THREE.CircleGeometry(0.12, 20, 0, Math.PI), M(CAP)), 0.155, 0, 0.06, {})); cap2.scale.y = 0.95
+  for (const cx of [-0.155, 0.155]) for (const sx of [-1, 1]) disc2(0.011, P.ink, cx + sx * 0.035, -0.035, 0.062)
+  disc2(0.045, P.coral, 0.27, 0.17, 0.05)
+  for (let i = 0; i < 7; i++) { const a = (i / 7) * Math.PI * 2; noShadow(box(da, 0.03, 0.008, 0.005, P.coral, 0.27 + Math.cos(a) * 0.07, 0.17 + Math.sin(a) * 0.07 * 0.9, 0.05, { rz: a })) }
+
   // 描く回数を減らすため、同じ色の部品をまとめる（動かすところ・光り方を変えるところは別のまま）
   const live: RoomLive = { disc, fish, fire, scope, hour, minute, neon, shade, pool, tank }
   const keep = new Set<THREE.Object3D>([disc, ...fish, scope, hour, minute, glass, moon, shadeMesh, pool])
@@ -386,6 +417,23 @@ const DRAW: Record<string, (g: CanvasRenderingContext2D, S: number) => void> = {
       g.beginPath(); g.moveTo(h + Math.cos((a0 + a1) / 2) * h * 0.1, h + Math.sin((a0 + a1) / 2) * h * 0.1); g.arc(h, h, h * 0.8, a0, a1); g.closePath(); g.fill()
     }
     g.fillStyle = '#fcf7df'; g.beginPath(); g.arc(h, h, h * 0.07, 0, Math.PI * 2); g.fill()
+  },
+  'rug-palm': (g, S) => {
+    const h = S / 2
+    g.fillStyle = '#f3ead2'; g.beginPath(); g.arc(h, h, h, 0, Math.PI * 2); g.fill()
+    g.strokeStyle = '#2f6440'; g.lineWidth = S * 0.022; g.beginPath(); g.arc(h, h, h * 0.95, 0, Math.PI * 2); g.stroke()
+    // ヤシの葉を 9 まい、まん中から外へ（すじの両側に、細い葉をならべる）
+    for (let i = 0; i < 9; i++) {
+      g.save(); g.translate(h, h); g.rotate((i / 9) * Math.PI * 2)
+      g.fillStyle = i % 2 ? '#4f8f5a' : '#3b7a4b'
+      for (let k = 0; k < 9; k++) {
+        const x = h * (0.16 + k * 0.078), len = h * (0.1 + Math.sin(((k + 1) / 10) * Math.PI) * 0.15)
+        for (const s of [-1, 1]) { g.beginPath(); g.moveTo(x, 0); g.quadraticCurveTo(x + len * 0.7, s * len * 0.35, x + len * 0.95, s * len); g.quadraticCurveTo(x + len * 0.3, s * len * 0.75, x - h * 0.02, 0); g.closePath(); g.fill() }
+      }
+      g.strokeStyle = '#e4d9a8'; g.lineWidth = S * 0.007; g.beginPath(); g.moveTo(h * 0.12, 0); g.lineTo(h * 0.88, 0); g.stroke()
+      g.restore()
+    }
+    g.fillStyle = '#e9b04f'; g.beginPath(); g.arc(h, h, h * 0.1, 0, Math.PI * 2); g.fill()
   },
   'rug-moon': (g, S) => {
     const h = S / 2

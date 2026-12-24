@@ -65,6 +65,8 @@ export interface LaraFigure {
   setExpression(e: LaraExpression): void
   /** 着替え（作り直さずに表示と色を切り替えるだけ） */
   setOutfit(o: LaraOutfit): void
+  /** 来店ガチャの、身につけるもの（features/home/gacha.ts の WEARS の id。自分のでないものは付けない）。着替えても付けたまま */
+  setWear(ids: readonly string[]): void
   /** 右手に持つ小物 */
   setProp(p: LaraProp): void
   /** いま持っている小物 */
@@ -1153,6 +1155,45 @@ export function buildLaraFigure(kind: FigureKind = 'lara'): LaraFigure {
     propG.quaternion.copy(qParent.invert().multiply(qWant))
   }
 
+  // ---------- 来店ガチャの、身につけるもの ----------
+  const wears: Record<string, THREE.Group> = {}
+  const pinwheel = new THREE.Group()
+  if (!luru) {
+    // しっぽのリボン: 渦の付け根に、赤いちょうちょ結び（しっぽといっしょに揺れる）
+    const rb = new THREE.Group(); tail.add(rb); rb.position.set(0.425, 0.425, -0.285); rb.rotation.set(0, 0.1, 0.45); wears['wear-ribbon'] = rb
+    for (const s of [-1, 1]) {
+      const loop = solid(new THREE.SphereGeometry(0.075, 14, 10), 0xdc4a40, rb, { line: 0.011 }); loop.scale.set(1.05, 0.78, 0.42); loop.position.set(s * 0.08, 0.012, 0.012); loop.rotation.z = s * 0.35
+      const end = solid(new THREE.ConeGeometry(0.036, 0.12, 4), 0xc23c34, rb, { line: 0.009 }); end.scale.z = 0.35; end.position.set(s * 0.042, -0.075, 0.008); end.rotation.z = s * 0.38
+    }
+    const knot = solid(new THREE.SphereGeometry(0.034, 12, 9), 0xe9675c, rb, { line: 0.009 }); knot.position.z = 0.03
+    // 日向夏のポシェット: 肩からななめにかけたひもと、腰のまるい日向夏（ドレスの日も、服の外側に出る）
+    const pc = new THREE.Group(); root.add(pc); wears['wear-pochette'] = pc
+    const pts: THREE.Vector3[] = []
+    for (let i = 0; i <= 26; i++) {
+      // 左の首元 → 前を通って右の腰 → うしろを通って戻る輪
+      const a = (i / 26) * Math.PI * 2, y = 0.335 - Math.cos(a) * -0.068, x = -Math.cos(a)
+      const rr = bodyR(y) + 0.022
+      pts.push(new THREE.Vector3(-x * -rr, y, Math.sin(a) * rr))
+    }
+    const strap = new THREE.Mesh(G(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 52, 0.0125, 6, true)), toonMat(0x8a5a3c)); strap.raycast = () => {}; pc.add(strap)
+    const bag = new THREE.Group(); pc.add(bag); bag.position.set(0.235, 0.235, 0.1); bag.rotation.set(0, 1.0, 0)
+    const fruit = solid(new THREE.SphereGeometry(0.078, 18, 14), 0xf6d23c, bag, { line: 0.011 }); fruit.scale.set(1, 0.96, 0.62)
+    const flap = solid(new THREE.SphereGeometry(0.08, 16, 8, 0, Math.PI * 2, 0, 1.15), 0xf9df6b, bag, { line: 0 }); flap.scale.set(1.02, 0.98, 0.68)
+    const button = solid(new THREE.SphereGeometry(0.013, 8, 6), 0xdc4a40, bag, { line: 0 }); button.position.set(0, 0.012, 0.054)
+    for (const s of [-1, 1]) { const lf = solid(new THREE.SphereGeometry(0.034, 10, 7), 0x4f8f5a, bag, { line: 0.007 }); lf.scale.set(1.2, 0.35, 0.62); lf.position.set(s * 0.034, 0.088, 0.006); lf.rotation.z = s * 0.45 }
+  } else {
+    // かざぐるま: キャップのてっぺんのボタンから、棒が立って、4 まいの羽がくるくる回る
+    const kz = new THREE.Group(); luruCap.add(kz); kz.position.set(0.04, HEAD.ry * 1.38, 0); kz.rotation.set(0.2, 0.25, -0.14); wears['wear-kazaguruma'] = kz
+    solid(new THREE.CylinderGeometry(0.011, 0.011, 0.24, 7), 0xf5efe2, kz, { line: 0.007 }).position.y = 0.12
+    kz.add(pinwheel); pinwheel.position.set(0, 0.25, 0.026)
+    const blade = new THREE.Shape(); blade.moveTo(0, 0); blade.lineTo(0.005, 0.15); blade.quadraticCurveTo(0.105, 0.135, 0.105, 0.052); blade.lineTo(0, 0)
+    for (let i = 0; i < 4; i++) {
+      const b = solid(new THREE.ExtrudeGeometry(blade, { depth: 0.012, bevelEnabled: false, curveSegments: 8 }), [0xf08a6b, 0xf6d23c, 0x9fd4c7, 0xffffff][i], pinwheel, { line: 0.007, double: true }); b.rotation.z = (i * Math.PI) / 2; b.rotation.y = 0.12
+    }
+    solid(new THREE.SphereGeometry(0.02, 10, 8), 0xdc4a40, pinwheel, { line: 0.006 }).position.z = 0.02
+  }
+  for (const w of Object.values(wears)) w.visible = false
+
   const tmpBase = new THREE.Vector3(), tmpC = new THREE.Vector3()
   let outfit: LaraOutfit = 'moon'
   let dressOn = false, skirtLying = false
@@ -1174,6 +1215,7 @@ export function buildLaraFigure(kind: FigureKind = 'lara'): LaraFigure {
     group,
     setExpression(e) { Object.assign(ex, e); applyExpression() },
     setOutfit(o) { if (!luru && o !== outfit && o in looks) { outfit = o; applyOutfit() } },
+    setWear(ids) { for (const [id, w] of Object.entries(wears)) w.visible = ids.includes(id) },
     setProp(p) { if (p === prop) return; prop = p; for (const [k, g] of Object.entries(props)) g.visible = k === p },
     prop: () => prop,
     spin() { spinT = 0 },
@@ -1181,7 +1223,7 @@ export function buildLaraFigure(kind: FigureKind = 'lara'): LaraFigure {
       // 被り物のいちばん上（三日月の角の先 / 猫耳の先）の高さ。寝ころぶ・しゃがむ・つんのめるときも頭についていくよう、頭の真上に取る
       headG.getWorldPosition(out)
       // LuRu はキャップのてっぺん（顔の座標なので顔の大きさ 0.85 をかける）
-      const tip = luru ? CAP_TOP * 0.85 + 0.02 : 0.04 + looks[outfit].tipY * HOOD_SCALE
+      const tip = luru ? CAP_TOP * 0.85 + (wears['wear-kazaguruma'].visible ? 0.34 : 0.02) : 0.04 + looks[outfit].tipY * HOOD_SCALE
       out.y += tip * headScale * root.scale.y * group.scale.y
       return out
     },
@@ -1578,6 +1620,8 @@ export function buildLaraFigure(kind: FigureKind = 'lara'): LaraFigure {
       tail.rotation.y = sway
       tail.rotation.z = -sway * 0.3
       if (!reduced) swirl.rotation.z -= dt * 0.4
+      // かざぐるま: 歩くと、風を受けて速く回る
+      if (luru && !reduced && wears['wear-kazaguruma'].visible) pinwheel.rotation.z -= dt * (m.walking ? 9 : 2.6 + Math.sin(t * 0.8) * 1.4)
     },
     dispose() { geos.forEach((g) => g.dispose()); mats.forEach((m) => m.dispose()) },
   }

@@ -310,6 +310,10 @@ export function outHintLine(): Say {
 export function fishHintLine(): Say {
   return pickFrom(lines('fish.hint')) ?? ['桟橋で、釣りができるよ']
 }
+/** 来店ガチャがまわせるのに、まだまわしたことがない人に教える（はじめの 1 回だけ。お店側もお客さん側も同じ） */
+export function gachaHintLine(): Say {
+  return pickFrom(lines('gacha.hint')) ?? ['お店の前のガチャ、まわしてみて']
+}
 /** カタログをまだ開いたことがない人に（貝がらがたまったら、はじめの 1 回だけ） */
 export function shellHintLine(): Say {
   return pickFrom(lines('shell.hint')) ?? ['左上の貝がらを押すと、カタログだよ']

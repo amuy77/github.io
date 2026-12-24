@@ -52,6 +52,7 @@
     scene.add(fig.group)
     let outfit = OUTFITS.some((o) => o.id === q.get('outfit')) ? q.get('outfit') : OUTFITS[0].id
     fig.setOutfit(outfit)
+    if (q.get('wear')) fig.setWear(q.get('wear').split(','))
     const ex = q.get('ex'); const motion = q.get('motion')
     fig.setExpression({ worried: ex === 'worried', sleeping: ex === 'sleep', blink: ex === 'blink' })
     const m = { walking: motion === 'walk', waving: motion === 'wave', brewing: motion === 'brew', sleeping: ex === 'sleep', worried: ex === 'worried', facing: 0, reduced: q.has('still') }

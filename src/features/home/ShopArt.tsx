@@ -359,6 +359,110 @@ const ART: Record<string, () => ReactNode> = {
     <path d="M50 74c10-18 26-22 46-22v22z" fill="#5f8f5a" />
     <path d="M74 50h12l3 3-2 1-2-2h-11z" fill="#3f2b1f" /><path d="M76 52v5M84 52v5" stroke="#3f2b1f" strokeWidth="1.800" {...line} />
   </>),
+
+  // ---------- 来店ガチャ ----------
+  'wear-ribbon': () => (<>
+    <path d="M20 84c12 4 22-2 26-14" stroke="#e8b548" strokeWidth="7" {...line} />
+    <path d="M56 56L36 84l10-1 5 7 14-30z" fill="#c23c34" /><path d="M64 56l20 28-10-1-5 7-14-30z" fill="#c23c34" />
+    <path d="M58 48C44 26 20 22 18 34c-2 14 4 30 14 30 10 0 20-6 26-16z" fill="#dc4a40" />
+    <path d="M62 48c14-22 38-26 40-14 2 14-4 30-14 30-10 0-20-6-26-16z" fill="#dc4a40" />
+    <path d="M52 46c-8-6-16-9-23-8M68 46c8-6 16-9 23-8" stroke="#c23c34" strokeWidth="3" {...line} />
+    <rect x="50" y="39" width="20" height="19" rx="8" fill="#e9675c" />
+  </>),
+  'wear-pochette': () => (<>
+    <path d="M22 8c4 26 12 38 24 44M98 8c-4 26-12 38-24 44" stroke="#8a5a3c" strokeWidth="5" {...line} />
+    <path d="M58 32c-9-9-19-8-23-3 6 7 15 8 23 3zM62 32c9-9 19-8 23-3-6 7-15 8-23 3z" fill={K.mintD} />
+    <circle cx="60" cy="62" r="29" fill={K.yellow} />
+    <path d="M31 60a29 29 0 0 1 58 0c-8 12-20 17-29 17s-21-5-29-17z" fill="#f9e27c" />
+    <path d="M31 60c8 12 20 17 29 17s21-5 29-17" stroke="#d9b632" strokeWidth="2.500" {...line} />
+    <path d="M42 48c4-6 9-9 15-9" stroke={K.white} strokeWidth="3.500" opacity="0.8" {...line} />
+    <circle cx="60" cy="76" r="4.500" fill={K.tomato} />
+  </>),
+  'wear-kazaguruma': () => (<>
+    <path d="M28 92c0-14 14-22 32-22s32 8 32 22z" fill="#1f7a3d" /><circle cx="60" cy="70" r="4" fill="#176030" />
+    <path d="M60 70V38" stroke={K.cream} strokeWidth="4" {...line} />
+    {[['#e2664f', 0], ['#f3cf55', 90], ['#8fcdb8', 180], ['#ffffff', 270]].map(([c, r]) => <path key={r} d="M60 36V6c14 2 22 10 20 18-4 4-12 8-20 12z" fill={c as string} stroke={K.sandD} strokeWidth="1.500" strokeLinejoin="round" transform={`rotate(${r} 60 36)`} />)}
+    <circle cx="60" cy="36" r="4.500" fill={K.tomato} />
+    <path d="M22 26c-3 6-3 12 0 18M98 26c3 6 3 12 0 18" stroke={K.seaL} strokeWidth="3" {...line} />
+  </>),
+  haniwa: () => (<>
+    {floorShade(60, 26)}
+    <path d="M46 88l-3-32c-12 2-18-8-15-20 1-4 7-3 7 1 0 7 3 10 9 9V26c0-24 32-24 32 0v22c10 2 17 8 17 17 0 5-7 5-8 1-1-5-4-7-9-7l-2 29z" fill="#d08a56" />
+    <path d="M45 62h30M44 68h32" stroke="#a8683c" strokeWidth="2.500" {...line} />
+    <ellipse cx="53" cy="27" rx="3.200" ry="4.200" fill="#5a3420" /><ellipse cx="67" cy="27" rx="3.200" ry="4.200" fill="#5a3420" />
+    <ellipse cx="60" cy="39" rx="4.500" ry="5.500" fill="#5a3420" />
+    <path d="M60 29v5" stroke="#a8683c" strokeWidth="2.500" {...line} />
+    <circle cx="46" cy="38" r="3" fill="#e2664f" opacity="0.5" /><circle cx="74" cy="38" r="3" fill="#e2664f" opacity="0.5" />
+  </>),
+  bubbles: () => (<>
+    {floorShade(44, 22)}
+    <rect x="32" y="58" width="24" height="30" rx="6" fill={K.coral} /><rect x="29" y="53" width="30" height="8" rx="4" fill={K.cream} stroke={K.sandD} strokeWidth="1.500" />
+    <path d="M46 54l12-24" stroke={K.mintD} strokeWidth="4" {...line} /><circle cx="62" cy="22" r="8" fill="none" stroke={K.mintD} strokeWidth="4" />
+    {[[84, 24, 12], [98, 48, 8], [78, 52, 6], [28, 28, 9], [16, 48, 5], [100, 12, 4]].map(([x, y, r]) => <g key={`${x}${y}`}><circle cx={x} cy={y} r={r} fill="#dff3f8" opacity="0.75" stroke="#8cc3d0" strokeWidth="1.800" /><path d={`M${x - r * 0.55} ${y - r * 0.1}a${r * 0.6} ${r * 0.6} 0 0 1 ${r * 0.5} ${-r * 0.5}`} stroke={K.white} strokeWidth="2" {...line} /></g>)}
+  </>),
+  fireflies: () => (<>
+    <rect x="12" y="8" width="96" height="80" rx="8" fill="#22314e" />
+    <path d="M24 88c0-18-4-26-8-34M36 88c0-22 2-32 8-44M70 88c0-18-4-30-10-40M90 88c0-22 4-30 10-38M52 88c0-14 2-20 6-28" stroke="#4f8f5a" strokeWidth="4" {...line} />
+    {[[34, 30, 1], [78, 26, 1.2], [58, 46, 0.9], [92, 56, 0.8], [24, 60, 0.8]].map(([x, y, s]) => <g key={`${x}${y}`} transform={`translate(${x} ${y}) scale(${s})`}><circle r="11" fill="#d8f07a" opacity="0.25" /><circle r="6" fill="#e6f58f" opacity="0.6" /><circle r="3" fill="#fbffd8" /><path d="M-1 -4c-3-6-7-6-8-3 2 3 5 4 8 3zM1 -4c3-6 7-6 8-3-2 3-5 4-8 3z" fill="#9fb8d8" opacity="0.8" /></g>)}
+  </>),
+  furin: () => (<>
+    <path d="M60 4v12" stroke={K.woodD} strokeWidth="2.500" {...line} />
+    <path d="M36 44c-3-38 51-38 48 0-1 3-3 3-5 3H41c-2 0-4 0-5-3z" fill="#dff1f6" opacity="0.95" stroke="#8cc3d0" strokeWidth="2.500" />
+    <path d="M44 32c8 6 24 6 32 0" stroke={K.sea} strokeWidth="2.500" {...line} />
+    <path d="M52 22c4-3 9-2 10 1-3 4-8 3-10-1zM62 23l6-3v6z" fill={K.coral} />
+    <path d="M44 24c2-6 5-9 9-11" stroke={K.white} strokeWidth="3" {...line} />
+    <path d="M60 40v20" stroke={K.woodD} strokeWidth="2" {...line} /><circle cx="60" cy="50" r="4" fill={K.mustard} />
+    <g transform="rotate(8 60 60)"><rect x="50" y="60" width="20" height="32" rx="2" fill={K.cream} stroke={K.sandD} strokeWidth="1.500" /><path d="M66 68a8 8 0 1 0 0 14 6 6 0 0 1 0-14z" fill={K.mustard} /></g>
+    <path d="M94 34c4 4 4 10 0 14M102 30c6 6 6 16 0 22" stroke={K.seaL} strokeWidth="3" {...line} />
+  </>),
+  'luru-plush': () => (<>
+    {floorShade(60, 30)}
+    <ellipse cx="60" cy="70" rx="20" ry="18" fill="#f3ead8" stroke={K.sandD} strokeWidth="1.500" />
+    <ellipse cx="46" cy="84" rx="9" ry="6.500" fill="#f3ead8" stroke={K.sandD} strokeWidth="1.500" /><ellipse cx="74" cy="84" rx="9" ry="6.500" fill="#f3ead8" stroke={K.sandD} strokeWidth="1.500" />
+    <path d="M40 60l5 9 4-8 5 9 6-8 6 8 5-9 4 8 5-9z" fill="#2f6440" />
+    <ellipse cx="60" cy="42" rx="28" ry="23" fill="#f3ead8" stroke={K.sandD} strokeWidth="1.500" />
+    <path d="M31 38C31 8 89 8 89 38c-16-6-42-6-58 0z" fill="#1f7a3d" /><circle cx="60" cy="15" r="3.500" fill="#176030" />
+    <path d="M53 34a7 7 0 0 1 14 0z" fill="#f3ead8" />
+    <circle cx="49" cy="47" r="3.600" fill={K.ink} /><circle cx="71" cy="47" r="3.600" fill={K.ink} />
+    <path d="M43 39l10 3M77 39l-10 3" stroke={K.ink} strokeWidth="2.500" {...line} />
+    <path d="M55 56q5 3 10 0" stroke={K.ink} strokeWidth="2" {...line} /><path d="M63 57.500l1.500 4 1.500-4.500z" fill={K.white} stroke={K.ink} strokeWidth="1" />
+    <circle cx="40" cy="53" r="4" fill="#f2a99a" opacity="0.7" /><circle cx="80" cy="53" r="4" fill="#f2a99a" opacity="0.7" />
+  </>),
+  'duo-art': () => (<>
+    <rect x="14" y="10" width="92" height="74" rx="3" fill={K.wood} /><rect x="21" y="17" width="78" height="60" fill="#fffaf0" />
+    <path d="M21 68q10-5 20 0t20 0 20 0 18 0v9H21z" fill="#9fcf9a" />
+    <circle cx="90" cy="26" r="6" fill={K.coral} /><path d="M90 15v-1M79 26h1M82 18l1 1M98 18l-1 1M82 34l1-1" stroke={K.coral} strokeWidth="2.500" {...line} />
+    <path d="M31 44l-1-19 11 9zM54 44l1-19-11 9z" fill="#e9cf5a" /><circle cx="42.500" cy="49" r="15" fill="#e9cf5a" /><ellipse cx="42.500" cy="52" rx="11" ry="10" fill="#fff4dd" />
+    <circle cx="38.500" cy="51" r="1.700" fill={K.ink} /><circle cx="46.500" cy="51" r="1.700" fill={K.ink} /><path d="M39 56q3.500 3 7 0" stroke={K.ink} strokeWidth="1.500" {...line} />
+    <ellipse cx="74" cy="51" rx="14" ry="13" fill="#fff0dc" stroke={K.sandD} strokeWidth="1.200" /><path d="M59 48c0-18 30-18 30 0-9-4-21-4-30 0z" fill="#1f7a3d" />
+    <circle cx="69.500" cy="53" r="1.700" fill={K.ink} /><circle cx="78.500" cy="53" r="1.700" fill={K.ink} /><path d="M71 58q3 2.500 6 0" stroke={K.ink} strokeWidth="1.500" {...line} />
+  </>),
+  'rug-palm': () => rugArt(<>
+    <ellipse cx="60" cy="48" rx="46" ry="36" fill="#f3ead2" stroke="#2f6440" strokeWidth="3" />
+    <g transform="translate(60 48) scale(1 0.780)">
+      {[0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
+        <g key={i} transform={`rotate(${i * 40})`}>
+          <path d="M5 0l4-6 4 5 4-8 4 7 4-8 4 7 4-6 6 9-6 9-4-6-4 7-4-8-4 7-4-8-4 5z" fill={i % 2 ? '#4f8f5a' : '#3b7a4b'} /><path d="M5 0h32" stroke="#e4d9a8" strokeWidth="1.200" {...line} />
+        </g>
+      ))}
+      <circle r="5" fill={K.mustard} />
+    </g>
+  </>),
+  'song-umi': () => (<>
+    <path d="M10 72q12.500-14 25 0t25 0 25 0 25 0v18H10z" fill={K.sea} /><path d="M10 82q12.500-10 25 0t25 0 25 0 25 0v8H10z" fill={K.seaL} />
+    <ellipse cx="42" cy="54" rx="8.500" ry="6.500" fill={K.ink} transform="rotate(-18 42 54)" /><ellipse cx="78" cy="46" rx="8.500" ry="6.500" fill={K.ink} transform="rotate(-18 78 46)" />
+    <path d="M49.500 52V20l36-8v32" stroke={K.ink} strokeWidth="4" {...line} /><path d="M49.500 20l36-8v8l-36 8z" fill={K.ink} />
+    <path d="M22 22a9 9 0 1 0 8 14 7.500 7.500 0 0 1-8-14z" fill={K.mustard} />
+    <circle cx="100" cy="30" r="3" fill={K.mint} /><circle cx="26" cy="50" r="2.500" fill={K.coral} />
+  </>),
+  'song-oyatsu': () => (<>
+    {floorShade(60, 34)}
+    <path d="M36 64h48l-5 24H41z" fill={K.coral} /><path d="M44 66l3 20M54 66l1 20M66 66l-1 20M76 66l-3 20" stroke="#c94f3a" strokeWidth="2" {...line} />
+    <path d="M32 64c-4-10 4-16 11-14 2-12 32-12 34 0 7-2 15 4 11 14z" fill="#fff4dd" stroke={K.sandD} strokeWidth="1.500" />
+    <circle cx="60" cy="38" r="6" fill={K.tomato} /><path d="M61 33c1-5 4-7 7-8" stroke={K.mintD} strokeWidth="2.500" {...line} />
+    <ellipse cx="22" cy="40" rx="5.500" ry="4.200" fill={K.ink} transform="rotate(-18 22 40)" /><path d="M27 39V18l9 5" stroke={K.ink} strokeWidth="3" {...line} />
+    <ellipse cx="90" cy="32" rx="5.500" ry="4.200" fill={K.ink} transform="rotate(-18 90 32)" /><path d="M95 31V10l9 5" stroke={K.ink} strokeWidth="3" {...line} />
+  </>),
 }
 
 /** カタログの品の絵。知らない id は、からっぽの枠 */

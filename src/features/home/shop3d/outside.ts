@@ -88,7 +88,19 @@ export const DECOR_AT = {
   buoy: [3.9, 15.6],
   boat: [2.85, 12.9],
   lighthouse: [-1.6, 15.2],
+  // 来店ガチャ（features/home/gacha.ts）から出てくるもの: お店の前のはにわとしゃぼん玉・花壇のまわりのほたる・テラスの奥の柱の風りん
+  haniwa: [5.35, 6.05],
+  bubbles: [3.35, 8.95],
+  fireflies: [(BED.x0 + BED.x1) / 2, (BED.z0 + BED.z1) / 2],
+  furin: [DECK.x0 + 0.3, DECK.z0 + 0.2],
 } as const satisfies Record<string, readonly [number, number]>
+/** 風りんをつるす高さ（テラスの奥の柱。shopScene の buildOutside のガーランドと同じ柱） */
+export const FURIN_Y = 1.86
+/**
+ * ガチャの機械（features/home/gacha.ts）。お店の正面と花壇の間（スマホでも、お店の中を見ているときに見える）。
+ * 正面（face）は、いつものカメラの方。watch: 回している間、LaRa が立って見ている場所（機械の左どなり）
+ */
+export const GACHA = { at: [0.3, 6.08] as [number, number], face: 0.5, watch: [-0.55, 6.22] as [number, number] }
 /** デッキチェアの大きさ（幅・奥行き）と、寝ころぶ高さ */
 export const DECKCHAIR = { w: 0.62, d: 1.2, seat: 0.3 }
 /**
@@ -127,6 +139,10 @@ export const OBSTACLES: Obstacle[] = [
   { kind: 'circle', x: DECOR_AT.castle[0], z: DECOR_AT.castle[1], r: 0.34 },
   { kind: 'rect', x0: DECOR_AT.deckchair[0] - DECKCHAIR.w / 2, x1: DECOR_AT.deckchair[0] + DECKCHAIR.w / 2, z0: DECOR_AT.deckchair[1] - DECKCHAIR.d / 2, z1: DECOR_AT.deckchair[1] + DECKCHAIR.d / 2 },
   { kind: 'circle', x: DECOR_AT.campfire[0], z: DECOR_AT.campfire[1], r: 0.3 },
+  // 来店ガチャ: 機械と、出てくる飾り（はにわ・しゃぼん玉。もらう前から、よけて歩く）
+  { kind: 'circle', x: GACHA.at[0], z: GACHA.at[1], r: 0.3 },
+  { kind: 'circle', x: DECOR_AT.haniwa[0], z: DECOR_AT.haniwa[1], r: 0.18 },
+  { kind: 'circle', x: DECOR_AT.bubbles[0], z: DECOR_AT.bubbles[1], r: 0.16 },
   // 島のお客さんが立つ場所（来ていない日も、よけて歩く）
   ...GUEST_SPOTS.map(([x, z]) => ({ kind: 'circle' as const, x, z, r: 0.45 })),
 ]
@@ -260,7 +276,7 @@ export function findOutsidePath(from: [number, number], to: [number, number]): [
 }
 
 // ---------- 外ですること ----------
-export type OutActivity = 'garden' | 'flowers' | 'shells' | 'sea' | 'terrace' | 'sunbathe' | 'dance' | 'stretch' | 'stroll' | 'bench' | 'hammock' | 'pier' | 'deckchair' | 'campfire'
+export type OutActivity = 'garden' | 'flowers' | 'shells' | 'sea' | 'terrace' | 'sunbathe' | 'dance' | 'stretch' | 'stroll' | 'bench' | 'hammock' | 'pier' | 'deckchair' | 'campfire' | 'gacha'
 export interface OutSpot {
   id: OutActivity
   /** 立つ場所（座るときは座る前に立つ場所） */
@@ -295,6 +311,8 @@ export const OUT_SPOTS: Record<OutActivity, OutSpot> = {
   // カタログで買った飾りで（持っていて、置いてあるときだけ。OUT_DECOR）: デッキチェアで寝ころぶ / たき火にあたる
   deckchair: { id: 'deckchair', at: [DECOR_AT.deckchair[0] + DECKCHAIR.w / 2 + 0.42, DECOR_AT.deckchair[1] + 0.1], face: 0, pose: 'lie', emote: '♪', stay: [14, 22], seat: [DECOR_AT.deckchair[0], DECKCHAIR.seat, DECOR_AT.deckchair[1] + 0.42] },
   campfire: { id: 'campfire', at: [DECOR_AT.campfire[0] - 0.55, DECOR_AT.campfire[1] - 0.55], face: Math.PI / 4, pose: 'crouch', emote: '♡', stay: [10, 16] },
+  // ガチャの機械のとなりで、何が出るか見ている（回している間だけ。自分からは来ない）
+  gacha: { id: 'gacha', at: GACHA.watch, face: Math.PI / 2 - 0.35, pose: 'gaze', emote: '!', stay: [6, 9] },
 }
 /** テラスの家具がいくつ届いていると、できるようになるか（features/home/terrace.ts の数。書いていない行動は、はじめからできる） */
 export const OUT_NEEDS: Partial<Record<OutActivity, number>> = { bench: 3, hammock: 5 }

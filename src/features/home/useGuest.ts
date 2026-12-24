@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import type { ShopScene } from './shop3d/shopScene'
 import { readFishBook } from './fishing'
-import { earn, readShells, receive, writeShells, type ShopItem } from './shells'
+import { earn, isForSale, readShells, receive, writeShells, type ShopItem } from './shells'
 import { ownedRoomItems, readRoom, roomShown } from './room'
 import { GUEST_SPOTS, GUEST_THANKS, askReady, emptyGuests, grant, guestById, hear, openToday, readGuests, writeGuests, type AskCtx, type Guest, type GuestBook } from './guests'
 
@@ -36,7 +36,7 @@ export interface GuestOptions {
 function askCtx(o: Pick<GuestOptions, 'shellKey' | 'fishKey' | 'roomKey' | 'day'>): AskCtx {
   const owned = o.shellKey ? readShells(o.shellKey).owned : {}
   const room = o.roomKey ? roomShown(readRoom(o.roomKey), owned) : null
-  const things = ownedRoomItems(owned).filter((i) => (i.kind === 'furn' || i.kind === 'art') && !i.gift).map((i) => i.id)
+  const things = ownedRoomItems(owned).filter((i) => (i.kind === 'furn' || i.kind === 'art') && isForSale(i)).map((i) => i.id)
   return {
     month: +o.day.slice(5, 7),
     fish: o.fishKey ? readFishBook(o.fishKey) : { caught: {}, day: null, used: 0, more: 0, taught: false },

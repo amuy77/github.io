@@ -1,5 +1,5 @@
 /**
- * 遊んだ記録（つり図鑑・貝がらと持ちもの・模様替え・島のお客さん・行事と夜空・浜辺のたからもの・ボール）を 1 つにまとめて、
+ * 遊んだ記録（つり図鑑・貝がらと持ちもの・模様替え・島のお客さん・行事と夜空・浜辺のたからもの・来店ガチャ・ボール）を 1 つにまとめて、
  * スマホとサーバーの分を**何も減らさずに**合わせる。通信も端末の読み書きもしない（playSync.ts がする）。
  *
  * 合わせ方は「前に合わせたときの姿（base）から、それぞれがどう変わったか」を見る:
@@ -21,10 +21,11 @@ export interface PlayData {
   room?: Obj
   guests?: Obj
   events?: Obj
+  gacha?: Obj
   /** ボールがいちばん続いた回数 */
   ball?: number
 }
-export const PARTS = ['finds', 'fish', 'shells', 'room', 'guests', 'events'] as const
+export const PARTS = ['finds', 'fish', 'shells', 'room', 'guests', 'events', 'gacha'] as const
 export type PlayPart = (typeof PARTS)[number]
 
 // ---------- 小さな道具（こわれた中身が来ても、数は 0・一覧は空として読む） ----------
@@ -98,6 +99,8 @@ const MERGE: Record<PlayPart, (t: Three) => Obj> = {
       driftDay: d.day, driftTaken: [...new Set([...(d.l ? list(l.driftTaken) : []), ...(d.r ? list(r.driftTaken) : [])])].sort(),
     }
   },
+  // 来店ガチャ: たくさん回したほう。何回目に何が出るかは決まっているので、2 台で別々に回しても、同じ回は同じもの
+  gacha: ([l, , r]) => { const b = num(l.n) >= num(r.n) ? l : r; return { n: num(b.n), dup: !!b.dup, recent: list(b.recent).slice(0, 6) } },
 }
 
 /**
