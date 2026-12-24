@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { ShopScene, skyColor, type ShopArea, type ShopWeather } from '@/features/home/shop3d/shopScene'
@@ -74,7 +74,7 @@ const skyHaze = (part: ReturnType<typeof dayPart>, sky: ShopWeather['sky']) => {
  * - スタンプがたまるほど、鉢植えの葉と飾りがふえる（world.ts）。花壇は、来てくれた日にひとつ咲く（features/home/garden.ts）
  * - 昼間は、友達の LuRu が遊びに来ることがある（来店のスタンプを押した日は、かならず）。features/home/useFriend.ts
  * - お店の前の機械で、来店ガチャがまわせる（features/home/gacha.ts。スタンプ 1 個で 1 回。会員証の「ガチャ」から /world?gacha で来ると、すぐ始まる）
- * - 桟橋で釣りができる（features/home/fishing.ts）。図鑑は会員ごとにこの端末に覚える。スタンプを押した日は、えさがふえて、ふしぎな生きものがまじる
+ * - 桟橋で釣りができる（features/home/fishing.ts）。図鑑はお店ごとにこの端末に覚える。スタンプを押した日は、えさがふえて、ふしぎな生きものがまじる
  */
 export function WorldPage() {
   // 絵が止まったら（ブラウザが 3D を取り上げたら）、わけを言って、開き直せるようにする
@@ -121,19 +121,21 @@ function World({ onContextLost }: { onContextLost: () => void }) {
   // 話す相手はお客さん。呼び名で呼ぶ（画面を離れたら戻す）
   const member = useClubMember().data
   const name = member?.display_name ?? ''
-  // 浜辺でひろったものは、会員ごとにこの端末に覚える。foundOn: この画面で拾った日（拾った直後に、もう置かないため）
+  // 浜辺でひろったものは、お店ごとにこの端末に覚える。foundOn: この画面で拾った日（拾った直後に、もう置かないため）
   // はじめてのスマホでは、サーバーの記録が届くまで少しだけ待つ（届く前に「今日のぶん」を始めてしまわないように）
-  const { ready } = usePlaySync()
-  const memberNo = ready ? member?.member_no ?? null : null
-  const memberNoRef = useRef(memberNo)
-  useEffect(() => { memberNoRef.current = memberNo })
+  const { ready, shop: playing } = usePlaySync()
+  // shop: だれのお店か（家族とつながっていれば、家族でいっしょのお店）。keys: そのお店の記録の置き場所
+  const shop = ready ? playing : null
+  const keys = useMemo(() => (shop === null ? null : playKeys(shop)), [shop])
+  const shopRef = useRef(shop)
+  useEffect(() => { shopRef.current = shop })
   const [foundOn, setFoundOn] = useState<string | null>(null)
   const toast = useToast()
   const toastRef = useRef(toast)
   useEffect(() => { toastRef.current = toast })
   useEffect(() => { setVoiceGuest(name); return () => setVoiceGuest(null) }, [name])
   // メニュー図鑑から見つけた、その人の好み（「3回ともレモンだよ」）を、ひとりごとに混ぜる
-  const { book: ate } = useMenuBook(memberNo === null ? null : playKeys(memberNo).menu)
+  const { book: ate } = useMenuBook(ready && member ? playKeys(member.member_no).menu : null)
   useEffect(() => { setTasteLines(findings(ate, today()).map((f) => f.say)); return () => setTasteLines([]) }, [ate])
 
   // スタンプ: LaRa のセリフと、お店のにぎやかさ（葉・飾り）に使う。まだ読めていない間は、スタンプの話はしない
@@ -244,16 +246,16 @@ function World({ onContextLost }: { onContextLost: () => void }) {
       // なでた: 気持ちよさそうにひとこと
       onPet: (asleep) => { greetedRef.current = true; if (!guestOpenRef.current) say(scene, petLine(asleep)) },
       // ボールをこっちへけった: はじめの 1 回と、続いたとき・記録を抜いたときに、ひとこと
-      onBall: (n) => { const words = ballLine(n, noteRally(`lara.club.ball:${memberNoRef.current ?? 0}`, n)); if (words && !guestOpenRef.current) say(scene, words) },
+      onBall: (n) => { const words = ballLine(n, noteRally(playKeys(shopRef.current ?? 0).ball, n)); if (words && !guestOpenRef.current) say(scene, words) },
       // 浜辺に落ちていたものを拾った: この端末に覚えて（会員証のページに並ぶ）、LaRa が拾ってきたときはひとこと
       onFind: (byLara) => {
-        const no = memberNoRef.current
-        if (no === null) return
-        const got = pickFind(no, dayRef.current)
+        const at = shopRef.current
+        if (at === null) return
+        const got = pickFind(at, dayRef.current)
         setFoundOn(dayRef.current)
         if (!got) return
         // たからものを拾った日は、貝がらももらえる（1 日 1 回）
-        const more = takeFindShells(`lara.club.shells:${no}`, dayRef.current)
+        const more = takeFindShells(playKeys(at).shells, dayRef.current)
         toastRef.current(`${got.emoji} ${got.name}を拾った！会員証に入れたよ${more ? `。貝がらも ${more} こ` : ''}`, 'success')
         if (byLara) say(scene, [got.line])
       },
@@ -286,52 +288,52 @@ function World({ onContextLost }: { onContextLost: () => void }) {
   }, [reduced, garden, terrace, tree, onLook, learnOut])
   // 浜辺に 1 日 1 つ落ちているもの: 画面に見えている砂浜のどこかに置く（会員が分かるまで・今日もう拾っていたら置かない）
   useBeachFind(sceneRef, ref, {
-    day, waiting: memberNo !== null && (foundOn ?? readFinds(memberNo).pickedOn) !== day, remake: reduced, hintKey: 'lara.club.findHint',
+    day, waiting: shop !== null && (foundOn ?? readFinds(shop).pickedOn) !== day, remake: reduced, hintKey: 'lara.club.findHint',
     busy: busyOrAsleep,
     onHint: (scene) => say(scene, findHintLine()),
   })
 
-  // 桟橋の釣り: 図鑑は会員ごとにこの端末に覚える。スタンプを押した日は、えさがふえて、ふしぎな生きものがまじる。
+  // 桟橋の釣り: 図鑑はお店ごとにこの端末に覚える。スタンプを押した日は、えさがふえて、ふしぎな生きものがまじる。
   // まだ釣りをしたことがない人には、LaRa がはじめの 1 回だけ教える
   const fishing = useFishing(sceneRef, {
-    storeKey: memberNo === null ? null : `lara.club.fish:${memberNo}`, shellKey: memberNo === null ? null : `lara.club.shells:${memberNo}`,
+    storeKey: keys?.fish ?? null, shellKey: keys?.shells ?? null,
     day, visited: stampedToday, still: !!reduced, remake: reduced,
     sea: () => ({ part: partRef.current, sky: weatherRef.current?.now.sky ?? 'clear', month: new Date().getMonth() + 1 }),
     hintKey: 'lara.club.fishHint', wish: () => wishRef.current(),
     busy: busyOrAsleep,
     onHint: (scene) => say(scene, fishHintLine()),
   })
-  // 貝がらとカタログ: 会員ごとにこの端末に覚える。釣り・浜辺のたからもの・スタンプを押した日のおまけでたまる
+  // 貝がらとカタログ: お店ごとにこの端末に覚える。釣り・浜辺のたからもの・スタンプを押した日のおまけでたまる
   const shells = useShells(sceneRef, {
-    storeKey: memberNo === null ? null : `lara.club.shells:${memberNo}`, fishKey: memberNo === null ? null : `lara.club.fish:${memberNo}`,
+    storeKey: keys?.shells ?? null, fishKey: keys?.fish ?? null,
     day, visited: stampedToday, remake: reduced, hintKey: 'lara.club.shellHint',
     busy: busyOrAsleep,
     onHint: (scene) => say(scene, shellHintLine()),
   })
-  // 来店ガチャ: スタンプ 1 個で 1 回。出るのはアプリの中のものだけ。何回まわしたかは会員ごとに覚える
+  // 来店ガチャ: スタンプ 1 個で 1 回。出るのはアプリの中のものだけ。何回まわしたかはお店ごとに覚える
   const gacha = useGacha(sceneRef, {
-    storeKey: memberNo === null ? null : playKeys(memberNo).gacha, shellKey: memberNo === null ? null : playKeys(memberNo).shells,
-    book: shells.book, day, total: visits ? total : null, seed: `club/${memberNo ?? 0}`, still: !!reduced, remake: reduced, hintKey: 'lara.club.gachaHint',
+    storeKey: keys?.gacha ?? null, shellKey: keys?.shells ?? null,
+    book: shells.book, day, total: visits ? total : null, seed: `club/${shop ?? 0}`, still: !!reduced, remake: reduced, hintKey: 'lara.club.gachaHint',
     busy: busyOrAsleep,
     onHint: (scene) => say(scene, gachaHintLine()),
   })
-  // 模様替え: カタログで買った家具やかべ紙を、お店の中に自分で置く（置き方は、会員ごとにこの端末に覚える）
+  // 模様替え: カタログで買った家具やかべ紙を、お店の中に自分で置く（置き方は、お店ごとにこの端末に覚える）
   const room = useRoom(sceneRef, {
-    storeKey: memberNo === null ? null : `lara.club.room:${memberNo}`, shellKey: memberNo === null ? null : `lara.club.shells:${memberNo}`,
+    storeKey: keys?.room ?? null, shellKey: keys?.shells ?? null,
     owned: shells.book.owned, remake: reduced, hintKey: 'lara.club.roomHint',
   })
   useEffect(() => { roomEditRef.current = room.edit })
   // 島のお客さん: 日替わりで 1 ぴき、お店の前の草地へ遊びに来る。話しかけると今日のお願い。かなえると貝がらとハート、ハートがたまるとお礼の品
   const guests = useGuest(sceneRef, ref, {
-    storeKey: memberNo === null ? null : `lara.club.guests:${memberNo}`, shellKey: memberNo === null ? null : `lara.club.shells:${memberNo}`,
-    fishKey: memberNo === null ? null : `lara.club.fish:${memberNo}`, roomKey: memberNo === null ? null : `lara.club.room:${memberNo}`,
-    day, foundToday: memberNo !== null && (foundOn ?? readFinds(memberNo).pickedOn) === day, remake: reduced, hintKey: 'lara.club.guestHint',
+    storeKey: keys?.guests ?? null, shellKey: keys?.shells ?? null,
+    fishKey: keys?.fish ?? null, roomKey: keys?.room ?? null,
+    day, foundToday: shop !== null && (foundOn ?? readFinds(shop).pickedOn) === day, remake: reduced, hintKey: 'lara.club.guestHint',
     busy: busyOrAsleep,
     onHint: (scene, g) => say(scene, visitorHintLine(g.id)),
   })
-  // 季節と行事（お店側と同じ）: 夜空を見る・行事の日の飾りとおくりもの・あらしのあとに流れついたもの。会員ごとに覚える
+  // 季節と行事（お店側と同じ）: 夜空を見る・行事の日の飾りとおくりもの・あらしのあとに流れついたもの。お店ごとに覚える
   const seasons = useSeasons(sceneRef, {
-    storeKey: memberNo === null ? null : `lara.club.events:${memberNo}`, shellKey: memberNo === null ? null : `lara.club.shells:${memberNo}`,
+    storeKey: keys?.events ?? null, shellKey: keys?.shells ?? null,
     day, weather, remake: reduced,
     busy,
     canSay: () => { const st = sceneRef.current?.residentStatus(); return !!st && !st.sleeping && !st.waking },

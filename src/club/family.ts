@@ -7,7 +7,8 @@ import { useClubMember } from './api'
 import { useClubPreview } from './preview'
 
 /**
- * 家族で 1 枚のカード: 会員証は 1 人に 1 つのまま、スタンプとごほうびだけを家族でひとつに数える（家族で来たら、1 回に 1 個）。
+ * 家族で 1 枚のカード: 会員証は 1 人に 1 つのまま、スタンプとごほうびを家族でひとつに数える（家族で来たら、1 回に 1 個）。
+ * LaRa のお店も、合言葉を作った人のお店で、みんなで遊ぶ（合わせるのは PlaySyncProvider.tsx。「食べたよ」はひとりずつのまま）。
  * 家族に入るには、家族のだれかのスマホに出る合言葉（6 けた・10 分だけ・1 回だけ）がいる。
  * 数えるのも、つなぐのも、データベースがする（supabase/migrations/20261231000000_club_family.sql）。ここは読むのと、頼むだけ
  */
@@ -101,8 +102,8 @@ export async function leaveFamily(who?: string): Promise<FamilyProblem | null> {
   return r.ok || r.problem === 'no_family' ? null : r.problem
 }
 
-/** 家族が変わったら、スタンプとごほうびも数えなおす */
+/** 家族が変わったら、スタンプとごほうびも数えなおす。LaRa のお店も切りかわる（自分の行の family_id が変わる。finds.ts の shopIdOf） */
 export function useFamilyChanged() {
   const qc = useQueryClient()
-  return useCallback(() => Promise.all([qk.clubFamily, qk.clubVisits, qk.clubRewards].map((queryKey) => qc.invalidateQueries({ queryKey }))), [qc])
+  return useCallback(() => Promise.all([qk.clubMember, qk.clubFamily, qk.clubVisits, qk.clubRewards].map((queryKey) => qc.invalidateQueries({ queryKey }))), [qc])
 }

@@ -55,7 +55,7 @@ export function CardPage() {
   const secret = useClubSecret()
   const visits = useClubVisits(true, true)
   const family = useFamily()
-  const { saved } = usePlaySync()
+  const { saved, shop: playing } = usePlaySync()
   const code = useCode(secret.data, clubStep(now))
 
   const total = visits.data?.length ?? 0
@@ -112,11 +112,13 @@ export function CardPage() {
   }
   const m = member.data
   const left = clubSecondsLeft(now)
-  const found = foundList(readFinds(m.member_no))
-  const events = readEvents(`lara.club.events:${m.member_no}`)
+  // 遊んだ記録は、お店ごと（家族とつながっていれば、家族でいっしょのお店）
+  const shop = playing ?? m.member_no
+  const found = foundList(readFinds(shop))
+  const events = readEvents(playKeys(shop).events)
   const eventsSeen = Object.keys(events.seen).length > 0
   // 来店ガチャが、あと何回まわせるか（スタンプがまだ読めていない間は、出さない）
-  const turns = visits.data ? turnsLeft(total, readGacha(playKeys(m.member_no).gacha)) : 0
+  const turns = visits.data ? turnsLeft(total, readGacha(playKeys(shop).gacha)) : 0
 
   return (
     <div className="flex flex-col gap-5 pt-[calc(14px+var(--safe-top))]">
@@ -161,7 +163,7 @@ export function CardPage() {
           <span className="grid size-10 shrink-0 place-items-center rounded-full bg-green-600/10 text-green-700"><IconHome size={22} /></span>
           <span className="min-w-0 flex-1">
             <span className="block text-[16px] font-bold">LaRa のお店をのぞく</span>
-            <span className="block text-[14px] text-muted">スタンプで、にぎやかになるよ</span>
+            <span className="block text-[14px] text-muted">{typeof shop === 'string' ? '家族みんなで、1 つのお店だよ' : 'スタンプで、にぎやかになるよ'}</span>
           </span>
           <IconChevronRight className="shrink-0 text-muted" />
         </Link>

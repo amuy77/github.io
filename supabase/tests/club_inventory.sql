@@ -9,6 +9,7 @@
 --   table    public.club_visits         select … 家族のカード（20261231000000）を当てたあとは「一部の列」（id・来た日・時刻だけ。だれが来た日かは読めない）
 --   table    public.club_play           select, insert, update（insert は user_id と data、update は data の列だけ）… 遊んだ記録（20261225000000）を当てたあと。自分の 1 行だけ
 --   table    public.club_trees          select（一部の列）… LaRa の木（20261229000000）を当てたあと。grown の列だけ・自分のお店の 1 行だけ
+--   table    public.club_family_play    select・update（data の列だけ）… 家族でいっしょのお店の記録。家族の 1 行だけ（20261231010000 を当てたあと）
 --   table    public.club_rewards        select（一部の列）… スタンプのごほうび（20261230000000）を当てたあと。自分の分の、カードの番号と渡した時刻だけ
 --   table    public.menu_items          select（一部の列）… 公開メニュー（20261221010000）を当てたあと。見せている品の、見せる列だけ
 --   table    net.*                 … 上と同じ理由で出る。API からは届かない
