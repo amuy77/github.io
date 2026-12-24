@@ -114,6 +114,17 @@ function guestDays(): Record<string, string> {
   return Object.fromEntries([-1, 0, 1].map((n) => { const d = new Date(); d.setDate(d.getDate() + n); const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; return [day, guestOfDay(day).id] }))
 }
 
+/**
+ * ログアウト・退会をすると、アプリは画面ごと開きなおす（features/auth/AuthProvider）。開きなおす前の画面にも
+ * ログインのボタンが一瞬出るので、それだけを待って次を調べると、開きなおしとぶつかって落ちることがある
+ * （Execution context was destroyed）。act のあと、開きなおしが終わるまで待つ
+ */
+async function untilReopened(page: Page, act: () => Promise<unknown>) {
+  await page.evaluate(() => { (window as unknown as { smokeOld?: boolean }).smokeOld = true })
+  await act()
+  await expect.poll(() => page.evaluate(() => !(window as unknown as { smokeOld?: boolean }).smokeOld).catch(() => false), { timeout: 30_000 }).toBe(true)
+}
+
 async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[]; name?: string; menu?: object[] | 'missing'; play?: ClubDb['play']; freshGarden?: boolean; freshFinds?: boolean; freshTerrace?: boolean; freshLook?: boolean; freshTaps?: boolean; freshFish?: boolean; freshGacha?: boolean; freshShells?: boolean; freshGuest?: boolean; freshSeasons?: boolean; freshFriend?: boolean; freshBuddy?: boolean } = {}): Promise<ClubDb> {
   const s = session()
   const now = new Date().toISOString()
@@ -1212,7 +1223,7 @@ test('club: the name can be changed, and logging out takes the card off this pho
   await page.getByRole('link', { name: '設定' }).click()
   await page.evaluate(() => sessionStorage.setItem('club.smoke.out', '1'))
   await page.getByRole('button', { name: 'ログアウト' }).click()
-  await page.getByRole('alertdialog', { name: 'ログアウトしますか？' }).getByRole('button', { name: 'ログアウト' }).click()
+  await untilReopened(page, () => page.getByRole('alertdialog', { name: 'ログアウトしますか？' }).getByRole('button', { name: 'ログアウト' }).click())
   await expect(page.getByRole('button', { name: 'LINE でログイン' })).toBeVisible()
   expect(db.logouts).toBe(1)
   expect(await page.evaluate(() => localStorage.getItem('lara-club-auth'))).toBeNull()
@@ -1281,7 +1292,7 @@ test('club: leaving asks first, deletes the account on the server, and goes back
   await expect(ask).toBeHidden({ timeout: 30_000 })
   expect(db.fn).toEqual([])
   await page.getByRole('button', { name: '退会する' }).click()
-  await page.getByRole('alertdialog', { name: '退会しますか？' }).getByRole('button', { name: '退会する' }).click()
+  await untilReopened(page, () => page.getByRole('alertdialog', { name: '退会しますか？' }).getByRole('button', { name: '退会する' }).click())
   await expect(page.getByRole('button', { name: 'LINE でログイン' })).toBeVisible()
   // だれを消すかは、ログインの証明（トークン）で決まる。画面からは「退会」としか送らない
   expect(db.fn).toEqual([{ body: { action: 'leave' }, auth: `Bearer ${db.token}` }])
@@ -1675,6 +1686,8 @@ test("club world: LaRa's tree grows with everyone's visits — it is shown growi
   expect(await picks()).toEqual(expect.arrayContaining(['swing', 'treebench']))
   await page.evaluate(() => (window as unknown as { __lara: L }).__lara.debugOutGoto('swing'))
   await expect.poll(async () => (await state()).tree?.riding, { timeout: 90_000 }).toBe(true)
+  // 行けるところの一覧は、LaRa がどこにいても同じ（乗っている間も、ブランコが入っている）
+  expect(await picks()).toContain('swing')
   await page.waitForTimeout(2500)
   await page.screenshot({ path: `screenshots/${info.project.name}-club-tree-swing.png` })
   // 木をタップすると、いまの姿のことを話す

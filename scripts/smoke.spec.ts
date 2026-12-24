@@ -334,6 +334,17 @@ async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean
 
 const routes = ['/', '/clips', '/clips/c1000000-0000-4000-8000-000000000001', '/add', '/recipes', '/shop-menu', '/shop-menu/public', '/recipes/d1000000-0000-4000-8000-000000000001', '/recipes/new', '/menu', `/menu/${iso(daysAgo(0))}`, '/menu/stats', '/inbox', '/settings', '/settings/club', '/ask', '/recipes/d1000000-0000-4000-8000-000000000005/compare']
 
+/**
+ * ログアウト・退会をすると、アプリは画面ごと開きなおす（features/auth/AuthProvider）。開きなおす前の画面にも
+ * ログインのボタンが一瞬出るので、それだけを待って次を調べると、開きなおしとぶつかって落ちることがある
+ * （Execution context was destroyed）。act のあと、開きなおしが終わるまで待つ
+ */
+async function untilReopened(page: Page, act: () => Promise<unknown>) {
+  await page.evaluate(() => { (window as unknown as { smokeOld?: boolean }).smokeOld = true })
+  await act()
+  await expect.poll(() => page.evaluate(() => !(window as unknown as { smokeOld?: boolean }).smokeOld).catch(() => false), { timeout: 30_000 }).toBe(true)
+}
+
 for (const r of routes) {
   test(`renders ${r}`, async ({ page }, info) => {
     const errors: string[] = []
@@ -4171,7 +4182,7 @@ test('gaps: logging out without a signal finishes in a few seconds and leaves no
   await page.goto('#/settings')
   await page.evaluate(() => localStorage.setItem('lara.smoke.out', '1'))
   await page.getByRole('button', { name: 'ログアウト' }).click()
-  await page.getByRole('alertdialog', { name: 'ログアウトしますか？' }).getByRole('button', { name: 'ログアウト' }).click()
+  await untilReopened(page, () => page.getByRole('alertdialog', { name: 'ログアウトしますか？' }).getByRole('button', { name: 'ログアウト' }).click())
   await expect(page).toHaveURL(/#\/login$/, { timeout: 15_000 })
   await expect(page.getByRole('button', { name: 'ログイン', exact: true })).toBeVisible()
   expect(await page.evaluate((key) => [localStorage.getItem(key), (localStorage.getItem('lara.query-cache') ?? '').includes('エッグサラダ')], `sb-${REF}-auth-token`)).toEqual([null, false])

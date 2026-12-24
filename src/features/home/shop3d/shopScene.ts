@@ -4232,15 +4232,18 @@ export class ShopScene {
     this.outWalk(pick === 'stroll' ? STROLL_POINTS[Math.floor(Math.random() * STROLL_POINTS.length)] : spot.at, spot)
   }
   /** 外で次にすること: 天気と時間帯の予定から選ぶ。テラスの家具を使うこと（ベンチ・ハンモック）は、その家具が届いてから */
-  private pickOutside(): OutActivity {
+  private pickOutside(skipHere = true): OutActivity {
     const plan = (this.umbrellaUp() ? OUT_PLAN_RAIN : this.wx.fall > 0 ? OUT_PLAN_SNOW : OUT_PLAN[lifePart(this.hourNow())]).filter(([a]) => this.terraceShown >= (OUT_NEEDS[a] ?? 0) && (this.tree?.level ?? -1) >= (OUT_TREE[a] ?? -1) && (!OUT_DECOR[a] || this.decorOn.has(OUT_DECOR[a])))
-    const w = plan.filter(([a]) => a !== this.out.spot?.id || plan.length < 2)
+    const w = plan.filter(([a]) => !skipHere || a !== this.out.spot?.id || plan.length < 2)
     let r = Math.random() * w.reduce((sum, [, n]) => sum + n, 0), pick = w[w.length - 1][0]
     for (const [a, n] of w) { r -= n; if (r <= 0) { pick = a; break } }
     return pick
   }
-  /** 確認用: 外で次にすることを n 回選んでみて、出てきた行動の種類を返す（LaRa は動かさない） */
-  debugOutsidePicks(n: number): OutActivity[] { return [...new Set(Array.from({ length: n }, () => this.pickOutside()))] }
+  /**
+   * 確認用: 外で次にすることを n 回選んでみて、出てきた行動の種類を返す（LaRa は動かさない）。
+   * いまいる場所も数える: 「同じことは続けない」を入れると、LaRa がたまたまそこにいるかどうかで、答えが変わってしまう
+   */
+  debugOutsidePicks(n: number): OutActivity[] { return [...new Set(Array.from({ length: n }, () => this.pickOutside(false)))] }
   /** デバッグ用: 外にいる LaRa に、その行動の場所へ歩いていってもらう（着いたら、いつもどおりそこで過ごす） */
   debugOutGoto(a: OutActivity) {
     if (!this.resident || this.area !== 'outside' || this.out.home) return
