@@ -4178,16 +4178,20 @@ test('home: the bottom has only things to do — no 話す or そと button, bec
   expect(r.x).toBeGreaterThan(a.x + a.width)   // 別々のボタンで、つりが左・記録が右
   expect(Math.abs(r.y - a.y), 'one row').toBeLessThan(2)
   // 「話す」「そと」は、見せない（キーボードと読み上げのためにだけ残す）。キーボードで選ぶと見える
-  for (const name of ['LaRa と話す', 'お店の外へ']) {
-    const b = page.getByRole('button', { name })
+  for (const name of ['LaRa と話す', 'お店の外へ', 'ガチャ']) {
+    const b = page.getByRole('button', { name, exact: true })
     expect((await b.boundingBox())!.width, `${name} is not shown`).toBeLessThanOrEqual(1)
   }
   await expect(page.getByRole('button', { name: 'お店にもどる' })).toHaveCount(0)
   await page.screenshot({ path: `screenshots/${info.project.name}-home-bottom.png` })
   await fish.focus()
-  await page.keyboard.press('Shift+Tab')
-  await expect(page.getByRole('button', { name: 'お店の外へ' })).toBeFocused()
-  expect((await page.getByRole('button', { name: 'お店の外へ' }).boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  // ひとつ前へもどるたびに、ガチャ → お店の外へ の順で見える（ガチャも、ふだんは機械をタップする）
+  for (const name of ['ガチャ', 'お店の外へ']) {
+    const b = page.getByRole('button', { name, exact: true })
+    await page.keyboard.press('Shift+Tab')
+    await expect(b).toBeFocused()
+    expect((await b.boundingBox())!.height, name).toBeGreaterThanOrEqual(44)
+  }
 })
 
 test('home hints: LaRa tells you once that you can tap her to talk, and tap outside to go for a walk', async ({ page }) => {
@@ -5243,14 +5247,18 @@ test('back: ← goes to the parent page, not the previous one, even after hoppin
   await page.goto('#/recipes/d1000000-0000-4000-8000-000000000001')
   await page.getByRole('link', { name: /クロックムッシュ ¥980/ }).click()
   await expect(page).toHaveURL(/#\/clips\/c1000000-0000-4000-8000-000000000001$/)
+  // アドレスが先に変わるので、前の画面が消えるまで待ってから押す（混んだ機械だと、前の画面の「戻る」を押してしまう）
+  await expect(page.getByRole('link', { name: /クロックムッシュ ¥980/ })).toHaveCount(0)
   await page.getByRole('button', { name: '戻る' }).click()
   await expect(page).toHaveURL(/#\/clips$/)
   // お店のメニュー → レシピ → 版を比べる → ←: そのレシピ → ←: お店のメニュー
   await page.goto('#/recipes/d1000000-0000-4000-8000-000000000005')
   await page.getByRole('link', { name: /比べる/ }).click()
   await expect(page).toHaveURL(/\/compare$/)
+  await expect(page.getByRole('link', { name: /比べる/ })).toHaveCount(0)
   await page.getByRole('button', { name: '戻る' }).click()
   await expect(page).toHaveURL(/#\/recipes\/d1000000-0000-4000-8000-000000000005$/)
+  await expect(page.getByRole('link', { name: /比べる/ })).toBeVisible()
   await page.getByRole('button', { name: '戻る' }).first().click()
   await expect(page).toHaveURL(/#\/shop-menu$/)
 })
