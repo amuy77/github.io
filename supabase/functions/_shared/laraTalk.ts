@@ -18,7 +18,7 @@ import type { LaraAct } from './laraActs.ts'
 import { mayNeedCare, soundsDangerous, soundsUrgent } from './laraDanger.ts'
 import { splitSos } from './laraPersona.ts'
 import { readWatch, watchRequest, type Level } from './laraRoute.ts'
-import { safeReply, WATCH_MODEL, type Model } from './laraRules.ts'
+import { quietReply, safeReply, WATCH_MODEL, type Model } from './laraRules.ts'
 import { CLOSED_SAY, CLOSED_TOPIC } from './laraStock.ts'
 
 /** 返事の出どころ。stock = ためた返事、closed = 今日の分を使いきった、talk = Sonnet、care = 気になる話の Opus、work = お店の相談の Opus */
@@ -34,12 +34,14 @@ export interface TalkOut {
   used: { model: Model; usage: Usage }[]
 }
 
-export async function laraTalk({ turns, work, shop = true, topics, left, ready, create, stock }: {
+export async function laraTalk({ turns, work, shop = true, quiet = false, topics, left, ready, create, stock }: {
   turns: Turn[]
   /** 相談の画面から: お店の相談として答える（あぶない・気になる話でなければ） */
   work: boolean
   /** お店の相談（ノートを見て答える）があるか。お客さんの LaRa には無い: 見張り番が「お店の相談」と見ても、ふつうの話として答える */
   shop?: boolean
+  /** お客さんの LaRa: つらい話・あぶない話（見立て 2 以上）には、考えた返事ではなく、決まった言葉で返す（laraRules.ts の quietReply） */
+  quiet?: boolean
   topics: string[]
   /** 今日、あと何回話せるか */
   left: number
@@ -65,12 +67,16 @@ export async function laraTalk({ turns, work, shop = true, topics, left, ready, 
 
   // 2) 気になる話。見張り番が見られなかったときも、こちら
   const care = async (level: Level): Promise<TalkOut> => {
+    const fixed = (l: Level): TalkOut => ({ via: 'care', level: l, raw: quietReply(l, turns.filter((t) => t.role === 'user').length), refused: false, topic: null, used })
+    if (quiet && level >= 2) return fixed(level)
     try {
       const r = await ask('care', seen ? `見張り番の見立て: level ${level}（${WORDS[level]}）。` : undefined)
       const { text, sos } = splitSos(r.raw)
       const worst = Math.max(level, sos) as Level
       // 答えが止まってしまったら、決まった文だけは必ず返す（なんでもない話だと分かっているときだけ、「言い方を変えて」で返す）
       if ((r.refused || !text) && (worst > 0 || !seen || mayNeedCare(said))) return { via: 'care', level: worst < 2 ? 3 : worst, raw: safeReply(), refused: false, topic: null, used }
+      // お客さんの LaRa: 答えているうちに、あぶない話だと気づいたときも、決まった言葉で
+      if (quiet && worst >= 2) return fixed(worst)
       // ここに来た話は、少なくとも「気になる」（1）あつかい: LaRa のひとりごとにしない
       return { via: 'care', level: Math.max(worst, 1) as Level, raw: text, refused: r.refused, topic: null, used }
     } catch (e) {

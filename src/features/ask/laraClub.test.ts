@@ -73,15 +73,19 @@ describe('お客さんの LaRa: Claude に渡すもの', () => {
     // お店のほうは、今までどおり
     expect('tools' in buildRequest({ kind: 'talk', book, memory: null, situation: '', turns })).toBe(true)
   })
-  it('話している相手の決まり: AI だと、うそをつかない・無いしくみを約束しない・家の人がこわいときは家の人にすすめない', () => {
+  it('話している相手の決まり: AI だと、うそをつかない・無いしくみを約束しない・相談員にならない・家の人がこわいときは家の人をすすめない', () => {
     expect(WITH_CLUB).toMatch(/LaRa は AI。.*うそをつかない/)
     expect(WITH_CLUB).toContain('「おぼえておくね」と約束しない')
     expect(WITH_CLUB).toContain('「おうちの人に言うね」「お店の人に知らせるね」とは言わない')
-    expect(WITH_CLUB).toContain('家の人がこわいときは、家の人に話すようには、すすめない')
+    expect(WITH_CLUB).toContain('家の人がこわいときは、家の人をすすめない')
+    // 相談員にならない: くわしく聞き出さない。電話の番号は、自分からは言わない（画面の「こまったとき」にある）
+    expect(WITH_CLUB).toContain('相談員ではない'); expect(WITH_CLUB).toContain('くわしく聞き出さない')
+    expect(WITH_CLUB).toContain('電話の番号は、自分からは言わない')
+    expect(WITH_CLUB).not.toMatch(/電話できるところを伝える/)
     expect(WITH_CLUB).toContain('アレルギーと体のことは、ぜったいに自分で答えない')
     // お店のふたりだけに言うこと（「お店のふたりに知らせるね」とは言わない、の決まり）は、お客さんには渡さない
     expect(WITH_CLUB).not.toContain('話している相手が、そのふたりだから')
-    // 電話の窓口は、性格の決まりの中にある（お客さんにも、同じものが渡る）
+    // 電話の窓口は、性格の決まりの中にある（お客さんにも、同じものが渡る。命や体があぶないときは、サーバーが決まった言葉で番号を出す）
     expect(req('care').system[0].text).toContain(HELP.child); expect(req('care').system[0].text).toContain(HELP.childSos)
   })
 })

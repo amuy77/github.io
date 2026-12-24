@@ -93,7 +93,7 @@ Deno.serve(async (req) => {
   const client = new Anthropic({ apiKey, timeout: 60_000, maxRetries: 1 })
   try {
     const out = await laraTalk({
-      turns, work: false, shop: false, topics, left, ready, stock,
+      turns, work: false, shop: false, quiet: true, topics, left, ready, stock,
       create: (p) => client.beta.messages.create(p as Anthropic.Beta.Messages.MessageCreateParamsNonStreaming) as unknown as Promise<ModelReply>,
     })
     const { via, level } = out
