@@ -8,12 +8,13 @@
  * - 買ったもの（owned）は無くならない。飾り（decor）は島の決まった場所に置かれて、しまうこともできる。うき（float）は釣りのうきが替わる。
  *   お店の中のもの（家具 furn・かべ飾り art・かべ紙 wall・ゆか floor・ラグ rug）は、模様替え（room.ts）で自分で置く
  * - えさのおかわり（BAIT_PACK）は 1 日 1 回
+ * - 島のお客さんのお礼（gift）と、来店ガチャのもの（gacha）は買えない。もらったら、同じ owned に入る（receive）
  * この端末に覚える（サーバーには送らない）。絵は ShopArt.tsx、3D は shop3d/shopScene.ts（setDecor / setFloat）、画面は ShellsUI.tsx
  */
 import { isBig, type Fish, type FishRarity } from './fishing'
 
-/** decor: 島に置く飾り / float: 釣りのうき / お店の中（模様替え）: furn 家具・art かべ飾り・wall かべ紙・floor ゆか・rug ラグ */
-export type ItemKind = 'decor' | 'float' | RoomKind
+/** decor: 島に置く飾り / float: 釣りのうき / wear: LaRa と LuRu が身につけるもの / song: LaRa のうた / お店の中（模様替え）: furn 家具・art かべ飾り・wall かべ紙・floor ゆか・rug ラグ */
+export type ItemKind = 'decor' | 'float' | 'wear' | 'song' | RoomKind
 export type RoomKind = 'furn' | 'art' | 'wall' | 'floor' | 'rug'
 const ROOM_KINDS: readonly ItemKind[] = ['furn', 'art', 'wall', 'floor', 'rug']
 /** お店の中に置くもの（模様替えで使うもの）か */
@@ -31,7 +32,11 @@ export interface ShopItem {
   note: string
   /** 島のお客さんからのお礼の品（guests.ts の id）。カタログには並ばず、買えない */
   gift?: string
+  /** 来店ガチャ（gacha.ts）から出てくるもの。カタログには並ばず、買えない */
+  gacha?: true
 }
+/** 貝がらで買えるもの（カタログに並ぶもの）か */
+export const isForSale = (i: ShopItem) => !i.gift && !i.gacha
 
 export const ITEMS: readonly ShopItem[] = [
   // ---------- 釣りのうき ----------
@@ -80,6 +85,19 @@ export const ITEMS: readonly ShopItem[] = [
   { id: 'turtle-stool', name: 'ウミガメのいす', kind: 'furn', price: 0, where: 'お店の中', line: 'ナギさんのいす。大事にするね', note: 'ナギがくれた、甲羅のかたちの小さないす。', gift: 'nagi' },
   { id: 'imo-basket', name: 'おいものかご', kind: 'furn', price: 0, where: 'お店の中', line: 'おいも、いいにおいがする', note: 'コウがくれた、海で洗ったおいものかご。', gift: 'kou' },
   { id: 'cape-art', name: '岬の夕やけの絵', kind: 'art', price: 0, where: 'かべ', line: 'ミサキちゃんの好きな夕やけ', note: 'ミサキがくれた、都井岬の夕やけと馬の絵。', gift: 'misaki' },
+  // ---------- 来店ガチャ（お店に来た日に 1 回まわせる。カタログには並ばない） ----------
+  { id: 'wear-ribbon', name: 'しっぽのリボン', kind: 'wear', price: 0, where: 'LaRa のしっぽ', line: 'しっぽがおしゃれになった', note: 'LaRa のしっぽにむすぶ、赤いリボン。', gacha: true },
+  { id: 'wear-pochette', name: '日向夏のポシェット', kind: 'wear', price: 0, where: 'LaRa のかた', line: 'なに入れよう。おやつかな', note: 'まるい日向夏のかたちの、ななめがけ。', gacha: true },
+  { id: 'wear-kazaguruma', name: 'かざぐるま', kind: 'wear', price: 0, where: 'LuRu のぼうし', line: 'LuRu のぼうし、まわってる', note: 'LuRu が遊びに来ると、ぼうしでくるくる回る。', gacha: true },
+  { id: 'haniwa', name: 'はにわ', kind: 'decor', price: 0, where: 'お店の前', line: 'この人、ずっと口あいてる', note: '宮崎といえば、はにわ。お店の前に立っている。', gacha: true },
+  { id: 'bubbles', name: 'しゃぼん玉', kind: 'decor', price: 0, where: 'お店の前', line: 'つかまえると、なくなるよ', note: 'ふわふわ、しゃぼん玉がとんでいく。', gacha: true },
+  { id: 'fireflies', name: 'ほたるのあかり', kind: 'decor', price: 0, where: '花だんのそば', line: 'おしりが光ってる。いいな', note: '夜になると、花だんのまわりをほたるがとぶ。', gacha: true },
+  { id: 'furin', name: '風りん', kind: 'decor', price: 0, where: 'テラス', line: 'ちりんって言った。だれ？', note: 'テラスの柱につるした、ガラスの風りん。', gacha: true },
+  { id: 'luru-plush', name: 'LuRu のぬいぐるみ', kind: 'furn', price: 0, where: 'お店の中', line: '本物より、しずか', note: '小さくてやわらかい LuRu。いたずらはしない。', gacha: true },
+  { id: 'duo-art', name: 'LaRa と LuRu の絵', kind: 'art', price: 0, where: 'かべ', line: 'ふたりで、かいたんだよ', note: '小さいころに、クレヨンでかいた絵。', gacha: true },
+  { id: 'rug-palm', name: 'ヤシの葉のラグ', kind: 'rug', price: 0, where: 'ラグ', line: 'はっぱの上で、ねれる', note: 'ヤシの葉を、まるくならべたラグ。', gacha: true },
+  { id: 'song-umi', name: 'なみのうた', kind: 'song', price: 0, where: 'LaRa のうた', line: 'なみの音を、まねしたの', note: 'LaRa がウクレレで作った、ゆっくりのうた。', gacha: true },
+  { id: 'song-oyatsu', name: 'おやつのうた', kind: 'song', price: 0, where: 'LaRa のうた', line: '3時になると、うたいます', note: 'おなかがすくと出てくる、はずんだうた。', gacha: true },
 ] as const
 
 export const itemById = (id: string): ShopItem | undefined => ITEMS.find((i) => i.id === id)
@@ -178,15 +196,15 @@ export const shortBy = (b: ShellBook, price: number) => Math.max(0, price - b.n)
 /** 買う。もう持っている・貝がらが足りないときは null。飾りはすぐ置かれ、うきはすぐ使う（お店の中のものを置くのは room.ts） */
 export function buy(b: ShellBook, id: string, day: string): ShellBook | null {
   const item = itemById(id)
-  if (!item || item.gift || b.owned[id] || b.n < item.price) return null
+  if (!item || !isForSale(item) || b.owned[id] || b.n < item.price) return null
   return { ...b, n: b.n - item.price, owned: { ...b.owned, [id]: day }, off: b.off.filter((x) => x !== id), float: item.kind === 'float' ? id : b.float }
 }
 /** 今日は、えさのおかわりができるか */
 export const baitOpen = (b: ShellBook, day: string) => !onDay(b, day).bait
-/** お礼の品をもらう（島のお客さんから。買えないもの）。もう持っていれば、そのまま */
+/** 買えないものをもらう（島のお客さんのお礼・来店ガチャ）。もう持っていれば、そのまま */
 export function receive(b: ShellBook, id: string, day: string): ShellBook {
   const item = itemById(id)
-  if (!item?.gift || b.owned[id]) return b
+  if (!item || isForSale(item) || b.owned[id]) return b
   return { ...b, owned: { ...b.owned, [id]: day }, off: b.off.filter((x) => x !== id) }
 }
 /** えさのおかわり（1 日 1 回）。今日はもうした・貝がらが足りないときは null */
@@ -195,9 +213,10 @@ export function buyBait(b: ShellBook, day: string): ShellBook | null {
   if (t.bait || t.n < BAIT_PACK.price) return null
   return { ...t, n: t.n - BAIT_PACK.price, bait: true }
 }
-/** 飾りを置く（on）/ しまう */
+/** 飾りを置く（on）/ しまう。身につけるものは、つける / はずす */
 export function setDecorOn(b: ShellBook, id: string, on: boolean): ShellBook {
-  if (!b.owned[id] || itemById(id)?.kind !== 'decor') return b
+  const kind = itemById(id)?.kind
+  if (!b.owned[id] || (kind !== 'decor' && kind !== 'wear')) return b
   const off = b.off.filter((x) => x !== id)
   return { ...b, off: on ? off : [...off, id] }
 }
@@ -205,9 +224,13 @@ export function setDecorOn(b: ShellBook, id: string, on: boolean): ShellBook {
 export const setFloat = (b: ShellBook, id: string | null): ShellBook => (id === null || (b.owned[id] && itemById(id)?.kind === 'float') ? { ...b, float: id } : b)
 /** いま島に置いてある飾り（カタログの順） */
 export const decorShown = (b: ShellBook): string[] => ITEMS.filter((i) => i.kind === 'decor' && b.owned[i.id] && !b.off.includes(i.id)).map((i) => i.id)
+/** いま身につけているもの（LaRa と LuRu） */
+export const wearShown = (b: ShellBook): string[] => ITEMS.filter((i) => i.kind === 'wear' && b.owned[i.id] && !b.off.includes(i.id)).map((i) => i.id)
+/** 持っている LaRa のうた */
+export const songsOwned = (b: ShellBook): string[] => ITEMS.filter((i) => i.kind === 'song' && b.owned[i.id]).map((i) => i.id)
 /** いま使っているうき（持っていなければ、いつものうき） */
 export const floatShown = (b: ShellBook): string | null => (b.float && b.owned[b.float] ? b.float : null)
 /** 持っているもの（カタログの順） */
 export const ownedItems = (b: ShellBook): ShopItem[] => ITEMS.filter((i) => b.owned[i.id])
-/** カタログがどこまでそろったか */
-export const ownedCount = (b: ShellBook) => ({ got: ownedItems(b).length, all: ITEMS.length })
+/** カタログがどこまでそろったか（ガチャのものは、ガチャの図鑑で数える: gacha.ts の gachaCount） */
+export const ownedCount = (b: ShellBook) => ({ got: ownedItems(b).filter((i) => !i.gacha).length, all: ITEMS.filter((i) => !i.gacha).length })

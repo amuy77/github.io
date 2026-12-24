@@ -139,18 +139,28 @@ export type PushSubscriptionRow = Timestamps & {
 }
 
 type GeneratedKeys = 'id' | 'user_id' | 'created_at' | 'updated_at'
-/** LaRa Club の会員（お客さん 1 人 1 行）。本人は自分の行、スタッフは自分のお店の会員が読める */
-export type ClubMemberRow = Timestamps & { user_id: string; shop_id: string; member_no: number; display_name: string }
+/** LaRa Club の会員（お客さん 1 人 1 行）。本人は自分と家族の行、スタッフは自分のお店の会員が読める。family_id: 同じカードを使う家族（20261231000000 を当てたあと） */
+export type ClubMemberRow = Timestamps & { user_id: string; shop_id: string; member_no: number; display_name: string; family_id?: string | null }
 /** 会員のひみつ（本人だけが読める）。qr_secret から、会員証の 30 秒ごとに変わる 6 けたを作る */
 export type ClubMemberSecretRow = { user_id: string; line_sub: string; qr_secret: string }
 /** 来店（スタンプ 1 個 = 1 行。1 人 1 日 1 個まで） */
 export type ClubVisitRow = { id: string; user_id: string; shop_id: string; day: string; staff_id: string | null; created_at: string }
 /** 遊んだ記録（1 人 1 行。本人だけ）。中身の形は features/play/playBook.ts。rev は書くたびに 1 ふえる */
 export type ClubPlayRow = { user_id: string; data: object; rev: number; updated_at: string }
+/** 家族でいっしょの「LaRa のお店」の記録（家族で 1 行。20261231010000 を当てたあと）。「食べたよ」は入らない */
+export type ClubFamilyPlayRow = { family_id: string; data: object; rev: number; updated_at: string }
+/** LaRa の木（お店ごとに 1 行）。visits: 今までのスタンプの合計（お店の人だけ）/ grown: きざみで切り捨てた数（お客さんは、この列だけ） */
+export type ClubTreeRow = { shop_id: string; visits: number; grown: number; updated_at: string }
+/** スタンプのごほうびを渡した印（カード 1 枚 = 1 行）。お客さんが読めるのは、自分の分の card_no と created_at だけ */
+export type ClubRewardRow = { id: string; user_id: string; shop_id: string; card_no: number; staff_id: string | null; created_at: string }
+/** まだ渡していないごほうび: いくつ / つぎに渡すカードの番号（20261230000000 から）。family: 家族で 1 枚のカードか（20261231000000 から）。どちらも、データベースの更新の前は付いてこない */
+type RewardState = { rewards?: number; reward_card?: number | null; family?: boolean }
 /** スタンプを取り消した結果（club_checkin_undo）。removed: 今日の分があって、消した */
-export type ClubUndoResult = { ok: true; removed: boolean; member_no: number; name: string | null; stamps: number } | { ok: false; reason: string }
+export type ClubUndoResult = ({ ok: true; removed: boolean; member_no: number; name: string | null; stamps: number } & RewardState) | { ok: false; reason: string }
 /** スタンプを押した結果（club_checkin） */
-export type ClubCheckinResult = { ok: true; already: boolean; member_no: number; name: string; stamps: number } | { ok: false; reason: 'bad_code' | 'no_member' | 'expired' }
+export type ClubCheckinResult = ({ ok: true; already: boolean; member_no: number; name: string; stamps: number } & RewardState) | { ok: false; reason: 'bad_code' | 'no_member' | 'expired' }
+/** ごほうびを渡した印をつけた・取り消した結果（club_reward_give / club_reward_undo）。changed: いま、つけた（消した） */
+export type ClubRewardResult = ({ ok: true; changed: boolean; member_no: number; name: string | null; stamps: number } & RewardState) | { ok: false; reason: 'no_member' | 'not_yet' }
 
 /** 公開メニューの分け方 */
 export type MenuSection = 'sandwich' | 'drink' | 'sweets' | 'other'
@@ -203,6 +213,9 @@ export type Database = {
       club_member_secrets: Table<ClubMemberSecretRow, 'user_id' | 'line_sub' | 'qr_secret'>
       club_visits: Table<ClubVisitRow, 'user_id' | 'shop_id' | 'day'>
       club_play: Table<ClubPlayRow, 'user_id' | 'data'>
+      club_family_play: Table<ClubFamilyPlayRow, 'family_id' | 'data'>
+      club_trees: Table<ClubTreeRow, never>
+      club_rewards: Table<ClubRewardRow, never>
       menu_items: Table<MenuItemRow, 'shop_id' | 'recipe_id' | 'name'>
     }
     Views: { [_ in never]: never }
@@ -210,6 +223,8 @@ export type Database = {
       activity_days: { Args: { since: string }; Returns: string[] }
       club_checkin: { Args: { p_member_no: number; p_code: string }; Returns: ClubCheckinResult }
       club_checkin_undo: { Args: { p_member_no: number }; Returns: ClubUndoResult }
+      club_reward_give: { Args: { p_member_no: number; p_card_no: number }; Returns: ClubRewardResult }
+      club_reward_undo: { Args: { p_member_no: number; p_card_no: number }; Returns: ClubRewardResult }
       save_menu_log: { Args: { p_date: string; p_note: string; p_items: { recipe_id: string; sold_count: number | null }[] }; Returns: string }
       set_main_recipe: { Args: { p_ids: string[]; p_main: string | null }; Returns: null }
       delete_recipe: { Args: { p_id: string }; Returns: null }

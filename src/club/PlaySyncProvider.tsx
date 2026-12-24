@@ -1,8 +1,11 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { getSupabase } from '@/lib/supabase/client'
-import { PLAY_EVENTS, playLocal, syncPlay, type PlayStore } from '@/features/play/playSync'
+import { qk } from '@/lib/supabase/queryKeys'
+import { PLAY_EVENTS, playLocal, sharedLocal, syncPlay, type PlayStore } from '@/features/play/playSync'
+import { isMissingTable } from '@/features/publicMenu/api'
 import { useClubMember } from './api'
-import { playKeys } from './finds'
+import { forgetFamilyPlay, playKeys, type ShopId } from './finds'
 import { PlaySyncContext } from './playSyncContext'
 import { useClubPreview } from './preview'
 
@@ -13,6 +16,10 @@ const WAIT_MS = 3000
 /** 戻ってきたとき、読み直すまであける時間 */
 const AGAIN_MS = 60_000
 
+/** 家族でいっしょのお店: 開いている間、だれかが遊んだ分を読みに行く間（ママが置いたソファが、子どものスマホにも出る） */
+const FAMILY_MS = 60_000
+
+/** 自分のお店（club_play。本人の 1 行だけ） */
 const storeOf = (userId: string): PlayStore => ({
   async load() {
     const { data, error } = await getSupabase().from('club_play').select('data, rev').maybeSingle()
@@ -32,34 +39,75 @@ const storeOf = (userId: string): PlayStore => ({
     return (rows ?? []).length > 0
   },
 })
+/**
+ * 家族でいっしょのお店（club_family_play。家族の 1 行だけ）。行は、家族になったときにデータベースが作る。
+ * onGone: もう家族ではなかった（ぬけた・はずれた）。onTable: 表があるか（データベースの更新の前は、無い）
+ */
+const familyStoreOf = (familyId: string, onGone: () => void, onTable: (there: boolean) => void): PlayStore => ({
+  async load() {
+    const { data, error } = await getSupabase().from('club_family_play').select('data, rev').eq('family_id', familyId).maybeSingle()
+    if (error) { if (isMissingTable(error)) onTable(false); throw error }
+    onTable(true)
+    if (!data) { onGone(); throw new Error('family shop: not a member any more') }
+    return data as { data: unknown; rev: number }
+  },
+  async save(data, rev) {
+    const { data: rows, error } = await getSupabase().from('club_family_play').update({ data }).eq('family_id', familyId).eq('rev', rev).select('rev')
+    if (error) throw error
+    return (rows ?? []).length > 0
+  },
+})
 /** 2 つのタブが同時に合わせないように、順番に（使えないブラウザでは、そのまま） */
 const inTurn = (fn: () => Promise<unknown>) => (navigator.locks ? navigator.locks.request('lara-club-play', fn) : fn())
 
 /**
- * LaRa Club: 遊んだ記録を、サーバー（club_play。本人の 1 行だけ）にも覚える。スマホを替えても、LINE で入り直せば続きから遊べる。
+ * LaRa Club: 遊んだ記録を、サーバーにも覚える。スマホを替えても、LINE で入り直せば続きから遊べる。
  * 遊びはいつも、この端末の記録で動く（圏外でも遊べる）。サーバーとは、開いたとき・戻ってきたとき・遊んで少したったときに合わせるだけ。
  * 合わせられなくても（圏外・表がまだ無い）、だまって次の機会を待つ。合わせ方は features/play/playBook.ts
+ *
+ * 家族とつながっている間は、合わせる先が 2 つになる: 自分の分（「食べたよ」と、とっておく自分のお店）と、家族でいっしょのお店
  */
 export function PlaySyncProvider({ children }: { children: ReactNode }) {
   const preview = useClubPreview()
   const member = useClubMember().data
-  const no = preview ? null : member?.member_no ?? null, userId = member?.user_id
-  const [done, setDone] = useState<{ no: number; saved: boolean } | null>(null)
+  const no = preview ? null : member?.member_no ?? null, userId = member?.user_id, familyId = preview ? null : member?.family_id ?? null
+  const at = no === null ? null : `${no}/${familyId ?? ''}`
+  /** 合わせ終わったもの（own: 自分の分・family: 家族のお店の分が、サーバーにも入った） */
+  const [done, setDone] = useState<{ at: string; own: boolean; family: boolean } | null>(null)
+  // 家族のお店の表がまだ無い（データベースの更新の前に、家族とだけつながっている）: 今まで通り、自分のお店で遊ぶ
+  const [noTable, setNoTable] = useState(false)
+  const flushRef = useRef<() => Promise<void>>(async () => {})
+  const qc = useQueryClient()
 
   useEffect(() => {
-    if (no === null || !userId) return
-    let alive = true, timer = 0, running = false, again = false, last = 0
-    const local = playLocal(playKeys(no), () => alive), store = storeOf(userId)
-    const run = async (pull: boolean) => {
-      window.clearTimeout(timer)
-      if (running) { again = true; return }
-      running = true
-      let saved = false
-      try { await inTurn(async () => { saved = (await syncPlay(local, store, pull)) === 'ok' }); if (pull) last = Date.now() } catch { /* 圏外・表がまだ無い: 次の機会に */ }
-      running = false
-      if (!alive) return
-      setDone({ no, saved })
-      if (again) { again = false; later() }
+    if (no === null || !userId || at === null) return
+    let alive = true, timer = 0, running: Promise<void> | null = null, again = false, last = 0, gone = false
+    const isAlive = () => alive
+    const pairs: { name: 'own' | 'family'; local: ReturnType<typeof playLocal>; store: PlayStore }[] = [{ name: 'own', local: playLocal(playKeys(no), isAlive), store: storeOf(userId) }]
+    if (familyId) {
+      // もう家族ではなかった（はずれた・家族がおしまいになった）: このスマホに覚えていた家族のお店の分を消して、会員証を読み直す（自分のお店に戻る）
+      const left = () => {
+        gone = true
+        forgetFamilyPlay(familyId)
+        for (const queryKey of [qk.clubMember, qk.clubFamily, qk.clubVisits, qk.clubRewards]) void qc.invalidateQueries({ queryKey })
+      }
+      pairs.push({ name: 'family', local: sharedLocal(playLocal(playKeys(`f${familyId}`), isAlive)), store: familyStoreOf(familyId, left, (there) => { if (alive) setNoTable(!there) }) })
+    }
+    const once = async (pull: boolean) => {
+      const ok = { own: false, family: false }
+      // 片方がうまくいかなくても、もう片方は合わせる
+      for (const { name, local, store } of pairs) {
+        if (gone && name === 'family') continue
+        try { await inTurn(async () => { if (alive) ok[name] = (await syncPlay(local, store, pull)) === 'ok' }) } catch { /* 圏外・表がまだ無い: 次の機会に */ }
+      }
+      if (pull && pairs.every((p) => ok[p.name])) last = Date.now()
+      if (alive) setDone({ at, ...ok })
+    }
+    const run = (pull: boolean) => {
+      window.clearTimeout(timer); timer = 0
+      if (running) { again = true; return running }
+      running = once(pull).finally(() => { running = null; if (alive && again) { again = false; later() } })
+      return running
     }
     const later = () => { window.clearTimeout(timer); timer = window.setTimeout(() => void run(false), REST_MS) }
     const changed = (e: Event) => { if (!(e instanceof CustomEvent && (e.detail as { quiet?: boolean } | null)?.quiet)) later() }
@@ -67,24 +115,31 @@ export function PlaySyncProvider({ children }: { children: ReactNode }) {
       if (document.visibilityState === 'hidden') { if (timer) void run(false) } else if (Date.now() - last > AGAIN_MS) void run(true)
     }
     const online = () => void run(true)
+    flushRef.current = () => Promise.race([(async () => { await running; await run(false) })(), new Promise<void>((ok) => window.setTimeout(ok, WAIT_MS))])
     void run(true)
-    const wait = window.setTimeout(() => setDone((d) => (d?.no === no ? d : { no, saved: false })), WAIT_MS)
+    const wait = window.setTimeout(() => setDone((d) => (d?.at === at ? d : { at, own: false, family: false })), WAIT_MS)
+    const watch = familyId ? window.setInterval(() => { if (document.visibilityState === 'visible') void run(true) }, FAMILY_MS) : 0
     for (const n of PLAY_EVENTS) window.addEventListener(n, changed)
     document.addEventListener('visibilitychange', seen)
     window.addEventListener('online', online)
     return () => {
       alive = false
-      window.clearTimeout(timer); window.clearTimeout(wait)
+      flushRef.current = async () => {}
+      if (gone && familyId) forgetFamilyPlay(familyId)   // 読み直しを待つ間に遊んだ分も、残さない
+      window.clearTimeout(timer); window.clearTimeout(wait); window.clearInterval(watch)
       for (const n of PLAY_EVENTS) window.removeEventListener(n, changed)
       document.removeEventListener('visibilitychange', seen)
       window.removeEventListener('online', online)
     }
-  }, [no, userId])
+  }, [no, userId, familyId, at, qc])
 
+  const shared = familyId !== null && !noTable
+  const shop: ShopId | null = no === null ? (member ? member.member_no : null) : shared ? `f${familyId}` : no
   // このスマホで合わせたことがあれば、待たずに遊べる
-  const known = useMemo(() => no !== null && playLocal(playKeys(no)).mark().base !== null, [no])
-  const mine = done !== null && done.no === no ? done : null
-  const ready = no === null || known || mine !== null, saved = mine?.saved ?? false
-  const value = useMemo(() => ({ ready, saved }), [ready, saved])
+  const known = useMemo(() => no !== null && [no, ...(familyId ? [`f${familyId}` as const] : [])].every((s) => playLocal(playKeys(s)).mark().base !== null), [no, familyId])
+  const mine = done !== null && done.at === at ? done : null
+  const ready = no === null || known || mine !== null, saved = mine !== null && mine.own && (!shared || mine.family)
+  const flush = useCallback(() => flushRef.current(), [])
+  const value = useMemo(() => ({ shop, ready, saved, flush }), [shop, ready, saved, flush])
   return <PlaySyncContext.Provider value={value}>{children}</PlaySyncContext.Provider>
 }

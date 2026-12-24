@@ -3,6 +3,7 @@
  * どれも減らない・取り逃しても損がない（毎日開くのは義務じゃない）。
  */
 import { today } from '@/lib/dates'
+import { outfitId } from './shop3d/outfit'
 
 const KEY = 'lara.album'
 const MAX_SAYINGS = 400
@@ -21,7 +22,10 @@ export interface Album {
 const EMPTY: Album = { outfits: {}, sayings: [], treasures: {}, pickedOn: null }
 
 export function readAlbum(): Album {
-  try { return { ...EMPTY, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Album>) } } catch { return { ...EMPTY } }
+  try {
+    const a = { ...EMPTY, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Album>) }
+    return { ...a, outfits: Object.fromEntries(Object.entries(a.outfits).map(([id, d]) => [outfitId(id), d])) }
+  } catch { return { ...EMPTY } }
 }
 function write(a: Album) {
   try { localStorage.setItem(KEY, JSON.stringify(a)) } catch { /* 覚えられなくても遊べる */ }

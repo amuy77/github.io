@@ -8,8 +8,7 @@ import { readShells } from '@/features/home/shells'
 import { FRIENDS, visitedOn } from '@/characters'
 import { outfitFor, outfitInfo, type LaraOutfit } from '@/features/home/shop3d/outfit'
 
-// LaRa に話してもらうときの服の言い方（ほかの作品の名前は言わせない）
-const wear = (id: LaraOutfit) => (id === 'baymax' ? '白くてふわふわの服' : outfitInfo(id).label)
+const wear = (id: LaraOutfit) => outfitInfo(id).label
 
 /**
  * この端末の LaRa の島であったこと（釣り・浜辺・花壇・お客さん・服）を、短い文にする。

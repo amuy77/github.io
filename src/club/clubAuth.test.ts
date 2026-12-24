@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CLUB_ROLE, STAFF_ROLE, cleanName, clubLogin, isStaffRole, lineEmail, verifyLine, type ClubStore } from '../../supabase/functions/_shared/clubAuth.ts'
+import { CLUB_ROLE, STAFF_ROLE, cleanName, clubLogin, familyCall, isStaffRole, lineEmail, verifyLine, type ClubStore } from '../../supabase/functions/_shared/clubAuth.ts'
 
 const SUB = 'U0123456789abcdef0123456789abcdef'
 const CFG = { channelId: '2001234567', channelSecret: 'shh' }
@@ -110,5 +110,20 @@ describe('who may use the shop\'s own server functions', () => {
     expect(isStaffRole(undefined)).toBe(false)
     expect(isStaffRole('service_role')).toBe(false)
     expect(isStaffRole('AUTHENTICATED')).toBe(false)
+  })
+})
+
+describe('familyCall', () => {
+  const ME = 'c0000000-0000-4000-8000-000000000001', OTHER = 'c0000000-0000-4000-8000-000000000002'
+  it('always acts as the person whose login was checked, never as an id sent by the app', () => {
+    expect(familyCall({ action: 'family_code', p_user: OTHER, user_id: OTHER }, ME)).toEqual({ fn: 'club_family_code', args: { p_user: ME } })
+    expect(familyCall({ action: 'family_join', code: '012345', p_user: OTHER }, ME)).toEqual({ fn: 'club_family_join', args: { p_user: ME, p_code: '012345' } })
+    expect(familyCall({ action: 'family_leave' }, ME)).toEqual({ fn: 'club_family_leave', args: { p_user: ME } })
+    expect(familyCall({ action: 'family_leave', who: OTHER }, ME)).toEqual({ fn: 'club_family_leave', args: { p_user: ME, p_who: OTHER } })
+  })
+  it('turns away anything of another shape', () => {
+    for (const code of [undefined, 123456, '12345', '1234567', '12 456', "1' or"]) expect(familyCall({ action: 'family_join', code }, ME)).toBeNull()
+    for (const who of [null, '', 'someone', 5]) expect(familyCall({ action: 'family_leave', who }, ME)).toBeNull()
+    expect(familyCall({ action: 'family_other' }, ME)).toBeNull()
   })
 })

@@ -1,0 +1,50 @@
+import { describe, expect, it } from 'vitest'
+import { contactHref, shopInfoOf, sinceLabel, TERMS } from './terms'
+
+const FULL = { VITE_CLUB_ADDRESS: '宮崎県宮崎市○○ 1-2-3', VITE_CLUB_OWNER: '山田 花子', VITE_CLUB_CONTACT: 'hello@example.com', VITE_CLUB_TERMS_SINCE: '2027-04-01' }
+
+describe('お約束に出す、お店のこと', () => {
+  it('4 つそろっていれば出す', () => {
+    expect(shopInfoOf(FULL)).toEqual({ address: '宮崎県宮崎市○○ 1-2-3', owner: '山田 花子', contact: 'hello@example.com', since: '2027-04-01' })
+    expect(shopInfoOf({ ...FULL, VITE_CLUB_OWNER: '  山田 花子 ' })?.owner).toBe('山田 花子')
+  })
+  it('1 つでも欠けていたら、出さない（書きかけを見せない）', () => {
+    expect(shopInfoOf({})).toBeNull()
+    for (const k of Object.keys(FULL) as (keyof typeof FULL)[]) {
+      expect(shopInfoOf({ ...FULL, [k]: undefined }), k).toBeNull()
+      expect(shopInfoOf({ ...FULL, [k]: '   ' }), k).toBeNull()
+    }
+  })
+  it('日付の形がちがう・本当には無い日は、出さない', () => {
+    for (const since of ['2027/04/01', '2027-4-1', '4 月 1 日', '2027-02-30', '2027-13-01', '2027-04-01T00:00']) expect(shopInfoOf({ ...FULL, VITE_CLUB_TERMS_SINCE: since }), since).toBeNull()
+    expect(shopInfoOf({ ...FULL, VITE_CLUB_TERMS_SINCE: '2028-02-29' })).not.toBeNull()
+  })
+  it('いつからかは、読みやすい形で', () => {
+    expect(sinceLabel('2027-04-01')).toBe('2027 年 4 月 1 日から')
+    expect(sinceLabel('2027-12-24')).toBe('2027 年 12 月 24 日から')
+  })
+})
+
+describe('問い合わせ先', () => {
+  it('メールアドレスと https のアドレスは、押せる', () => {
+    expect(contactHref('hello@example.com')).toBe('mailto:hello@example.com')
+    expect(contactHref('https://lin.ee/abc123')).toBe('https://lin.ee/abc123')
+  })
+  it('ほかは、字のまま（あぶないアドレスにしない）', () => {
+    for (const c of ['090-1234-5678', 'お店のカウンターまで', 'javascript:alert(1)', 'http://example.com', 'a@b', 'x@y.z <b>', 'https://a.example/ "x"']) expect(contactHref(c), c).toBeNull()
+  })
+})
+
+describe('お約束の本文', () => {
+  it('受け取らないもの・家族に見えるもの・消し方を、言っている', () => {
+    const all = TERMS.flatMap((t) => t.lines).join('\n')
+    expect(all).toContain('メールアドレス・電話番号・LINE のトーク・友だちの一覧は、受け取りません')
+    expect(all).toContain('家族のだれかが来た日が見えます')
+    expect(all).toContain('「退会する」を押すと、会員証・スタンプ・遊んだ記録が全部消えます')
+    expect(TERMS.map((t) => t.title)).toEqual(['受け取るもの', '使いみち', '見る・直す・消す', 'お子さんへ'])
+  })
+  it('まだ始めていないこと（会話）や、AI という言葉は、書いていない', () => {
+    const all = TERMS.flatMap((t) => [t.title, ...t.lines]).join('\n')
+    expect(all).not.toMatch(/AI|会話|チャット/)
+  })
+})

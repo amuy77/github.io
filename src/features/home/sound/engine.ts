@@ -4,6 +4,8 @@
  * ブラウザは、画面に触れるまで音を出させてくれないので、最初のタップで目を覚ます（unlock）。
  * お店側のデータには寄りかからない（お客さん用アプリでも同じものを使えるように）
  */
+import { SONGS, songSeconds } from './songs'
+
 export type Surface = 'wood' | 'grass' | 'sand'
 export type SoundEvent =
   /** 足音（soft: 友達の小さな足音） */
@@ -22,6 +24,10 @@ export type SoundEvent =
   | { kind: 'firework'; up?: boolean; far?: number }
   /** 釣り: 竿を振る / うきがぽちゃん / うきがちょん / 沈んだ（今！）/ 釣り上げた / 逃げられた */
   | { kind: 'cast' } | { kind: 'plop' } | { kind: 'nibble' } | { kind: 'bite' } | { kind: 'reel' } | { kind: 'away' }
+  /** 来店ガチャ: レバーをかりかり / カプセルがころん / ぱかっと開いて、きらきら */
+  | { kind: 'crank' } | { kind: 'capsule' } | { kind: 'open' }
+  /** LaRa のうた（songs.ts の id。null で、途中でもやめる） */
+  | { kind: 'song'; id: string | null }
 
 /** まわりの音（波）の聞こえ方: outside = 外にいる度合い（0 = お店の中でかすかに 〜 1 = 浜辺ではっきり）、night = 夜（虫の声が混ざる） */
 /** まわりの音: outside = 外にいる度合い 0..1、night = 夜（虫の声）、rain = 雨の強さ 0..1（0 か無しは降っていない） */
@@ -65,6 +71,8 @@ const V = {
   voice: 0.155,
   // 釣り: 竿を振る音とちょんは、外の波に埋もれないくらい。沈んだ合図と釣り上げた音は「ぽん」と同じくらい前
   cast: 0.15, plop: 0.2, nibble: 0.2, bite: 0.22, reel: 0.11, away: 0.12,
+  // 来店ガチャと LaRa のうた: うたのふしは声より少し後ろ、伴奏はもっと後ろ
+  crank: 0.2, capsule: 0.2, open: 0.1, song: 0.075, back: 0.045,
   wavesIn: 0.042, wavesOut: 0.13, cricketIn: 0.01, cricketOut: 0.024,
   // 雨: お店の中は屋根ごしのこもった音、外は傘に当たるぱらぱら
   rainIn: 0.095, rainOut: 0.125,
@@ -89,6 +97,8 @@ class SoundEngine {
   private amb: { stop: () => void; level: GainNode; tone: BiquadFilterNode; brights: [GainNode, number][]; rain: GainNode; rainLow: BiquadFilterNode; rainHigh: BiquadFilterNode } | null = null
   private ambWant: Ambience | null = null
   private cricketTimer = 0
+  /** いま歌っているうたの出口（やめるときに、ここだけ静かにする） */
+  private song: GainNode | null = null
   /** 確認用: 鳴らした回数 */
   private counts: Record<string, number> = {}
   private lastStep = -1
@@ -105,7 +115,7 @@ class SoundEngine {
     this.active = on
     window.clearTimeout(this.restTimer)
     if (on) this.wake(false)
-    else { this.ambient(null); this.restTimer = window.setTimeout(() => { if (!this.active) this.rest() }, 900) }
+    else { this.stopSong(); this.ambient(null); this.restTimer = window.setTimeout(() => { if (!this.active) this.rest() }, 900) }
   }
   /** 画面に触れたときに呼ぶ: 音の出口を用意して、目を覚ます。何度呼んでもよい */
   unlock() { this.wake(true) }
@@ -181,12 +191,12 @@ class SoundEngine {
     p.linearRampToValueAtTime(0, at + dur + 0.02)
   }
   /** 音程のある短い音: f0 から f1 へすべる */
-  private tone(c: Ctx, type: OscillatorType, f0: number, f1: number, at: number, dur: number, peak: number, attack = 0.006) {
+  private tone(c: Ctx, type: OscillatorType, f0: number, f1: number, at: number, dur: number, peak: number, attack = 0.006, out: AudioNode = this.master!) {
     const o = c.createOscillator(), g = c.createGain()
     o.type = type
     o.frequency.setValueAtTime(f0, at); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, at + dur)
     this.env(g, at, dur, peak, attack)
-    o.connect(g); g.connect(this.master!)
+    o.connect(g); g.connect(out)
     o.start(at); o.stop(at + dur + 0.04)
   }
   /** フィルターを通した雑音の短い音（足音・ほうき・風）。f1 があれば、音色がすべる */
@@ -205,18 +215,45 @@ class SoundEngine {
     this.tone(c, 'sine', f * 2, f * 2, at, dur * 0.6, peak * 0.3, 0.004)
   }
   /** 弦をはじいた音（ウクレレ）: はじいた瞬間は明るく、すぐ丸くなって、長めに消えていく */
-  private pluck(c: Ctx, f: number, at: number, dur: number, peak: number) {
+  private pluck(c: Ctx, f: number, at: number, dur: number, peak: number, out: AudioNode = this.master!) {
     const o = c.createOscillator(), lp = c.createBiquadFilter(), g = c.createGain()
     o.type = 'sawtooth'; o.frequency.value = f
     lp.type = 'lowpass'; lp.Q.value = 0.8
     lp.frequency.setValueAtTime(Math.min(f * 7, 6500), at); lp.frequency.exponentialRampToValueAtTime(f * 1.6, at + 0.16)
     this.env(g, at, dur, peak, 0.003)
-    o.connect(lp); lp.connect(g); g.connect(this.master!)
+    o.connect(lp); lp.connect(g); g.connect(out)
     o.start(at); o.stop(at + dur + 0.04)
   }
   /** 虫の声: りりり */
   private chirp(c: Ctx, at: number, peak: number) {
     for (let i = 0; i < 3; i++) this.tone(c, 'sine', 4300, 4300, at + i * 0.075, 0.045, peak, 0.008)
+  }
+
+  /** うたをやめる（ぷつっと切れないように、すっと小さく） */
+  private stopSong() {
+    const g = this.song, c = this.ctx
+    this.song = null
+    if (!g || !c) return
+    g.gain.cancelScheduledValues(c.currentTime); g.gain.setTargetAtTime(0, c.currentTime, 0.05)
+    window.setTimeout(() => g.disconnect(), 600)
+  }
+  /** LaRa のうた: ハミングのふしと、ウクレレの伴奏。1 曲ぶんを、いっぺんに予約する（前のうたが残っていたら、やめてから） */
+  private sing(c: Ctx, id: string, t: number) {
+    const s = SONGS[id]
+    if (!s) return
+    const out = c.createGain(); out.gain.value = 1; out.connect(this.master!); this.song = out
+    window.setTimeout(() => { if (this.song === out) this.song = null; out.disconnect() }, (songSeconds(id) + 2) * 1000)
+    s.chords.forEach((n, bar) => {
+      const chord = UKE_CHORDS[n], at = t + bar * s.bar * s.beat
+      if (s.back === 'arp') [chord[1], chord[2], chord[0]].forEach((f, i) => this.pluck(c, f, at + i * s.beat, 0.9, V.back, out))
+      // じゃん（1・3 拍目は 4 本）、ちゃっ（2・4 拍目は短く 3 本）
+      else for (let b = 0; b < s.bar; b++) (b % 2 ? chord.slice(1) : chord).forEach((f, i) => this.pluck(c, f, at + b * s.beat + i * 0.016, b % 2 ? 0.14 : 0.4, V.back * (b % 2 ? 0.6 : 0.8), out))
+    })
+    for (const [b, step, len] of s.tune) {
+      const f = 523.25 * 2 ** (step / 12), at = t + b * s.beat, dur = len * s.beat * 0.96
+      this.tone(c, 'triangle', f * 0.985, f, at, dur, V.song, 0.035, out)
+      this.tone(c, 'sine', f * 2, f * 2, at, dur * 0.7, V.song * 0.22, 0.035, out)
+    }
   }
 
   // ---------- 鳴らす ----------
@@ -282,6 +319,11 @@ class SoundEngine {
       case 'bite': this.tone(c, 'sine', 520, 300, t, 0.16, V.bite, 0.004); this.tone(c, 'triangle', 1320, 1760, t + 0.02, 0.14, V.bite * 0.7); this.hiss(c, 'bandpass', 1800, 0.8, t, 0.2, V.bite * 0.3, 900, 0.01); break
       // 釣り上げた: ざばっ → 明るい音が 3 つ上がる。逃げられた: 小さく下がる
       case 'reel': this.hiss(c, 'bandpass', 1400, 0.7, t, 0.34, V.reel, 3200, 0.05); [1046.5, 1318.5, 1568].forEach((f, i) => this.chime(c, f, t + 0.3 + i * 0.09, 0.5, V.reel * 0.9)); break
+      // 来店ガチャ。レバー: 歯車がかりかりと 6 つ。カプセル: 筒をころんと落ちて、2 回はずむ。開く: ぽんと、上がっていくきらきら
+      case 'crank': for (let i = 0; i < 6; i++) { this.hiss(c, 'bandpass', 2100 + (i % 2) * 500, 2.5, t + i * 0.068, 0.035, V.crank, undefined, 0.002); this.tone(c, 'triangle', 520 + i * 26, 430 + i * 26, t + i * 0.068, 0.04, V.crank * 0.35, 0.003) } break
+      case 'capsule': [[0, 760, 1], [0.17, 640, 0.6], [0.3, 700, 0.34]].forEach(([d, f, v]) => { this.tone(c, 'sine', f, f * 0.62, t + d, 0.11, V.capsule * v, 0.003); this.hiss(c, 'bandpass', 1700, 1.4, t + d, 0.04, V.capsule * 0.5 * v, undefined, 0.002) }); break
+      case 'open': this.tone(c, 'sine', 420, 900, t, 0.12, V.open * 1.4, 0.004); [784, 1046.5, 1318.5, 1568, 2093].forEach((f, i) => this.chime(c, f, t + 0.06 + i * 0.065, 0.6, V.open * 0.75)); break
+      case 'song': this.stopSong(); if (e.id === null) return; this.sing(c, e.id, t + 0.05); break
       case 'away': this.tone(c, 'sine', 620, 400, t, 0.2, V.away, 0.01); this.hiss(c, 'bandpass', 1600, 0.8, t, 0.14, V.away * 0.4, 900, 0.01); break
     }
     this.count(e.kind)

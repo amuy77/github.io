@@ -15,7 +15,9 @@ import { PUBLIC_MENU_KEY } from '@/features/publicMenu/api'
 import { PlaySyncProvider } from './PlaySyncProvider'
 
 const ClubSettingsPage = lazy(() => import('./ClubSettingsPage').then((m) => ({ default: m.ClubSettingsPage })))
+const FamilyPage = lazy(() => import('./FamilyPage').then((m) => ({ default: m.FamilyPage })))
 const MenuPage = lazy(() => import('./MenuPage').then((m) => ({ default: m.MenuPage })))
+const TermsPage = lazy(() => import('./TermsPage').then((m) => ({ default: m.TermsPage })))
 // 3D のお店は大きいので、開いたときに読み込む（会員証を先に出す）
 const WorldPage = lazy(() => import('./WorldPage'))
 
@@ -33,7 +35,9 @@ function ClubRoutes() {
       <Routes>
         <Route index element={<CardPage />} />
         <Route path="/settings" element={<ClubSettingsPage />} />
+        <Route path="/family" element={<FamilyPage />} />
         <Route path="/menu" element={<MenuPage />} />
+        <Route path="/terms" element={<TermsPage back="/settings" />} />
         {/* 読み込めなかったとき（圏外など）は、わけと会員証への出口を出す */}
         <Route path="/world" element={<ErrorBoundary fallback={<WorldUnavailable />}><WorldPage /></ErrorBoundary>} />
         <Route path="*" element={<Navigate to="/" replace />} />
@@ -47,7 +51,9 @@ function GuestRoutes({ back }: { back: LineReturn | 'working' }) {
   return (
     <Suspense fallback={<Loading />}>
       <Routes>
-        <Route path="/menu" element={<MenuPage />} />
+        <Route path="/menu" element={<MenuPage guest />} />
+        {/* お約束は、ログインの前に読める */}
+        <Route path="/terms" element={<TermsPage back="/" />} />
         <Route path="*" element={<WelcomePage back={back} />} />
       </Routes>
     </Suspense>

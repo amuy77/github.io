@@ -1,11 +1,12 @@
 /**
- * 遊んだ記録（つり図鑑・貝がらと持ちもの・模様替え・島のお客さん・行事と夜空・浜辺のたからもの・ボール）を 1 つにまとめて、
+ * 遊んだ記録（つり図鑑・貝がらと持ちもの・模様替え・島のお客さん・行事と夜空・浜辺のたからもの・来店ガチャ・メニュー図鑑・ボール）を 1 つにまとめて、
  * スマホとサーバーの分を**何も減らさずに**合わせる。通信も端末の読み書きもしない（playSync.ts がする）。
  *
  * 合わせ方は「前に合わせたときの姿（base）から、それぞれがどう変わったか」を見る:
  *  - 数（貝がら・拾った数・釣った回数…）: 両方でふえた分を足す。貝がらは、使った分も引く
  *  - 図鑑・持ちもの・なかよし: どちらかにあれば、ある。日付は早いほう、大きさやハートは大きいほう
  *  - 選んだもの（かべ紙・家具の場所・うき）: このスマホで変えていれば、このスマホの。変えていなければ、サーバーの
+ *  - 「食べたよ」の日: 両方の日を合わせる。どちらかで消した日は、消えたまま（自分で押し、自分で消せる記録なので）
  *  - 「今日のぶん」: 新しい日のほう。同じ日なら、どちらかで済んでいれば済み
  * base が無い（このスマホでははじめて合わせる）ときは、空っぽからここまで遊んだものとして足す。
  */
@@ -21,10 +22,12 @@ export interface PlayData {
   room?: Obj
   guests?: Obj
   events?: Obj
+  gacha?: Obj
+  menu?: Obj
   /** ボールがいちばん続いた回数 */
   ball?: number
 }
-export const PARTS = ['finds', 'fish', 'shells', 'room', 'guests', 'events'] as const
+export const PARTS = ['finds', 'fish', 'shells', 'room', 'guests', 'events', 'gacha', 'menu'] as const
 export type PlayPart = (typeof PARTS)[number]
 
 // ---------- 小さな道具（こわれた中身が来ても、数は 0・一覧は空として読む） ----------
@@ -97,6 +100,17 @@ const MERGE: Record<PlayPart, (t: Three) => Obj> = {
       wishes: grown(l.wishes, b.wishes, r.wishes), wishNight: late(l.wishNight, r.wishNight), drift: counts(at(t, 'drift')),
       driftDay: d.day, driftTaken: [...new Set([...(d.l ? list(l.driftTaken) : []), ...(d.r ? list(r.driftTaken) : [])])].sort(),
     }
+  },
+  // 来店ガチャ: たくさん回したほう。何回目に何が出るかは決まっているので、2 台で別々に回しても、同じ回は同じもの
+  gacha: ([l, , r]) => { const b = num(l.n) >= num(r.n) ? l : r; return { n: num(b.n), dup: !!b.dup, recent: list(b.recent).slice(0, 6) } },
+  // メニュー図鑑: 品ごとの「食べた日」。前に合わせたときにあって、いま片方に無い日は、消した日
+  menu: (t) => {
+    const [l, b, r] = at(t, 'ate')
+    return { ate: Object.fromEntries(keysOf(l, r).map((id) => {
+      const [x, y, z] = [obj(l[id]), obj(b[id]), obj(r[id])], [dl, db, dr] = [list(x.days), list(y.days), list(z.days)]
+      const days = [...new Set([...dl, ...dr])].filter((d) => (dl.includes(d) && dr.includes(d)) || !db.includes(d)).sort()
+      return [id, { ...z, ...x, days }] as const
+    }).filter(([, e]) => e.days.length > 0)) }
   },
 }
 

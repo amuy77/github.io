@@ -106,13 +106,16 @@ Dashboard で確認したい場合: <https://supabase.com/dashboard/project/bzww
 しくみ:
 
 - **お客さんは、データベースの別の役割 `club_member` で入る**。お店の表・Planner（`planner` スキーマ）・写真置き場は「ログインした人（`authenticated`）」にしか許していないので、お客さんははじめから何もさわれない。
-  お客さんに許しているのは: 自分の `club_members` の行を読む・呼び名（`display_name`）を変える、自分の `club_member_secrets` を読む、自分の `club_visits` を読む、自分の `club_play`（遊んだ記録・2026-12-23）を読む・書く。それだけ
+  お客さんに許しているのは: 自分の `club_members` の行を読む・呼び名（`display_name`）を変える、自分の `club_member_secrets` を読む、自分の `club_visits` を読む、自分の `club_play`（遊んだ記録・2026-12-23）を読む・書く、LaRa の木の大きさ（`club_trees` の `grown` だけ・2026-12-24）を読む、自分が受け取ったごほうび（`club_rewards` のカードの番号と時刻だけ・2026-12-24）を読む。それだけ。
+  **家族とつながっている人**（`20261231000000_club_family.sql`・2026-12-24）は、家族の会員の行（呼び名・会員番号）・家族のスタンプの日・家族のごほうびも読める。だれが来た日かの列は読めない。会員証の合言葉のもとと、自分の遊んだ記録（`club_play`。「食べたよ」が入っている）は、家族にも見えない。
+  家族でいっしょのお店の記録（`club_family_play`・`20261231010000_club_family_play.sql`）は、家族だけが読める・中身だけ書ける（スタッフにも見えない）
 - 表（マイグレーション `20261221000000_club.sql`）: `club_members`（会員。会員番号は 1001 から）、`club_member_secrets`（LINE のだれか・会員証の合言葉のもと。本人だけが読める）、`club_visits`（来店 = スタンプ。1 人 1 日 1 行）、`club_signup_tickets`（登録の通行証。サーバーだけがさわる）
 - 登録の門（`check_allowed_email`）は「許可リストの人、**または** 通行証がある人」に変わる。通行証は受け口（`club-auth`）が LINE で確かめたあとにだけ作り、登録が済んだらすぐ消す。だから、ふつうのメール登録の窓口から勝手にお客さんにはなれない
 - スタンプを押すのは関数 `club_checkin(会員番号, 6 けた)`。お店のメンバー（`shop_members`）だけが呼べる。会員証の 6 けた（30 秒ごとに変わる・RFC 6238）が合っているかを確かめて、今日の分を 1 個だけ足す
 - Edge Function `club-auth`（`verify_jwt = false`。入口で自分で確かめる）
   - `{ action: 'line', … }`: LINE に code を渡して本人を確かめる → 会員を用意する → ログイン用の 1 回きりの合言葉を返す。**役割が `club_member` になっていることを確かめてからでないと、合言葉を返さない**（うまく付かなかったら、だれもログインさせない）
   - `{ action: 'leave' }`: 退会。ログインした本人の、お客さんのアカウントだけを消す（会員・スタンプも一緒に消える。お店のメンバーのアカウントは、この入口では消せない）
+  - `{ action: 'family_code' }`・`{ action: 'family_join', code }`・`{ action: 'family_leave', who? }`: 家族で 1 枚のカード。合言葉を作る・入る・ぬける（`who` で、家族のその人をはずす）。だれが頼んだかは、ログインの証明で確かめる
 - **お店側の受け口（`lara-chat`・`link-preview`・`lara-push`）は、お店のメンバーだけが使える**ようにした（`_shared/auth.ts` の `requireStaff`）。
   今までは「ログインしていれば通す」だった。お客さんも「ログインした人」になるので、そのままだとお客さんのログインで「LaRa に聞く」（AI の利用料がかかる）などを呼べてしまう。
   役割がお店のメンバー（`authenticated`）のときだけ通す。**お客さんを入れる前に、この 3 つを入れ替えておくこと**（下の手順 3）
@@ -154,9 +157,10 @@ Dashboard で確認したい場合: <https://supabase.com/dashboard/project/bzww
      確かめたこと: ログインなし → 401（入口で断る）／ログインしていない鍵（anon）→ 関数が起動して 401「ログインが必要です」。
      このとき（12-22 の昼）Edge Function Secrets に `ANTHROPIC_API_KEY` はまだ無かったので、お店のメンバーが呼ぶと今まで通り 503 `NO_API_KEY` → アプリが相談を預けて、AI ワーカー（定期処理）が答える
    - `link-preview`・`lara-push` は、まだ（お客さんを入れる前にやる）
-4. マイグレーション `20261221000000_club.sql`・`20261225000000_club_play.sql`（遊んだ記録）・`20261228000000_club_undo.sql`（スタンプの取り消し）を、この順に当てる → `supabase/tests/club_inventory.sql` を流して、お客さんにさわれるものが想定どおりか見る
+4. マイグレーション `20261221000000_club.sql`・`20261225000000_club_play.sql`（遊んだ記録）・`20261228000000_club_undo.sql`（スタンプの取り消し）・`20261229000000_club_tree.sql`（LaRa の木）・`20261230000000_club_rewards.sql`（スタンプのごほうび）・`20261231000000_club_family.sql`（家族で 1 枚のカード）・`20261231010000_club_family_play.sql`（家族で 1 つのお店。**上の 1 つと、いっしょに当てる**）を、この順に当てる → `supabase/tests/club_inventory.sql` を流して、お客さんにさわれるものが想定どおりか見る
 5. `npx supabase functions deploy club-auth --use-api --remote=bzwwprtctvwinkesdfks --yes`
-6. `.env` に `VITE_LINE_CHANNEL_ID=<チャネル ID>` を書く（公開してよい値。これが入ると、Club に「LINE でログイン」、お店側の設定に「会員証を読む」が出る）→ main に入れて公開
+6. `.env` に `VITE_LINE_CHANNEL_ID=<チャネル ID>` を書く（公開してよい値。これが入ると、Club に「LINE でログイン」、お店側の設定に「会員証を読む」が出る）→ main に入れて公開。
+   いっしょに、「お約束」に出すお店のこと（`VITE_CLUB_ADDRESS`・`VITE_CLUB_OWNER`・`VITE_CLUB_CONTACT`・`VITE_CLUB_TERMS_SINCE`。`docs/opening-todo.md` の「お約束の下書き」）も入れる
 7. 本物の LINE でログインして確かめる: 会員証が出る／ログインの証明の役割が `club_member` ／その証明で `recipes` などお店の表を読もうとしても読めない・`lara-chat` を呼んでも断られる／お店側「会員証を読む」でスタンプが押せて、2 回目は「今日はもう押してあるよ」
 
 `.env` に `VITE_LINE_CHANNEL_ID` が無い間は、Club は「もうすぐ使えるようになるよ」とだけ出し、お店側の設定にも「会員証を読む」は出ない（押しても動かないものは見せない）。
@@ -164,10 +168,13 @@ Dashboard で確認したい場合: <https://supabase.com/dashboard/project/bzww
 メモ:
 
 - **Planner（兄弟アプリ）への申し送り**: Planner は同じ Supabase のログインを使っている。お客さんのログインも「正しいログイン」に見えるので、Planner の API 側でも、役割が `authenticated` の人だけを通すようにしておくと安心（Planner の表そのものは、お客さんの役割では読めない）。Planner は別の担当なので、こちらからは触っていない
-- 新しい Edge Function を足すときの決まり: お店側のものは `requireStaff` を使う。`requireUser` は「お客さんも通す」入口（いまは `club-auth` の退会だけ）
+- 新しい Edge Function を足すときの決まり: お店側のものは `requireStaff` を使う。`requireUser` は「お客さんも通す」入口（いまは `club-auth` の退会と、家族のカードだけ）
 - やめたいとき: `.env` から `VITE_LINE_CHANNEL_ID` を消して公開し直せば、入口が閉じる（表と会員は残る）。お客さんを全員消すなら、`auth.users` から `role = 'club_member'` の行を消す（会員・スタンプも一緒に消える）
 - お店が 2 つ以上になったら: いまは「最初のお店」の会員として作る。`club_members.shop_id` があるので、そのとき選べるようにする
 - スタンプを取り消したいとき（押しまちがい）: 押したあとの「今日のスタンプを取り消す」（関数 `club_checkin_undo`。お店の人だけ・今日の 1 個だけ）。前の日までの分は画面からは消えないので、`delete from club_visits where id = …`（サーバーの鍵で）
+- ごほうびを渡した印を消したいとき: その日のうちは「渡した印を取り消す」（関数 `club_reward_undo`）。前の日までの分は `delete from club_rewards where id = …`（いちばん新しいカードの分から）。`club.sql`・`club_undo.sql`・`club_rewards.sql` のどれかを流しなおしたら、そのあとの分（`club_rewards.sql`・`club_family.sql`・`club_family_play.sql`）も順に流しなおす（スタンプの関数と、お客さんが読めるものを、あとの分が作り直しているため）
+- 家族のカードをほどきたいとき（サーバーの鍵で）: `select public.club_family_leave('<会員の user_id>')`。スタンプもごほうびの印も動かない。お店は、アプリでぬけたときと同じに分かれる
+- 家族の続きを受け取って、自分のお店が変わってしまったと言われたとき: 受け取る前の姿が `club_play.before` に 1 つだけ残っている（`update club_play set data = before where user_id = …` で戻せる。本人に確かめてから）
 
 ## 追加（2026-12-21）: お客さんのメニュー（公開メニュー）— **本番に入れた（2026-12-21）**
 
@@ -339,7 +346,7 @@ LaRa Club に「LaRa のメニュー」を出す。**会員でなくても（ロ
   写真の URL（`/object/public/…`）は public バケットなので今まで通り見える。当てるまでアプリは今まで通り動く。
 - Edge Function `lara-chat` も更新あり（レシピを新しい順に読む）: `supabase functions deploy lara-chat`
 
-## 追加（2026-12-24）: ログインしていない人の権限を、本当に使うものだけに — **本番にはまだ入れていない**
+## 追加（2026-12-24）: ログインしていない人の権限を、本当に使うものだけに — **本番に入れた**
 
 本番の表の「かぎ」を読むだけで点検した（2026-12-24）。全部の表で RLS がオンで、ログインしていない人に見えるのは公開メニューの「見せる」品だけ。穴は無かった。
 ただ、Supabase は新しい表に、ログインしていない人（`anon`）の権限を自動で付ける。この先どこかで RLS を書き忘れると、その表だけ外から見えてしまうので、もともとの権限も外しておく（二重のかぎ）。
@@ -348,7 +355,7 @@ LaRa Club に「LaRa のメニュー」を出す。**会員でなくても（ロ
 - お店の人・お客さん・裏方の権限は変えない。アプリの動きも変わらない（ログインの前に読んでいるのは、公開メニューだけ）
 - **これから、ログインしていない人に見せる表を足すとき**は、そのマイグレーションで `grant select (列) … to anon` を名指しで書く
 - 確かめたこと: `supabase/tests/anon_access.sql`（公開メニューのほかは断られる・お店の人は今まで通り・新しい表は、はじめから見えない）。お客さん用の表（`club.sql`・`club_play.sql`）より先に入れても、後に入れても同じ
-- 本番に入れるとき: 店主の OK をもらってから当てて、`anon` の権限が `menu_items` の 10 列だけになったことと、公開メニューが見えることを確かめる
+- **済み（2026-12-24、店主の OK で）**。`anon` の権限は `menu_items` の 10 列だけになった（前は 16 の表に全部の権限と、関数 2 つ）。外から公開の鍵だけで読んで、メニューは 200・レシピ／ネタ／覚えたこと／登録メール／関数は 401。お店の人の役割では、レシピ 131・ネタ 169 が今まで通り読める
 - 戻し方: `grant all on all tables in schema public to anon;`（RLS はそのままなので、戻しても中身は見えない）
 
 ## 追加（2026-09-28）: 確認画面・★評価・レシピの版・LaRa に聞く

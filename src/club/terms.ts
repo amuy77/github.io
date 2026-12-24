@@ -1,0 +1,75 @@
+/**
+ * LaRa Club の「お約束」（何を受け取って、何に使うか）。
+ *
+ * お店の住所・代表者・問い合わせ先・いつからかの 4 つがそろうまで、画面も入口も出さない（書きかけを、お客さんに見せない）。
+ * 4 つは .env に入れる（どれも、お約束の画面にそのまま出る値）:
+ *   VITE_CLUB_ADDRESS・VITE_CLUB_OWNER・VITE_CLUB_CONTACT（メールアドレスか https のアドレス）・VITE_CLUB_TERMS_SINCE（2027-04-01 の形）
+ * 文を変えたら、docs/opening-todo.md の下書きも合わせる。
+ */
+export type ShopInfo = { address: string; owner: string; contact: string; since: string }
+type Env = Partial<Record<'VITE_CLUB_ADDRESS' | 'VITE_CLUB_OWNER' | 'VITE_CLUB_CONTACT' | 'VITE_CLUB_TERMS_SINCE', string>>
+
+/** 日付として本当にあるか（2027-02-30 のような日は、まちがい） */
+function realDay(s: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s)
+  if (!m) return false
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]))
+  return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3]
+}
+
+/** 4 つそろっていれば、お店のこと。1 つでも欠けていたら null（お約束は出さない） */
+export function shopInfoOf(env: Env): ShopInfo | null {
+  const address = env.VITE_CLUB_ADDRESS?.trim() ?? '', owner = env.VITE_CLUB_OWNER?.trim() ?? ''
+  const contact = env.VITE_CLUB_CONTACT?.trim() ?? '', since = env.VITE_CLUB_TERMS_SINCE?.trim() ?? ''
+  if (!address || !owner || !contact || !realDay(since)) return null
+  return { address, owner, contact, since }
+}
+
+/** 問い合わせ先を押せるようにする先。メールアドレスと https のアドレスだけ（ほかは、字のまま出す） */
+export function contactHref(contact: string): string | null {
+  if (/^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/.test(contact)) return `mailto:${contact}`
+  if (/^https:\/\/[^\s<>"']+$/.test(contact)) return contact
+  return null
+}
+
+/** 「2027 年 4 月 1 日から」 */
+export function sinceLabel(since: string): string {
+  const [y, m, d] = since.split('-').map(Number)
+  return `${y} 年 ${m} 月 ${d} 日から`
+}
+
+export const SHOP_INFO: ShopInfo | null = shopInfoOf(import.meta.env)
+
+/** お約束の本文。上から順に出す */
+export const TERMS: { title: string; lines: string[] }[] = [
+  {
+    title: '受け取るもの',
+    lines: [
+      'LINE の名前（会員証の呼び名に使います）と、同じ人だと分かるための番号',
+      'お店に来た日（スタンプ）と、ごほうびを受け取った日',
+      'LaRa のお店で遊んだ記録（貝がら・家具・つかまえた魚など）と、「食べたよ」を押した品',
+      'メールアドレス・電話番号・LINE のトーク・友だちの一覧は、受け取りません',
+    ],
+  },
+  {
+    title: '使いみち',
+    lines: [
+      '会員証とスタンプ、アプリの中の遊びのためだけに使います。ほかの会社に売ったり、渡したりしません',
+      'お店の画面に出るのは、呼び名・会員番号・来た日・ごほうびを渡した日です。遊んだ記録と「食べたよ」は、お店の画面には出ません',
+      '「家族のカード」でつながった人には、おたがいの呼び名・会員番号と、家族のだれかが来た日が見えます。LaRa のお店で遊んだ記録も、家族でいっしょになります（「食べたよ」は、ひとりずつのままです）。いつでもぬけられます',
+      'データは、Supabase というサービスに預けています',
+    ],
+  },
+  {
+    title: '見る・直す・消す',
+    lines: [
+      '呼び名は、設定で直せます',
+      '「退会する」を押すと、会員証・スタンプ・遊んだ記録が全部消えます',
+      '中身を知りたいとき・こまったときは、下の問い合わせ先まで',
+    ],
+  },
+  {
+    title: 'お子さんへ',
+    lines: ['会員になるときは、おうちの人といっしょに登録してね'],
+  },
+]

@@ -6,6 +6,7 @@ import type { LaraLineRow } from '@/lib/supabase/database.types'
 import type { Weather } from '@/features/weather/jma'
 import type { GardenLook, GardenNews } from '@/features/home/garden'
 import type { TerraceItem } from '@/features/home/terrace'
+import type { TreeStage } from '@/features/home/tree'
 import type { GuestId } from '@/features/home/guests'
 import type { DayEventId, SkyKind } from '@/features/home/events'
 
@@ -40,7 +41,7 @@ export interface VoiceCtx {
   /** いまの宮崎の空と気温（天気を映していないときは無し） */
   weather?: { sky: 'clear' | 'cloudy' | 'rain' | 'snow'; temp: number | null } | null
   /** お客さん（LaRa Club）のスタンプ: 全部の数、いまのカードがいっぱいになるまでの残り、今日もう押したか */
-  stamps?: { total: number; left: number; today: boolean } | null
+  stamps?: { total: number; left: number; today: boolean; half?: boolean } | null
 }
 
 /**
@@ -81,6 +82,10 @@ const grown = (scene: string, max: number) => (guest ? 0 : Math.min(max, (learne
 let known: Say[] = []
 export function setKnownLines(says: Say[]) { known = says }
 
+/** お客さんの好み（メニュー図鑑から見つけたこと。club/menuBook.ts の findings）。key は taste.any。その人の LaRa Club でだけ言う */
+let taste: Say[] = []
+export function setTasteLines(says: Say[]) { taste = says }
+
 /** くもり・雨・雪の日には言わないセリフ（ひなた・お日さま・きらきら・お月さま・星の話） */
 const SUNNY = /ひなた|日なた|お日さま|まぶし|きらきら|キラキラ|青空|お月さま|月が|星/
 /** 冬の夕方、もう暗いときには言わないセリフ（夕やけの色・のびる影・「まだ早い」） */
@@ -90,7 +95,7 @@ let dull = false
 const noteSky = (ctx: VoiceCtx) => { dull = !!ctx.weather && ctx.weather.sky !== 'clear' }
 /** 場面のセリフの一覧。くもり・雨・雪の日は晴れた空の話を、もう暗い夕方は夕やけの話を外す（天気のセリフ自身は外さない。全部外れるときはそのまま） */
 const lines = (key: string): Say[] => {
-  const all = key === 'known.any' ? (guest ? [] : known) : key.startsWith('learned.') ? (guest ? [] : learned[key] ?? []) : VOICE_LINES[key] ?? []
+  const all = key === 'taste.any' ? (guest ? taste : []) : key === 'known.any' ? (guest ? [] : known) : key.startsWith('learned.') ? (guest ? [] : learned[key] ?? []) : VOICE_LINES[key] ?? []
   // お客さんには、お店の人向けの話をしない（その場面のセリフが全部そうなら、その場面は言わない）
   const pool = guest ? all.filter((s) => !STAFF_TALK.test(s.join(''))) : all
   const dark = key.endsWith('.evening') && dayPart() === 'night'
@@ -165,10 +170,15 @@ const guestCands = (ctx: VoiceCtx) => {
   const st = ctx.stamps
   return [
     { key: 'guest.musing', w: 2 },
+    // その人の好み: 見つかっているほど、少しだけよく言う
+    { key: 'taste.any', w: Math.min(2.4, taste.length * 0.8) },
     ...(st ? [
       { key: st.total > 0 ? 'guest.stamps' : 'guest.noStamps', w: 1, n: st.total },
       { key: 'guest.left', w: st.total > 0 && st.left > 0 ? 1 : 0, n: st.left },
       { key: 'guest.today', w: st.today ? 1.2 : 0 },
+      // カードがはんぶん・いっぱいになった日は、そのことをよく言う
+      { key: 'guest.half', w: st.today && st.half ? 4 : 0 },
+      { key: 'guest.full', w: st.today && st.total > 0 && st.left === 0 ? 4 : 0 },
     ] : []),
   ]
 }
@@ -219,6 +229,7 @@ export function tapLine(ctx: VoiceCtx, taps: number, walking: boolean): Say {
     { key: 'musing.any', w: 1 },
     { key: 'learned.tap', w: grown('tap', 4) },
     { key: 'learned.new', w: grown('new', 1.5) },
+    { key: 'taste.any', w: guest ? Math.min(1.5, taste.length * 0.5) : 0 },
     ...weatherCands(ctx).map((c) => ({ ...c, w: c.w * 0.6 })),
   ]) ?? ['ん？']
 }
@@ -309,6 +320,22 @@ export function outHintLine(): Say {
 /** 桟橋で釣りができることを、まだ釣りをしたことがない人に教える（はじめの 1 回だけ。お店側もお客さん側も同じ） */
 export function fishHintLine(): Say {
   return pickFrom(lines('fish.hint')) ?? ['桟橋で、釣りができるよ']
+}
+/** 来店ガチャがまわせるのに、まだまわしたことがない人に教える（はじめの 1 回だけ。お店側もお客さん側も同じ） */
+export function gachaHintLine(): Say {
+  return pickFrom(lines('gacha.hint')) ?? ['お店の前のガチャ、まわしてみて']
+}
+/** LaRa の木（features/home/tree.ts）の段が上がったところを見せたとき。いくつも上がっていたら、まとめてひとこと（お店側もお客さん側も同じ言葉） */
+export function treeNewLine(news: Exclude<TreeStage, 'seed'>[]): Say {
+  return pickFrom(lines(`tree.new.${news.length === 1 ? news[0] : 'many'}`)) ?? ['見て、木がのびてる']
+}
+/** LaRa の木をタップされたとき: いまの姿のことを、ひとこと */
+export function treeTapLine(stage: TreeStage): Say {
+  return pickFrom(lines(`tree.tap.${stage}`)) ?? ['みんなの木だよ']
+}
+/** 木の段が上がったのに、まだ見ていないとき（1 日 1 回） */
+export function treeHintLine(): Say {
+  return pickFrom(lines('tree.hint')) ?? ['お店の外の木、のびたみたい']
 }
 /** カタログをまだ開いたことがない人に（貝がらがたまったら、はじめの 1 回だけ） */
 export function shellHintLine(): Say {

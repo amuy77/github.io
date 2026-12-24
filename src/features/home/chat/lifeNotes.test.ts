@@ -38,14 +38,13 @@ describe('lifeNotes: 島であったこと', () => {
     localStorage.clear(); markVisited('luru', Y)
     expect(lifeNotes(D)).toContain('昨日、LuRu（ルル）が遊びに来て、お店と浜辺で遊んだ')
   })
-  it('服: 固定にしていればその服。ほかの作品の名前は渡さない', () => {
+  it('服: 固定にしていればその服', () => {
     updateSettings({ outfit: 'rose' })
     expect(lifeNotes(D)[0]).toBe('服: 「バラのドレス」')
-    updateSettings({ outfit: 'baymax' })
-    expect(lifeNotes(D)[0]).toBe('服: 「白くてふわふわの服」')
+    updateSettings({ outfit: 'fuwafuwa' })
+    expect(lifeNotes(D)[0]).toBe('服: 「しろくてふわふわ」')
     updateSettings({ outfit: 'auto' })
-    const id = outfitFor('auto', D)
-    if (id !== 'baymax') expect(lifeNotes(D)[0]).toContain(outfitInfo(id).label)
+    expect(lifeNotes(D)[0]).toContain(outfitInfo(outfitFor('auto', D)).label)
   })
   it('こわれた記録があっても落ちない', () => {
     for (const k of ['lara.album', 'lara.fish', 'lara.home.gardenSeen', 'lara.shells', 'lara.guests']) localStorage.setItem(k, '{broken')

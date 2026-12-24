@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { OUTFITS, outfitFor } from './outfit'
+import { OUTFITS, outfitFor, outfitId } from './outfit'
 import { addDays } from '@/lib/dates'
 
 const days = (from: string, n: number) => Array.from({ length: n }, (_, i) => addDays(from, i))
@@ -7,6 +7,13 @@ const days = (from: string, n: number) => Array.from({ length: n }, (_, i) => ad
 describe('outfitFor', () => {
   it('固定の服はそのまま', () => {
     expect(outfitFor('hoodie', '2026-10-04')).toBe('hoodie')
+  })
+  it('前の id は、今の id に読みかえる。ほかはそのまま', () => {
+    expect(outfitId('baymax')).toBe('fuwafuwa')
+    for (const o of [...OUTFITS.map((x) => x.id), 'auto', 'nope', 'constructor']) expect(outfitId(o)).toBe(o)
+  })
+  it('ほかの作品のキャラクターの名前を、服の名前とひとことに使わない', () => {
+    for (const o of OUTFITS) expect(`${o.label} ${o.line}`).not.toMatch(/ベイマックス|シンデレラ|ラプンツェル|アリエル|白雪姫|ベル|オーロラ|ミッキー|キティ/)
   })
   it('知らない値はおまかせと同じ扱い', () => {
     expect(outfitFor('nope', '2026-10-04')).toBe(outfitFor('auto', '2026-10-04'))

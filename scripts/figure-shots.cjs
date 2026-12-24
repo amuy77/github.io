@@ -26,10 +26,10 @@ const VARIANTS = [
   ['pumpkin-idle', 'outfit=pumpkin&still=1'],
   ['pumpkin-walk', 'outfit=pumpkin&motion=walk'],
   ['pumpkin-rest', 'outfit=pumpkin&pose=rest&prop=cup'],
-  // ベイマックス
-  ['baymax-idle', 'outfit=baymax&still=1'],
-  ['baymax-sleep', 'outfit=baymax&ex=sleep&still=1'],
-  ['baymax-walk', 'outfit=baymax&motion=walk'],
+  // しろくてふわふわ（くも）
+  ['fuwafuwa-idle', 'outfit=fuwafuwa&still=1'],
+  ['fuwafuwa-sleep', 'outfit=fuwafuwa&ex=sleep&still=1'],
+  ['fuwafuwa-walk', 'outfit=fuwafuwa&motion=walk'],
   // プリンセスのドレス 5 着（立つ・歩く・座る・寝ころぶ・ウクレレ）
   ...['rose', 'mermaid', 'blossom', 'apple', 'glass'].flatMap((o) => [
     [`${o}-idle`, `outfit=${o}&still=1`],
@@ -63,6 +63,11 @@ const VARIANTS = [
   ['pose-dance', 'pose=dance'],
   ['pose-wake', 'pose=wake'],
   ['pose-yawn', 'pose=yawn'],
+  // 来店ガチャの、身につけるもの（着せ替えの日でも、うもれないか）
+  ['wear-lara', 'wear=wear-ribbon,wear-pochette&still=1&r=3.4&ty=0.6'],
+  ['wear-hoodie', 'outfit=hoodie&wear=wear-ribbon,wear-pochette&still=1&r=3.4&ty=0.6'],
+  ['wear-glass', 'outfit=glass&wear=wear-ribbon,wear-pochette&still=1&r=3.4&ty=0.6'],
+  ['wear-luru', 'kind=luru&wear=wear-kazaguruma&still=1&r=3.6&ty=0.75'],
   // 雨の日の傘（立つ・歩く・着せ替えの日でも頭に当たらないか）
   ['umbrella-idle', 'prop=umbrella&still=1&r=5.4&ty=0.9'],
   ['umbrella-walk', 'prop=umbrella&motion=walk&r=5.4&ty=0.9'],

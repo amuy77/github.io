@@ -1,10 +1,12 @@
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { Button } from '@/components/ui/Button'
 import { IconCalendar, IconMoon, IconQr } from '@/components/ui/icons'
 import { Mascot, MascotSays } from '@/components/mascot/Mascot'
 import { clubConfigured } from './config'
 import { startLineLogin, type LineReturn } from './line'
 import { MenuLink } from './MenuLink'
+import { SHOP_INFO } from './terms'
 
 const POINTS = [
   { Icon: IconQr, text: 'お店で会員証を見せると、スタンプが 1 個もらえるよ' },
@@ -46,7 +48,9 @@ export function WelcomePage({ back }: { back: LineReturn | 'working' }) {
             <Button size="lg" full loading={going} onClick={() => { setGoing(true); void startLineLogin().catch(() => setGoing(false)) }}>LINE でログイン</Button>
             <p className="px-1 text-[14px] leading-relaxed text-muted" data-testid="club-consent">
               受け取るのは、LINE の名前（会員証の呼び名に使うよ）と、同じ人だと分かるための番号だけ。メールアドレスやトークは見ないよ。いつでも退会できて、退会すると全部消えるよ。
+              {SHOP_INFO && 'ログインすると、下のお約束に「いいよ」と言ったことになるよ。'}
             </p>
+            {SHOP_INFO && <Link to="/terms" data-testid="club-terms-link" className="mx-auto inline-flex min-h-11 items-center px-3 text-[16px] font-bold text-green-600 underline underline-offset-4">お約束を読む</Link>}
           </div>
         )
       ) : (

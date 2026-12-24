@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import type { ShopScene } from './shop3d/shopScene'
 import { addBait, readFishBook, writeFishBook } from './fishing'
-import { BAIT_PACK, ITEMS, baitOpen, buy, buyBait, dailyCatalog, dailyRoomCatalog, decorShown, floatShown, gainVisit, readShells, setDecorOn, setFloat, writeShells, type ShellBook, type ShopItem } from './shells'
+import { BAIT_PACK, ITEMS, baitOpen, buy, buyBait, dailyCatalog, dailyRoomCatalog, decorShown, floatShown, gainVisit, isForSale, readShells, setDecorOn, setFloat, writeShells, type ShellBook, type ShopItem } from './shells'
 
 export interface ShellsOptions {
   /** 貝がらと持ちものを覚えておく場所（お店側と LaRa Club の会員ごとで別）。まだ分からない間は null */
@@ -22,7 +22,7 @@ export interface ShellsOptions {
 }
 const EMPTY: ShellBook = { n: 0, owned: {}, off: [], float: null, day: null, find: false, visit: false, bait: false, seen: false }
 /** いちばん安い品の値段（これだけたまったら、カタログのことを教える） */
-const CHEAPEST = Math.min(...ITEMS.map((i) => i.price))
+const CHEAPEST = Math.min(...ITEMS.filter(isForSale).map((i) => i.price))
 /** 「+3」を見せておく時間 */
 const PLUS_MS = 2600
 const HINT_AFTER_MS = 12_000

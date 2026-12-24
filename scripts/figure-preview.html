@@ -32,9 +32,11 @@
     const mode = q.get('mode') || 'shots'
     const canvas = document.getElementById('c')
     if (mode === 'turn') { canvas.width = 560; canvas.height = 640 }
+    const W = canvas.width, H = canvas.height   // 細かい画面（DPR 2）で canvas の画素数が増えても、並べる計算はこの大きさで
+    canvas.style.width = `${W}px`; canvas.style.height = `${H}px`
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
     renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2))
-    renderer.setSize(canvas.width, canvas.height, false)
+    renderer.setSize(W, H, false)
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap
     renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05
     renderer.setScissorTest(true)
@@ -52,6 +54,7 @@
     scene.add(fig.group)
     let outfit = OUTFITS.some((o) => o.id === q.get('outfit')) ? q.get('outfit') : OUTFITS[0].id
     fig.setOutfit(outfit)
+    if (q.get('wear')) fig.setWear(q.get('wear').split(','))
     const ex = q.get('ex'); const motion = q.get('motion')
     fig.setExpression({ worried: ex === 'worried', sleeping: ex === 'sleep', blink: ex === 'blink' })
     const m = { walking: motion === 'walk', waving: motion === 'wave', brewing: motion === 'brew', sleeping: ex === 'sleep', worried: ex === 'worried', facing: 0, reduced: q.has('still') }
@@ -104,7 +107,6 @@
         fig.setExpression({ blink: t < blinkUntil })
       }
       fig.update(t, dt, m)
-      const W = canvas.width, H = canvas.height
       if (mode === 'turn') {
         renderer.setViewport(0, 0, W, H); renderer.setScissor(0, 0, W, H)
         cam.aspect = W / H; cam.updateProjectionMatrix(); look(yaw, 0.35, 4.4)

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { FISH, type Fish } from './fishing'
-import { BAIT_PACK, CATALOG_ORDER, CATALOG_SIZE, ROOM_ORDER, dailyRoomCatalog, isRoomKind, FIND_SHELLS, ITEMS, NEW_BONUS, VISIT_SHELLS, baitOpen, buy, buyBait, catchShells, dailyCatalog, decorShown, earn, floatShown, gainFind, gainVisit, ownedCount, receive, setDecorOn, setFloat, shortBy, type ShellBook } from './shells'
+import { BAIT_PACK, CATALOG_ORDER, CATALOG_SIZE, ROOM_ORDER, dailyRoomCatalog, isForSale, isRoomKind, FIND_SHELLS, ITEMS, NEW_BONUS, VISIT_SHELLS, baitOpen, buy, buyBait, catchShells, dailyCatalog, decorShown, earn, floatShown, gainFind, gainVisit, ownedCount, receive, setDecorOn, setFloat, shortBy, type ShellBook } from './shells'
 
 const empty: ShellBook = { n: 0, owned: {}, off: [], float: null, day: null, find: false, visit: false, bait: false, seen: false }
 const fish = (id: string) => FISH.find((f) => f.id === id) as Fish
@@ -11,15 +11,15 @@ describe('shells: the catalog', () => {
     expect(new Set(ITEMS.map((i) => i.id)).size).toBe(ITEMS.length)
     for (const i of ITEMS) {
       expect(i.name.length, i.id).toBeGreaterThan(0)
-      // 島のお客さんのお礼の品（gift）は、買えない（値段 0）
-      if (i.gift) expect(i.price, i.id).toBe(0)
+      // 島のお客さんのお礼の品（gift）と、来店ガチャのもの（gacha）は、買えない（値段 0）
+      if (!isForSale(i)) expect(i.price, i.id).toBe(0)
       else expect(i.price, i.id).toBeGreaterThan(0)
       expect(i.where.length, i.id).toBeGreaterThan(0)
       expect(i.line.length, i.id).toBeLessThanOrEqual(22)
     }
     // 島とつりのものと、お店の中のものは、べつの棚に並ぶ（どの品も、どちらかにちょうど 1 回）
-    expect([...CATALOG_ORDER].sort()).toEqual(ITEMS.filter((i) => !isRoomKind(i.kind)).map((i) => i.id).sort())
-    expect([...ROOM_ORDER].sort()).toEqual(ITEMS.filter((i) => isRoomKind(i.kind) && !i.gift).map((i) => i.id).sort())
+    expect([...CATALOG_ORDER].sort()).toEqual(ITEMS.filter((i) => !isRoomKind(i.kind) && isForSale(i)).map((i) => i.id).sort())
+    expect([...ROOM_ORDER].sort()).toEqual(ITEMS.filter((i) => isRoomKind(i.kind) && isForSale(i)).map((i) => i.id).sort())
   })
 
   it('shows 4 different items a day, the same for everyone, and changes the next day', () => {
@@ -120,7 +120,7 @@ describe('shells: buying', () => {
     b = setFloat(b, null)
     expect(floatShown(b)).toBeNull()
     expect(setFloat(b, 'float-moon')).toBe(b)      // 持っていないうきには替えない
-    expect(ownedCount(b)).toEqual({ got: 3, all: ITEMS.length })
+    expect(ownedCount(b)).toEqual({ got: 3, all: ITEMS.filter((i) => !i.gacha).length })
   })
 
   it('more bait can be had once a day', () => {

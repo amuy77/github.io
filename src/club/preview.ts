@@ -13,6 +13,8 @@ export const PREVIEW_KEY = 'lara.club.preview'
 export const PREVIEW_NO = 1000
 /** 見本のスタンプの数（1 枚目がいっぱいで、2 枚目の途中: カードが何枚も続くことが分かる） */
 export const PREVIEW_STAMPS = 13
+/** 見本の LaRa の木: みんなの来店の合計（花がさいて、ブランコが届いたところ。features/home/tree.ts） */
+export const PREVIEW_TREE = 420
 /** 見本の会員証の合言葉のもと（QR と 6 けたを出すためだけ。データベースには無いので、読んでもスタンプは押せない） */
 export const PREVIEW_SECRET = 'lara-club-preview'
 

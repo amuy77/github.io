@@ -88,14 +88,42 @@ export const DECOR_AT = {
   buoy: [3.9, 15.6],
   boat: [2.85, 12.9],
   lighthouse: [-1.6, 15.2],
+  // 来店ガチャ（features/home/gacha.ts）から出てくるもの: お店の前のはにわとしゃぼん玉・花壇のまわりのほたる・テラスの奥の柱の風りん
+  haniwa: [5.35, 6.05],
+  bubbles: [3.35, 8.95],
+  fireflies: [(BED.x0 + BED.x1) / 2, (BED.z0 + BED.z1) / 2],
+  furin: [DECK.x0 + 0.3, DECK.z0 + 0.2],
 } as const satisfies Record<string, readonly [number, number]>
+/** 風りんをつるす高さ（テラスの奥の柱。shopScene の buildOutside のガーランドと同じ柱） */
+export const FURIN_Y = 1.86
+/**
+ * ガチャの機械（features/home/gacha.ts）。お店の正面と花壇の間（スマホでも、お店の中を見ているときに見える）。
+ * 正面（face）は、いつものカメラの方。watch: 回している間、LaRa が立って見ている場所（機械の左どなり）
+ */
+export const GACHA = { at: [0.3, 6.08] as [number, number], face: 0.5, watch: [-0.55, 6.22] as [number, number] }
+/**
+ * LaRa の木（features/home/tree.ts。みんなの来店で育つ）。お店の左どなりの草地。種のうちから、LaRa とお客さんはこのまわりをよけて歩く。
+ * at・face: 木の足元と正面の向き。ほかは木から見た場所（x は右、z は正面）で、treeAt で島の場所にする:
+ * branch: ブランコの枝の高さ（木がいちばん大きいとき）/ swing: ブランコ / swingSeat: 座る板の高さ / bench・benchW・benchSeat: 木のベンチ / sign: 名札 / basket: 実のかご
+ */
+export const TREE = {
+  at: [-5.7, 6.9] as [number, number], face: 0.5, branch: 2.05, swing: [1.12, 0.02] as [number, number], swingSeat: 0.42,
+  bench: [-1.2, 0.5] as [number, number], benchW: 1.15, benchSeat: 0.36, sign: [0.42, 0, 0.72] as [number, number, number], basket: [-0.38, 0, 0.72] as [number, number, number],
+}
+/** 木から見た場所 → 島の場所 */
+export const treeAt = (x: number, z: number): [number, number] => {
+  const c = Math.cos(TREE.face), s = Math.sin(TREE.face)
+  return [TREE.at[0] + x * c + z * s, TREE.at[1] - x * s + z * c]
+}
+/** 育った木を見せるときに、LaRa が立つ場所（木の正面） */
+export const TREE_LOOK = treeAt(1.2, 1.15)
 /** デッキチェアの大きさ（幅・奥行き）と、寝ころぶ高さ */
 export const DECKCHAIR = { w: 0.62, d: 1.2, seat: 0.3 }
 /**
  * 島のお客さん（features/home/guests.ts）が立つ場所の候補（お店の前の草地。x, z）。スマホの縦長では飛び石の右、パソコンの横長では花壇の左が
  * 見えているので、両方に用意して、画面に見えていてボタンの下にならない候補の最初のものを使う（useGuest）。LaRa は、ここをいつもよけて歩く
  */
-export const GUEST_SPOTS: [number, number][] = [[3.95, 7.45], [-2.75, 7.3], [-4.6, 6.9]]
+export const GUEST_SPOTS: [number, number][] = [[3.95, 7.45], [-2.75, 7.3], [-3.3, 8.1]]
 /** LaRa があいさつに行くときに立つ場所（お客さんの手前の、島の真ん中寄り） */
 export function guestStand(at: [number, number]): [number, number] { return [at[0] + (at[0] < 0 ? 1 : -1), at[1] + 0.45] }
 /** 桟橋の上で歩ける範囲（ふちから落ちないよう、体の太さぶん内側） */
@@ -127,6 +155,14 @@ export const OBSTACLES: Obstacle[] = [
   { kind: 'circle', x: DECOR_AT.castle[0], z: DECOR_AT.castle[1], r: 0.34 },
   { kind: 'rect', x0: DECOR_AT.deckchair[0] - DECKCHAIR.w / 2, x1: DECOR_AT.deckchair[0] + DECKCHAIR.w / 2, z0: DECOR_AT.deckchair[1] - DECKCHAIR.d / 2, z1: DECOR_AT.deckchair[1] + DECKCHAIR.d / 2 },
   { kind: 'circle', x: DECOR_AT.campfire[0], z: DECOR_AT.campfire[1], r: 0.3 },
+  // 来店ガチャ: 機械と、出てくる飾り（はにわ・しゃぼん玉。もらう前から、よけて歩く）
+  { kind: 'circle', x: GACHA.at[0], z: GACHA.at[1], r: 0.3 },
+  { kind: 'circle', x: DECOR_AT.haniwa[0], z: DECOR_AT.haniwa[1], r: 0.18 },
+  { kind: 'circle', x: DECOR_AT.bubbles[0], z: DECOR_AT.bubbles[1], r: 0.16 },
+  // LaRa の木: 幹・ブランコ・ベンチ・名札・実のかご（まだ届いていないうちも、よけて歩く）
+  { kind: 'circle', x: TREE.at[0], z: TREE.at[1], r: 0.46 },
+  ...([[...TREE.swing, 0.34], [TREE.bench[0] - 0.3, TREE.bench[1], 0.26], [TREE.bench[0] + 0.3, TREE.bench[1], 0.26], [TREE.sign[0], TREE.sign[2], 0.16], [TREE.basket[0], TREE.basket[2], 0.2]] as const)
+    .map(([x, z, r]) => { const [wx, wz] = treeAt(x, z); return { kind: 'circle' as const, x: wx, z: wz, r } }),
   // 島のお客さんが立つ場所（来ていない日も、よけて歩く）
   ...GUEST_SPOTS.map(([x, z]) => ({ kind: 'circle' as const, x, z, r: 0.45 })),
 ]
@@ -260,7 +296,7 @@ export function findOutsidePath(from: [number, number], to: [number, number]): [
 }
 
 // ---------- 外ですること ----------
-export type OutActivity = 'garden' | 'flowers' | 'shells' | 'sea' | 'terrace' | 'sunbathe' | 'dance' | 'stretch' | 'stroll' | 'bench' | 'hammock' | 'pier' | 'deckchair' | 'campfire'
+export type OutActivity = 'garden' | 'flowers' | 'shells' | 'sea' | 'terrace' | 'sunbathe' | 'dance' | 'stretch' | 'stroll' | 'bench' | 'hammock' | 'pier' | 'deckchair' | 'campfire' | 'gacha' | 'swing' | 'treebench'
 export interface OutSpot {
   id: OutActivity
   /** 立つ場所（座るときは座る前に立つ場所） */
@@ -295,16 +331,23 @@ export const OUT_SPOTS: Record<OutActivity, OutSpot> = {
   // カタログで買った飾りで（持っていて、置いてあるときだけ。OUT_DECOR）: デッキチェアで寝ころぶ / たき火にあたる
   deckchair: { id: 'deckchair', at: [DECOR_AT.deckchair[0] + DECKCHAIR.w / 2 + 0.42, DECOR_AT.deckchair[1] + 0.1], face: 0, pose: 'lie', emote: '♪', stay: [14, 22], seat: [DECOR_AT.deckchair[0], DECKCHAIR.seat, DECOR_AT.deckchair[1] + 0.42] },
   campfire: { id: 'campfire', at: [DECOR_AT.campfire[0] - 0.55, DECOR_AT.campfire[1] - 0.55], face: Math.PI / 4, pose: 'crouch', emote: '♡', stay: [10, 16] },
+  // ガチャの機械のとなりで、何が出るか見ている（回している間だけ。自分からは来ない）
+  gacha: { id: 'gacha', at: GACHA.watch, face: Math.PI / 2 - 0.35, pose: 'gaze', emote: '!', stay: [6, 9] },
+  // LaRa の木に届いたもので（届くまでは、しない。OUT_TREE）: ブランコ（ゆれる動きは shopScene の stepTree）/ 木かげのベンチで本を読む
+  swing: { id: 'swing', at: treeAt(TREE.swing[0], TREE.swing[1] + 0.72), face: TREE.face, pose: 'swing', emote: '♪', stay: [14, 22], seat: [treeAt(...TREE.swing)[0], TREE.swingSeat - 0.14, treeAt(...TREE.swing)[1]] },
+  treebench: { id: 'treebench', at: treeAt(TREE.bench[0], TREE.bench[1] + 0.68), face: TREE.face, pose: 'read', prop: 'book', emote: '♪', stay: [14, 22], seat: [treeAt(...TREE.bench)[0], TREE.benchSeat - 0.14, treeAt(...TREE.bench)[1]] },
 }
 /** テラスの家具がいくつ届いていると、できるようになるか（features/home/terrace.ts の数。書いていない行動は、はじめからできる） */
 export const OUT_NEEDS: Partial<Record<OutActivity, number>> = { bench: 3, hammock: 5 }
+/** LaRa の木がどこまで育っていると、できるようになるか（features/home/tree.ts の段。2 = 葉でベンチ・3 = 花でブランコ） */
+export const OUT_TREE: Partial<Record<OutActivity, number>> = { treebench: 2, swing: 3 }
 /** カタログの飾り（features/home/shells.ts の id）が島に置いてあると、できるようになること */
 export const OUT_DECOR: Partial<Record<OutActivity, keyof typeof DECOR_AT>> = { deckchair: 'deckchair', campfire: 'campfire' }
 /** 外にいるときの、時間帯ごとの選ばれやすさ（朝は花壇、夕方は海） */
 export const OUT_PLAN: Record<LifePart, [OutActivity, number][]> = {
-  morning: [['garden', 3], ['flowers', 2], ['stretch', 2], ['sea', 1], ['stroll', 1]],
-  day: [['sea', 2], ['shells', 2], ['terrace', 2], ['sunbathe', 1], ['dance', 1], ['garden', 1], ['flowers', 1], ['stroll', 2], ['hammock', 2], ['bench', 1], ['pier', 2], ['deckchair', 2]],
-  evening: [['sea', 3], ['terrace', 2], ['shells', 1], ['stroll', 1], ['bench', 2], ['hammock', 1], ['pier', 2], ['deckchair', 1], ['campfire', 3]],
+  morning: [['garden', 3], ['flowers', 2], ['stretch', 2], ['sea', 1], ['stroll', 1], ['swing', 1]],
+  day: [['sea', 2], ['shells', 2], ['terrace', 2], ['sunbathe', 1], ['dance', 1], ['garden', 1], ['flowers', 1], ['stroll', 2], ['hammock', 2], ['bench', 1], ['pier', 2], ['deckchair', 2], ['swing', 3], ['treebench', 2]],
+  evening: [['sea', 3], ['terrace', 2], ['shells', 1], ['stroll', 1], ['bench', 2], ['hammock', 1], ['pier', 2], ['deckchair', 1], ['campfire', 3], ['swing', 2]],
   late: [['sea', 2], ['terrace', 1], ['stroll', 1], ['bench', 1], ['pier', 1], ['campfire', 2]],
   sleep: [['stroll', 1]],
 }
@@ -313,4 +356,4 @@ export const OUT_PLAN_RAIN: [OutActivity, number][] = [['sea', 2], ['stroll', 3]
 /** 雪の日に外ですること: 眺める・散歩・うれしくて踊る */
 export const OUT_PLAN_SNOW: [OutActivity, number][] = [['sea', 2], ['stroll', 3], ['dance', 2]]
 /** ふらふら散歩の行き先の候補（庭・浜辺・テラスのまわり） */
-export const STROLL_POINTS: [number, number][] = [[-5.4, 6.9], [-4.4, 9.2], [0.6, 9.9], [4.6, 7.9], [7.8, 7.4], [9.8, 4.6], [6.4, 3.8], [10.6, -0.8], [7.4, -4.2], [8.6, 10.0]]
+export const STROLL_POINTS: [number, number][] = [[-4.9, 8.1], [-4.4, 9.2], [0.6, 9.9], [4.6, 7.9], [7.8, 7.4], [9.8, 4.6], [6.4, 3.8], [10.6, -0.8], [7.4, -4.2], [8.6, 10.0]]

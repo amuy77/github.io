@@ -10,8 +10,9 @@ const ts = require('typescript')
 const { readFileSync } = require('node:fs')
 const { join } = require('node:path')
 
-const src = readFileSync(join(__dirname, '../src/features/home/sound/engine.ts'), 'utf8')
-const code = ts.transpileModule(src, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
+// エンジンと、エンジンが読むファイル（LaRa のうた）
+const js = (name) => ts.transpileModule(readFileSync(join(__dirname, '../src/features/home/sound', `${name}.ts`), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
+const code = { engine: js('engine'), songs: js('songs') }
 
 ;(async () => {
   const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {})
@@ -28,8 +29,9 @@ const code = ts.transpileModule(src, { compilerOptions: { module: ts.ModuleKind.
         suspend() { return Promise.resolve() }
       }
       window.AudioContext = Offline
-      const exports = {}
-      new Function('exports', code)(exports)
+      const exports = {}, songs = {}
+      new Function('exports', code.songs)(songs)
+      new Function('exports', 'require', code.engine)(exports, () => songs)
       const s = exports.sound
       s.activate(true); s.unlock()
       fn(s)
@@ -62,6 +64,8 @@ const code = ts.transpileModule(src, { compilerOptions: { module: ts.ModuleKind.
     await one('ウクレレ 上げる', (s) => s.play({ kind: 'strum', n: 1 }))
     for (const kind of ['boing', 'sweep', 'gull', 'star']) await one(kind, (s) => s.play({ kind }))
     for (const kind of ['cast', 'plop', 'nibble', 'bite', 'reel', 'away']) await one(`釣り ${kind}`, (s) => s.play({ kind }))
+    for (const kind of ['crank', 'capsule', 'open']) await one(`ガチャ ${kind}`, (s) => s.play({ kind }))
+    for (const id of ['song-umi', 'song-oyatsu']) await one(`うた ${id}`, (s) => s.play({ kind: 'song', id }), 12)
     await one('声 LaRa', (s) => s.voice('おはよう、きょうもいいてんき！'))
     await one('声 友達', (s) => s.voice('おはよう、きょうもいいてんき！', 380))
     // 波は、立ち上がったあとの 24 秒の平均と、寄せたとき・引いたとき（1 秒ごとの平均の最大と最小）

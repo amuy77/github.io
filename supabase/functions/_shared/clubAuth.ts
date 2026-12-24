@@ -88,3 +88,17 @@ export async function clubLogin(store: ClubStore, line: LineUser, domain: string
   if (!known && !(await store.ensureMember({ userId: link.userId, shopId: shopId!, name: line.name, sub: line.sub, secret: newSecret() }))) return { ok: false, reason: 'member' }
   return { ok: true, tokenHash: link.tokenHash, isNew: !known }
 }
+
+/**
+ * 家族で 1 枚のカード: アプリから届いた頼みごとを、データベースの関数に渡す形にする。形がちがうものは null。
+ * だれが頼んだか（userId）は、受け口がログインの証明で確かめたもの。アプリから届いた id は使わない（はずす相手 who だけは、データベースが「同じ家族か」を確かめる）
+ */
+export function familyCall(body: Record<string, unknown>, userId: string): { fn: string; args: Record<string, string> } | null {
+  const uuid = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v)
+  switch (body.action) {
+    case 'family_code': return { fn: 'club_family_code', args: { p_user: userId } }
+    case 'family_join': return typeof body.code === 'string' && /^[0-9]{6}$/.test(body.code) ? { fn: 'club_family_join', args: { p_user: userId, p_code: body.code } } : null
+    case 'family_leave': return body.who === undefined ? { fn: 'club_family_leave', args: { p_user: userId } } : uuid(body.who) ? { fn: 'club_family_leave', args: { p_user: userId, p_who: body.who } } : null
+    default: return null
+  }
+}

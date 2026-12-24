@@ -29,7 +29,7 @@ export interface TerraceGrowthOptions {
  * 前に見た数は端末に覚えておくので、同じ家具を何度も言わない。
  * - now: 今の家具の数（まだ数が読めていない間は null。その間は前に見た数のまま）
  */
-export function useTerraceGrowth(sceneRef: RefObject<ShopScene | null>, now: number | null, opts: TerraceGrowthOptions): { shown: () => number } {
+export function useTerraceGrowth(sceneRef: RefObject<ShopScene | null>, now: number | null, opts: TerraceGrowthOptions): { shown: () => number; pending: () => boolean } {
   const shownRef = useRef<number | null | undefined>(undefined)
   if (shownRef.current === undefined) shownRef.current = readTerraceSeen(opts.seenKey)
   // 呼び出し側の関数（busy / onNews / onHint）は、いつも最新のものを使う
@@ -70,5 +70,9 @@ export function useTerraceGrowth(sceneRef: RefObject<ShopScene | null>, now: num
   }, [now, still, day, hintKey, sceneRef])
   /** いま見せている家具の数（お店の絵を作り直すときに、同じ数で置き直す） */
   const shown = useCallback(() => shownRef.current ?? 0, [])
-  return useMemo(() => ({ shown }), [shown])
+  /** 届いているのに、まだ見せていない家具がある（ほかの知らせは、これが済むまで待つ） */
+  const nowRef = useRef(now)
+  useEffect(() => { nowRef.current = now })
+  const pending = useCallback(() => (nowRef.current ?? 0) > (shownRef.current ?? 0), [])
+  return useMemo(() => ({ shown, pending }), [shown, pending])
 }

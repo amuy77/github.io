@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { PageHeader, SectionTitle } from '@/components/ui/Page'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Field'
-import { IconCamera, IconCheck, IconMoon, IconX } from '@/components/ui/icons'
+import { IconCamera, IconCheck, IconGift, IconMoon, IconX } from '@/components/ui/icons'
 import { MascotSays } from '@/components/mascot/Mascot'
 import { celebrate } from '@/features/game/celebrate'
 import { paths } from '@/app/routes'
@@ -12,14 +12,15 @@ import { getSupabase } from '@/lib/supabase/client'
 import { qk } from '@/lib/supabase/queryKeys'
 // 会員証の数字の読み方・スタンプカードの数え方は、お客さん用アプリ（src/club）と同じものを使う
 import { parseClubCode } from '@/club/code'
+import { REWARD_WHAT } from '@/club/reward'
 import { CARD_SIZE, jstDay } from '@/club/stamps'
-import { checkin, outcomeText, undoCheckin, type CheckinOutcome } from './checkin'
+import { checkin, giveReward, outcomeText, takeBackReward, undoCheckin, type CheckinOutcome } from './checkin'
 import { useQrCamera } from './useQrCamera'
 
 /** 同じお客さんの会員証が映ったままでも、この間はもう一度押そうとしない */
 const SAME_MEMBER_QUIET_MS = 120_000
 
-/** 今日スタンプを押した人数（自分のお店の分だけが読める）。まだ表が無ければ null */
+/** 今日押したスタンプの数（自分のお店の分だけが読める）。まだ表が無ければ null */
 function useTodayCount(day: string) {
   return useQuery({
     queryKey: qk.clubToday(day),
@@ -42,8 +43,8 @@ export function ClubScanPage() {
   const today = useTodayCount(day)
   const [outcome, setOutcome] = useState<CheckinOutcome | null>(null)
   const [busy, setBusy] = useState(false)
-  /** 取り消せなかったわけ（結果の画面の中に出す） */
-  const [undoFailed, setUndoFailed] = useState('')
+  /** 結果の画面から押したことが、うまくいかなかったわけ（結果の画面の中に出す） */
+  const [failed, setFailed] = useState('')
   const [no, setNo] = useState('')
   const [code, setCode] = useState('')
   // 結果を見せている間・問い合わせている間は、カメラに何が映っても読まない
@@ -52,7 +53,7 @@ export function ClubScanPage() {
 
   const send = useCallback(async (memberNo: number, digits: string) => {
     paused.current = true
-    setBusy(true); setUndoFailed('')
+    setBusy(true); setFailed('')
     const o = await checkin(memberNo, digits)
     setBusy(false)
     setOutcome(o)
@@ -79,7 +80,7 @@ export function ClubScanPage() {
   // 開いたらすぐカメラをつける（押す手間をひとつ減らす）。だめだったら、わけと「もう一度」を出す
   useEffect(() => { void start() }, [start])
 
-  const next = () => { setOutcome(null); setUndoFailed(''); paused.current = false; if (camera !== 'on') void start() }
+  const next = () => { setOutcome(null); setFailed(''); paused.current = false; if (camera !== 'on') void start() }
   const submit = (e: FormEvent) => {
     e.preventDefault()
     const p = parseClubCode(`${no.trim()}-${code.replace(/\s/g, '')}`)
@@ -87,20 +88,37 @@ export function ClubScanPage() {
     void send(p.memberNo, p.code)
   }
 
+  /**
+   * 結果の画面から押すこと（取り消す・ごほうびを渡す）。だめだったときは、結果の画面をそのまま残す
+   * （消すと、いま押したボタンも消えて、もう一度ためせなくなる）
+   */
+  const redo = async (run: () => Promise<CheckinOutcome>, good: CheckinOutcome['kind'][], sorry: string) => {
+    setBusy(true); setFailed('')
+    const o = await run()
+    setBusy(false)
+    if (!good.includes(o.kind)) { setFailed(`${sorry}${outcomeText(o).body}`); return null }
+    setOutcome(o)
+    return o
+  }
+  /** ごほうびを渡した: 印をつける。お客さんの会員証からも、その 1 つが消える */
+  const give = async (memberNo: number, card: number) => {
+    if (await redo(() => giveReward(memberNo, card), ['given'], '印をつけられなかったよ。')) { celebrate('big'); navigator.vibrate?.(60) }
+  }
+  const takeBack = (memberNo: number, card: number) => redo(() => takeBackReward(memberNo, card), ['taken_back', 'not_given'], '取り消せなかったよ。')
+
   /** 押しまちがい: 今日の 1 個を取り消す。同じ会員証を、すぐ読みなおせるようにする */
   const undo = async (memberNo: number) => {
-    setBusy(true); setUndoFailed('')
-    const o = await undoCheckin(memberNo)
-    setBusy(false)
-    // 取り消せなかったときは、結果の画面をそのまま残す（消すと「取り消す」も消えて、押しまちがいを直せなくなる）
-    if (o.kind !== 'undone' && o.kind !== 'nothing') { setUndoFailed(`取り消せなかったよ。${outcomeText(o).body}`); return }
-    setOutcome(o)
+    const o = await redo(() => undoCheckin(memberNo), ['undone', 'nothing'], '取り消せなかったよ。')
+    if (!o) return
     last.current = null
     void qc.invalidateQueries({ queryKey: qk.clubToday(jstDay(Date.now())) })
   }
 
   const text = outcome ? outcomeText(outcome) : null
-  const says = outcome?.kind === 'stamped' ? 'ありがとう。また来てくれるといいな。'
+  /** まだ渡していないごほうびがある会員を読んだところ */
+  const gift = outcome && 'rewards' in outcome && outcome.kind !== 'given' && outcome.rewards > 0 && outcome.rewardCard !== null ? { memberNo: outcome.memberNo, n: outcome.rewards, card: outcome.rewardCard } : null
+  const says = outcome?.kind === 'given' ? 'おめでとう。ララも、ちょっとほしいな。'
+    : outcome?.kind === 'stamped' ? 'ありがとう。また来てくれるといいな。'
     : camera === 'on' ? 'お客さんの会員証の QR を、カメラに映してね。'
     : camera === 'denied' ? 'カメラが「許可しない」になってるみたい。下に数字を入れても押せるよ。'
     : camera === 'none' ? 'カメラが使えないみたい。下に数字を入れても押せるよ。'
@@ -110,10 +128,12 @@ export function ClubScanPage() {
     <div className="mx-auto w-full max-w-[640px]">
       <PageHeader title="会員証を読む" back={paths.settings} />
       <div className="flex flex-col gap-5">
-        <MascotSays mood={outcome?.kind === 'stamped' ? 'happy' : 'idle'} size={56}><span data-testid="scan-says">{says}</span></MascotSays>
+        <MascotSays mood={outcome?.kind === 'stamped' || outcome?.kind === 'given' ? 'happy' : 'idle'} size={56}><span data-testid="scan-says">{says}</span></MascotSays>
 
-        <section aria-label="カメラ" className="relative mx-auto aspect-square w-full max-w-[420px] overflow-hidden rounded-card border border-line bg-espresso-900 shadow-card" data-testid="scan-stage" data-camera={camera}>
-          <video ref={videoRef} muted playsInline aria-hidden className={cx('size-full object-cover', camera !== 'on' && 'invisible')} />
+        <section aria-label="カメラ" className="relative mx-auto grid w-full max-w-[420px] overflow-hidden rounded-card border border-line bg-espresso-900 shadow-card" data-testid="scan-stage" data-camera={camera}>
+          {/* いつもは正方形。小さいスマホでボタンがふえたとき（ごほうび）は、結果に合わせて下にのびる */}
+          <div aria-hidden className="col-start-1 row-start-1 aspect-square w-full" />
+          <video ref={videoRef} muted playsInline aria-hidden className={cx('absolute inset-0 size-full object-cover', camera !== 'on' && 'invisible')} />
           {/* 読む場所の目じるし */}
           {camera === 'on' && !outcome && !busy && <div aria-hidden className="pointer-events-none absolute inset-[16%] rounded-[18px] border-[3px] border-white/85 shadow-[0_0_0_999px_rgba(0,0,0,0.28)]" />}
 
@@ -135,16 +155,23 @@ export function ClubScanPage() {
           {busy && <div className="absolute inset-0 grid place-items-center bg-paper/95 text-[17px] font-bold text-espresso-700" role="status">たしかめているよ…</div>}
 
           {text && outcome && !busy && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-paper p-5 text-center" role="status" aria-live="polite" data-testid="scan-result" data-kind={outcome.kind}>
-              {/* 小さいスマホでも入りきるように、わけを出すときは絵をしまう */}
-              {!undoFailed && <span className={cx('grid size-16 place-items-center rounded-full', text.tone === 'good' ? 'bg-mustard-400 text-espresso-900' : text.tone === 'info' ? 'bg-green-600 text-white' : 'bg-oat-100 text-brick-500')}>
-                {text.tone === 'good' ? <IconMoon size={34} /> : text.tone === 'info' ? <IconCheck size={32} /> : <IconX size={32} />}
+            <div className="relative col-start-1 row-start-1 flex min-w-0 flex-col items-center justify-center gap-3 bg-paper p-5 text-center" role="status" aria-live="polite" data-testid="scan-result" data-kind={outcome.kind}>
+              {/* 小さいスマホでも入りきるように、わけやごほうびを出すときは絵をしまう */}
+              {!failed && !gift && <span className={cx('grid size-16 place-items-center rounded-full', text.tone === 'good' ? 'bg-mustard-400 text-espresso-900' : text.tone === 'info' ? 'bg-green-600 text-white' : 'bg-oat-100 text-brick-500')}>
+                {outcome.kind === 'given' ? <IconGift size={34} /> : text.tone === 'good' ? <IconMoon size={34} /> : text.tone === 'info' ? <IconCheck size={32} /> : <IconX size={32} />}
               </span>}
-              <p className="text-[20px] font-bold leading-snug">{text.title}</p>
-              <p className="text-[16px] leading-relaxed text-espresso-700">{text.body}</p>
+              <p className="text-balance text-[20px] font-bold leading-snug">{text.title}</p>
+              <p className="text-balance text-[16px] leading-relaxed text-espresso-700">{text.body}</p>
+              {gift && (
+                <div className="flex w-full flex-col items-center gap-2 rounded-card bg-mustard-300/25 px-3 py-3" data-testid="scan-reward">
+                  <p className="text-[16px] font-bold">ごほうびが {gift.n} つあるよ{REWARD_WHAT ? `（${REWARD_WHAT}）` : ''}</p>
+                  <Button variant="mustard" icon={<IconGift size={18} />} onClick={() => void give(gift.memberNo, gift.card)}>ごほうびを渡した</Button>
+                </div>
+              )}
               <Button className="mt-1" icon={<IconCamera size={18} />} onClick={next}>{text.tone === 'warn' ? 'もう一度読む' : 'つぎの人を読む'}</Button>
               {(outcome.kind === 'stamped' || outcome.kind === 'already') && <Button variant="ghost" size="sm" onClick={() => void undo(outcome.memberNo)}>今日のスタンプを取り消す</Button>}
-              {undoFailed && <p role="alert" className="text-[14px] font-bold leading-snug text-brick-500">{undoFailed}</p>}
+              {outcome.kind === 'given' && <Button variant="ghost" size="sm" onClick={() => void takeBack(outcome.memberNo, outcome.card)}>渡した印を取り消す</Button>}
+              {failed && <p role="alert" className="text-[14px] font-bold leading-snug text-brick-500">{failed}</p>}
             </div>
           )}
         </section>
@@ -159,7 +186,7 @@ export function ClubScanPage() {
           <Button type="submit" variant="secondary" full loading={busy} icon={<IconMoon size={18} />}>スタンプを押す</Button>
         </form>
 
-        {typeof today.data === 'number' && <p className="text-center text-[14px] text-muted" data-testid="scan-today">今日スタンプを押した人: {today.data} 人</p>}
+        {typeof today.data === 'number' && <p className="text-center text-[14px] text-muted" data-testid="scan-today">今日押したスタンプ: {today.data} 個</p>}
       </div>
     </div>
   )

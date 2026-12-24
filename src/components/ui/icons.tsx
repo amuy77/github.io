@@ -46,6 +46,8 @@ export const IconCube = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><pa
 /** 話しかける（吹き出し） */
 export const IconChat = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M5 4.5h14a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5h-8.5L6 20v-3.5H5A1.5 1.5 0 0 1 3.5 15V6A1.5 1.5 0 0 1 5 4.5z" /><path d="M8.5 10.5h.01M12 10.5h.01M15.5 10.5h.01" /></svg>)
 export const IconHeart = ({ size = 22, filled = false, ...p }: P & { filled?: boolean }) => (<svg {...base(size, p)} fill={filled ? 'currentColor' : 'none'}><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 8 3.3 4.5 6.8 4.5c2 0 3.6 1.1 5.2 3 1.6-1.9 3.2-3 5.2-3 3.5 0 5.4 3.5 4.1 6.8-1.8 4.6-9.3 9.2-9.3 9.2z" /></svg>)
+/** 贈りもの（スタンプのごほうび） */
+export const IconGift = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><rect x="3.5" y="8" width="17" height="4" rx="1" /><path d="M5 12v8h14v-8M12 8v12M12 8C9 8 7.2 6.8 7.2 5.2S9.6 3 12 8c2.4-5 4.8-4.4 4.8-2.8S15 8 12 8z" /></svg>)
 /** ヤシの木（お店の外へ） */
 export const IconPalm = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M12 21c0-5 .6-8 2-11" /><path d="M14 10c-1.6-2.4-4.6-3.3-7.2-1.8M14 10c1-2.4 3.9-3.6 6.6-2.6M14 10c-.6-2.5-2.6-4.4-5.2-4.8M14 10c1.4-1.5 2-3.6 1.4-5.6" /><path d="M7.5 21h9" /></svg>)
 export const IconGrid = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><rect x="4" y="4" width="7" height="7" rx="1.5" /><rect x="13" y="4" width="7" height="7" rx="1.5" /><rect x="4" y="13" width="7" height="7" rx="1.5" /><rect x="13" y="13" width="7" height="7" rx="1.5" /></svg>)

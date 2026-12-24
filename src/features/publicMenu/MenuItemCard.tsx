@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { ImageThumb } from '@/components/ui/ImageThumb'
 import { publicPhotoUrl } from '@/lib/supabase/client'
 import { cx } from '@/lib/cx'
@@ -9,8 +10,9 @@ type CardItem = Pick<PublicMenuItem, 'name' | 'blurb' | 'price' | 'section' | 'a
 /**
  * お客さんに見せるメニューの 1 品（LaRa Club の「メニュー」と、お店側の「お客さんにはこう見えるよ」で同じ見た目）。
  * 写真は、お店が「出す」と決めた品だけ。アレルギーは、確かめていない品は「お店の人に聞いてね」
+ * action: カードの下に置くボタン（会員の「食べたよ」）
  */
-export function MenuItemCard({ item, className }: { item: CardItem; className?: string }) {
+export function MenuItemCard({ item, className, action }: { item: CardItem; className?: string; action?: ReactNode }) {
   const allergy = allergenLine(item.allergens)
   const price = priceLabel(item.price)
   const photo = item.photo ? publicPhotoUrl(item.photo.thumb_path || item.photo.path) : null
@@ -25,6 +27,7 @@ export function MenuItemCard({ item, className }: { item: CardItem; className?: 
         </div>
         {item.blurb && <p className="text-[14px] leading-relaxed text-espresso-700">{item.blurb}</p>}
         <p className={cx('mt-auto pt-1 text-[14px] leading-snug', allergy.kind === 'some' ? 'font-bold text-espresso-900' : 'text-muted')} data-testid="menu-item-allergy">{allergy.text}</p>
+        {action && <div className="flex justify-end pt-1">{action}</div>}
       </div>
     </article>
   )

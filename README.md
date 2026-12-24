@@ -2,7 +2,7 @@
 
 **LaRa Cafe & Sweets Lab**（宮崎市・2027 年 4 月オープン予定。子連れでもいける、本格的なカフェ & スイーツのお店）の管理アプリ。iPhone と Mac の両方で使える PWA（ホーム画面に追加できる Web アプリ）。
 
-- 🏠 **3D のお店ホーム** — 小さなジオラマのお店。小物をタップして各機能へ。レシピや記録が増えるとお店が育つ。記録した日には、庭の花壇がひとつ育つ。記録を続けると、テラスに家具が届く。浜辺には 1 日 1 つ、たからものが落ちている。桟橋では釣りができて、釣った生きものは図鑑に並ぶ（時間・宮崎の本物の天気・季節で、釣れるものが変わる）。遊ぶと貝がらがたまって、日替わりのカタログから島の飾り（灯台・たき火・ボート など）や釣りのうきが選べる。お店の中の家具・かべ飾り・かべ紙・ゆか・ラグも買えて、「模様替え」で好きな場所に置ける（LaRa が、置いた家具を使う）。お店の前の草地には、毎日 1 ぴき島の住人（ウミガメ・おサル・子馬）が遊びに来て、今日のお願いをかなえると、なかよしになってお礼をくれる。夜は、本物の月の満ち欠け・流星群・夏の花火を LaRa と桟橋で見られて（宮崎の本物の天気で、晴れた夜だけ）、流れ星にねがいごともできる。お正月・七夕・お月見・ハロウィン・クリスマスはお店に飾りが出て、あらしのあとの浜辺には流木やガラスの浮き玉が流れつく（アルバムの「行事」にスタンプ）。指でなぞると、お店と島をぐるっと 360° 見まわせる（つまむと寄る・引く）
+- 🏠 **3D のお店ホーム** — 小さなジオラマのお店。小物をタップして各機能へ。レシピや記録が増えるとお店が育つ。記録した日には、庭の花壇がひとつ育つ。記録を続けると、テラスに家具が届く。お店のとなりには、お客さんみんなの来店で育つ「LaRa の木」が立っている（育つたびに、ベンチやブランコがみんなに届く）。浜辺には 1 日 1 つ、たからものが落ちている。桟橋では釣りができて、釣った生きものは図鑑に並ぶ（時間・宮崎の本物の天気・季節で、釣れるものが変わる）。遊ぶと貝がらがたまって、日替わりのカタログから島の飾り（灯台・たき火・ボート など）や釣りのうきが選べる。お店の中の家具・かべ飾り・かべ紙・ゆか・ラグも買えて、「模様替え」で好きな場所に置ける（LaRa が、置いた家具を使う）。お店の前の草地には、毎日 1 ぴき島の住人（ウミガメ・おサル・子馬）が遊びに来て、今日のお願いをかなえると、なかよしになってお礼をくれる。夜は、本物の月の満ち欠け・流星群・夏の花火を LaRa と桟橋で見られて（宮崎の本物の天気で、晴れた夜だけ）、流れ星にねがいごともできる。お正月・七夕・お月見・ハロウィン・クリスマスはお店に飾りが出て、あらしのあとの浜辺には流木やガラスの浮き玉が流れつく（アルバムの「行事」にスタンプ）。指でなぞると、お店と島をぐるっと 360° 見まわせる（つまむと寄る・引く）
 - 📌 **ネタ帳** — 気になったお店のメニュー写真、SNS の投稿、ワイン・ビール・コーヒーのメモ
 - 📖 **レシピ図鑑** — ジャンル別のレシピカード。写真は AI（Claude Code の定期実行）がカード化して受信トレイに届ける
 - 🗓️ **メニュー記録** — 日別のメニュー、週・月の構成比、AI 相棒の週次コメント
@@ -29,6 +29,7 @@ npm run db:check   # データベースの「だれが何にさわれるか」�
 
 ```bash
 export VITE_SUPABASE_URL=https://lara-smoke.supabase.co VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_smoke VITE_LINE_CHANNEL_ID=1234567890
+export VITE_CLUB_ADDRESS='宮崎県宮崎市ためし町 1-2-3' VITE_CLUB_OWNER='ためし 花子' VITE_CLUB_CONTACT=hello@lara-smoke.example VITE_CLUB_TERMS_SINCE=2027-04-01
 export VITE_VAPID_PUBLIC_KEY=BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8
 npm run build && npm run build:club   # お店側と LaRa Club の両方（どの値も作りもの）
 npm run preview    # http://127.0.0.1:4173/github.io/ を別ターミナルで
@@ -48,7 +49,7 @@ CI（`.github/workflows/deploy.yml`）は push のたびに typecheck・lint・�
 - `src/features/home/room.ts` — 模様替えの決まり（置き場所・置く・しまう・かべ紙やゆかを替える。単体テストつき）。品は `shells.ts`（`dailyRoomCatalog`）、`useRoom.ts` が進め方、`RoomUI.tsx` が置き場所のボタンとえらぶシート、3D の家具と柄は `shop3d/roomPieces.ts`、置くのは `shop3d/shopScene.ts` の `setRoom`。お店側のホームと LaRa Club で同じもの
 - `src/features/home/guests.ts` — 島のお客さん（3 びきの住人・だれが来るか・今日のお願い・なかよしのハート・お礼の品。単体テストつき）。`useGuest.ts` が進め方、`GuestUI.tsx` が話しかけるボタンとシート、3D の住人は `shop3d/guestFigures.ts`、立つ場所は `shop3d/outside.ts` の `GUEST_SPOTS`。お店側のホームと LaRa Club で同じもの
 - `src/features/home/events.ts` — 季節と行事（月の満ち欠け・流星群・花火・天の川・行事の日・おくりもの・スタンプ・あらしのあとの浜辺。単体テストつき）。`useSeasons.ts` が進め方、`SeasonUI.tsx` が「夜空を見る」ボタン・夜空のパネル・スタンプ帳、夜空の絵は `shop3d/skyFx.ts`、行事の飾りと流れつくものは `shop3d/eventPieces.ts`。お店側のホームと LaRa Club で同じもの
-- `src/club/` — お客さん用アプリ LaRa Club（入口 `main.tsx`・ようこそ・会員証・設定・「LaRa のお店」= お店側と共通の 3D の世界 `WorldPage.tsx`・会員でなくても見られる「LaRa のメニュー」`MenuPage.tsx`・お店の人が設定から開く見本の会員証 `preview.ts`）。`src/features/publicMenu/` — お客さんのメニュー（お店側で品を出す・並べる。お客さんに見える 1 品の部品 `MenuItemCard.tsx` は Club と共通）。`src/features/club/` — お店側の「会員証を読む」。`supabase/functions/club-auth` — LINE ログインの受け口。`supabase/tests/` — データベースの権限のテスト
+- `src/club/` — お客さん用アプリ LaRa Club（入口 `main.tsx`・ようこそ・会員証・設定・「LaRa のお店」= お店側と共通の 3D の世界 `WorldPage.tsx`・会員でなくても見られる「LaRa のメニュー」`MenuPage.tsx`（会員は「食べたよ」を押して集められる = メニュー図鑑。`menuBook.ts`・`EatenList.tsx`）・家族で 1 枚のカード `FamilyPage.tsx`（合言葉でつながる。`family.ts`。LaRa のお店も家族で 1 つ: `PlaySyncProvider.tsx`）・お約束 `TermsPage.tsx`（文は `terms.ts`。お店のことが `.env` に入るまで出ない）・お店の人が設定から開く見本の会員証 `preview.ts`）。`src/features/publicMenu/` — お客さんのメニュー（お店側で品を出す・並べる。お客さんに見える 1 品の部品 `MenuItemCard.tsx` は Club と共通）。`src/features/club/` — お店側の「会員証を読む」。`supabase/functions/club-auth` — LINE ログインの受け口。`supabase/tests/` — データベースの権限のテスト
 - `supabase/migrations/` — DB スキーマ（RLS 込み）。`supabase/functions/link-preview` — URL プレビュー取得、`wake-worker` — 待っている仕事があるときに裏方（定期処理）を起こす
 - `src/features/shopBook/` — 同じお店の、ほかの人のレシピとネタ（見るだけ）。LaRa への相談・手元の検索・話しかけで使う（しくみは `docs/supabase-setup.md`）
 - `src/features/planner/` — 兄弟アプリ Planner（予定・ToDo、https://planner-mu-lovat.vercel.app）との連携。ログイン中のアクセストークンで Planner の `GET /api/v1/agenda?date=` を読み、ホームのひとこと・案内カードと「今日の予定は？」の返事に使う（同じ Supabase・同じアカウントなので本人の分だけ読める。Planner 側は CORS で `https://amuy77.github.io` だけ許可）。届かないときは何も出さない
