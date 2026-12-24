@@ -1421,7 +1421,8 @@ test('club world: with LuRu as the best friend, LuRu lives in the shop and talks
   await page.evaluate(() => (window as unknown as W).__lara!.sendFriendHome())
   await expect.poll(friend, { timeout: 100_000 }).toBeNull()
   const said = await saidSoFar(page)
-  expect(LARA_VISIT_LINES.arrive.some((l) => said.includes(`LaRa${l[0]}`))).toBe(true)
+  // 来たときに LuRu が外にいたら、外でのあいさつになる（「LuRu、ここにいた」）
+  expect([...LARA_VISIT_LINES.arrive, ...LARA_VISIT_LINES.outside.arrive].some((l) => said.includes(`LaRa${l[0]}`))).toBe(true)
   expect(LARA_VISIT_LINES.leave.some((l) => said.includes(`LaRa${l[0]}`))).toBe(true)
   // LaRa に戻すと、LaRa がお店にいて、LaRa の言葉であいさつする
   await page.evaluate(() => (window as unknown as W).__laraBuddy!('lara'))
