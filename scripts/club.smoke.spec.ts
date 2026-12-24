@@ -1048,7 +1048,9 @@ test('club world: the visit gacha — one turn per stamp from the card, the mach
   await page.screenshot({ path: `screenshots/${info.project.name}-club-gacha-list.png` })
   // 身につけるものは、はずせる
   await list.locator('button[data-item="wear-ribbon"]').click()
-  await page.getByRole('switch', { name: 'しっぽのリボンをつける' }).uncheck({ force: true })
+  // シートが下からせり上がっている間は押せない（force だと、画面の外のうちに押してしまう）ので、止まるのを待つふつうの押し方で
+  await page.getByTestId('gacha-item').locator('label').click()
+  await expect(page.getByRole('switch', { name: 'しっぽのリボンをつける' })).not.toBeChecked()
   await expect.poll(async () => (await state()).wear).toEqual([])
 
   // 10 回目はかぶり: 貝がらになる（会員証の入口も、来た日がふえたらまた出る）
