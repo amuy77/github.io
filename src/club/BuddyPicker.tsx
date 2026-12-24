@@ -34,9 +34,9 @@ export function BuddyCards({ value, onPick }: { value: BuddyId | null; onPick: (
 }
 
 /** はじめてお店に入ったときに、1 回だけ聞く。選ばずに閉じてもいい（LaRa のまま。設定で選べる） */
-export function BuddySheet({ open, onPick, onLater }: { open: boolean; onPick: (id: BuddyId) => void; onLater: () => void }) {
+export function BuddySheet({ open, onPick, onLater, onClosed }: { open: boolean; onPick: (id: BuddyId) => void; onLater: () => void; onClosed?: () => void }) {
   return (
-    <Sheet open={open} onClose={onLater} title="どっちと、なかよくなる？">
+    <Sheet open={open} onClose={onLater} onClosed={onClosed} title="どっちと、なかよくなる？">
       <div className="flex flex-col gap-4" data-testid="club-buddy-ask">
         <BuddyCards value={null} onPick={onPick} />
         <p className="text-[14px] leading-relaxed text-muted"><BuddyNote more="あとから、設定でかえられるよ。" /></p>

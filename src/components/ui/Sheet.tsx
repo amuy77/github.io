@@ -13,6 +13,8 @@ export interface SheetProps {
   /** 画面の高さいっぱい近くまで使う（編集フォーム向け） */
   tall?: boolean
   footer?: ReactNode
+  /** 閉じる動きが終わって、画面から消えたとき（重い処理を、閉じきるまで待たせたいときに） */
+  onClosed?: () => void
 }
 
 // 開いているシート／ダイアログの重なり順。Esc は一番上のものだけが受ける
@@ -57,7 +59,7 @@ function useFocusTrap(panel: React.RefObject<HTMLElement | null>, open: boolean)
 }
 
 /** 下からせり上がるシート（モバイル）／中央寄せの大きめモーダル（デスクトップ） */
-export function Sheet({ open, onClose, title, children, tall, footer }: SheetProps) {
+export function Sheet({ open, onClose, title, children, tall, footer, onClosed }: SheetProps) {
   const reduced = useReducedMotion()
   const panel = useRef<HTMLDivElement>(null)
   useEscape(open, onClose)
@@ -71,7 +73,7 @@ export function Sheet({ open, onClose, title, children, tall, footer }: SheetPro
 
   // body 直下に出す（シートの中からシートを開いても、親の transform に閉じ込められないように）
   return createPortal(
-    <AnimatePresence>
+    <AnimatePresence onExitComplete={onClosed}>
       {open && (
         <div className="fixed inset-0 z-50 flex items-end justify-center md:items-center" role="dialog" aria-modal="true" aria-label={title}>
           <motion.div className="absolute inset-0 bg-espresso-900/40" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} />

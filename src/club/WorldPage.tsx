@@ -96,7 +96,18 @@ export function WorldPage() {
   // null: LuRu のセリフを読みこんでいる間（LaRa を先に出して、すぐ入れ替えたりしない）。
   // met: この画面を開いたまま入れ替わった（選んだばかり）。新しい子は、「さっきも来たね」ではなく、呼び名であいさつする
   const [talker, setTalker] = useState<{ id: Speaker; met: boolean } | null>(() => (buddy === 'lara' ? { id: 'lara', met: false } : null))
+  // 聞いているシートが閉じきるまで、入れ替えを待つ（お店の作り直しは重いので、いっしょに始めると、押したのにシートが固まって見える）
+  const asking = who.toAsk && !forGacha
+  const [sheetUp, setSheetUp] = useState(false)
+  if (asking && !sheetUp) setSheetUp(true)   // 開いたことを覚える（閉じ終わりの合図で消す）
+  // 念のため: 閉じ終わりの合図が来なくても、1.5 秒で先へ進む
   useEffect(() => {
+    if (asking || !sheetUp) return
+    const id = window.setTimeout(() => setSheetUp(false), 1500)
+    return () => window.clearTimeout(id)
+  }, [asking, sheetUp])
+  useEffect(() => {
+    if (asking || sheetUp) return
     let live = true
     setVoiceSpeaker(buddy).then(
       () => { if (live) setTalker((was) => (was?.id === buddy ? was : { id: buddy, met: was !== null })) },
@@ -104,7 +115,7 @@ export function WorldPage() {
       () => { if (live) setTalker((was) => was ?? { id: 'lara', met: false }) },
     )
     return () => { live = false }
-  }, [buddy])
+  }, [buddy, asking, sheetUp])
   // お店側のアプリは、いつも LaRa（見本の会員証から戻ったときのために、出るときに戻す）
   useEffect(() => () => { void setVoiceSpeaker('lara') }, [])
   if (!webglAvailable()) return <WorldNote>この端末では、お店の絵を出せないみたい。ごめんね。</WorldNote>
@@ -112,7 +123,7 @@ export function WorldPage() {
   return (
     <>
       {talker && <World key={`${round}:${talker.id}`} talker={talker.id} met={talker.met} onContextLost={() => setLost(true)} />}
-      <BuddySheet open={who.toAsk && !forGacha} onPick={who.choose} onLater={who.later} />
+      <BuddySheet open={asking} onPick={who.choose} onLater={who.later} onClosed={() => setSheetUp(false)} />
     </>
   )
 }
