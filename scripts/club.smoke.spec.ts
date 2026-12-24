@@ -115,6 +115,32 @@ function guestDays(): Record<string, string> {
 }
 
 /**
+ * 読み上げの名前（aria-label）に、見えている文字が入っていないボタンやリンクを返す。
+ * 声で操作する人は見えている文字で呼ぶので、名前が別の言葉だと押せない（「つり」と書いてあるのに、名前は「釣りをする」など）。
+ * 絵文字や記号は数えない。読み上げだけの文字（sr-only）と、読み上げから隠した文字（aria-hidden）も数えない
+ */
+const mismatchedLabels = (page: Page) => page.evaluate(() => {
+  const norm = (x: string) => (x.match(/[\p{L}\p{N}]+/gu) ?? []).join('').toLowerCase()
+  const seen = (el: Element) => {
+    let t = ''
+    const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+      const p = n.parentElement
+      if (!p || p.closest('.sr-only')) continue
+      const hid = p.closest('[aria-hidden="true"]')
+      if (hid && el.contains(hid)) continue
+      t += n.textContent ?? ''
+    }
+    return t
+  }
+  return [...document.querySelectorAll<HTMLElement>('button[aria-label], a[aria-label]')]
+    .filter((el) => el.getClientRects().length > 0)
+    .map((el) => ({ label: el.getAttribute('aria-label') ?? '', text: seen(el) }))
+    .filter(({ label, text }) => norm(text) !== '' && !norm(label).includes(norm(text)))
+    .map(({ label, text }) => `${label} ≠ ${text.trim()}`)
+})
+
+/**
  * ログアウト・退会をすると、アプリは画面ごと開きなおす（features/auth/AuthProvider）。開きなおす前の画面にも
  * ログインのボタンが一瞬出るので、それだけを待って次を調べると、開きなおしとぶつかって落ちることがある
  * （Execution context was destroyed）。act のあと、開きなおしが終わるまで待つ
@@ -1332,7 +1358,7 @@ test("club world: LaRa's shop is one tap below the card; she greets the customer
   await expect(bubble).toHaveText(new RegExp(`^(${VOICE_LINES['guest.greet'].map((l) => l.join('').replaceAll('{you}', 'はなさん')).join('|')})$`))
   await expect(bubble).toHaveCount(0, { timeout: 15_000 })
   // 押すところは 44px 以上。いまの宮崎の空を押すと、LaRa が天気を教えてくれる
-  for (const b of [page.getByRole('link', { name: '会員証にもどる' }), page.getByTestId('world-sound'), page.getByRole('button', { name: '釣りをする' }), page.getByTestId('weather-chip')]) {
+  for (const b of [page.getByRole('link', { name: '会員証にもどる' }), page.getByTestId('world-sound'), page.getByRole('button', { name: 'つりをする' }), page.getByTestId('weather-chip')]) {
     const box = await b.boundingBox()
     expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(44)
   }
@@ -1772,11 +1798,11 @@ test("club world: fishing at the pier — LaRa says there is a rod, the catch go
   await expect(page.getByRole('status', { name: 'LaRa のひとこと' }).last()).toHaveText(new RegExp(`^(${VOICE_LINES['fish.hint'].flat().join('|')})$`), { timeout: 60_000 })
   expect(await page.evaluate(() => localStorage.getItem('lara.club.fishHint'))).toBe('1')
 
-  await page.getByRole('button', { name: '釣りをする' }).click()
+  await page.getByRole('button', { name: 'つりをする' }).click()
   await expect(panel).toHaveAttribute('data-stage', 'ready')
   await expect(bait).toHaveText('えさ あと 6 こ')
   // 釣りの間は、ほかのボタンをしまう。会員証へ戻るボタンと音のボタンは残る
-  await expect(page.getByRole('button', { name: /お店の外へ|お店にもどる|釣りをする/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /お店の外へ|お店にもどる|つりをする/ })).toHaveCount(0)
   await expect(page.getByRole('link', { name: '会員証にもどる' })).toBeVisible()
   await expect.poll(async () => (await state()).watching, { timeout: 90_000 }).toBe(true)
   await page.getByRole('button', { name: '投げる' }).click()
@@ -1804,13 +1830,13 @@ test("club world: fishing at the pier — LaRa says there is a rod, the catch go
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'おわる' }).click()
   await expect(panel).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '釣りをする' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'つりをする' })).toBeVisible()
 
   // お店でスタンプを押してもらった日: えさが 4 つふえる（使った 1 つはそのまま）。ふしぎな生きものもまじる
   db.days.push(jstDay(0))
   await page.reload()
   await worldReady(page)
-  await page.getByRole('button', { name: '釣りをする' }).click()
+  await page.getByRole('button', { name: 'つりをする' }).click()
   await expect(bait).toHaveText('えさ あと 9 こ')
   await expect(panel).toContainText('来てくれた日は、ふしぎな生きものも来るよ')
   await page.getByRole('button', { name: 'やめる' }).click()
@@ -1836,7 +1862,7 @@ test('club world: the visit gacha — one turn per stamp from the card, the mach
   await expect(page).toHaveURL(/#\/world$/)
   await expect(left).toHaveText('あと 2 回')
   // ガチャの間は、ほかのボタンをしまう。会員証へ戻るボタンは残る
-  await expect(page.getByRole('button', { name: /お店の外へ|お店にもどる|釣りをする/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /お店の外へ|お店にもどる|つりをする/ })).toHaveCount(0)
   await expect(page.getByRole('link', { name: '会員証にもどる' })).toBeVisible()
   // LaRa が見に来る（来なくても、まわせる）
   await expect.poll(async () => (await state()).watching, { timeout: 90_000 }).toBe(true)
@@ -1865,7 +1891,7 @@ test('club world: the visit gacha — one turn per stamp from the card, the mach
   await page.getByRole('button', { name: 'きいてみる' }).click()
   await page.getByRole('button', { name: 'おわる' }).click()
   await expect(panel).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '釣りをする' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'つりをする' })).toBeVisible()
 
   // まわせない日も、機械の前で「あつめたもの」は見られる。まだのものは、名前を出さない
   const open = page.getByRole('button', { name: 'ガチャ', exact: true })
@@ -2047,7 +2073,7 @@ test('club world: 模様替え is kept per member — furniture bought with shel
   await editBtn.click()
   const panel = page.getByTestId('room-panel')
   await expect(panel).toBeVisible()
-  await expect(page.getByRole('button', { name: '釣りをする' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'つりをする' })).toHaveCount(0)
   await expect(page.getByTestId('room-slot')).toHaveCount(8)
   const slot = (id: string) => page.locator(`[data-testid="room-slot"][data-slot="${id}"]`)
   for (const id of ['nook', 'cornerL', 'front', 'frontR', 'mid', 'right', 'wallBack', 'wallLeft']) {
@@ -2074,7 +2100,7 @@ test('club world: 模様替え is kept per member — furniture bought with shel
   await expect.poll(async () => (await room()).skins.rug).toBe(false)
   await panel.getByRole('button', { name: 'おわる' }).click()
   await expect(panel).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '釣りをする' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'つりをする' })).toBeVisible()
   // 会員ごとにこの端末に覚える。お店側のアプリの置き方（同じ場所に置いてある別アプリの記録）にはさわらない
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('lara.club.room:1001')!) as object)).toEqual({ wall: null, floor: null, rug: null, spots: { mid: 'cushion' } })
   expect(await page.evaluate(() => localStorage.getItem('lara.room'))).toBeNull()
@@ -2094,7 +2120,7 @@ test('club world: when the picture stops, LaRa says so, and it can be opened aga
   await page.getByRole('button', { name: 'もう一度ひらく' }).click()
   await worldReady(page)
   await expect(note).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '釣りをする' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'つりをする' })).toBeVisible()
 })
 
 test('club world: on a phone that cannot draw 3D, the card shows no way in, and the address says why', async ({ page }) => {
@@ -2129,6 +2155,33 @@ test.describe('club world, before it has been saved for offline', () => {
     await expect(page.getByTestId('club-name')).toHaveText('はな さん')
     await expect(page.getByRole('img', { name: '会員証の QR コード' })).toBeVisible()
   })
+})
+
+test('club: the name read aloud includes what is written on every button — the welcome screen and the menu before joining', async ({ page }) => {
+  await stubClub(page, { loggedIn: false, menu: MENU })
+  await page.goto(CLUB)
+  await expect(page.getByRole('button', { name: 'LINE でログイン' })).toBeVisible()
+  expect(await mismatchedLabels(page), 'welcome').toEqual([])
+  await page.goto(`${CLUB}#/menu`)
+  await page.waitForTimeout(1200)
+  expect(await mismatchedLabels(page), 'menu').toEqual([])
+})
+
+test('club world: the name read aloud includes what is written on every button — the card, settings, the family page, the menu and the shop', async ({ page }) => {
+  test.setTimeout(120_000)
+  await stubClub(page, { days: [jstDay(0), jstDay(3)], menu: MENU })
+  await stubWeather(page)
+  for (const at of ['/', '/settings', '/family', '/menu']) {
+    await page.goto(`${CLUB}#${at}`)
+    if (at === '/') await expect(page.getByTestId('club-name')).toBeVisible()
+    await page.waitForTimeout(1200)
+    expect(await mismatchedLabels(page), at).toEqual([])
+  }
+  await page.goto(`${CLUB}#/world`)
+  await worldReady(page)
+  // つりのボタンは、会員が分かってから出る
+  await expect(page.getByRole('button', { name: 'つりをする' })).toBeVisible({ timeout: 20_000 })
+  expect(await mismatchedLabels(page), 'the shop').toEqual([])
 })
 
 test('club: the shop app and the customer app keep to their own pages', async ({ page }) => {
@@ -2168,7 +2221,7 @@ test('club world: on a meteor-shower night the member looks up at the sky too �
   const panel = page.getByTestId('sky-panel')
   await expect(panel).toContainText('今夜はふたご座流星群')
   // 見ている間は、ほかのボタンをしまう。会員証へ戻るボタンは残る
-  await expect(page.getByRole('button', { name: '釣りをする' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'つりをする' })).toHaveCount(0)
   await expect(page.getByRole('link', { name: '会員証にもどる' })).toBeVisible()
   // もらったものはパネルの中に少しの間だけ出る（重い機械では見のがすので、出たことを覚えておいて確かめる）
   await expectSkyStamp(page, 'lara.club.events:1001', 'shower', '2026-12-13')

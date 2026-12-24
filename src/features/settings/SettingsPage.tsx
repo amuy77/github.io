@@ -53,9 +53,11 @@ export function SettingsPage() {
       <PageHeader title="設定" />
       <div className="flex flex-col gap-6">
         {/* 自分（呼び名・お店・メール）。押すとプロフィールへ */}
-        <Link to={paths.settingsProfile} className="flex items-center gap-3 rounded-card border border-line bg-paper p-4 shadow-card active:bg-oat-50" aria-label="プロフィール">
+        <Link to={paths.settingsProfile} className="flex items-center gap-3 rounded-card border border-line bg-paper p-4 shadow-card active:bg-oat-50">
           <Mascot size={52} />
           <span className="min-w-0 flex-1">
+            {/* 読み上げ用: 何のカードかを頭に言う（aria-label で上書きすると、見えている名前が読まれなくなる） */}
+            <span className="sr-only">プロフィール: </span>
             {/* お店のメンバーで呼び名がまだなら、入れてもらうよう知らせる */}
             {me && !me.display_name
               ? <span className="block truncate text-[17px] font-bold text-green-700">呼び名を入れてね</span>

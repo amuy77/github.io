@@ -345,6 +345,32 @@ async function untilReopened(page: Page, act: () => Promise<unknown>) {
   await expect.poll(() => page.evaluate(() => !(window as unknown as { smokeOld?: boolean }).smokeOld).catch(() => false), { timeout: 30_000 }).toBe(true)
 }
 
+/**
+ * 読み上げの名前（aria-label）に、見えている文字が入っていないボタンやリンクを返す。
+ * 声で操作する人は見えている文字で呼ぶので、名前が別の言葉だと押せない（「つり」と書いてあるのに、名前は「釣りをする」など）。
+ * 絵文字や記号は数えない。読み上げだけの文字（sr-only）と、読み上げから隠した文字（aria-hidden）も数えない
+ */
+const mismatchedLabels = (page: Page) => page.evaluate(() => {
+  const norm = (x: string) => (x.match(/[\p{L}\p{N}]+/gu) ?? []).join('').toLowerCase()
+  const seen = (el: Element) => {
+    let t = ''
+    const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+      const p = n.parentElement
+      if (!p || p.closest('.sr-only')) continue
+      const hid = p.closest('[aria-hidden="true"]')
+      if (hid && el.contains(hid)) continue
+      t += n.textContent ?? ''
+    }
+    return t
+  }
+  return [...document.querySelectorAll<HTMLElement>('button[aria-label], a[aria-label]')]
+    .filter((el) => el.getClientRects().length > 0)
+    .map((el) => ({ label: el.getAttribute('aria-label') ?? '', text: seen(el) }))
+    .filter(({ label, text }) => norm(text) !== '' && !norm(label).includes(norm(text)))
+    .map(({ label, text }) => `${label} ≠ ${text.trim()}`)
+})
+
 for (const r of routes) {
   test(`renders ${r}`, async ({ page }, info) => {
     const errors: string[] = []
@@ -358,6 +384,7 @@ for (const r of routes) {
     else await expect(page.getByRole('navigation', { name: 'メイン' }).first()).toBeVisible()
     const slug = r === '/' ? 'home' : r.replace(/\//g, '-').replace(/^-/, '').replace(/-[0-9a-f-]{36}$/, '-detail').replace(/-[0-9a-f-]{36}-compare$/, '-compare').replace(/-\d{4}-\d{2}-\d{2}$/, '-day')
     await page.screenshot({ path: `screenshots/${info.project.name}-${slug}.png`, fullPage: r !== '/' })
+    expect(await mismatchedLabels(page), 'the name read aloud includes what is written on the button').toEqual([])
     expect(errors, errors.join('\n')).toEqual([])
   })
 }
@@ -1007,12 +1034,12 @@ test('fishing: つり takes the camera to the pier — pulling too early or too 
   expect(await page.evaluate(() => localStorage.getItem('lara.home.fishHint'))).toBe('1')
 
   // 「つり」: 下のボタンが釣りのパネルに替わって、カメラが桟橋の先へ。LaRa は桟橋まで見に来る
-  await page.getByRole('button', { name: '釣りをする' }).click()
+  await page.getByRole('button', { name: 'つりをする' }).click()
   await expect(panel).toHaveAttribute('data-stage', 'ready')
   await expect(panel).toContainText('沈んだら「ひく！」だよ')
   await expect(bait).toHaveText('えさ あと 10 こ')   // 今日の記録をつけた日は 6 + 4
   await expect(page.getByRole('button', { name: '今日を記録' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '釣りをする' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'つりをする' })).toHaveCount(0)
   expect((await state()).on).toBe(true)
   await expect.poll(async () => (await state()).watching, { timeout: 90_000 }).toBe(true)
   await page.screenshot({ path: `screenshots/${info.project.name}-fishing-ready.png` })
@@ -1230,7 +1257,7 @@ test('shells: the chip opens the catalog — four things a day, a thin purse is 
   expect((await state()).decorOn).toEqual(expect.arrayContaining(['ring']))
   // 釣りのえさは、おかわりのぶんだけ多い（今日の記録をつけた日の 10 こ + 3 こ）
   await page.evaluate(() => { const l = (window as unknown as W).__lara!; l.debugSetHour(12); l.debugGoto('mailbox') })
-  await page.getByRole('button', { name: '釣りをする' }).click()
+  await page.getByRole('button', { name: 'つりをする' }).click()
   await expect(page.getByTestId('fishing-bait')).toHaveText('えさ あと 13 こ')
   expect(errors, errors.join('\n')).toEqual([])
 })
@@ -1589,7 +1616,7 @@ test('fishing: the rod on the pier can be tapped; at night LaRa sleeps on and it
   // 夜中: LaRa は寝ている。釣りは、起こさずにそのままできる（LaRa は見に来ない）
   await page.evaluate(() => (window as unknown as W).__lara!.debugSetHour(2))
   await expect.poll(() => page.evaluate(() => (window as unknown as W).__lara!.residentStatus().sleeping), { timeout: 120_000 }).toBe(true)
-  await page.getByRole('button', { name: '釣りをする' }).click()
+  await page.getByRole('button', { name: 'つりをする' }).click()
   await expect(panel).toHaveAttribute('data-stage', 'ready')
   await page.getByRole('button', { name: '投げる' }).click()
   await expect(panel).toHaveAttribute('data-stage', 'bite', { timeout: 25_000 })
@@ -1604,7 +1631,7 @@ test('fishing: the rod on the pier can be tapped; at night LaRa sleeps on and it
   await page.screenshot({ path: `screenshots/${info.project.name}-fishing-night.png` })
   await page.getByRole('button', { name: 'おわる' }).click()
   // もう一度開いても、今日はもう投げられない（明日また 10 個）。減るものは何も無い
-  await page.getByRole('button', { name: '釣りをする' }).click()
+  await page.getByRole('button', { name: 'つりをする' }).click()
   await expect(panel).toContainText('今日のえさは、おしまい')
   await expect(panel).toContainText('また明日、釣ろうね')
   await expect(page.getByRole('button', { name: '投げる' })).toHaveCount(0)
@@ -1626,7 +1653,7 @@ test('fishing: with reduced motion the float sinks without teasing and waits a l
   await page.evaluate(() => (window as unknown as W).__lara!.debugSetHour(12))
   await page.waitForFunction(() => (window as unknown as W).__lara?.debugState().figure, null, { timeout: 20_000 })
   const panel = page.getByTestId('fishing-panel')
-  await page.getByRole('button', { name: '釣りをする' }).click()
+  await page.getByRole('button', { name: 'つりをする' }).click()
   await page.getByRole('button', { name: '投げる' }).click()
   // ちょんちょん無しで、すぐ沈む。4 秒待ってくれる（2.5 秒たっても、まだ間に合う）
   await expect(panel).toHaveAttribute('data-stage', 'bite', { timeout: 5_000 })
@@ -4252,7 +4279,7 @@ test('tabs: ノート opens the side you saw last, switches between clips and re
 test('home: the bottom has only things to do — no 話す or そと button, because you tap LaRa and the ground', async ({ page }, info) => {
   await stubSupabase(page)
   await page.goto('#/')
-  const fish = page.getByRole('button', { name: '釣りをする' }), rec = page.getByRole('button', { name: '今日を記録' })
+  const fish = page.getByRole('button', { name: 'つりをする' }), rec = page.getByRole('button', { name: '今日を記録' })
   await expect(fish).toBeVisible({ timeout: 20_000 })
   await expect(rec).toBeVisible()
   await expect(page.getByText(/小物をタップすると/)).toHaveCount(0)
@@ -4260,7 +4287,7 @@ test('home: the bottom has only things to do — no 話す or そと button, bec
   expect(r.x).toBeGreaterThan(a.x + a.width)   // 別々のボタンで、つりが左・記録が右
   expect(Math.abs(r.y - a.y), 'one row').toBeLessThan(2)
   // 「話す」「そと」は、見せない（キーボードと読み上げのためにだけ残す）。キーボードで選ぶと見える
-  for (const name of ['LaRa と話す', 'お店の外へ', 'ガチャ']) {
+  for (const name of ['LaRa と話す', 'そと（お店の外へ）', 'ガチャ']) {
     const b = page.getByRole('button', { name, exact: true })
     expect((await b.boundingBox())!.width, `${name} is not shown`).toBeLessThanOrEqual(1)
   }
@@ -4268,7 +4295,7 @@ test('home: the bottom has only things to do — no 話す or そと button, bec
   await page.screenshot({ path: `screenshots/${info.project.name}-home-bottom.png` })
   await fish.focus()
   // ひとつ前へもどるたびに、ガチャ → お店の外へ の順で見える（ガチャも、ふだんは機械をタップする）
-  for (const name of ['ガチャ', 'お店の外へ']) {
+  for (const name of ['ガチャ', 'そと（お店の外へ）']) {
     const b = page.getByRole('button', { name, exact: true })
     await page.keyboard.press('Shift+Tab')
     await expect(b).toBeFocused()
@@ -4904,7 +4931,7 @@ test('theme4: the home chips have words, the furniture card closes and keeps 今
   await expect(card).toBeVisible()
   // カードが出ていても、下のボタンは消えない
   await expect(page.getByRole('button', { name: '今日を記録' })).toBeVisible()
-  await expect(page.getByRole('button', { name: '釣りをする' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'つりをする' })).toBeVisible()
   await page.screenshot({ path: `screenshots/${info.project.name}-home-card.png` })
   await card.getByRole('button', { name: '閉じる' }).click()
   await expect(card).toBeHidden()
@@ -5505,7 +5532,7 @@ test('seasons: on a clear full-moon night, you look up at the sky with LaRa, and
   // 下のボタンの代わりに、LaRa のことばのパネル。カメラは桟橋から空を見上げる
   const panel = page.getByTestId('sky-panel')
   await expect(panel).toContainText('まんまるの月！')
-  await expect(page.getByRole('button', { name: '釣りをする' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'つりをする' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'お店の外へ' })).toHaveCount(0)
   await expect.poll(async () => (await seasonState(page)).sky.watch, { timeout: 15_000 }).toBe(true)
   // はじめて見た満月: アルバムにスタンプ（貝がら）。パネルの中に少しの間だけ札が出る（重い機械では見のがすので、出たことを覚えておいて確かめる）
@@ -5561,7 +5588,7 @@ test('seasons: daytime and cloudy nights have no sky button', async ({ page }) =
   await stubSupabase(page, { freshSeasons: true })
   await page.goto('#/')
   await page.waitForFunction(() => (window as unknown as SeasonsW).__lara?.debugState().figure, null, { timeout: 20_000 })
-  await expect(page.getByRole('button', { name: '釣りをする' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'つりをする' })).toBeVisible()
   await expect(page.getByTestId('sky-start')).toHaveCount(0)
   expect((await seasonState(page)).sky.show).toBeNull()
 })
