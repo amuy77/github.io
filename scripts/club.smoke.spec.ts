@@ -1167,7 +1167,8 @@ test('club world: each person picks their own friend — the child takes LuRu, t
   await expect(ask).toBeVisible({ timeout: 30_000 })
   await ask.getByTestId('club-buddy-luru').click()
   await expect.poll(resident, { timeout: 30_000 }).toBe('luru')
-  await expect(page.getByRole('status', { name: 'LuRu のひとこと' }).last()).toHaveText(new RegExp(`^(${LURU_VOICE_LINES['guest.greet'].map((l) => l.join('').replaceAll('{you}', 'そら')).join('|')})$`), { timeout: 70_000 })
+  // あいさつは、吹き出し 2 つに分かれるものもある（「そらや〜！」→「おれ、るすばんしちょるとよ」）。呼び名が入る 1 つ目を見る
+  await expect(page.getByRole('status', { name: 'LuRu のひとこと' }).last()).toHaveText(new RegExp(`^(${LURU_VOICE_LINES['guest.greet'].map((l) => l[0].replaceAll('{you}', 'そら')).join('|')})$`), { timeout: 70_000 })
   // その子の行に、その子の分として入る。会員の分には入らない
   await expect.poll(kidBuddy, { timeout: 20_000 }).toEqual({ id: 'luru' })
   expect(db.play && db.play !== 'missing' ? db.play.data.buddy : undefined).toBeUndefined()
