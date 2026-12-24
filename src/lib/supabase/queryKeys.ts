@@ -11,6 +11,7 @@ export const qk = {
   clubMember: ['club-member'] as const,
   clubSecret: ['club-secret'] as const,
   clubFamily: ['club-family'] as const,
+  clubKids: ['club-kids'] as const,
   clubVisits: ['club-visits'] as const,
   clubRewards: ['club-rewards'] as const,
   laraTree: ['lara-tree'] as const,

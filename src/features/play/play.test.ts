@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest'
 import { mergePlay, samePlay, settle, stampBy, type PlayData } from './playBook'
-import { playLocal, sharedLocal, syncPlay, type PlayKeys, type PlayStore } from './playSync'
+import { onlyParts, playLocal, sharedLocal, syncPlay, type PlayKeys, type PlayStore } from './playSync'
 import { buy, earn, readShells, writeShells } from '@/features/home/shells'
 import { baitLeft, readFishBook, recordCatch, writeFishBook, FISH } from '@/features/home/fishing'
 import { emptyGuests, readGuests, writeGuests } from '@/features/home/guests'
@@ -239,5 +239,43 @@ describe('合わせ方の決まり', () => {
     localStorage.setItem(playKeys(1002).shells, '1')
     forgetClubPlay(1001)
     expect(Object.keys(localStorage)).toEqual([playKeys(1002).shells])
+  })
+})
+
+describe('スマホのない子の「食べたよ」', () => {
+  beforeEach(() => localStorage.clear())
+  const e = (name: string, ...days: string[]) => ({ name, section: 'sweets', days })
+  const kidLocal = (id: string) => onlyParts(playLocal(playKeys(`k${id}`)), ['menu'])
+
+  it('その子の行には「食べたよ」だけを送る。ほかのものが紛れていても、送らない・受け取らない', async () => {
+    const { s, store } = server({ data: { v: 1 }, rev: 1 })
+    const k = playKeys('kabc')
+    localStorage.setItem(k.menu, JSON.stringify({ ate: { a: e('プリン', '2027-04-02') } }))
+    localStorage.setItem(k.shells, JSON.stringify({ n: 999 }))
+    expect(await syncPlay(kidLocal('abc'), store)).toBe('ok')
+    expect(Object.keys(s.row!.data as object).sort()).toEqual(['by', 'menu', 'v'])
+    expect((s.row!.data as PlayData).menu).toEqual({ ate: { a: e('プリン', '2027-04-02') } })
+    // サーバーに、ほかの部分があっても（今の決まりでは入らない）、このスマホには書かない
+    s.row = { data: { ...(s.row!.data as object), room: { wall: 'x' } }, rev: s.row!.rev }
+    await syncPlay(kidLocal('abc'), store)
+    expect(localStorage.getItem(k.room)).toBeNull()
+    expect(JSON.parse(localStorage.getItem(k.shells)!)).toEqual({ n: 999 })
+  })
+
+  it('何も押していなければ、読むだけで書かない。2 台で押した分は、両方残る', async () => {
+    const { s, store } = server({ data: { v: 1 }, rev: 1 })
+    expect(await syncPlay(kidLocal('abc'), store)).toBe('ok')
+    expect(s.saves).toBe(0)
+    // ママのスマホで押した
+    localStorage.setItem(playKeys('kabc').menu, JSON.stringify({ ate: { a: e('プリン', '2027-04-02') } }))
+    await syncPlay(kidLocal('abc'), store)
+    // パパのスマホ（べつの置き場所で代わりにする）で、べつの日に押した
+    const papa = onlyParts(playLocal(Object.fromEntries(Object.entries(playKeys('kabc')).map(([p, v]) => [p, `papa.${v}`])) as PlayKeys), ['menu'])
+    localStorage.setItem(`papa.${playKeys('kabc').menu}`, JSON.stringify({ ate: { a: e('プリン', '2027-04-05'), b: e('タルト', '2027-04-05') } }))
+    await syncPlay(papa, store)
+    await syncPlay(kidLocal('abc'), store)
+    expect(JSON.parse(localStorage.getItem(playKeys('kabc').menu)!)).toEqual({ ate: { a: e('プリン', '2027-04-02', '2027-04-05'), b: e('タルト', '2027-04-05') } })
+    // 会員の「食べたよ」には、まざらない
+    expect(localStorage.getItem(playKeys(1001).menu)).toBeNull()
   })
 })

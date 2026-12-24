@@ -77,7 +77,7 @@ select t.as_user('club_member', 'c0000000-0000-4000-8000-000000000001');
 -- お店の表は、どれも読めない・書けない・消せない（表ごとの決まりではなく、役割に許可が無い）
 do $$ declare r record; n int := 0; begin
   -- 公開メニュー（menu_items）は、見せる列だけ読める（くわしくは menu_access.sql）
-  for r in select tablename from pg_tables where schemaname = 'public' and tablename not in ('club_members', 'club_member_secrets', 'club_visits', 'club_play', 'club_family_play', 'club_trees', 'club_rewards', 'menu_items') loop
+  for r in select tablename from pg_tables where schemaname = 'public' and tablename not in ('club_members', 'club_member_secrets', 'club_visits', 'club_play', 'club_family_play', 'club_kids', 'club_trees', 'club_rewards', 'menu_items') loop
     perform t.fails(format('select 1 from public.%I limit 1', r.tablename), '42501');
     perform t.fails(format('insert into public.%I default values', r.tablename), '42501');
     perform t.fails(format('delete from public.%I', r.tablename), '42501');
@@ -495,6 +495,80 @@ select t.eq('nothing is left of the family', (select count(*) from public.club_f
 rollback to family_shop;
 reset role;
 
+-- ===== スマホのない子（20270101000000_club_kids.sql） =====
+-- 会員 1（みかん）が、子どもの呼び名を入れる。会員 2（けん）は、まだ家族ではない
+savepoint kids;
+select t.as_user('club_member', 'c0000000-0000-4000-8000-000000000001');
+insert into public.club_kids (user_id, name) values (public.club_uid(), 'そらちゃん');
+select id as kid1 from public.club_kids \gset
+select t.eq('a new kid starts empty', (select data from public.club_kids), '{"v":1}'::jsonb);
+-- 入れられるのは、自分の子としてだけ。呼び名は 1〜12 文字・前後の空白なし
+select t.fails($$insert into public.club_kids (user_id, name) values ('c0000000-0000-4000-8000-000000000002', 'よその子')$$, '42501');
+select t.fails($$insert into public.club_kids (user_id, name) values (public.club_uid(), '')$$, '23514');
+select t.fails($$insert into public.club_kids (user_id, name) values (public.club_uid(), ' そら')$$, '23514');
+select t.fails($$insert into public.club_kids (user_id, name) values (public.club_uid(), 'あいうえおかきくけこさしす')$$, '23514');
+select t.fails($$insert into public.club_kids (user_id, name, data) values (public.club_uid(), 'そら', '{"v":1}')$$, '42501');
+-- 覚えるのは「食べたよ」だけ。書きかえは、読んだときの版のままのときだけ
+update public.club_kids set data = '{"v":1,"by":{"a":1},"menu":{"ate":{"m1":{"days":["2026-12-01"]}}}}' where rev = 1;
+select t.eq('written once', (select rev from public.club_kids), 2);
+with w as (update public.club_kids set data = '{"v":1}' where rev = 1 returning 1) select t.eq('an old copy does not overwrite', (select count(*) from w), 0::bigint);
+select t.fails($$update public.club_kids set data = '{"v":1,"shells":{"n":999}}'$$, '23514');
+select t.fails($$update public.club_kids set data = '[]'$$, '23514');
+select t.fails('update public.club_kids set rev = 1', '42501');
+select t.fails($$update public.club_kids set user_id = 'c0000000-0000-4000-8000-000000000002'$$, '42501');
+update public.club_kids set name = 'そら';
+select t.eq('renamed', (select name from public.club_kids), 'そら');
+-- 6 人まで
+insert into public.club_kids (user_id, name) select public.club_uid(), 'こ' || n from generate_series(2, 6) n;
+select t.fails($$insert into public.club_kids (user_id, name) values (public.club_uid(), 'ななにんめ')$$, 'P0001');
+delete from public.club_kids where name like 'こ%';
+select t.eq('back to one', (select count(*) from public.club_kids), 1::bigint);
+reset role;
+-- 家族ではない人と、お店のスタッフには見えない・さわれない
+select t.as_user('club_member', 'c0000000-0000-4000-8000-000000000002');
+select t.eq('a stranger does not see the kid', (select count(*) from public.club_kids), 0::bigint);
+with w as (update public.club_kids set name = 'x' returning 1) select t.eq('a stranger cannot rename', (select count(*) from w), 0::bigint);
+with w as (delete from public.club_kids returning 1) select t.eq('a stranger cannot remove', (select count(*) from w), 0::bigint);
+reset role;
+select t.as_user('authenticated', 'a0000000-0000-4000-8000-000000000001');
+select t.fails('select 1 from public.club_kids', '42501');
+reset role;
+-- 家族になると、家族みんなに見える・「食べたよ」を書ける・呼び名を直せる
+set role service_role;
+select public.club_family_code('c0000000-0000-4000-8000-000000000001') ->> 'code' as famcode \gset
+select t.eq('the family joins', public.club_family_join('c0000000-0000-4000-8000-000000000002', :'famcode'), '{"ok":true}'::jsonb);
+reset role;
+select t.as_user('club_member', 'c0000000-0000-4000-8000-000000000002');
+select t.eq('the family sees the kid', (select name from public.club_kids), 'そら');
+update public.club_kids set data = jsonb_set(data, '{menu,ate,m2}', '{"days":["2026-12-03"]}') where rev = 3;
+select t.eq('the family writes what the kid ate', (select data -> 'menu' -> 'ate' ? 'm2' from public.club_kids), true);
+insert into public.club_kids (user_id, name) values (public.club_uid(), 'りく');
+reset role;
+select t.as_user('club_member', 'c0000000-0000-4000-8000-000000000001');
+select t.eq('both kids on the family card', (select string_agg(name, ',' order by name collate "C") from public.club_kids), 'そら,りく');
+reset role;
+-- ぬけると、入れた人についていく
+savepoint kids_leave;
+set role service_role;
+select t.eq('the other leaves', public.club_family_leave('c0000000-0000-4000-8000-000000000002'), '{"ok":true}'::jsonb);
+reset role;
+select t.as_user('club_member', 'c0000000-0000-4000-8000-000000000001');
+select t.eq('the kid stays with the one who put the name in', (select string_agg(name, ',') from public.club_kids), 'そら');
+reset role;
+select t.as_user('club_member', 'c0000000-0000-4000-8000-000000000002');
+select t.eq('and the other keeps theirs', (select string_agg(name, ',') from public.club_kids), 'りく');
+reset role;
+rollback to kids_leave;
+-- 入れた人が退会: その人が入れた子の分も、いっしょに消える（家族が残っていても）。ほかの人が入れた子は、そのまま
+delete from auth.users where id = 'c0000000-0000-4000-8000-000000000001';
+select t.as_user('club_member', 'c0000000-0000-4000-8000-000000000002');
+select t.eq('gone with the one who put the name in', (select string_agg(name, ',') from public.club_kids), 'りく');
+reset role;
+delete from auth.users where id = 'c0000000-0000-4000-8000-000000000002';
+select t.eq('nothing is left', (select count(*) from public.club_kids), 0::bigint);
+rollback to kids;
+reset role;
+
 -- このあとのテストのために、元に戻す（会員 1 の今日の 1 個だけ）
 delete from public.club_visits;
 insert into public.club_visits (user_id, shop_id, day) select user_id, shop_id, (now() at time zone 'Asia/Tokyo')::date from public.club_members where member_no = :no1;
@@ -505,18 +579,24 @@ delete from auth.users where id = 'c0000000-0000-4000-8000-000000000003';
 select t.eq('tables a member may read',
   (select string_agg(n.nspname || '.' || c.relname, ',' order by c.relname) from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where c.relkind in ('r', 'v', 'm', 'p') and n.nspname not in ('pg_catalog', 'information_schema') and has_schema_privilege('club_member', n.oid, 'usage') and has_any_column_privilege('club_member', c.oid, 'select')),
-  'public.club_family_play,public.club_member_secrets,public.club_members,public.club_play,public.club_rewards,public.club_trees,public.club_visits,public.menu_items');
+  'public.club_family_play,public.club_kids,public.club_member_secrets,public.club_members,public.club_play,public.club_rewards,public.club_trees,public.club_visits,public.menu_items');
 select t.eq('tables a member may write',
   (select string_agg(n.nspname || '.' || c.relname, ',' order by c.relname) from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where c.relkind in ('r', 'v', 'm', 'p') and n.nspname not in ('pg_catalog', 'information_schema') and has_schema_privilege('club_member', n.oid, 'usage')
       and (has_table_privilege('club_member', c.oid, 'insert') or has_table_privilege('club_member', c.oid, 'delete') or has_table_privilege('club_member', c.oid, 'truncate') or has_any_column_privilege('club_member', c.oid, 'update') or has_any_column_privilege('club_member', c.oid, 'insert'))),
-  'public.club_family_play,public.club_members,public.club_play');
+  'public.club_family_play,public.club_kids,public.club_members,public.club_play');
 select t.eq('columns a member may change',
   (select string_agg(a.attname, ',' order by a.attname) from pg_attribute a where a.attrelid = 'public.club_members'::regclass and a.attnum > 0 and not a.attisdropped and has_column_privilege('club_member', a.attrelid, a.attnum, 'update')),
   'display_name');
 select t.eq('play columns a member may change',
   (select string_agg(a.attname, ',' order by a.attname) from pg_attribute a where a.attrelid in ('public.club_play'::regclass, 'public.club_family_play'::regclass) and a.attnum > 0 and not a.attisdropped and has_column_privilege('club_member', a.attrelid, a.attnum, 'update')),
   'data,data');
+select t.eq('kid columns a member may change',
+  (select string_agg(a.attname, ',' order by a.attname) from pg_attribute a where a.attrelid = 'public.club_kids'::regclass and a.attnum > 0 and not a.attisdropped and has_column_privilege('club_member', a.attrelid, a.attnum, 'update')),
+  'data,name');
+select t.eq('kid columns a member may fill in',
+  (select string_agg(a.attname, ',' order by a.attname) from pg_attribute a where a.attrelid = 'public.club_kids'::regclass and a.attnum > 0 and not a.attisdropped and has_column_privilege('club_member', a.attrelid, a.attnum, 'insert')),
+  'name,user_id');
 -- 持ち主の権限で動く関数（security definer）で、お客さんが呼べるのは 1 つだけ（自分の家族の id を返すだけのもの。受け取るものは無い）
 select t.eq('security definer functions a member may call',
   (select string_agg(n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')', ',') from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname not in ('pg_catalog', 'information_schema') and p.prosecdef and has_schema_privilege('club_member', n.oid, 'usage') and has_function_privilege('club_member', p.oid, 'execute')),

@@ -56,7 +56,8 @@ const STAFF_TALK = /トレイ|「話す」|ネタ帳|相談|何出した|今日�
 /** 呼び方: 呼び名に「さん」を付ける（もう敬称が付いていればそのまま。呼び名が空なら「お客さん」） */
 export const youName = (name: string) => { const n = name.trim(); return !n ? 'お客さん' : /(さん|ちゃん|くん|君|様|さま)$/.test(n) ? n : `${n}さん` }
 /** 話す相手を決める（LaRa Club が、3D のお店を開くときに呼び名を渡す。null で店主に戻す） */
-export function setVoiceGuest(name: string | null) { guest = name == null ? null : youName(name) }
+/** asIs: 入れた呼び名のまま呼ぶ（スマホのない子。「そら」なら「そら」。おうちの人が、呼んでほしい形で入れている） */
+export function setVoiceGuest(name: string | null, asIs = false) { guest = name == null ? null : asIs && name.trim() ? name.trim() : youName(name) }
 
 /** お店側: いま話している家族の呼び名（設定の「あなたの名前」）。「店主さん」のかわりに、これで呼ぶ。決めていなければ '' */
 let family = ''

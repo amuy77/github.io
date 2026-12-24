@@ -149,6 +149,8 @@ export type ClubVisitRow = { id: string; user_id: string; shop_id: string; day: 
 export type ClubPlayRow = { user_id: string; data: object; rev: number; updated_at: string }
 /** 家族でいっしょの「LaRa のお店」の記録（家族で 1 行。20261231010000 を当てたあと）。「食べたよ」は入らない */
 export type ClubFamilyPlayRow = { family_id: string; data: object; rev: number; updated_at: string }
+/** スマホのない子（20270101000000 を当てたあと）。user_id: 入れた会員。name: 呼び名だけ。data: その子の「食べたよ」（menu）だけ */
+export type ClubKidRow = { id: string; user_id: string; name: string; data: object; rev: number; created_at: string; updated_at: string }
 /** LaRa の木（お店ごとに 1 行）。visits: 今までのスタンプの合計（お店の人だけ）/ grown: きざみで切り捨てた数（お客さんは、この列だけ） */
 export type ClubTreeRow = { shop_id: string; visits: number; grown: number; updated_at: string }
 /** スタンプのごほうびを渡した印（カード 1 枚 = 1 行）。お客さんが読めるのは、自分の分の card_no と created_at だけ */
@@ -214,6 +216,7 @@ export type Database = {
       club_visits: Table<ClubVisitRow, 'user_id' | 'shop_id' | 'day'>
       club_play: Table<ClubPlayRow, 'user_id' | 'data'>
       club_family_play: Table<ClubFamilyPlayRow, 'family_id' | 'data'>
+      club_kids: Table<ClubKidRow, 'user_id' | 'name'>
       club_trees: Table<ClubTreeRow, never>
       club_rewards: Table<ClubRewardRow, never>
       menu_items: Table<MenuItemRow, 'shop_id' | 'recipe_id' | 'name'>

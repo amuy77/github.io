@@ -11,6 +11,7 @@ import { celebrate } from '@/features/game/celebrate'
 import { useClubMember } from './api'
 import { forgetFamilyPlay } from './finds'
 import { memberNoLabel } from './code'
+import { KidsSection } from './KidsSection'
 import { cardOf, FAMILY_MAX, joinFamily, leaveFamily, makeCode, nameOf, problemText, useFamily, useFamilyChanged, type FamilyCode, type FamilyPerson } from './family'
 import { usePlaySync } from './playSyncContext'
 import { useClubPreview } from './preview'
@@ -133,11 +134,13 @@ export function FamilyPage() {
         </form>
       )}
 
+      <KidsSection />
+
       <ul className="flex list-disc flex-col gap-1.5 pl-5 text-[14px] leading-relaxed text-muted" data-testid="family-rules">
         <li>スタンプもごほうびも LaRa のお店も、家族でひとつになるよ。</li>
         <li>お店は、合言葉を作った人のところに集まるよ。自分のお店は、とっておくからね。</li>
         <li>スマホがない子は、そのままでだいじょうぶ。だれかの会員証で、みんなの 1 個になるよ。</li>
-        <li>つながった人には、おたがいの呼び名と会員番号、家族のだれかが来た日が見えるよ。「食べたよ」は見えないよ。</li>
+        <li>つながった人には、おたがいの呼び名と会員番号、家族のだれかが来た日が見えるよ。「食べたよ」は見えないよ（スマホがない子の分だけは、家族に見えるよ）。</li>
         <li>いつでもぬけられるよ。スタンプもお店も、自分の分に戻るよ。</li>
       </ul>
 

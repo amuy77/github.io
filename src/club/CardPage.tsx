@@ -20,6 +20,7 @@ import { REWARD_WHAT, rewardsWaiting } from './reward'
 import { CARD_HALF, CARD_SIZE, cardLine, jstDay, stampCard } from './stamps'
 import { QrCode } from './QrCode'
 import { MenuLink } from './MenuLink'
+import { WhoPicker } from './WhoPicker'
 import { usePlaySync } from './playSyncContext'
 import { isFailed, isUnreadable, isWaiting } from '@/lib/query'
 
@@ -156,6 +157,9 @@ export function CardPage() {
           </div>
         </section>
       )}
+
+      {/* スマホのない子がいるときだけ: だれが遊ぶかを選ぶ（LaRa の呼ぶ名前と「食べたよ」が、その人の分になる） */}
+      <WhoPicker title="いま遊んでいるのは、だれ？" />
 
       {/* LaRa のお店（3D の世界）への入口。会員証のすぐ下。3D を出せない端末では、押せる形で見せない */}
       {webglAvailable() && (

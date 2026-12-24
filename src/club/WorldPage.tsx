@@ -46,6 +46,7 @@ import { CLUB_VISIT_KEY, FRIENDS, VISIT_CHANCE, planVisit, visitedOn, type Chara
 import { useToast } from '@/components/ui/Toast'
 import { findings } from './menuBook'
 import { useMenuBook } from './useMenuBook'
+import { usePlayer } from './kids'
 import { useSeasons } from '@/features/home/useSeasons'
 import { SkyButton, SkyPanel } from '@/features/home/SeasonUI'
 import { CARD_HALF, CARD_SIZE, jstDay, stampCard } from './stamps'
@@ -120,7 +121,9 @@ function World({ onContextLost }: { onContextLost: () => void }) {
 
   // 話す相手はお客さん。呼び名で呼ぶ（画面を離れたら戻す）
   const member = useClubMember().data
-  const name = member?.display_name ?? ''
+  // いま遊んでいるのがスマホのない子なら、その子の呼び名で呼ぶ・その子の「食べたよ」から好みを話す
+  const player = usePlayer()
+  const name = player.name, asIs = player.kid !== null
   // 浜辺でひろったものは、お店ごとにこの端末に覚える。foundOn: この画面で拾った日（拾った直後に、もう置かないため）
   // はじめてのスマホでは、サーバーの記録が届くまで少しだけ待つ（届く前に「今日のぶん」を始めてしまわないように）
   const { ready, shop: playing } = usePlaySync()
@@ -133,9 +136,9 @@ function World({ onContextLost }: { onContextLost: () => void }) {
   const toast = useToast()
   const toastRef = useRef(toast)
   useEffect(() => { toastRef.current = toast })
-  useEffect(() => { setVoiceGuest(name); return () => setVoiceGuest(null) }, [name])
+  useEffect(() => { setVoiceGuest(name, asIs); return () => setVoiceGuest(null) }, [name, asIs])
   // メニュー図鑑から見つけた、その人の好み（「3回ともレモンだよ」）を、ひとりごとに混ぜる
-  const { book: ate } = useMenuBook(ready && member ? playKeys(member.member_no).menu : null)
+  const { book: ate } = useMenuBook(ready && member ? player.menuKey : null)
   useEffect(() => { setTasteLines(findings(ate, today()).map((f) => f.say)); return () => setTasteLines([]) }, [ate])
 
   // スタンプ: LaRa のセリフと、お店のにぎやかさ（葉・飾り）に使う。まだ読めていない間は、スタンプの話はしない

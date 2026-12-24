@@ -68,6 +68,16 @@ export function sharedLocal(local: PlayLocal): PlayLocal {
   }
 }
 
+/** 決めた部分だけを合わせる（スマホのない子の分は「食べたよ」だけ。ほかの部分は、読まない・書かない・送らない） */
+export function onlyParts(local: PlayLocal, parts: readonly PlayPart[]): PlayLocal {
+  const pick = <T extends Omit<PlayData, 'v'>>(d: T): T => {
+    const out: Record<string, unknown> = {}
+    for (const [k, v] of Object.entries(d)) if (k === 'v' || k === 'by' || parts.includes(k as PlayPart)) out[k] = v
+    return out as T
+  }
+  return { ...local, read: () => pick(local.read()), write: (next, was) => local.write(pick(next), pick(was)) }
+}
+
 export type PlayKeys = Record<PlayPart | 'ball' | 'mark', string>
 /** localStorage に覚えているもの。alive が false になったら（ログアウト・退会）、もう何も書かない */
 export function playLocal(keys: PlayKeys, alive: () => boolean = () => true): PlayLocal {
