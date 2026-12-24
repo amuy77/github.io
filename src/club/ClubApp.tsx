@@ -110,6 +110,7 @@ export function ClubApp() {
 
   return (
     <div className="mx-auto min-h-full w-full max-w-[520px] px-4 pb-[calc(32px+var(--safe-bottom))]">
+      <main>
       {loading ? <Loading /> : session ? (
         staff ? <StaffBar preview={false}><ClubRoutes /></StaffBar> : <ClubRoutes />
       ) : preview ? (
@@ -119,6 +120,7 @@ export function ClubApp() {
       ) : (
         <GuestRoutes back={back} />
       )}
+      </main>
       <div className="fixed inset-x-0 bottom-[calc(12px+var(--safe-bottom))] z-40 mx-auto w-full max-w-[520px] px-4"><UpdateToast /></div>
     </div>
   )

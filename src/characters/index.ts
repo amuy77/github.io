@@ -30,27 +30,29 @@ export const VISIT_CHANCE: Record<VisitFreq, number> = { often: 0.6, sometimes: 
  * 来ると決まった日は、実際に来るまで（開いている間に来なかったら次に開いたときに）予定が残り、来たら markVisited でその日はおしまい
  */
 const VISIT_KEY = 'lara.visits'
+/** LaRa Club で遊びに来た日（お店側と同じスマホで開いても、まざらないように別に） */
+export const CLUB_VISIT_KEY = 'lara.club.visits'
 interface VisitLog { date: string; rolled: Partial<Record<CharacterId, boolean>>; done: Partial<Record<CharacterId, boolean>> }
-function readVisits(date: string): VisitLog {
+function readVisits(date: string, key: string): VisitLog {
   try {
-    const v = JSON.parse(localStorage.getItem(VISIT_KEY) ?? 'null') as VisitLog | null
+    const v = JSON.parse(localStorage.getItem(key) ?? 'null') as VisitLog | null
     if (v && v.date === date) return v
   } catch { /* 読めなければ今日の分から */ }
   return { date, rolled: {}, done: {} }
 }
-function writeVisits(v: VisitLog) { try { localStorage.setItem(VISIT_KEY, JSON.stringify(v)) } catch { /* private mode */ } }
-export function planVisit(id: CharacterId, chance: number, date: string, random = Math.random): boolean {
-  const v = readVisits(date)
+function writeVisits(v: VisitLog, key: string) { try { localStorage.setItem(key, JSON.stringify(v)) } catch { /* private mode */ } }
+export function planVisit(id: CharacterId, chance: number, date: string, key = VISIT_KEY, random = Math.random): boolean {
+  const v = readVisits(date, key)
   if (v.done[id]) return false
-  if (v.rolled[id] === undefined) { v.rolled[id] = random() < chance; writeVisits(v) }
+  if (v.rolled[id] === undefined) { v.rolled[id] = random() < chance; writeVisits(v, key) }
   return !!v.rolled[id]
 }
 /** その日に遊びに来たか（この端末で。おぼえているのは、最後に開いた日の分だけ） */
-export const visitedOn = (id: CharacterId, date: string) => !!readVisits(date).done[id]
-export function markVisited(id: CharacterId, date: string) {
-  const v = readVisits(date)
+export const visitedOn = (id: CharacterId, date: string, key = VISIT_KEY) => !!readVisits(date, key).done[id]
+export function markVisited(id: CharacterId, date: string, key = VISIT_KEY) {
+  const v = readVisits(date, key)
   v.done[id] = true
-  writeVisits(v)
+  writeVisits(v, key)
 }
 
 /** 今すぐ呼ぶ（設定画面 → ホーム）。ホームを開いたときに読んで消す */

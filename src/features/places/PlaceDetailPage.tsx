@@ -20,6 +20,7 @@ import { useDeletePlace, usePlaceCache, usePlaces } from './hooks'
 import { PlaceEditorSheet } from './PlaceEditorSheet'
 import { MapBox } from './MapBox'
 import { cuisineEmoji, priceLabel } from './trends'
+import { isFailed, isWaiting } from '@/lib/query'
 
 /** 店名の比べ方: 大文字小文字・空白（全角も）の違いは同じとみなす */
 const norm = (s: string) => s.toLowerCase().replace(/[\s\u3000]/g, '')
@@ -47,8 +48,8 @@ export function PlaceDetailPage() {
   // 同じ店名のネタ帳のネタ（ネタ帳の「お店の名前」と同じもの）
   const related = useMemo(() => (p ? (clips.data ?? []).filter((c) => c.shop_name && norm(c.shop_name) === norm(p.name)) : []), [clips.data, p])
 
-  if (places.isLoading) return <><PageHeader title="お店" back={paths.places} /><Skeleton className="aspect-[4/3]" /></>
-  if (places.isError) return <><PageHeader title="お店" back={paths.places} /><LoadError onRetry={() => void places.refetch()} /></>
+  if (isWaiting(places)) return <><PageHeader title="お店" back={paths.places} /><Skeleton className="aspect-[4/3]" /></>
+  if (isFailed(places)) return <><PageHeader title="お店" back={paths.places} /><LoadError onRetry={() => void places.refetch()} /></>
   if (!p) return <><PageHeader title="お店" back={paths.places} /><EmptyState emoji="🤔" title="見つからなかったよ" /></>
 
   const meta = [p.cuisine ? `${cuisineEmoji(p.cuisine)} ${p.cuisine}` : '', p.area].filter(Boolean).join(' ・ ')

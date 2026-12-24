@@ -64,6 +64,10 @@ select t.fails(format($$insert into public.menu_items (shop_id, recipe_id, name)
 select t.fails($$update public.menu_items set name = repeat('あ', 31) where name = 'BLT サンド'$$, '23514');
 select t.fails($$update public.menu_items set blurb = repeat('あ', 81) where name = 'BLT サンド'$$, '23514');
 select t.fails($$update public.menu_items set allergens = array['soy'] where name = 'BLT サンド'$$, '23514');
+-- 2026-04-01 に特定原材料へ加わったカシューナッツも入れられる（確かめたら、もとに戻す）
+update public.menu_items set allergens = array['cashew', 'wheat', 'egg'] where name = 'BLT サンド';
+select t.eq('cashew is one of the mandatory items', (select allergens from public.menu_items where name = 'BLT サンド'), array['cashew', 'wheat', 'egg']);
+update public.menu_items set allergens = array['wheat', 'egg'] where name = 'BLT サンド';
 select t.fails($$update public.menu_items set section = 'lunch' where name = 'BLT サンド'$$, '23514');
 select t.fails($$update public.menu_items set price = -1 where name = 'BLT サンド'$$, '23514');
 select t.fails($$update public.menu_items set photo = '"x"' where name = 'BLT サンド'$$, '23514');
@@ -86,13 +90,14 @@ select t.eq('anon reads the photo', (select photo ->> 'path' from public.menu_it
 select t.fails('select recipe_id from public.menu_items', '42501');
 select t.fails('select created_by from public.menu_items', '42501');
 select t.fails('select visible from public.menu_items', '42501');
+select t.fails('select allergens_before from public.menu_items', '42501');
 select t.fails('select * from public.menu_items', '42501');
 -- 書けない
 select t.fails($$insert into public.menu_items (shop_id, recipe_id, name) values ('99999999-9999-4999-8999-999999999999', 'd0000000-0000-4000-8000-000000000001', 'x')$$, '42501');
 select t.fails($$update public.menu_items set price = 1$$, '42501');
 select t.fails('delete from public.menu_items', '42501');
--- レシピそのもの（材料・作り方・原価のメモ・試作の名前）は 1 行も見えない
-select t.eq('anon sees no recipes', (select count(*) from public.recipes), 0::bigint);
+-- レシピそのもの（材料・作り方・原価のメモ・試作の名前）には、さわれない（20261227000000_lock_anon.sql）
+select t.fails('select 1 from public.recipes', '42501');
 reset role;
 
 -- ===== お客さん（club_member）として: anon と同じ =====
@@ -114,6 +119,20 @@ update public.recipes set hero_image = '{"path":"a0000000-0000-4000-8000-0000000
 select t.eq('a photo not chosen stays off', (select photo from public.menu_items where name = '冬のスープ'), null::jsonb);
 update public.recipes set hero_image = null where id = 'd0000000-0000-4000-8000-000000000001';
 select t.eq('removing the recipe photo removes the menu photo', (select photo from public.menu_items where name = 'BLT サンド'), null::jsonb);
+-- ===== 新しい材料が入ったら、アレルギーは確かめ直すまで言い切らない =====
+update public.recipes set ingredients = '[{"name":"食パン","amount":"2枚"},{"name":"マヨネーズ","amount":"大さじ1"}]' where id = 'd0000000-0000-4000-8000-000000000001';
+select t.eq('new ingredients: not checked any more', (select allergens from public.menu_items where name = 'BLT サンド'), null::text[]);
+select t.eq('the old marks are kept for the recheck', (select allergens_before from public.menu_items where name = 'BLT サンド'), array['wheat', 'egg']);
+select t.eq('another dish is not touched', (select allergens from public.menu_items where name = '日向夏レモネード'), '{}'::text[]);
+update public.menu_items set allergens = array['wheat', 'egg'] where name = 'BLT サンド';
+select t.eq('checked again: the old marks go away', (select allergens_before from public.menu_items where name = 'BLT サンド'), null::text[]);
+-- 量・並びを変えた、減らした: そのまま
+update public.recipes set ingredients = '[{"name":"マヨネーズ","amount":"大さじ2"},{"name":" 食パン ","amount":"3枚"}]' where id = 'd0000000-0000-4000-8000-000000000001';
+select t.eq('amounts and order do not matter', (select allergens from public.menu_items where name = 'BLT サンド'), array['wheat', 'egg']);
+update public.recipes set ingredients = '[{"name":"食パン","amount":"3枚"}]' where id = 'd0000000-0000-4000-8000-000000000001';
+select t.eq('taking one away does not matter', (select allergens from public.menu_items where name = 'BLT サンド'), array['wheat', 'egg']);
+update public.recipes set ingredients = '[{"name":"食パン","amount":"3枚"},{"name":"","amount":""}]' where id = 'd0000000-0000-4000-8000-000000000001';
+select t.eq('an empty row does not matter', (select allergens from public.menu_items where name = 'BLT サンド'), array['wheat', 'egg']);
 update public.recipes set title = 'BLT（試作4）' where id = 'd0000000-0000-4000-8000-000000000001';
 select t.eq('the menu name is not the recipe name', (select name from public.menu_items where recipe_id = 'd0000000-0000-4000-8000-000000000001'), 'BLT サンド');
 -- レシピを消すと、メニューからも消える

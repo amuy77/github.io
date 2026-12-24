@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Sheet } from '@/components/ui/Sheet'
 import { Button } from '@/components/ui/Button'
 import { Chip } from '@/components/ui/Chip'
@@ -10,45 +10,54 @@ import { useToast } from '@/components/ui/Toast'
 import { photoUrl } from '@/lib/images/upload'
 import type { Allergen, MenuItemRow, MenuSection, RecipeRow } from '@/lib/supabase/database.types'
 import { useMenuItemMutations, type MenuItemDraft } from './api'
-import { ALLERGENS, BLURB_MAX, guessAllergens, guessSection, MENU_SECTIONS, NAME_MAX, nextSort, sortAllergens } from './menu'
+import { ALLERGEN_COUNT, allergenHint, ALLERGENS, BLURB_MAX, guessAllergens, guessSection, MENU_SECTIONS, NAME_MAX, needsRecheck, nextSort, sameAllergens, sortAllergens, startAllergens } from './menu'
 import { MenuItemCard } from './MenuItemCard'
 
 /**
  * 「お客さんのメニュー」に出す・直すシート。下に「お客さんには、こう見えるよ」をそのまま出す。
  * recipe: もとのレシピ（もう 1 人のオーナーのレシピは読めないので null のことがある。そのときは材料からの手がかりと、写真の入れ替えは出さない）
  * own: 自分のレシピか（自分のレシピなら、値段をレシピにもそろえる）
+ * swap: 出している品を、このレシピ（同じ料理のべつの版）に替える。item は forOtherVersion で作ったもの
  */
-export function MenuItemSheet({ open, onClose, recipe, recipeId, item, items, shopId, genreName, own, onRemove }: {
-  open: boolean; onClose: () => void; recipe: RecipeRow | null; recipeId: string; item: MenuItemRow | null; items: MenuItemRow[]; shopId: string; genreName?: string; own: boolean
+export function MenuItemSheet({ open, onClose, recipe, recipeId, item, items, shopId, genreName, own, onRemove, swap = false }: {
+  open: boolean; onClose: () => void; recipe: RecipeRow | null; recipeId: string; item: MenuItemRow | null; items: MenuItemRow[]; shopId: string; genreName?: string; own: boolean; swap?: boolean
   /** 出している品を、お客さんのメニューから外す（レシピは残る） */
   onRemove?: () => void
 }) {
   return (
-    <Sheet open={open} onClose={onClose} title={item ? 'お客さんのメニューを直す' : 'お客さんのメニューに出す'} tall>
+    <Sheet open={open} onClose={onClose} title={swap ? 'この版に替える' : item ? 'お客さんのメニューを直す' : 'お客さんのメニューに出す'} tall>
       {/* 開くたびに、そのときの品・レシピから作り直す */}
-      {open && <SheetBody onClose={onClose} recipe={recipe} recipeId={recipeId} item={item} items={items} shopId={shopId} genreName={genreName} own={own} onRemove={onRemove} />}
+      {open && <SheetBody onClose={onClose} recipe={recipe} recipeId={recipeId} item={item} items={items} shopId={shopId} genreName={genreName} own={own} onRemove={onRemove} swap={swap} />}
     </Sheet>
   )
 }
 
-function SheetBody({ onClose, recipe, recipeId, item, items, shopId, genreName, own, onRemove }: {
-  onClose: () => void; recipe: RecipeRow | null; recipeId: string; item: MenuItemRow | null; items: MenuItemRow[]; shopId: string; genreName?: string; own: boolean; onRemove?: () => void
+function SheetBody({ onClose, recipe, recipeId, item, items, shopId, genreName, own, onRemove, swap }: {
+  onClose: () => void; recipe: RecipeRow | null; recipeId: string; item: MenuItemRow | null; items: MenuItemRow[]; shopId: string; genreName?: string; own: boolean; onRemove?: () => void; swap: boolean
 }) {
   const toast = useToast()
   const { save } = useMenuItemMutations()
   const [guessed] = useState<Allergen[]>(() => (recipe ? guessAllergens(recipe.ingredients) : []))
   const [name, setName] = useState(() => item?.name ?? (recipe?.title ?? '').slice(0, NAME_MAX))
   const [section, setSection] = useState<MenuSection>(() => item?.section ?? guessSection(recipe?.title ?? '', genreName))
-  const startPrice = item ? item.price : recipe?.price ?? null
+  const startPrice = swap ? recipe?.price ?? item?.price ?? null : item ? item.price : recipe?.price ?? null
   const [price, setPrice] = useState(() => (startPrice == null ? '' : String(startPrice)))
   const [blurb, setBlurb] = useState(() => item?.blurb ?? '')
   // 写真: 直すときは今の通り。新しく出すときは、レシピに写真があれば出す（下の見え方で確かめられる）
   const photoSrc = recipe?.hero_image ?? item?.photo ?? null
   const [showPhoto, setShowPhoto] = useState(() => (item ? !!item.photo : !!recipe?.hero_image))
-  const [allergens, setAllergens] = useState<Allergen[]>(() => item?.allergens ?? guessed)
-  // 8 品目を確かめたか。確かめるまでは、お客さんには「お店の人に聞いてね」と出す（「使っていない」と言い切らない）
+  const [allergens, setAllergens] = useState<Allergen[]>(() => startAllergens(item, guessed))
+  // 特定原材料を全部確かめたか。確かめるまでは、お客さんには「お店の人に聞いてね」と出す（「使っていない」と言い切らない）
   const [checked, setChecked] = useState(() => item?.allergens != null)
   const [visible, setVisible] = useState(() => item?.visible ?? true)
+  // 確かめ直しで開いたときは、アレルギーの欄から見せる（いちばん上の名前には、キーボードを出さない）
+  const allergyRef = useRef<HTMLElement>(null)
+  const [recheck] = useState(() => swap || (!!item && needsRecheck(item)))
+  useEffect(() => {
+    if (!recheck) return
+    allergyRef.current?.focus({ preventScroll: true })
+    allergyRef.current?.scrollIntoView({ block: 'start' })
+  }, [recheck])
 
   const priceNum = price === '' ? null : Number(price)
   const draft: MenuItemDraft = {
@@ -66,15 +75,19 @@ function SheetBody({ onClose, recipe, recipeId, item, items, shopId, genreName, 
   const nameOk = draft.name.length > 0 && draft.name.length <= NAME_MAX
   const priceOk = priceNum == null || (Number.isInteger(priceNum) && priceNum >= 0 && priceNum <= 100000)
   const ok = nameOk && priceOk && blurb.length <= BLURB_MAX
-  const unchanged = !!item && draft.name === item.name && draft.blurb === item.blurb && draft.price === item.price && draft.section === item.section
-    && JSON.stringify(draft.allergens) === JSON.stringify(item.allergens) && (draft.photo?.path ?? null) === (item.photo?.path ?? null) && draft.visible === item.visible
+  const unchanged = !!item && !swap && draft.name === item.name && draft.blurb === item.blurb && draft.price === item.price && draft.section === item.section
+    && sameAllergens(draft.allergens, item.allergens) && (draft.photo?.path ?? null) === (item.photo?.path ?? null) && draft.visible === item.visible
   const toggle = (k: Allergen) => setAllergens((a) => (a.includes(k) ? a.filter((x) => x !== k) : [...a, k]))
 
   const submit = () => {
     if (!ok) return
     const priceChanged = own && recipe && draft.price !== (recipe.price ?? null)
-    save.mutate({ id: item?.id, draft, recipePrice: priceChanged ? { recipeId, price: draft.price } : undefined }, {
-      onSuccess: () => { toast(item ? 'メニューを直したよ' : 'お客さんのメニューに出したよ', 'success'); onClose() },
+    const recipePrice = priceChanged ? { recipeId, price: draft.price } : undefined
+    // アレルギーに触っていないときは、送らない。開いているあいだにレシピの材料がふえて「確かめた」がはずれていたら、値段を直しただけで、古い印のまま確かめ直したことになってしまう
+    const { allergens: marks, ...rest } = draft
+    const changes = item ? { id: item.id, draft: !swap && sameAllergens(marks, item.allergens) ? rest : draft } : { draft }
+    save.mutate({ ...changes, recipePrice }, {
+      onSuccess: () => { toast(swap ? 'お客さんのメニューを、この版に替えたよ' : item ? 'メニューを直したよ' : 'お客さんのメニューに出したよ', 'success'); onClose() },
     })
   }
 
@@ -107,22 +120,18 @@ function SheetBody({ onClose, recipe, recipeId, item, items, shopId, genreName, 
         </div>
       )}
 
-      <section className="flex flex-col gap-2.5 rounded-card border border-line bg-oat-50 p-3.5" aria-label="アレルギー">
-        <p className="text-[16px] font-bold">アレルギー（特定原材料 8 品目）</p>
-        <p className="text-[14px] leading-relaxed text-muted">
-          {item ? '使っているものに、印をつけてね。' : recipe && recipe.ingredients.length > 0
-            ? (guessed.length ? '材料から、入っていそうなものに印をつけたよ。かならず確かめてね。' : '材料からは見つからなかったよ。かならず確かめてね。')
-            : '使っているものに、印をつけてね。'}
-        </p>
+      <section ref={allergyRef} tabIndex={-1} className="flex scroll-mt-3 flex-col gap-2.5 rounded-card border border-line bg-oat-50 p-3.5 outline-none" aria-label="アレルギー">
+        <p className="text-[16px] font-bold">アレルギー（特定原材料 {ALLERGEN_COUNT}）</p>
+        <p className="text-[14px] leading-relaxed text-muted" data-testid="allergen-hint">{allergenHint(item, guessed, !!recipe && recipe.ingredients.length > 0, swap)}</p>
         <div className="flex flex-wrap gap-2" role="group" aria-label="使っているもの">
           {ALLERGENS.map((a) => <Chip key={a.key} active={allergens.includes(a.key)} className="h-11" onClick={() => toggle(a.key)}>{a.label}</Chip>)}
         </div>
         <div className="flex items-center gap-3 border-t border-dashed border-line pt-2.5">
           <div className="min-w-0 flex-1">
-            <p className="text-[16px] font-bold">8 品目を確かめた</p>
+            <p className="text-[16px] font-bold">{ALLERGEN_COUNT}を確かめた</p>
             <p className="text-[14px] text-muted">{checked ? 'この印のとおり、お客さんに見せるよ' : 'まだ確かめていないので「お店の人に聞いてね」と出すよ'}</p>
           </div>
-          <Toggle checked={checked} onChange={setChecked} label="8 品目を確かめた" />
+          <Toggle checked={checked} onChange={setChecked} label={`${ALLERGEN_COUNT}を確かめた`} />
         </div>
       </section>
 

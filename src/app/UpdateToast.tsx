@@ -8,8 +8,8 @@ export function UpdateToast() {
     <div className="flex items-center gap-3 rounded-card border border-line bg-paper p-3 shadow-sheet">
       <span className="text-xl" aria-hidden>✨</span>
       <p className="flex-1 text-[13px] font-bold">新しいバージョンがあります</p>
-      <button type="button" className="h-9 rounded-chip bg-green-600 px-3 text-[13px] font-bold text-white" onClick={() => updateServiceWorker(true)}>更新</button>
-      <button type="button" className="h-9 rounded-chip px-2 text-[13px] font-bold text-muted" onClick={() => setNeedRefresh(false)}>あとで</button>
+      <button type="button" className="hit h-9 rounded-chip bg-green-600 px-3 text-[13px] font-bold text-white" onClick={() => updateServiceWorker(true)}>更新</button>
+      <button type="button" className="hit h-9 rounded-chip px-2 text-[13px] font-bold text-muted" onClick={() => setNeedRefresh(false)}>あとで</button>
     </div>
   )
 }

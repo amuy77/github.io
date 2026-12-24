@@ -47,30 +47,33 @@ export function AppShell() {
   return (
     <div className="min-h-full">
       <OfflineBanner />
-      {/* デスクトップ: 左レール */}
-      <nav className="fixed inset-y-0 left-0 z-30 hidden w-[88px] flex-col items-center gap-1 border-r border-line bg-paper pt-6 md:flex" aria-label="メイン">
-        <div className="font-display mb-4 text-xl font-extrabold">LaRa</div>
+      {/* パソコン・iPad・横にしたスマホ: 左レール。低い画面（横にしたスマホ）では詰めて、入りきらないぶんはスクロールで届くように */}
+      <nav className="fixed inset-y-0 left-0 z-30 hidden w-[var(--rail-w)] flex-col items-center gap-1 overflow-x-hidden overflow-y-auto overscroll-contain border-r border-line bg-paper pl-[var(--safe-left)] pt-[max(24px,calc(env(safe-area-inset-top,0px)+12px))] [scrollbar-width:none] *:shrink-0 md:flex [@media(max-height:600px)]:gap-0 [@media(max-height:600px)]:pt-1" aria-label="メイン">
+        <div className="font-display mb-4 text-xl font-extrabold [@media(max-height:600px)]:hidden">LaRa</div>
         {tabs.map((t) => <RailTab key={t.key} tab={t} pathname={loc.pathname} />)}
-        <NavLink to={paths.add} className="mt-2 grid size-12 place-items-center rounded-full bg-green-600 text-white shadow-card" aria-label="足す"><IconPlus /></NavLink>
-        <button type="button" onClick={() => setAsking(true)} className={cx('mt-2 flex w-16 flex-col items-center gap-1 rounded-card py-2 text-[11px] font-bold', loc.pathname.startsWith(paths.ask) ? 'bg-green-600 text-white' : 'text-espresso-700 hover:bg-oat-100')}>
+        <NavLink to={paths.add} className="mt-2 grid size-12 place-items-center rounded-full bg-green-600 text-white shadow-card [@media(max-height:600px)]:my-1 [@media(max-height:600px)]:size-11" aria-label="足す"><IconPlus /></NavLink>
+        <button type="button" onClick={() => setAsking(true)} className={cx('mt-2 flex w-16 flex-col items-center gap-1 rounded-card py-2 text-[11px] font-bold [@media(max-height:600px)]:mt-0 [@media(max-height:600px)]:gap-0 [@media(max-height:600px)]:py-1', loc.pathname.startsWith(paths.ask) ? 'bg-green-600 text-white' : 'text-espresso-700 hover:bg-oat-100')}>
           <Mascot size={28} /> 話す
         </button>
-        <div className="mt-auto mb-6 flex flex-col items-center gap-1">
-          <NavLink to={paths.inbox} className={({ isActive }) => cx('relative flex w-16 flex-col items-center gap-1 rounded-card py-2 text-[11px] font-bold', isActive ? 'bg-green-600 text-white' : 'text-espresso-700 hover:bg-oat-100')}>
+        <div className="mb-6 mt-auto flex flex-col items-center gap-1 [@media(max-height:600px)]:mb-2 [@media(max-height:600px)]:gap-0">
+          <NavLink to={paths.inbox} className={({ isActive }) => cx('relative flex w-16 flex-col items-center gap-1 rounded-card py-2 text-[11px] font-bold [@media(max-height:600px)]:gap-0 [@media(max-height:600px)]:py-1', isActive ? 'bg-green-600 text-white' : 'text-espresso-700 hover:bg-oat-100')}>
             <IconInbox /> トレイ
             <CountBadge n={inbox} className="absolute right-1 top-1" />
           </NavLink>
-          <NavLink to={paths.settings} className={({ isActive }) => cx('flex w-16 flex-col items-center gap-1 rounded-card py-2 text-[11px] font-bold', isActive ? 'bg-green-600 text-white' : 'text-espresso-700 hover:bg-oat-100')}>
+          <NavLink to={paths.settings} className={({ isActive }) => cx('flex w-16 flex-col items-center gap-1 rounded-card py-2 text-[11px] font-bold [@media(max-height:600px)]:gap-0 [@media(max-height:600px)]:py-1', isActive ? 'bg-green-600 text-white' : 'text-espresso-700 hover:bg-oat-100')}>
             <IconSettings /> 設定
           </NavLink>
         </div>
       </nav>
 
-      <main className={cx('mx-auto w-full max-w-[1100px] md:pl-[88px]', isHome ? '' : cx('px-4 md:px-8 md:pb-10', showAsk ? 'pb-[calc(var(--tabbar-h)+var(--safe-bottom)+80px)]' : 'pb-[calc(var(--tabbar-h)+var(--safe-bottom)+24px)]'))}>
-        {/* 画面の中身を読み込んでいる間も、タブバーと左レールは出したまま（ここで受けないと shell ごと消えてちらつく） */}
-        <Suspense fallback={<div className="flex flex-col gap-3 pt-[calc(14px+var(--safe-top))]"><Skeleton className="h-8 w-40" /><Skeleton className="h-40" /></div>}>
-          <Outlet />
-        </Suspense>
+      {/* 左レールのぶんを先によけてから、残りのまん中に置く（レールと中身のすき間が、どの幅でもなくならないように） */}
+      <main className="md:pl-[var(--rail-w)]">
+        <div className={cx('mx-auto w-full max-w-[1044px]', isHome ? '' : cx('px-4 md:pb-10 md:pl-8 md:pr-[max(32px,var(--safe-right))]', showAsk ? 'pb-[calc(var(--tabbar-h)+var(--safe-bottom)+80px)]' : 'pb-[calc(var(--tabbar-h)+var(--safe-bottom)+24px)]'))}>
+          {/* 画面の中身を読み込んでいる間も、タブバーと左レールは出したまま（ここで受けないと shell ごと消えてちらつく） */}
+          <Suspense fallback={<div className="flex flex-col gap-3 pt-[calc(14px+var(--safe-top))]"><Skeleton className="h-8 w-40" /><Skeleton className="h-40" /></div>}>
+            <Outlet />
+          </Suspense>
+        </div>
       </main>
 
       {/* モバイル: 下タブバー */}
@@ -165,7 +168,7 @@ function Tab({ tab, pathname, badge = 0 }: { tab: TabDef; pathname: string; badg
 function RailTab({ tab, pathname }: { tab: TabDef; pathname: string }) {
   const on = tab.active(pathname)
   return (
-    <TabLink tab={tab} pathname={pathname} className={cx('relative flex w-16 flex-col items-center gap-1 rounded-card py-2 text-[11px] font-bold', on ? 'bg-green-600 text-white' : 'text-espresso-700 hover:bg-oat-100')}>
+    <TabLink tab={tab} pathname={pathname} className={cx('relative flex w-16 flex-col items-center gap-1 rounded-card py-2 text-[11px] font-bold [@media(max-height:600px)]:gap-0 [@media(max-height:600px)]:py-1', on ? 'bg-green-600 text-white' : 'text-espresso-700 hover:bg-oat-100')}>
       <tab.Icon /> {tab.label}
       {tab.external && <span className="absolute right-1.5 top-1.5 text-[9px]" aria-hidden>↗</span>}
     </TabLink>

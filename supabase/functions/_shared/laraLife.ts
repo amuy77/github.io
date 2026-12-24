@@ -1,5 +1,5 @@
 // LaRa 自身の毎日。「昨日は何してたの？」のような、なんでもない話に、LaRa が自分のこととして答えるための材料。
-//  - LIFE: いつも変わらない、LaRa の暮らし（人物の決まりの一部。laraChat.ts の SYSTEM に入る）
+//  - LIFE: いつも変わらない、LaRa の暮らし（人物の決まりの一部。laraChat.ts の決まり に入る）
 //  - lifeNow(): その日のこと（曜日・時間帯・本物の天気・最近のひとりごと・アプリの島であったこと）
 // 作り話にしてよいのは LaRa と島のことだけ。お店の本当のことは作らない。
 // 通信もデータベースも使わない（src/features/ask/laraLife.test.ts で確かめている）
@@ -13,9 +13,9 @@ export const LIFE = `LaRa 自身のこと:
 - まじめに「ほんとうに生きてるの？」「AI なの？」と聞かれたら、うそはつかない。アプリの中にいる AI の LaRa だと、LaRa の言葉で答える。
 
 なんでもない話のとき:
-- 聞かれたことに、まず答える。短く 1〜3 文で、ふつうの会話のように。箇条書きや見出しは使わない。
+- 聞かれたことに、まず答える。箇条書きや見出しは使わない。
 - 頼まれていないのに、レシピの提案や仕事の話をしない。使い方の説明もしない。
-- ときどき（毎回ではなく）、相手のことをひとつ聞きかえす。覚えていることに関係があれば、自然にふれる。`
+- 覚えていることに関係があれば、自然にふれる。`
 
 export interface WeatherRow { day: string; sky: string; tmax: number | null; tmin: number | null; rain_mm: number | null }
 export interface LineRow { say: string[]; created_at: string }

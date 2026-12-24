@@ -56,13 +56,13 @@ export function useMenuItemMutations() {
    * ほかの人のレシピは書けないので、メニューの値段だけ変わる
    */
   const save = useMutation({
-    mutationFn: async ({ id, draft, recipePrice }: { id?: string; draft: MenuItemDraft; recipePrice?: { recipeId: string; price: number | null } }) => {
-      const sb = getSupabase()
+    mutationFn: async (v: ({ id: string; draft: Partial<MenuItemDraft> } | { id?: undefined; draft: MenuItemDraft }) & { recipePrice?: { recipeId: string; price: number | null } }) => {
+      const sb = getSupabase(), { recipePrice } = v
       if (recipePrice) {
         const { error } = await sb.from('recipes').update({ price: recipePrice.price }).eq('id', recipePrice.recipeId)
         if (error) throw error
       }
-      const { error } = id ? await sb.from('menu_items').update(draft).eq('id', id) : await sb.from('menu_items').insert(draft)
+      const { error } = v.id !== undefined ? await sb.from('menu_items').update(v.draft).eq('id', v.id) : await sb.from('menu_items').insert(v.draft)
       if (error) throw error
     },
     onSuccess: (_d, v) => {

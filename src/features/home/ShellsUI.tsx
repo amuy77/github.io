@@ -27,7 +27,7 @@ export function ShellChip({ shells, onOpen, large, className }: { shells: Shells
   return (
     <span className={cx('relative inline-flex', className)}>
       <button type="button" onClick={onOpen} data-testid="shell-chip" data-shells={shells.n} aria-label={`貝がら ${shells.n} こ。カタログを開く`}
-        className={cx('pointer-events-auto flex shrink-0 items-center gap-1 rounded-full border border-line bg-paper/90 font-bold text-espresso shadow-card backdrop-blur', large ? 'h-11 px-3.5 text-[14px]' : 'h-9 px-2.5 text-[13px]')}>
+        className={cx('hit pointer-events-auto flex shrink-0 items-center gap-1 rounded-full border border-line bg-paper/90 font-bold text-espresso shadow-card backdrop-blur', large ? 'h-11 px-3.5 text-[14px]' : 'h-9 px-2.5 text-[13px]')}>
         <IconShell size={large ? 20 : 17} />{shells.n}
       </button>
       <AnimatePresence>

@@ -91,14 +91,17 @@ describe('localReply', () => {
       const r = localReply(q, ctx())
       expect([q, !!r.talk || !!r.consult]).toEqual([q, true])
     }
-    // 目次なしで渡す（安い）
-    expect(localReply('昨日は何してたの？', ctx())).toMatchObject({ talk: 'chat', light: true })
-    expect(localReply('昨日は彩加と海に行ってきて、すごく楽しかったよ', ctx())).toMatchObject({ consult: true, light: true })
-    // お店や料理の話は、目次を見ながら
-    expect(localReply('新しいサンドのレシピ、パンは何がいいかな', ctx()).light).toBeFalsy()
+    expect(localReply('昨日は何してたの？', ctx())).toMatchObject({ talk: 'chat' })
+    expect(localReply('昨日は彩加と海に行ってきて、すごく楽しかったよ', ctx())).toMatchObject({ consult: true })
   })
-  it('決まった返事でよいもの（あいさつ・件数・やること）は、今までどおりすぐ答える', () => {
-    for (const q of ['おはよう', 'おはようございます！', 'おはよう LaRa', 'こんにちは〜', 'やっほー', 'お疲れさまでした', '今日も疲れたよ', 'ありがとうね', 'おやすみなさい🌙', '確認待ちある？', '今日なにしよう？', '今日のやることは？', '記録どう？', 'おすすめ教えて', '今日のおすすめは？', 'ネタちょうだい', '相談したい', '今日の予定は？']) {
+  it('あいさつは、お客さんの LaRa と同じように、サーバーの LaRa が答える（greet）。届かなかったときの言葉も持っている', () => {
+    for (const q of ['おはよう', 'おはようございます！', 'おはよう LaRa', 'こんにちは〜', 'やっほー', 'こんばんは', 'お疲れさまでした', '今日も疲れたよ', 'ありがとうね', 'おやすみなさい🌙']) {
+      const r = localReply(q, ctx())
+      expect([q, r.talk, r.consult, r.text.length > 0]).toEqual([q, 'greet', undefined, true])
+    }
+  })
+  it('お店の件数・やること・予定は、今までどおりその場ですぐ答える', () => {
+    for (const q of ['確認待ちある？', '今日なにしよう？', '今日のやることは？', '記録どう？', 'おすすめ教えて', '今日のおすすめは？', 'ネタちょうだい', '相談したい', '今日の予定は？']) {
       const r = localReply(q, ctx())
       expect([q, r.talk, r.consult]).toEqual([q, undefined, undefined])
     }
@@ -109,7 +112,7 @@ describe('localReply', () => {
   })
   it('手元で見つからなかった探しものは、Claude にもう一度さがしてもらう（使えなければ「見つからなかった」）', () => {
     const r = localReply('ドリアンある？', ctx())
-    expect(r).toMatchObject({ talk: 'find' }); expect(r.light).toBeFalsy()
+    expect(r).toMatchObject({ talk: 'find' })
     expect(r.text).toContain('「ドリアン」')
   })
   it('長い相談は預かる（consult）', () => {

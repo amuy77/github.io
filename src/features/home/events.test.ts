@@ -33,7 +33,10 @@ describe('events: the real moon', () => {
 
 describe('events: the night sky', () => {
   it('a night runs from 19:00 to 5:00 and belongs to the evening it started', () => {
-    expect(nightOf(at(2026, 12, 13, 18))).toBeNull()
+    expect(nightOf(at(2026, 12, 13, 17))).toBeNull()
+    expect(nightOf(at(2026, 12, 13, 18))).toBe('2026-12-13') // 冬は、6 時にはもう暗い
+    expect(nightOf(at(2026, 6, 21, 18))).toBeNull()
+    expect(nightOf(at(2026, 6, 21, 4, 50))).toBeNull() // 夏は、5 時の前に明るくなる
     expect(nightOf(at(2026, 12, 13, 19))).toBe('2026-12-13')
     expect(nightOf(at(2026, 12, 14, 3))).toBe('2026-12-13')
     expect(nightOf(at(2026, 12, 14, 5))).toBeNull()

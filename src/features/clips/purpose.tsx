@@ -27,7 +27,7 @@ export function ClipPurposePicker({ value, onChange, disabled }: { value: ClipPu
 
 /** カードに付ける小さな印 */
 export function ClipPurposeBadge({ value, className }: { value: ClipPurpose; className?: string }) {
-  const style = { idea: 'bg-green-600/10 text-green-700', reference: 'bg-plum-400/15 text-plum-400', unsorted: 'border border-dashed border-line bg-paper/90 text-muted' }[value]
+  const style = { idea: 'bg-green-600/10 text-green-700', reference: 'bg-plum-400/15 text-plum-600', unsorted: 'border border-dashed border-line bg-paper/90 text-muted' }[value]
   const text = { idea: '🏠 うち', reference: '👀 よそ', unsorted: 'まだ' }[value]
   return <span className={cx('whitespace-nowrap rounded-chip px-1.5 py-0.5 text-[11px] font-bold', style, className)}>{text}</span>
 }

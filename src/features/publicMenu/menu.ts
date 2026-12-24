@@ -1,4 +1,4 @@
-import type { Allergen, Ingredient, MenuSection, PublicMenuItem } from '@/lib/supabase/database.types'
+import type { Allergen, Ingredient, MenuItemRow, MenuSection, PublicMenuItem } from '@/lib/supabase/database.types'
 
 /**
  * 公開メニュー（LaRa Club でお客さんに見せるメニュー）の決まり。画面は持たない（単体テストつき）。
@@ -14,9 +14,13 @@ export const MENU_SECTIONS: readonly { key: MenuSection; label: string; emoji: s
 ]
 export const sectionLabel = (s: MenuSection) => MENU_SECTIONS.find((x) => x.key === s)?.label ?? 'そのほか'
 
-/** 特定原材料 8 品目（消費者庁の並び: えび・かに・くるみ・小麦・そば・卵・乳・落花生） */
+/**
+ * 特定原材料 9 品目（食品表示基準の並び）。2026-04-01 にカシューナッツが加わって 8 → 9 になった（包装した食品の経過措置は 2028-03-31 まで）。
+ * また増えたら、ここ・`Allergen` の型・`menu_items` の check（マイグレーション）の 3 か所を直す。画面の「9 品目」はこの表の数から出す
+ */
 export const ALLERGENS: readonly { key: Allergen; label: string }[] = [
   { key: 'shrimp', label: 'えび' },
+  { key: 'cashew', label: 'カシューナッツ' },
   { key: 'crab', label: 'かに' },
   { key: 'walnut', label: 'くるみ' },
   { key: 'wheat', label: '小麦' },
@@ -25,6 +29,8 @@ export const ALLERGENS: readonly { key: Allergen; label: string }[] = [
   { key: 'milk', label: '乳' },
   { key: 'peanut', label: '落花生' },
 ]
+/** 「9 品目」（画面の言葉） */
+export const ALLERGEN_COUNT = `${ALLERGENS.length} 品目`
 const ALLERGEN_ORDER = ALLERGENS.map((a) => a.key)
 export const sortAllergens = (list: readonly Allergen[]) => ALLERGEN_ORDER.filter((k) => list.includes(k))
 
@@ -38,7 +44,9 @@ export const BLURB_MAX = 80
 const HINTS: Record<Allergen, { yes: RegExp; not?: RegExp }> = {
   shrimp: { yes: /えび|エビ|海老|シュリンプ/ },
   crab: { yes: /かに|カニ|蟹/ },
-  walnut: { yes: /くるみ|クルミ|胡桃|ウォルナッツ/ },
+  // ミックスナッツは、中に入っていることが多いので印をつけておく（お店の人が確かめて外す）
+  cashew: { yes: /カシュー|ミックスナッツ|ナッツミックス/ },
+  walnut: { yes: /くるみ|クルミ|胡桃|ウォルナッツ|ミックスナッツ|ナッツミックス/ },
   wheat: {
     yes: /小麦|薄力粉|強力粉|中力粉|全粒粉|パン|バゲット|ブリオッシュ|クロワッサン|ベーグル|マフィン|トルティーヤ|ピタ|パスタ|スパゲッティ|マカロニ|うどん|ラーメン|そうめん|麩|天ぷら粉|ホットケーキミックス|パンケーキミックス|クッキー|ビスケット|クラッカー|グラノーラ|ルウ|醤油|しょうゆ|しょう油|餃子の皮|ワンタン|春巻/,
     not: /パンプキン|パンチェッタ|フライパン|パンダン|パンナコッタ|グルテンフリー|米粉パン/,
@@ -47,9 +55,9 @@ const HINTS: Record<Allergen, { yes: RegExp; not?: RegExp }> = {
   egg: { yes: /卵|たまご|玉子|タマゴ|エッグ|マヨネーズ|マヨ|メレンゲ|カスタード/, not: /エッグプラント/ },
   milk: {
     yes: /牛乳|ミルク|バター|チーズ|クリーム|ヨーグルト|練乳|脱脂粉乳|ホイップ|マスカルポーネ|モッツァレラ|リコッタ|乳製品|全粉乳|カスタード/,
-    not: /豆乳|ココナッツミルク|アーモンドミルク|オーツミルク|ライスミルク|ソイミルク|ピーナッツバター|カカオバター|ココナッツクリーム|ココナッツオイル/,
+    not: /豆乳|カシュー(ナッツ)?(ミルク|バター|クリーム|チーズ)|ココナッツミルク|アーモンドミルク|オーツミルク|ライスミルク|ソイミルク|ピーナッツバター|カカオバター|ココナッツクリーム|ココナッツオイル/,
   },
-  peanut: { yes: /ピーナッツ|ピーナツ|落花生/ },
+  peanut: { yes: /ピーナッツ|ピーナツ|落花生|ミックスナッツ|ナッツミックス/ },
 }
 
 export function guessAllergens(ingredients: readonly Pick<Ingredient, 'name'>[]): Allergen[] {
@@ -62,6 +70,31 @@ export function guessAllergens(ingredients: readonly Pick<Ingredient, 'name'>[])
     }
   }
   return sortAllergens([...found])
+}
+
+/** 材料が変わって、確かめ直しを待っている品（お客さんには「お店の人に聞いてね」と出ている） */
+export const needsRecheck = (item: Pick<MenuItemRow, 'allergens' | 'allergens_before'>) => item.allergens == null && item.allergens_before != null
+
+/** シートを開いたときの、はじめの印。確かめ直しのときは、前の印に、いまの材料から見つかったものを足す */
+export function startAllergens(item: Pick<MenuItemRow, 'allergens' | 'allergens_before'> | null, guessed: readonly Allergen[]): Allergen[] {
+  return sortAllergens(item?.allergens ?? [...(item?.allergens_before ?? []), ...guessed])
+}
+
+/** 出している品を、同じ料理のべつの版に替えるときの、はじめの形。材料がちがうかもしれないので、アレルギーはもう一度確かめるところから */
+export const forOtherVersion = (item: MenuItemRow): MenuItemRow => ({ ...item, allergens: null, allergens_before: item.allergens ?? item.allergens_before })
+
+/** 確かめたアレルギーが同じか（まだ確かめていない null と、確かめて何も使っていない [] は、べつのもの） */
+export const sameAllergens = (a: readonly Allergen[] | null, b: readonly Allergen[] | null) => (a && b ? sortAllergens([...a]).join() === sortAllergens([...b]).join() : a === b)
+
+/** シートの説明のひとこと */
+export function allergenHint(item: Pick<MenuItemRow, 'allergens' | 'allergens_before'> | null, guessed: readonly Allergen[], hasIngredients: boolean, swap = false): string {
+  if (swap) return '版が変わると、材料も変わっているかも。前の版の印に、この版の材料から見つかったものを足したよ。もう一度、かならず確かめてね。'
+  if (item && needsRecheck(item)) {
+    const added = sortAllergens(guessed.filter((k) => !item.allergens_before?.includes(k))).map((k) => ALLERGENS.find((a) => a.key === k)?.label ?? k)
+    return `レシピに新しい材料が入ったよ。${added.length ? `${added.join('・')} がふえたみたい（印をつけたよ）。` : ''}もう一度、かならず確かめてね。`
+  }
+  if (item || !hasIngredients) return '使っているものに、印をつけてね。'
+  return guessed.length ? '材料から、入っていそうなものに印をつけたよ。かならず確かめてね。' : '材料からは見つからなかったよ。かならず確かめてね。'
 }
 
 /**
@@ -87,9 +120,12 @@ export function guessSection(title: string, genreName = ''): MenuSection {
 /** お客さんに見せるアレルギーのひとこと */
 export function allergenLine(list: readonly Allergen[] | null): { kind: 'unknown' | 'none' | 'some'; text: string } {
   if (list == null) return { kind: 'unknown', text: 'アレルギーは、お店の人に聞いてね' }
-  if (list.length === 0) return { kind: 'none', text: '特定原材料（8 品目）は使っていないよ' }
+  if (list.length === 0) return { kind: 'none', text: `特定原材料（${ALLERGEN_COUNT}）は使っていないよ` }
   const labels = sortAllergens(list).map((k) => ALLERGENS.find((a) => a.key === k)?.label ?? k)
-  return { kind: 'some', text: `${labels.join('・')} を使っているよ` }
+  // この版のアプリが知らない品目（あとから増えたもの）が入っていたら、言い切らずに聞いてもらう
+  const more = list.length > labels.length
+  if (labels.length === 0) return { kind: 'unknown', text: 'アレルギーは、お店の人に聞いてね' }
+  return { kind: 'some', text: `${labels.join('・')} を使っているよ${more ? '。ほかにもあるので、お店の人に聞いてね' : ''}` }
 }
 
 export const priceLabel = (price: number | null) => (price == null ? null : `¥${price.toLocaleString('ja-JP')}`)

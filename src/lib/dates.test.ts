@@ -33,7 +33,7 @@ describe('dates', () => {
   it('formatMD は曜日つき', () => {
     expect(formatMD('2026-10-04')).toBe('10/4（日）')
   })
-  it('dayPartOfHour の境目（夜は 20 時から 6 時まで）', () => {
+  it('dayPartOfHour の境目（時計で決める。夜は 20 時から 6 時まで）', () => {
     expect(dayPartOfHour(5)).toBe('night')
     expect(dayPartOfHour(6)).toBe('morning')
     expect(dayPartOfHour(10)).toBe('day')

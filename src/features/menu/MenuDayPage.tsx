@@ -23,13 +23,16 @@ import { useDeleteMenuLog, useMenuLog, useMenuLogs, useSaveMenuLog } from './hoo
 import { familyKey, representativeOf, versionName } from '@/features/recipes/family'
 import { DayWeatherLine } from '@/features/weather/DayWeather'
 import { cx } from '@/lib/cx'
+import { isFailed, isWaiting, useEditGate } from '@/lib/query'
 
 export function MenuDayPage() {
   const { date = today() } = useParams()
   const log = useMenuLog(date)
-  if (log.isLoading) return <><PageHeader title={formatMD(date)} back={paths.menu} /><Skeleton className="h-40" /></>
+  const recipes = useRecipes()
+  const gate = useEditGate(log, date)
+  if (gate === 'wait' || isWaiting(recipes)) return <><PageHeader title={formatMD(date)} back={paths.menu} /><Skeleton className="h-40" /></>
   // 読めなかったときに空の編集画面を出すと、保存でその日の本物の記録を上書きしてしまうので、編集に入らせない
-  if (log.isError) return <><PageHeader title={formatMD(date)} back={paths.menu} /><LoadError onRetry={() => void log.refetch()} /></>
+  if (gate === 'failed' || isFailed(recipes)) return <><PageHeader title={formatMD(date)} back={paths.menu} /><LoadError onRetry={() => { void log.refetch(); void recipes.refetch() }} /></>
   return <DayEditor key={`${date}-${log.data?.id ?? 'new'}`} date={date} initial={log.data ?? null} />
 }
 
@@ -112,7 +115,7 @@ function DayEditor({ date, initial }: { date: string; initial: ReturnType<typeof
   const soldTotal = showSold ? [...items.values()].reduce<number>((a, v) => a + (v ?? 0), 0) : 0
   return (
     <>
-      <PageHeader title={`${formatMD(date)}${isToday ? ' ・ 今日' : ''}`} sub={`${items.size} 品${soldTotal > 0 ? ` ・ ${soldTotal} 個売れた` : ''}`} onBack={() => requestLeave(() => nav(`${paths.menu}?m=${date.slice(0, 7)}`))}
+      <PageHeader title={formatMD(date)} sub={`${isToday ? '今日 ・ ' : ''}${items.size} 品${soldTotal > 0 ? ` ・ ${soldTotal} 個売れた` : ''}`} onBack={() => requestLeave(() => nav(`${paths.menu}?m=${date.slice(0, 7)}`))}
         actions={<>
           <IconButton label="前の日" onClick={() => go(paths.menuDay(addDays(date, -1)))}><IconChevronLeft /></IconButton>
           <IconButton label="次の日" onClick={() => go(paths.menuDay(addDays(date, 1)))} disabled={date >= today()} className={date >= today() ? 'opacity-30' : ''}><IconChevronRight /></IconButton>
@@ -124,7 +127,7 @@ function DayEditor({ date, initial }: { date: string; initial: ReturnType<typeof
           <Button variant="secondary" full icon={<IconCheck size={18} />} onClick={copyPrev}>{formatMD(prevLog.log_date)} と同じにする（{prevLog.menu_log_items.length} 品）</Button>
         )}
         {recipes.isLoading ? <Skeleton className="h-40" /> : published.length === 0 ? (
-          <EmptyState emoji="🍽️" title="お店のメニューを登録しよう" body="ノートの「メニュー」にあるお店のメニューが、ここでチェックするだけで記録できるよ。「ためしたい」や「お手本」は出てこなせん。" action={<Button onClick={() => nav(paths.shopMenu)}>お店のメニューへ</Button>} />
+          <EmptyState emoji="🍽️" title="お店のメニューを登録しよう" body="ノートの「メニュー」にあるお店のメニューが、ここでチェックするだけで記録できるよ。「ためしたい」や「お手本」は出てこないよ。" action={<Button onClick={() => nav(paths.shopMenu)}>お店のメニューへ</Button>} />
         ) : (
           sections.map((s) => (
             <section key={s.key} className="flex flex-col gap-2">
@@ -133,12 +136,12 @@ function DayEditor({ date, initial }: { date: string; initial: ReturnType<typeof
                 {s.items.map((r) => {
                   const on = items.has(r.id)
                   return (
-                    <div key={r.id} className={cx('flex items-center gap-1 rounded-chip border pl-3 pr-1 text-[14px] font-bold transition-colors', on ? 'border-green-600 bg-green-600 text-white' : 'border-line bg-paper')}>
-                      <button type="button" aria-pressed={on} onClick={() => toggle(r.id)} className="flex h-10 items-center gap-1.5">{on && <IconCheck size={16} />}{label(r)}</button>
+                    <div key={r.id} className={cx('flex max-w-full items-center gap-1 rounded-[23px] border pl-3 pr-1 text-[14px] font-bold transition-colors', on ? 'border-green-600 bg-green-600 text-white' : 'border-line bg-paper')}>
+                      <button type="button" aria-pressed={on} onClick={() => toggle(r.id)} className="flex min-h-11 min-w-0 items-center gap-1.5 py-1.5 text-left leading-snug">{on && <IconCheck size={16} className="shrink-0" />}<span className="min-w-0">{label(r)}</span></button>
                       {on && showSold && (
-                        <span className="ml-1 flex items-center gap-0.5 rounded-chip bg-paper px-1 text-espresso-900">
+                        <span className="ml-1 flex shrink-0 items-center gap-0.5 rounded-chip bg-paper px-1 text-espresso-900">
                           <button type="button" aria-label="減らす" className="size-11 rounded-full text-[18px] hover:bg-oat-100" onClick={() => setSold(r.id, Math.max(0, (items.get(r.id) ?? 0) - 1))}>−</button>
-                          <input inputMode="numeric" aria-label={`${r.title} の売数`} value={items.get(r.id) ?? ''} placeholder="売数" onChange={(e) => setSold(r.id, e.target.value === '' ? null : Math.max(0, parseInt(e.target.value, 10) || 0))} className="w-12 bg-transparent text-center text-[16px] tabular-nums outline-none" />
+                          <input inputMode="numeric" aria-label={`${r.title} の売数`} value={items.get(r.id) ?? ''} placeholder="売数" onChange={(e) => setSold(r.id, e.target.value === '' ? null : Math.max(0, parseInt(e.target.value, 10) || 0))} className="h-11 w-12 bg-transparent text-center text-[16px] tabular-nums outline-none" />
                           <button type="button" aria-label="増やす" className="size-11 rounded-full text-[18px] hover:bg-oat-100" onClick={() => setSold(r.id, (items.get(r.id) ?? 0) + 1)}>＋</button>
                         </span>
                       )}
@@ -151,12 +154,12 @@ function DayEditor({ date, initial }: { date: string; initial: ReturnType<typeof
           ))
         )}
         {hasVersions && (
-          <label className="flex items-center gap-2 text-[13px] font-bold text-muted">
-            <input type="checkbox" checked={allVersions} onChange={(e) => setAllVersions(e.target.checked)} className="size-4 accent-green-600" /> ほかの版も出す
+          <label className="-my-1.5 flex min-h-11 items-center gap-2 text-[14px] font-bold text-muted">
+            <input type="checkbox" checked={allVersions} onChange={(e) => setAllVersions(e.target.checked)} className="size-5 accent-green-600" /> ほかの版も出す
           </label>
         )}
-        <label className="flex items-center gap-2 text-[13px] font-bold text-espresso-700">
-          <input type="checkbox" checked={showSold} onChange={(e) => setShowSold(e.target.checked)} className="size-4 accent-green-600" /> 売れた数も記録する
+        <label className="-my-1.5 flex min-h-11 items-center gap-2 text-[14px] font-bold text-espresso-700">
+          <input type="checkbox" checked={showSold} onChange={(e) => setShowSold(e.target.checked)} className="size-5 accent-green-600" /> 売れた数も記録する
         </label>
         <Textarea label="メモ（任意）" placeholder="雨で客足少なめ。BLT が早めに売り切れ" value={note} onChange={(e) => setNote(e.target.value)} />
         <Card className="flex items-center gap-3 text-xs text-muted">📝 続けると、週・月の構成比や人気ランキング、LaRa のコメントが見られるようになるよ。</Card>

@@ -26,8 +26,8 @@ export function RecipeBody({ recipe: r }: { recipe: RecipeRow }) {
           <ul className="flex flex-col">
             {r.ingredients.map((ing, i) => (
               <li key={i} className="flex items-baseline gap-2 border-b border-dashed border-line py-2 text-[15px] last:border-b-0">
-                <span className="flex-1">{ing.name}</span>
-                <span className="font-bold tabular-nums">{ing.amount}</span>
+                <span className="min-w-0 flex-1">{ing.name}</span>
+                <span className="max-w-[60%] text-right font-bold tabular-nums">{ing.amount}</span>
               </li>
             ))}
           </ul>

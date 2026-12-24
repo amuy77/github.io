@@ -32,6 +32,7 @@ import { useIngredientPrices } from './priceHooks'
 import { PURPOSE_NAME, PURPOSE_TAB_LABEL, readListView } from './listView'
 import { RecipeMenuCard } from '@/features/publicMenu/RecipeMenuCard'
 import { useMenuItems } from '@/features/publicMenu/api'
+import { isFailed, isWaiting } from '@/lib/query'
 
 const SOURCE_LABEL = { manual: '手入力', ai_image: 'LaRa（写真から）', ai_text: 'LaRa（テキストから）', text_paste: 'テキスト貼り付け' } as const
 
@@ -67,9 +68,9 @@ export function RecipeDetailPage() {
     return { index: i, total: view.order.length, tab: view.orderLabel || PURPOSE_TAB_LABEL[view.purpose ?? 'all'], prev: exists(view.order[i - 1]) ? view.order[i - 1] : null, next: exists(view.order[i + 1]) ? view.order[i + 1] : null }
   }, [r, all.data])
 
-  if (recipe.isLoading) return <><PageHeader title="レシピ" back={paths.recipes} /><Skeleton className="aspect-[4/3]" /></>
+  if (isWaiting(recipe)) return <><PageHeader title="レシピ" back={paths.recipes} /><Skeleton className="aspect-[4/3]" /></>
   // 通信の失敗と「本当に無い」は分ける
-  if (recipe.isError) return <><PageHeader title="レシピ" back={paths.recipes} /><LoadError onRetry={() => void recipe.refetch()} /></>
+  if (isFailed(recipe)) return <><PageHeader title="レシピ" back={paths.recipes} /><LoadError onRetry={() => void recipe.refetch()} /></>
   // 自分の図鑑に無ければ、お店のほかの人のものかもしれない（LaRa の答えから開いたとき）
   if (!r) return <SharedRecipe key={id} id={id} />
   const genre = genres.data?.find((g) => g.id === r.genre_id) ?? null
@@ -110,7 +111,7 @@ export function RecipeDetailPage() {
           </div>
         {fam.length > 1 && (
           <Card className="flex flex-col gap-2">
-            <SectionTitle className="mt-0" count={`${fam.length}版`} right={<Link to={paths.recipeCompare(r.id)} className="text-[13px] font-bold text-green-700">比べる →</Link>}>この料理の版</SectionTitle>
+            <SectionTitle className="mt-0" count={`${fam.length}版`} right={<Link to={paths.recipeCompare(r.id)} className="-mx-2 -my-3 inline-block px-2 py-3 text-[14px] font-bold text-green-700">比べる →</Link>}>この料理の版</SectionTitle>
             <div className="scroll-x -mx-4 flex gap-2 px-4">
               {fam.map((v) => (
                 <Link key={v.id} to={paths.recipe(v.id)} replace
@@ -118,18 +119,18 @@ export function RecipeDetailPage() {
                   <span className="text-[13px] font-bold">{versionName(fam, v)}</span>
                   <span className={cx('text-[11px]', v.id === r.id ? 'text-white/80' : 'text-muted')}>{formatMD(dateOf(v.created_at))}</span>
                   <span className="flex gap-1">
-                    {v.id === latest?.id && <span className="whitespace-nowrap rounded-chip bg-brick-500 px-1.5 text-[10px] font-bold text-white">最新</span>}
-                    {v.is_main && <span className="whitespace-nowrap rounded-chip bg-mustard-400 px-1.5 text-[10px] font-bold text-espresso-900">採用中</span>}
-                    {v.status === 'draft' && <span className="rounded-chip bg-oat-100 px-1.5 text-[10px] font-bold text-muted">下書き</span>}
+                    {v.id === latest?.id && <span className="whitespace-nowrap rounded-chip bg-brick-500 px-1.5 text-[11px] font-bold text-white">最新</span>}
+                    {v.is_main && <span className="whitespace-nowrap rounded-chip bg-mustard-400 px-1.5 text-[11px] font-bold text-espresso-900">採用中</span>}
+                    {v.status === 'draft' && <span className="rounded-chip bg-oat-100 px-1.5 text-[11px] font-bold text-muted">下書き</span>}
                   </span>
                   <RatingStars value={v.rating} max={3} size={11} showHold={false} />
                 </Link>
               ))}
             </div>
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              {isLatest ? <Tag className="bg-brick-500/10 text-brick-500">いま見ているのが最新の版</Tag> : latest && <Link to={paths.recipe(latest.id)} className="font-bold text-brick-500">最新は「{versionName(fam, latest)}」→</Link>}
+              {isLatest ? <Tag className="bg-brick-500/10 text-brick-600">いま見ているのが最新の版</Tag> : latest && <Link to={paths.recipe(latest.id)} className="-my-1 inline-flex min-h-11 items-center text-[14px] font-bold text-brick-600">最新は「{versionName(fam, latest)}」→</Link>}
               <button type="button" onClick={() => setMain.mutate({ family: fam, id: r.is_main ? null : r.id }, { onSuccess: () => toast(r.is_main ? '採用中を外したよ' : 'この版を採用中にしたよ', 'success') })}
-                className={cx('ml-auto h-8 rounded-chip border px-3 font-bold', r.is_main ? 'border-mustard-400 bg-mustard-400 text-espresso-900' : 'border-line bg-paper')}>
+                className={cx('ml-auto h-11 rounded-chip border px-3.5 text-[14px] font-bold', r.is_main ? 'border-mustard-400 bg-mustard-400 text-espresso-900' : 'border-line bg-paper')}>
                 {r.is_main ? '★ 採用中' : 'この版を採用中にする'}
               </button>
             </div>

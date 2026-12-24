@@ -26,7 +26,7 @@ export function GuestTalk({ guests, sceneRef, boxRef, hidden, onOpen }: { guests
   const mark = !t0 ? null : !t0.heard ? 'new' : guests.canGrant ? 'ready' : null
   const on = guests.ready && !!guests.spot && !hidden && !!mark
   // 画面の外・上下のボタンの帯にかかるときは出さない（お客さんそのものをタップすれば話せる）
-  const pos = useHeadMark(on, boxRef, () => sceneRef.current?.guestScreenPos())
+  const pos = useHeadMark(on, boxRef, () => sceneRef.current?.guestScreenPos(), 60)
   const g = guests.guest
   if (!pos || !g) return null
   return (

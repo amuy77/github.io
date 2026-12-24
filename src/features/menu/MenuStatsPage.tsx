@@ -20,6 +20,7 @@ import { useDayWeather } from '@/features/weather/dayWeather'
 import { SkyIcon } from '@/features/weather/DayWeather'
 import { SKY_COLOR, SKY_WORD } from '@/features/weather/sky'
 import { cx } from '@/lib/cx'
+import { isWaiting } from '@/lib/query'
 
 type Period = 'week' | 'month' | '4w'
 const KIND_STYLE: Record<string, string> = { praise: 'bg-mustard-300/30', bias: 'bg-brick-500/10', popular: 'bg-green-600/10', suggestion: 'bg-plum-400/15', reminder: 'bg-oat-100' }
@@ -34,7 +35,7 @@ export function MenuStatsPage() {
   const genres = useGenres()
   const insights = useInsights()
 
-  const loading = logs.isLoading || recipes.isLoading || genres.isLoading
+  const loading = isWaiting(logs) || isWaiting(recipes) || isWaiting(genres)
   const shares = useMemo(() => genreShares(logs.data ?? [], recipes.data ?? [], genres.data ?? []), [logs.data, recipes.data, genres.data])
   const ranking = useMemo(() => recipeFrequency(logs.data ?? [], recipes.data ?? []), [logs.data, recipes.data])
   const notServed = useMemo(() => notServedRecently(allLogs.data ?? [], recipes.data ?? []), [allLogs.data, recipes.data])
@@ -95,7 +96,7 @@ export function MenuStatsPage() {
                 <ul className="flex flex-col divide-y divide-dashed divide-line">
                   {prep.map((p) => (
                     <li key={p.recipe.id} className="flex items-center gap-2 py-2 text-[14px]">
-                      <Link to={paths.recipe(p.recipe.id)} className="min-w-0 flex-1 truncate font-bold">{p.recipe.title}</Link>
+                      <Link to={paths.recipe(p.recipe.id)} className="-my-3 min-w-0 flex-1 truncate py-3 font-bold">{p.recipe.title}</Link>
                       <span className="tabular-nums">約 <b className="text-[16px]">{Math.round(p.avg)}</b> 個</span>
                     </li>
                   ))}
@@ -149,7 +150,7 @@ export function MenuStatsPage() {
             <Card className="flex flex-col gap-3">
               <SectionTitle className="mt-0">ジャンルの構成比</SectionTitle>
               <GenreDonut shares={shares} />
-              {shares[0] && shares[0].share >= 0.6 && shares.length > 1 && <p className="rounded-[10px] bg-brick-500/10 px-3 py-2 text-xs font-bold text-brick-500">⚖️ {shares[0].name}が {Math.round(shares[0].share * 100)}%。少し偏ってるかも。</p>}
+              {shares[0] && shares[0].share >= 0.6 && shares.length > 1 && <p className="rounded-[10px] bg-brick-500/10 px-3 py-2 text-xs font-bold text-brick-600">⚖️ {shares[0].name}が {Math.round(shares[0].share * 100)}%。少し偏ってるかも。</p>}
             </Card>
             <Card className="flex flex-col gap-3">
               <SectionTitle className="mt-0">よく出した品</SectionTitle>
@@ -164,7 +165,7 @@ export function MenuStatsPage() {
             <div className="grid grid-cols-7 items-end gap-1.5" role="img" aria-label={`曜日ごとの 1 日あたりの売れた数: ${weekdays.map((w) => `${w.day} ${w.avgSold ?? 'なし'}`).join('、')}`}>
               {weekdays.map((w) => (
                 <div key={w.day} className="flex flex-col items-center gap-1">
-                  <span className="text-[10px] tabular-nums text-muted">{w.avgSold === null ? '–' : Math.round(w.avgSold)}</span>
+                  <span className="text-[11px] tabular-nums text-muted">{w.avgSold === null ? '–' : Math.round(w.avgSold)}</span>
                   <div className="flex h-20 w-full items-end rounded-[6px] bg-oat-100">
                     <div className="w-full rounded-[6px] bg-green-600" style={{ height: `${w.avgSold === null ? 0 : Math.max(6, (w.avgSold / maxDay) * 100)}%` }} />
                   </div>
@@ -206,9 +207,9 @@ export function MenuStatsPage() {
             <ul className="flex flex-col divide-y divide-dashed divide-line">
               {notServed.map((n) => (
                 <li key={n.recipe.id} className="flex items-center gap-2 py-2 text-[13px]">
-                  <Link to={paths.recipe(n.recipe.id)} className="min-w-0 flex-1 truncate font-bold">{n.recipe.title}</Link>
+                  <Link to={paths.recipe(n.recipe.id)} className="-my-3 min-w-0 flex-1 truncate py-3 font-bold">{n.recipe.title}</Link>
                   <span className="text-xs text-muted">{n.daysSince === null ? 'まだ一度も' : `${n.daysSince}日前`}</span>
-                  <Link to={`${paths.menuDay(t)}?add=${n.recipe.id}`} className="rounded-chip border border-line px-2 py-1 text-[11px] font-bold">今日出す</Link>
+                  <Link to={`${paths.menuDay(t)}?add=${n.recipe.id}`} className="hit hit-lg rounded-chip border border-line px-2.5 py-1 text-[12px] font-bold">今日出す</Link>
                 </li>
               ))}
             </ul>

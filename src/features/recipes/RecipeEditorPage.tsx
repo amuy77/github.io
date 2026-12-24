@@ -26,6 +26,7 @@ import { familyKey, familyOf, nextTrialLabel, representativeOf } from './family'
 import { PurposePicker } from './purpose'
 import { GenrePicker } from '@/features/genres/GenreManager'
 import { cx } from '@/lib/cx'
+import { isWaiting, useEditGate } from '@/lib/query'
 
 type Tab = 'manual' | 'text' | 'photo'
 
@@ -35,9 +36,10 @@ export function RecipeEditorPage() {
   const existing = useRecipe(id)
   const fromId = params.get('from') ?? undefined
   const from = useRecipe(fromId)
-  if (fromId && from.isLoading) return <><PageHeader title="試作を作る" back /><Skeleton className="h-40" /></>
-  if (id && existing.isLoading) return <><PageHeader title="レシピを編集" back /><Skeleton className="h-40" /></>
-  if (id && existing.isError) return <><PageHeader title="レシピを編集" back /><LoadError onRetry={() => void existing.refetch()} /></>
+  const gate = useEditGate(existing, id)
+  if (fromId && isWaiting(from)) return <><PageHeader title="試作を作る" back /><Skeleton className="h-40" /></>
+  if (id && gate === 'wait') return <><PageHeader title="レシピを編集" back /><Skeleton className="h-40" /></>
+  if (id && gate === 'failed') return <><PageHeader title="レシピを編集" back /><LoadError onRetry={() => void existing.refetch()} /></>
   if (id && !existing.data) return <><PageHeader title="レシピを編集" back /><EmptyState emoji="🤔" title="見つからなかったよ" /></>
   const initialTab = (params.get('tab') as Tab | null) ?? 'manual'
   // ノートの「メニュー」から作るとお店のメニュー、図鑑から作るとアイデアで始める
@@ -184,7 +186,7 @@ function Editor({ recipe, from, initialTab, newPurpose }: { recipe: RecipeRow | 
       {!recipe && !from && (
         <div className="mb-4 grid grid-cols-3 gap-1 rounded-chip border border-line bg-paper p-1" role="tablist">
           {([['manual', '✍️ 手入力'], ['text', '📋 テキスト'], ['photo', '📷 写真 → LaRa']] as [Tab, string][]).map(([t, l]) => (
-            <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={cx('h-9 rounded-chip text-[13px] font-bold', tab === t ? 'bg-green-600 text-white' : 'text-espresso-900')}>{l}</button>
+            <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={cx('hit h-9 rounded-chip text-[13px] font-bold', tab === t ? 'bg-green-600 text-white' : 'text-espresso-900')}>{l}</button>
           ))}
         </div>
       )}

@@ -155,7 +155,9 @@ if (eyes.length === 2) {
   const src = await sharp(SRC).ensureAlpha().raw().toBuffer()
   let x0 = W, x1 = 0, y0 = H, y1 = 0
   const out = Buffer.alloc(N * 4)
-  for (let y = 945; y < 1080; y++) for (let x = 305; x < 735; x++) {
+  // L のてっぺんは y 932 から。その高さの右には LaRa の足があるので、L の幅（x 350〜410）だけを見る
+  for (let y = 928; y < 1080; y++) for (let x = 305; x < 735; x++) {
+    if (y < 945 && (x < 350 || x > 410)) continue
     const i = idx(x, y)
     const [r, g, b] = [src[i], src[i + 1], src[i + 2]]
     const v = Math.max(r, g, b) / 255

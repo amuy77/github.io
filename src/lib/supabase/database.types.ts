@@ -71,6 +71,8 @@ export type AiPreferenceRow = Timestamps & { id: string; user_id: string; rule: 
 export type LaraMemoryRow = Timestamps & { id: string; shop_id: string; user_id: string; kind: 'shop' | 'plan' | 'person' | 'moment'; text: string }
 /** LaRa の新しいことば（お店でつぶやくひとりごと）。say は吹き出しの並び */
 export type LaraLineRow = { id: string; shop_id: string; say: string[]; scene: 'any' | 'morning' | 'day' | 'evening' | 'late' | 'tap' | 'sleep'; source: 'talk' | 'daily'; until_date: string | null; created_at: string }
+/** ためておいた返事（よくある話しかけに使う）。heard_at は最後に使った時刻（まだなら null） */
+export type LaraReplyRow = { id: string; shop_id: string; topic: string; say: string; part: 'any' | 'morning' | 'day' | 'evening' | 'night'; season: 'any' | 'spring' | 'summer' | 'autumn' | 'winter'; act: string | null; source: 'seed' | 'daily'; heard_at: string | null; created_at: string }
 /** LaRa と話すのに使った分（数だけ）。cost_usd は PostgREST の設定しだいで文字列で来ることがある */
 export type LaraChatUsageRow = { id: string; shop_id: string; user_id: string; model: string; rounds: number; input_tokens: number; cache_write_tokens: number; cache_read_tokens: number; output_tokens: number; cost_usd: number | string; created_at: string }
 export type AiInsightRow = { id: string; user_id: string; week_start: string; insights: Insight[]; model: string; created_at: string }
@@ -145,13 +147,15 @@ export type ClubMemberSecretRow = { user_id: string; line_sub: string; qr_secret
 export type ClubVisitRow = { id: string; user_id: string; shop_id: string; day: string; staff_id: string | null; created_at: string }
 /** 遊んだ記録（1 人 1 行。本人だけ）。中身の形は features/play/playBook.ts。rev は書くたびに 1 ふえる */
 export type ClubPlayRow = { user_id: string; data: object; rev: number; updated_at: string }
+/** スタンプを取り消した結果（club_checkin_undo）。removed: 今日の分があって、消した */
+export type ClubUndoResult = { ok: true; removed: boolean; member_no: number; name: string | null; stamps: number } | { ok: false; reason: string }
 /** スタンプを押した結果（club_checkin） */
 export type ClubCheckinResult = { ok: true; already: boolean; member_no: number; name: string; stamps: number } | { ok: false; reason: 'bad_code' | 'no_member' | 'expired' }
 
 /** 公開メニューの分け方 */
 export type MenuSection = 'sandwich' | 'drink' | 'sweets' | 'other'
-/** 特定原材料 8 品目（食品表示で必ず書くもの） */
-export type Allergen = 'shrimp' | 'crab' | 'walnut' | 'wheat' | 'buckwheat' | 'egg' | 'milk' | 'peanut'
+/** 特定原材料 9 品目（食品表示で必ず書くもの。2026-04-01 にカシューナッツが加わった） */
+export type Allergen = 'shrimp' | 'cashew' | 'crab' | 'walnut' | 'wheat' | 'buckwheat' | 'egg' | 'milk' | 'peanut'
 /**
  * 公開メニューの 1 品（お店が選んで、お客さんに見せる）。もとのレシピ 1 つから 1 品。
  * allergens: null は「まだ確かめていない」、空は「どれも使っていない」。visible: false は「いまは出さない」
@@ -159,6 +163,8 @@ export type Allergen = 'shrimp' | 'crab' | 'walnut' | 'wheat' | 'buckwheat' | 'e
 export type MenuItemRow = Timestamps & {
   id: string; shop_id: string; recipe_id: string; name: string; blurb: string; price: number | null; section: MenuSection
   allergens: Allergen[] | null; photo: ImageRef | null; visible: boolean; sort: number; created_by: string | null
+  /** 材料が増えて「確かめた」がはずれる前の印（20261227010000）。データベースの更新の前は列が無い。お客さんには読めない */
+  allergens_before?: Allergen[] | null
 }
 /** お客さん（ログインしていない人も）が読める列だけ */
 export type PublicMenuItem = Pick<MenuItemRow, 'id' | 'shop_id' | 'name' | 'blurb' | 'price' | 'section' | 'allergens' | 'photo' | 'sort' | 'updated_at'>
@@ -185,6 +191,7 @@ export type Database = {
       ai_worker_wakes: Table<AiWorkerWakeRow, 'worker'>
       lara_memories: Table<LaraMemoryRow, 'shop_id' | 'kind' | 'text'>
       lara_lines: Table<LaraLineRow, 'shop_id' | 'say'>
+      lara_replies: Table<LaraReplyRow, 'shop_id' | 'topic' | 'say'>
       lara_chat_usage: Table<LaraChatUsageRow, 'shop_id' | 'model'>
       shops: Table<ShopRow, 'name'>
       ingredient_prices: Table<IngredientPriceRow, 'name' | 'buy_amount' | 'buy_unit' | 'buy_price'>
@@ -202,6 +209,7 @@ export type Database = {
     Functions: {
       activity_days: { Args: { since: string }; Returns: string[] }
       club_checkin: { Args: { p_member_no: number; p_code: string }; Returns: ClubCheckinResult }
+      club_checkin_undo: { Args: { p_member_no: number }; Returns: ClubUndoResult }
       save_menu_log: { Args: { p_date: string; p_note: string; p_items: { recipe_id: string; sold_count: number | null }[] }; Returns: string }
       set_main_recipe: { Args: { p_ids: string[]; p_main: string | null }; Returns: null }
       delete_recipe: { Args: { p_id: string }; Returns: null }

@@ -1,7 +1,7 @@
 import type { LifePart, ResidentActivity, ResidentEvent } from './shopScene'
 import type { LaraOutfit } from './outfit'
 import { VOICE_LINES } from './voiceLines'
-import { addDays, dateOf, dayPartOfHour, today } from '@/lib/dates'
+import { addDays, dateOf, dayPart, dayPartOfHour, today } from '@/lib/dates'
 import type { LaraLineRow } from '@/lib/supabase/database.types'
 import type { Weather } from '@/features/weather/jma'
 import type { GardenLook, GardenNews } from '@/features/home/garden'
@@ -83,16 +83,19 @@ export function setKnownLines(says: Say[]) { known = says }
 
 /** くもり・雨・雪の日には言わないセリフ（ひなた・お日さま・きらきら・お月さま・星の話） */
 const SUNNY = /ひなた|日なた|お日さま|まぶし|きらきら|キラキラ|青空|お月さま|月が|星/
+/** 冬の夕方、もう暗いときには言わないセリフ（夕やけの色・のびる影・「まだ早い」） */
+export const SUNSET = /夕やけ|夕日|オレンジ|ピンク|カフェオレ色|みたいな色|影が|まだ早い|そろそろ出番|そろそろつけ/
 /** いま空がくもっているか（セリフを選ぶたびに、そのときの天気で決める） */
 let dull = false
 const noteSky = (ctx: VoiceCtx) => { dull = !!ctx.weather && ctx.weather.sky !== 'clear' }
-/** 場面のセリフの一覧。くもり・雨・雪の日は、晴れた空の話を外す（天気のセリフ自身は外さない。全部外れるときはそのまま） */
+/** 場面のセリフの一覧。くもり・雨・雪の日は晴れた空の話を、もう暗い夕方は夕やけの話を外す（天気のセリフ自身は外さない。全部外れるときはそのまま） */
 const lines = (key: string): Say[] => {
   const all = key === 'known.any' ? (guest ? [] : known) : key.startsWith('learned.') ? (guest ? [] : learned[key] ?? []) : VOICE_LINES[key] ?? []
   // お客さんには、お店の人向けの話をしない（その場面のセリフが全部そうなら、その場面は言わない）
   const pool = guest ? all.filter((s) => !STAFF_TALK.test(s.join(''))) : all
-  if (!dull || key.startsWith('weather.')) return pool
-  const ok = pool.filter((s) => !SUNNY.test(s.join('')))
+  const dark = key.endsWith('.evening') && dayPart() === 'night'
+  if ((!dull && !dark) || key.startsWith('weather.')) return pool
+  const ok = pool.filter((s) => !(dull && SUNNY.test(s.join(''))) && !(dark && SUNSET.test(s.join(''))))
   return ok.length ? ok : pool
 }
 
@@ -297,7 +300,7 @@ export function lookHintLine(): Say {
 }
 /** LaRa をタップすると話せることを、まだ話しかけたことがない人に教える（はじめの 1 回だけ。お店側だけ） */
 export function talkHintLine(): Say {
-  return pickFrom(lines('talk.hint')) ?? ['LaRaをタップすると、お話できるよ']
+  return pickFrom(lines('talk.hint')) ?? ['ララをタップすると、お話できるよ']
 }
 /** 外をタップすると、LaRa がそこへおでかけすることを、まだしたことがない人に教える（はじめの 1 回だけ。お店側もお客さん側も同じ） */
 export function outHintLine(): Say {
@@ -353,7 +356,7 @@ export function weatherReport(w: Weather, opts: { sleeping?: boolean } = {}): Sa
 /** 確認用: 場面ごとのセリフの数 */
 export const voiceStats = () => Object.fromEntries(Object.entries(VOICE_LINES).map(([k, v]) => [k, v.length]))
 
-/** セリフ用の時間帯。照明の「夜」（dayPart）と同じ境目で、夜は late のセリフ */
+/** セリフ用の時間帯。3D の LaRa（lifePart）と同じく時計で決めて、夜は late のセリフ */
 export function voicePart(hour: number): 'morning' | 'day' | 'evening' | 'late' {
   const p = dayPartOfHour(hour)
   return p === 'night' ? 'late' : p

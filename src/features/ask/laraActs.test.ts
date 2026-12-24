@@ -24,7 +24,7 @@ describe('LaRa がさそいにのる: サーバー側', () => {
     expect(actLine(can)).toContain(`fish（${LARA_ACTS.fish}）`)
   })
   it('決まりは変わらない側（キャッシュが効く）に、できることは変わる側に入る', () => {
-    const r = buildRequest({ book: makeBook([], [], new Map(), new Map()), memory: null, situation: actLine(can), turns: [{ role: 'user', content: 'ねえ' }] })
+    const r = buildRequest({ kind: 'talk', book: makeBook([], [], new Map(), new Map()), memory: null, situation: actLine(can), turns: [{ role: 'user', content: 'ねえ' }] })
     expect(r.system[0].text).toContain('<do>名前</do>')
     expect(r.system[0].text).not.toContain('いまできること: ')
     expect(r.system.at(-1)!.text).toContain('いまできること: outside')

@@ -37,7 +37,7 @@ npm run smoke      # phone / desktop の 2 プロジェクトで全部走る（1
 
 スモークテストのブラウザは GPU を使わず CPU で 3D を描く（SwiftShader）。そのままの細かさだと 1 コマに 0.3 秒以上かかるので、CPU 描画のときだけ 3D の画素の数を約 22 万に抑えている（`src/features/home/shop3d/renderBudget.ts`。GPU のある実機は画面のままの細かさ）。人に見せる画像を撮るときは、撮る前に `window.__lara.debugSharp()` を呼ぶと画面のままの細かさになる。
 
-CI（`.github/workflows/deploy.yml`）は push のたびに typecheck・lint・単体テスト・ビルド、スモークテスト、データベースの権限の確認（`db:check`）を並行して走らせ、全部通ったときだけ `main` を公開する。スモークテストは 8 台に分けて同時に走らせる（`--shard`。いちばん長い台で 15 分ほど）ので、テストは 1 本ずつ独立させておく（前のテストの続きをしない）。
+CI（`.github/workflows/deploy.yml`）は push のたびに typecheck・lint・単体テスト・ビルド、スモークテスト、データベースの権限の確認（`db:check`）を並行して走らせ、全部通ったときだけ `main` を公開する。スモークテストは 8 台に分けて同時に走らせる（`scripts/smoke-shard.ts` が、長いテストが 1 台に集まらないように 1 本ずつ順に配る）ので、テストは 1 本ずつ独立させておく（前のテストの続きをしない）。
 
 ## 構成
 

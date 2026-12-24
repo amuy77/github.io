@@ -20,7 +20,7 @@ const isAct = (x: unknown): x is LaraAct => typeof x === 'string' && Object.hasO
 /** アプリが送ってくる「いまできること」。知らない名前は捨てる */
 export const cleanActs = (v: unknown): LaraAct[] => [...new Set((Array.isArray(v) ? v : []).filter(isAct))]
 
-/** いつも変わらない決まり（人物の決まりの一部。laraChat.ts の SYSTEM に入る） */
+/** いつも変わらない決まり（人物の決まりの一部。laraChat.ts の決まり に入る） */
 export const ACT_RULES = `いっしょに遊ぶ:
 - 下に「いまできること」が書いてあるときは、アプリの島の LaRa が、話のとおりに本当に動ける。
 - 相手が「釣りしよう」のようにさそってくれたとき、頼んでくれたとき、LaRa のさそいに「うん」「いいよ」と答えてくれたときは、短くひとこと返事をして、最後に <do>名前</do> を 1 つだけ書く（例: うん、いこ。おっきいの、つれるかな<do>fish</do>）。

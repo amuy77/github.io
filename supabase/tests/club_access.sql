@@ -95,6 +95,7 @@ select t.fails($$insert into storage.objects (bucket_id, name) values ('photos',
 select t.fails('select 1 from auth.users', '42501');
 -- お店の関数も呼べない
 select t.fails($$select public.club_checkin(1001, '000000')$$, '42501');
+select t.fails('select public.club_checkin_undo(1001)', '42501');
 select t.fails('select public.my_shop_ids()', '42501');
 select t.fails($$select public.club_code('00', 1)$$, '42501');
 select t.fails($$select public.save_menu_log(current_date, null, '[]'::jsonb)$$, '42501');
@@ -142,6 +143,7 @@ select t.fails('select 1 from public.club_visits', '42501');
 select t.fails('select 1 from public.club_member_secrets', '42501');
 select t.fails('select 1 from public.club_play', '42501');
 select t.fails($$select public.club_checkin(1001, '000000')$$, '42501');
+select t.fails('select public.club_checkin_undo(1001)', '42501');
 reset role;
 
 -- ===== スタッフ（authenticated）として =====
@@ -169,11 +171,23 @@ select t.eq('second scan the same day does not add', (:'second'::jsonb ->> 'alre
 select t.eq('still one stamp', (:'second'::jsonb ->> 'stamps')::int, 1);
 select t.eq('staff sees the visit', (select count(*) from public.club_visits), 1::bigint);
 select t.eq('the visit is today in Japan', (select day from public.club_visits), (now() at time zone 'Asia/Tokyo')::date);
+-- 押しまちがえたら取り消せる。消えるのは今日の 1 個だけ（前の日のスタンプは残る）
 reset role;
+insert into public.club_visits (user_id, shop_id, day) select user_id, shop_id, (now() at time zone 'Asia/Tokyo')::date - 1 from public.club_members where member_no = :no1;
+select t.as_user('authenticated', 'a0000000-0000-4000-8000-000000000001');
+select t.eq('undo: unknown member', public.club_checkin_undo(9999) ->> 'reason', 'no_member');
+select public.club_checkin_undo(:no1) as undone \gset
+select t.eq('undo takes today''s stamp away', (:'undone'::jsonb ->> 'removed')::boolean, true);
+select t.eq('undo keeps the day before', (:'undone'::jsonb ->> 'stamps')::int, 1);
+select t.eq('undo: a second press takes nothing', (public.club_checkin_undo(:no1) ->> 'removed')::boolean, false);
+select t.eq('after undo, the card can be stamped again', (public.club_checkin(:no1, :'code1') ->> 'already')::boolean, false);
+reset role;
+delete from public.club_visits where day < (now() at time zone 'Asia/Tokyo')::date;
 
 -- スタッフではないログイン（お店のメンバーでない authenticated）は、スタンプを押せない・会員も見えない
 select t.as_user('authenticated', 'b0000000-0000-4000-8000-000000000009');
 select t.fails(format('select public.club_checkin(%s, %L)', :no2, '000000'), '42501');
+select t.fails(format('select public.club_checkin_undo(%s)', :no1), '42501');
 select t.eq('a non-member login sees no members', (select count(*) from public.club_members), 0::bigint);
 reset role;
 

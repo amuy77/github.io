@@ -20,6 +20,8 @@ export const qk = {
   aiPreferences: ['ai-preferences'] as const,
   laraMemories: ['lara-memories'] as const,
   laraLines: ['lara-lines'] as const,
+  laraReplies: ['lara-replies'] as const,
+  laraTalked: (day: string) => ['lara-usage', 'talked', day] as const,
   shopRecipes: (id?: string) => ['shop-recipes', id ?? 'all'] as const,
   shopClips: (id?: string) => ['shop-clips', id ?? 'all'] as const,
   laraUsage: (month: string) => ['lara-usage', month] as const,

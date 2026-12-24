@@ -22,15 +22,16 @@ import { genreEmoji } from '@/features/genres/api'
 import { isStuck, nextWorkerTime, SLOW_AFTER_MS, WORKER_SCHEDULE_LABEL, type AutoResult } from './api'
 import { useAiJobs, useJobActions, useWhenRead } from './hooks'
 import { cx } from '@/lib/cx'
+import { isWaiting } from '@/lib/query'
 
 const KIND_LABEL: Record<AiJobRow['kind'], string> = { recipe_from_image: '📷 写真 → レシピ', recipe_from_text: '📋 テキスト → レシピ', clip_from_image: '📌 写真 → ネタ書き起こし', auto_from_image: '✨ 写真をおまかせ', redo: '✏️ 直してもらう', consult: '💬 LaRa に相談', weekly_insights: '📊 週次レポート' }
 
 type ReviewItem = { kind: 'clip'; clip: ClipRow; at: string } | { kind: 'recipe'; recipe: RecipeRow; at: string }
 const STATUS: Record<AiJobRow['status'], { label: string; cls: string }> = {
-  pending: { label: 'まだ読んでない', cls: 'bg-mustard-300/40 text-mustard-500' },
+  pending: { label: 'まだ読んでない', cls: 'bg-mustard-300/40 text-mustard-700' },
   processing: { label: '読んでるよ', cls: 'bg-green-600/15 text-green-700' },
   done: { label: '読めたよ', cls: 'bg-oat-100 text-muted' },
-  failed: { label: '読めなかった', cls: 'bg-brick-500/15 text-brick-500' },
+  failed: { label: '読めなかった', cls: 'bg-brick-500/15 text-brick-600' },
   cancelled: { label: 'やめた', cls: 'bg-oat-100 text-muted' },
 }
 
@@ -57,7 +58,7 @@ export function InboxPage() {
   const waitingFor = active.some((j) => j.status === 'pending' && !(j.payload as { escalate?: string }).escalate) ? 'first' : 'deep'
   const slow = active.some((j) => j.status === 'pending' && jobs.dataUpdatedAt - new Date(j.created_at).getTime() > SLOW_AFTER_MS)
   const soon = wake.first && !slow
-  const loading = recipes.isLoading || jobs.isLoading || clips.isLoading
+  const loading = isWaiting(recipes) || isWaiting(jobs) || isWaiting(clips)
 
   // 開いているシートの中身は常に最新のキャッシュから引く
   const liveClip = clipOpen ? (clips.data ?? []).find((c) => c.id === clipOpen.id) ?? null : null
@@ -152,7 +153,7 @@ function JobRow({ job, onCancel, onRetry, onOpenResult }: { job: AiJobRow; onCan
   const escalated = job.status === 'pending' && !!payload.escalate && job.kind !== 'redo'
   // 処理中のまま長く止まっている（定期処理が途中で落ちた）ものは、取り消しや再試行ができるように
   const stuck = isStuck(job)
-  const st = escalated ? { label: 'じっくり読み中', cls: 'bg-plum-400/15 text-plum-400' } : stuck ? { label: '止まってるみたい', cls: 'bg-brick-500/15 text-brick-500' } : STATUS[job.status]
+  const st = escalated ? { label: 'じっくり読み中', cls: 'bg-plum-400/15 text-plum-600' } : stuck ? { label: '止まってるみたい', cls: 'bg-brick-500/15 text-brick-600' } : STATUS[job.status]
   const detail = payload.image_paths?.length ? `写真 ${payload.image_paths.length} 枚` : payload.text ? payload.text.slice(0, 40) : ''
   const result = (job.status === 'done' ? job.result ?? {} : {}) as AutoResult
   const link = result.clip_id ? { to: paths.clip(result.clip_id), label: '📌 ネタ帳に保存' } : result.recipe_ids?.[0] ? { to: paths.recipe(result.recipe_ids[0]), label: '📖 レシピの下書き' } : null
@@ -163,7 +164,7 @@ function JobRow({ job, onCancel, onRetry, onOpenResult }: { job: AiJobRow; onCan
         <p className="truncate text-[14px] font-bold">{KIND_LABEL[job.kind]}</p>
         <p className="truncate text-xs text-muted">{[payload.instruction ? `「${payload.instruction.slice(0, 30)}」` : detail, payload.hint, (payload as { question?: string }).question, relativeDay(job.created_at)].filter(Boolean).join(' ・ ')}</p>
         {job.status === 'failed' && job.error && <p className="mt-1 text-xs text-brick-500">{job.error}</p>}
-        {escalated && <p className="mt-1 text-xs text-plum-400">もう少しじっくり読んでるよ{payload.escalate_reason ? `（${payload.escalate_reason}）` : ''}。次に見に来るときに届くね。</p>}
+        {escalated && <p className="mt-1 text-xs text-plum-600">もう少しじっくり読んでるよ{payload.escalate_reason ? `（${payload.escalate_reason}）` : ''}。次に見に来るときに届くね。</p>}
         {link && (
           <Link to={link.to} onClick={(e) => { if (onOpenResult) { e.preventDefault(); onOpenResult() } }} className="mt-1 inline-flex items-center gap-1 text-xs font-bold text-green-700">
             {link.label}{result.summary ? `: ${result.summary}` : ''} <IconChevronRight size={14} />

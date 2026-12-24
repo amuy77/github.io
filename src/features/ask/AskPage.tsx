@@ -20,6 +20,9 @@ import { refreshAfterTalk, type MemoryNote } from '@/features/memory/api'
 import { MemoryNotes } from '@/features/memory/MemoryNotes'
 import { useJoined, useOthersClips, useOthersRecipes, useWriterOf } from '@/features/shopBook/api'
 import { askLara, isTalkOff, searchLocal, type ChatRef, type ChatTurn } from './api'
+import { PhoneLinks } from './PhoneLinks'
+import { soundsUrgent } from '../../../supabase/functions/_shared/laraDanger'
+import { safeReply } from '../../../supabase/functions/_shared/laraRules'
 import { cx } from '@/lib/cx'
 
 type Msg = ChatTurn & { refs?: Record<string, ChatRef>; memory?: MemoryNote[] }
@@ -50,12 +53,14 @@ export function AskPage() {
   const [msgs, setMsgs] = useState<Msg[]>(load)
   const [busy, setBusy] = useState(false)
   const [noKey, setNoKey] = useState<string | null>(null)
+  // あぶない話になったら、この会話は端末に残さない（「新しい相談」まで）
+  const hush = useRef(false)
   const recipeId = params.get('recipe') ?? undefined
   const vsId = params.get('vs') ?? undefined
   const focus = recipes.find((r) => r.id === recipeId)
   const bottom = useRef<HTMLDivElement>(null)
 
-  useEffect(() => { save(msgs); bottom.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }) }, [msgs, busy])
+  useEffect(() => { save(hush.current ? [] : msgs); bottom.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }) }, [msgs, busy])
 
   const hits = useMemo(() => searchLocal(input, recipes, clips), [input, recipes, clips])
 
@@ -63,13 +68,17 @@ export function AskPage() {
     const q = text.trim()
     if (!q || busy) return
     const next: Msg[] = [...msgs, { role: 'user', content: q }]
+    if (soundsUrgent(q)) hush.current = true
     setMsgs(next); setInput(''); setBusy(true); setNoKey(null)
     try {
       const reply = await askLara(next.map(({ role, content }) => ({ role, content })), { recipeId, compareWithId: vsId })
+      if ((reply.level ?? 0) >= 2) hush.current = true
       setMsgs([...next, { role: 'assistant', content: reply.text, refs: reply.refs, memory: reply.memory }])
       refreshAfterTalk(qc, reply.memory)
     } catch (e) {
-      if (isTalkOff(e)) { setNoKey(q); setMsgs(msgs) }
+      // 命や体のあぶない話には、LaRa が考えられないときでも、電話できるところだけは必ず伝える（預かって、あとで答えることもしない）
+      if (soundsUrgent(q)) setMsgs([...next, { role: 'assistant', content: safeReply() }])
+      else if (isTalkOff(e)) { setNoKey(q); setMsgs(msgs) }
       else { toast(friendlyError(e, 'LaRa に届きませんでした'), 'error'); setMsgs(msgs); setInput(q) }
     } finally { setBusy(false) }
   }
@@ -88,7 +97,7 @@ export function AskPage() {
   return (
     <>
       <PageHeader title="LaRa に相談" sub="探す・提案してもらう・味の相談" back={recipeId ? paths.recipe(recipeId) : paths.home}
-        actions={msgs.length > 0 ? <Button size="sm" variant="ghost" onClick={() => setMsgs([])}>新しい相談</Button> : undefined} />
+        actions={msgs.length > 0 ? <Button size="sm" variant="ghost" onClick={() => { hush.current = false; setMsgs([]) }}>新しい相談</Button> : undefined} />
       <div className="flex flex-col gap-4 pb-28">
         {focus && (
           <div className="flex items-center gap-2 rounded-card border border-green-600/40 bg-green-600/10 px-3 py-2 text-sm">
@@ -102,7 +111,7 @@ export function AskPage() {
           <>
             <MascotSays mood="happy">料理の名前で探したり、「こんな気分」から選んだり。味の相談もいいよ。レシピとネタ帳、ぜんぶ見て答えるね</MascotSays>
             <div className="flex flex-wrap gap-2">
-              {SUGGEST.map((s) => <button key={s.label} type="button" onClick={() => void send(s.q)} className="rounded-chip border border-line bg-paper px-3 py-2 text-[13px] font-bold shadow-card active:scale-95">{s.label}</button>)}
+              {SUGGEST.map((s) => <button key={s.label} type="button" onClick={() => void send(s.q)} className="hit rounded-chip border border-line bg-paper px-3 py-2 text-[13px] font-bold shadow-card active:scale-95">{s.label}</button>)}
             </div>
           </>
         )}
@@ -113,6 +122,7 @@ export function AskPage() {
           <div key={i} className="mr-4 flex items-start gap-2">
             <Mascot size={36} />
             <div className="min-w-0 flex-1 rounded-card rounded-tl-[4px] border border-line bg-paper px-4 py-3 text-[15px] leading-relaxed shadow-card"><Answer text={m.content} refs={m.refs ?? {}} />
+              <PhoneLinks text={m.content} />
               <MemoryNotes notes={m.memory ?? []} onUndone={(id) => setMsgs((all) => all.map((x) => (x === m ? { ...x, memory: x.memory?.map((n) => (n.id === id ? { ...n, undone: true } : n)) } : x)))} />
             </div>
           </div>
@@ -175,7 +185,7 @@ function Answer({ text, refs }: { text: string; refs: Record<string, ChatRef> })
         if (!ref) return null
         return (
           <Link key={i} to={ref.type === 'recipe' ? paths.recipe(ref.id) : paths.clip(ref.id)}
-            className={cx('mx-0.5 inline-flex items-center gap-1 rounded-chip px-2 py-0.5 align-baseline text-[13px] font-bold', ref.type === 'recipe' ? 'bg-green-600/15 text-green-700' : 'bg-plum-400/15 text-plum-400')}>
+            className={cx('mx-0.5 inline-flex items-center gap-1 rounded-chip px-2 py-0.5 align-baseline text-[13px] font-bold', ref.type === 'recipe' ? 'bg-green-600/15 text-green-700' : 'bg-plum-400/15 text-plum-600')}>
             {ref.type === 'recipe' ? '📖' : '📌'} {ref.title}
           </Link>
         )

@@ -10,6 +10,12 @@ import { MemoryNotes } from '@/features/memory/MemoryNotes'
 import { SECRET_LABEL } from '@/features/memory/quiz'
 import { bubbleLines } from '../shop3d/bubbleLines'
 import { useHeadMark, type Point } from '../useHeadMark'
+import type { Via } from '@/features/ask/api'
+import { useSettings } from '@/features/settings/useSettings'
+import { PhoneLinks } from '@/features/ask/PhoneLinks'
+
+/** 返事の出どころの言い方（設定で「返事の出どころを見る」にしたときだけ） */
+const VIA: Record<Via, string> = { stock: 'ためてある返事', closed: '今日の分は、話しおわったよ', talk: 'その場で考えたよ', care: 'じっくり考えたよ（気になる話）', work: 'じっくり考えたよ（お店の相談）' }
 
 const isExternal = (to: string) => /^https?:\/\//.test(to)
 
@@ -36,11 +42,14 @@ export function AskButtons({ onAnswer, disabled }: { onAnswer: (yes: boolean) =>
 /** 吹き出しの中身: 店主の言葉、LaRa の返事、開ける画面・預ける・次の答えのボタン */
 export function TalkBubbleBody({ talk, onLink }: { talk: LaraTalk; onLink: (to: string) => void }) {
   const l = talk.line
+  const { showVia } = useSettings()
   if (!l) return null
   return (
     <>
       {l.q && <p className="mb-1 truncate text-[11px] font-bold text-muted">「{l.q}」</p>}
       <p className="whitespace-pre-wrap"><TalkText text={l.text} /></p>
+      <PhoneLinks text={l.text} />
+      {showVia && l.via && <p data-testid="talk-via" className="mt-1 text-[11px] text-muted">{VIA[l.via]}</p>}
       <MemoryNotes notes={l.memory ?? []} onUndone={talk.undone} />
       {l.ask && <AskButtons disabled={talk.busy} onAnswer={(yes) => talk.answerAsk(yes)} />}
       {l.quiz && (
@@ -76,16 +85,18 @@ export function TalkBar({ talk, onClose, hideClose, focus = true, can = [], onTo
   const write = (s: string) => { setText(s); if (s) talk.typed(); onDraft?.(s) }
   const send = (q: string) => { write(''); void talk.send(q) }
   const key = can.join()
+  // つらい話・こわい話をしているときに、遊びのさそいや「今日なにしよう？」を並べない
+  const calm = talk.line?.via === 'care'
   const chips = useMemo(() => suggestions(new Date().getHours(), key ? key.split(',') as LaraAct[] : []), [key])
   // 探す・提案・味の相談は「LaRa に相談」の画面で
   const search = <Link to={paths.ask} className="shrink-0 rounded-chip border border-green-600/40 bg-paper/95 px-3 py-1.5 text-[12px] font-bold text-green-700 shadow-card backdrop-blur">🔍 くわしく探す →</Link>
   return (
     <div className="flex flex-col gap-2" onPointerDown={onTouch} onFocus={onTouch}>
-      <div className="scroll-x flex gap-1.5">
+      {!calm && <div className="scroll-x flex gap-1.5">
         {!can.length && search}
         {chips.map((s) => <button key={s} type="button" disabled={talk.busy} onClick={() => send(s)} className="shrink-0 rounded-chip border border-line bg-paper/95 px-3 py-1.5 text-[12px] font-bold shadow-card backdrop-blur">{s}</button>)}
         {!!can.length && search}
-      </div>
+      </div>}
       <form className="flex items-center gap-2 rounded-card border border-line bg-paper/95 p-2 shadow-card backdrop-blur" onSubmit={(e) => { e.preventDefault(); send(text) }}>
         <input value={text} onChange={(e) => write(e.target.value)} placeholder="LaRa に話しかける" aria-label="LaRa に話しかける" enterKeyHint="send" autoFocus={focus}
           className="h-10 min-w-0 flex-1 rounded-chip border border-line bg-paper px-4 text-[16px] focus:border-green-600 focus:outline-none" />
@@ -99,7 +110,7 @@ export function TalkBar({ talk, onClose, hideClose, focus = true, can = [], onTo
 /** タイル版ホームの、小さな「話す」ボタン（その場で LaRa が吹き出しで答える）。相談の答えが届いていたら点を付ける */
 export function TalkButton({ onClick, dot }: { onClick: () => void; dot?: boolean }) {
   return (
-    <button type="button" onClick={onClick} aria-label="LaRa と話す" className="relative flex h-9 shrink-0 items-center gap-1 rounded-chip border border-line bg-paper py-0 pl-0.5 pr-3 text-[13px] font-bold">
+    <button type="button" onClick={onClick} aria-label="LaRa と話す" className="hit relative flex h-9 shrink-0 items-center gap-1 rounded-chip border border-line bg-paper py-0 pl-0.5 pr-3 text-[13px] font-bold">
       <Mascot size={28} /> 話す
       {dot && <span className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-brick-500" aria-label="相談の答えが届いています" />}
     </button>
@@ -111,7 +122,7 @@ export function TalkButton({ onClick, dot }: { onClick: () => void; dot?: boolea
  * LaRa が画面にいないときは出さない（見えるところへ来たら出る。LaRa をタップしても同じ）
  */
 export function AnswerMark({ on, boxRef, at, onOpen }: { on: boolean; boxRef: RefObject<HTMLElement | null>; at: () => Point | null | undefined; onOpen: () => void }) {
-  const pos = useHeadMark(on, boxRef, at, 100)
+  const pos = useHeadMark(on, boxRef, at, 76, 100)
   if (!pos) return null
   return (
     <button type="button" data-testid="answer-mark" onClick={onOpen}

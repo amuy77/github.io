@@ -20,9 +20,9 @@ export function PlaceListRow({ place, active, className }: { place: PlaceRow; ac
         {meta && <p className="truncate text-[12px] text-muted">{meta}</p>}
         <div className="mt-0.5 flex items-center gap-1.5">
           <RatingStars value={place.rating} max={5} showHold={false} />
-          {place.revisit && <span className="rounded-chip bg-green-600/10 px-1.5 py-0.5 text-[10px] font-bold text-green-700">🔁 また行きたい</span>}
-          {place.lat === null && <span className="rounded-chip bg-oat-100 px-1.5 py-0.5 text-[10px] font-bold text-muted">場所なし</span>}
-          {place.visited_on && <span className="ml-auto text-[10px] text-muted">{formatMD(place.visited_on)}</span>}
+          {place.revisit && <span className="rounded-chip bg-green-600/10 px-1.5 py-0.5 text-[11px] font-bold text-green-700">🔁 また行きたい</span>}
+          {place.lat === null && <span className="rounded-chip bg-oat-100 px-1.5 py-0.5 text-[11px] font-bold text-muted">場所なし</span>}
+          {place.visited_on && <span className="ml-auto text-[11px] text-muted">{formatMD(place.visited_on)}</span>}
         </div>
       </div>
     </Link>

@@ -51,8 +51,8 @@ export const playKeys = (memberNo: number) => ({
   /** サーバーと、前に合わせたときの姿（club/PlaySyncProvider.tsx） */
   mark: `lara.club.play:${memberNo}`,
 }) as const
-/** 会員ごとではないもの（一度だけ教えることを、もう教えたか・花壇とテラスの「前に見た姿」） */
-const SHARED_KEYS = ['fishHint', 'shellHint', 'roomHint', 'guestHint', 'gardenSeen', 'findHint', 'terraceSeen', 'terraceHint'].map((k) => `lara.club.${k}`)
+/** 会員ごとではないもの（一度だけ教えることを、もう教えたか・花壇とテラスの「前に見た姿」・さいごに開いた時刻・友達が来た日） */
+const SHARED_KEYS = ['fishHint', 'shellHint', 'roomHint', 'guestHint', 'gardenSeen', 'findHint', 'terraceSeen', 'terraceHint', 'lookHint', 'outHint', 'lastSeen', 'visits'].map((k) => `lara.club.${k}`)
 
 /** 退会したとき: この端末に覚えていたものも、全部消す（サーバーの分は、会員の行と一緒に消える） */
 export function forgetClubPlay(memberNo: number | null) {
