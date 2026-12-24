@@ -18,3 +18,5 @@ import { LURU_WORLD } from './voiceWorld'
  * セリフを足すだけなら、3 つのファイルのどれかに 1 行足せばよい。場面を足したら、characters/luru/voice.test.ts の一覧も見る
  */
 export const LURU_VOICE_LINES: Record<string, Say[]> = { ...LURU_SHOP, ...LURU_TALK, ...LURU_WORLD }
+/** ひとつずつのひとこと（釣れた魚・買ったもの…）。セリフ集といっしょに、選んだ人だけが読みこむ */
+export { LURU_ITEM_LINES } from './voiceItems'

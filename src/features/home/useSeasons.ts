@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import type { ShopScene } from './shop3d/shopScene'
 import type { Say } from './shop3d/laraVoice'
-import { dayEventLine, driftHintLine, skyHintLine } from './shop3d/laraVoice'
+import { dayEventLine, driftHintLine, itemLine, skyHintLine, voiceSpeaker } from './shop3d/laraVoice'
 import type { Weather } from '@/features/weather/jma'
 import { earn, readShells, writeShells } from './shells'
 import { sound } from './sound'
 import {
-  DRIFT, EVENT_GIFT, STAMPS, SKY_BUTTON, dayEventOf, driftLeft, driftOf, emptyEvents, eventGift, nightOf, noteStorm, pickDrift, readEvents,
+  DRIFT, EVENT_GIFT, STAMPS, SKY_BUTTON, dayEventOf, driftLeft, driftOf, emptyEvents, eventGift, moonName, nightOf, noteStorm, pickDrift, readEvents,
   skyKind, skyOpen, skyShowOf, skyWords, skyWorthWatching, stamp, stampsOfSky, stormBefore, wish as wishOn, writeEvents,
   type DriftId, type EventBook, type SkyShow, type StampId, type StormLog,
 } from './events'
@@ -210,7 +210,7 @@ export function useSeasons(sceneRef: RefObject<ShopScene | null>, opts: SeasonsO
     o.toast(`${driftName(id as DriftId)}を拾った！ 貝がら +${r.shells}`)
     if (s.shells) window.setTimeout(() => optsRef.current.toast(`アルバムに「${stampName('storm')}」のスタンプ。貝がら +${s.shells}`), 1200)
     const scene = sceneRef.current, line = DRIFT.find((d) => d.id === id)?.line
-    if (scene && line && o.canSay() && !o.busy()) o.say(scene, [line])
+    if (scene && line && o.canSay() && !o.busy()) o.say(scene, [itemLine(`drift.${id}`, line)])
   }, [sceneRef, commit])
 
   // ---------- LaRa のひとこと（行事 → 流れついたもの → 今夜の空 の順に、手があいたら 1 つずつ） ----------
@@ -254,7 +254,11 @@ export function useSeasons(sceneRef: RefObject<ShopScene | null>, opts: SeasonsO
     return () => window.clearInterval(id)
   }, [storeKey, sceneRef, commit, remake])
 
-  const [line, sub] = skyWords(show, night ?? day)
+  // 夜空のことば。LuRu が主役なら、LuRu の言い方で（流星群の名前と月の名前は、そのまま）
+  const [line0, sub0] = skyWords(show, night ?? day), moonText = show.moon ? `今夜の月は、${moonName(show.moon)}` : null
+  const line = itemLine(`sky.${kind}`, line0, show.shower ?? '流星群')
+  const sub = kind !== 'stars' ? sub0 && itemLine(`sky.${kind}.sub`, sub0)
+    : show.meteors && voiceSpeaker() === 'luru' ? [itemLine('sky.meteors', 'ときどき、流れ星が通るよ'), ...(moonText ? [moonText] : [])].join('。') : sub0
   return {
     book,
     sky: {
@@ -265,8 +269,8 @@ export function useSeasons(sceneRef: RefObject<ShopScene | null>, opts: SeasonsO
       label: SKY_BUTTON[kind],
       watching,
       /** 夜空を見ている間の LaRa のことば（ねがいごとをしたあとは、その返事） */
-      line: note === 'ok' ? 'とどいたかな。なにをねがったの？' : note === 'again' ? 'もう 1 つ、ねがいごと' : note === 'miss' ? 'あ、もう消えちゃった' : line,
-      sub: note === 'miss' ? '流れ星が通ったら、すぐ押してね' : note ? null : sub,
+      line: note === 'ok' ? itemLine('wish.ok', 'とどいたかな。なにをねがったの？') : note === 'again' ? itemLine('wish.again', 'もう 1 つ、ねがいごと') : note === 'miss' ? itemLine('wish.miss', 'あ、もう消えちゃった') : line,
+      sub: note === 'miss' ? itemLine('wish.miss.sub', '流れ星が通ったら、すぐ押してね') : note ? null : sub,
       note,
       /** もらったスタンプと貝がら（少しの間だけ） */
       gain,

@@ -98,3 +98,28 @@ describe('3D の LaRa のひとりごと', () => {
     expect(said().has('レモンの人だね')).toBe(false)
   })
 })
+
+describe('LuRu が見つけたこと（お店で LuRu を選んだ人に。見つけるものは LaRa と同じで、言い方だけ宮崎弁）', () => {
+  const says = (b: MenuBook, day = D) => findings(b, day, 'luru')
+  it('同じ記録から、同じものを見つける。LuRu の言い方で、吹き出しは 22 文字まで', () => {
+    const books = [
+      book(['レモンタルト', 'sweets', '2027-07-01', '2027-07-08', D]),
+      book(['プリン', 'sweets', '2027-07-01', '2027-07-08'], ['カフェラテ', 'drink', '2027-07-01', '2027-07-08', D]),
+      book(['かき氷', 'sweets', '2026-07-30'], ['プリン', 'sweets', D]),
+      book(['A', 'sweets', '2027-07-01'], ['B', 'drink', '2027-07-02'], ['C', 'sandwich', '2027-07-03'], ['D', 'other', '2027-07-04'], ['E', 'sweets', '2027-07-05']),
+      book(['ケーキ', 'sweets', '2027-07-01'], ['タルト', 'sweets', '2027-07-08'], ['パフェ', 'sweets', D]),
+      book(['ソーダ', 'drink', '2027-07-01'], ['ジュース', 'drink', '2027-07-08'], ['ミルク', 'drink', D]),
+    ]
+    for (const b of books) {
+      expect(says(b).map((f) => f.key)).toEqual(keys(b))
+      expect(says(b).length).toBeGreaterThan(0)
+      for (const f of says(b)) for (const t of f.say) {
+        expect([...t].length, t).toBeLessThanOrEqual(22)
+        expect(t, t).not.toMatch(/ララも|(だよ|だね|でしょ|なんだね)$|おもう$|しね/)
+      }
+    }
+    expect(says(books[0]).map(findingText)).toEqual(['3回ともレモンやじ。レモンの人やね。', 'レモンタルト、3回目やね。もう、ともだちやっちゃが。', 'あまいの、すきやろ。おれも。気が合うね。'])
+    expect(says(books[2]).map(findingText)).toContain('前の夏も、来てくれたね。かき氷やった。おぼえちょる。')
+    expect(says(books[5]).map(findingText)).toContain('いつも、のみものやね。プリンも、のみものやじ。')
+  })
+})

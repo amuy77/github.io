@@ -2,6 +2,8 @@ import { test, expect, type Page } from '@playwright/test'
 import { createHmac } from 'node:crypto'
 import jsQR from 'jsqr'
 import { LURU_LINES } from '../src/characters/luru/lines'
+import { LURU_VOICE_LINES } from '../src/characters/luru/voiceLines'
+import { LARA_VISIT_LINES } from '../src/characters/laraVisit'
 import { VOICE_LINES } from '../src/features/home/shop3d/voiceLines'
 import { clubGarden } from '../src/features/home/garden'
 import { CLUB_TERRACE_AT } from '../src/features/home/terrace'
@@ -1385,6 +1387,46 @@ test('club world: on a day with a stamp, LuRu comes to play — he surprises LaR
   await page.evaluate(() => (window as unknown as W).__lara!.sendFriendHome())
   await expect.poll(friend, { timeout: 100_000 }).toBeNull()
   expect(await heard(LURU_LINES.leave)()).toBe(true)
+  expect(db.strays).toEqual([])
+})
+
+test('club world: with LuRu as the best friend, LuRu lives in the shop and talks in 宮崎弁, and LaRa is the one who comes to play', async ({ page }, info) => {
+  test.setTimeout(300_000)
+  const db = await stubClub(page, { days: [jstDay(0)], freshFriend: true })
+  await stubWeather(page)
+  await watchSays(page)
+  await page.addInitScript(() => { Date.prototype.getHours = () => 14 })
+  await page.goto(`${CLUB}#/world`)
+  await worldReady(page)
+  type W = { __laraBuddy?: (id: string) => void; __lara?: { debugState(): { residentKind: string }; friendStatus(): { phase: string; kind: string } | null; sendFriendHome(): void } }
+  const resident = () => page.evaluate(() => (window as unknown as W).__lara!.debugState().residentKind)
+  const friend = () => page.evaluate(() => (window as unknown as W).__lara!.friendStatus())
+  expect(await resident()).toBe('lara')
+  await page.evaluate(() => (window as unknown as W).__laraBuddy!('luru'))
+  await expect.poll(resident, { timeout: 20_000 }).toBe('luru')
+  // LuRu が、あらためてあいさつする。言うことは、全部 LuRu のセリフ（呼び名と数のところは、何が入ってもよい）
+  const says = page.getByRole('status', { name: 'LuRu のひとこと' })
+  await expect(says.last()).toBeVisible({ timeout: 70_000 })
+  const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\\\{you\\\}/g, '.+').replace(/\\\{n\\\}/g, '\\d+')
+  const luruSays = new RegExp(`^(${Object.values(LURU_VOICE_LINES).flat(2).map(esc).join('|')})$`)
+  await expect(says.last()).toHaveText(luruSays)
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-world-luru-greet.png` })
+  await expect(page.getByRole('status', { name: 'LaRa のひとこと' })).toHaveCount(0)
+  // スタンプを押した日は、かならず友達が来る。LuRu がお店にいるので、来るのは LaRa
+  await expect(page.getByRole('status', { name: 'LaRa のセリフ' })).toBeVisible({ timeout: 90_000 })
+  await expect.poll(async () => (await friend())?.phase, { timeout: 110_000 }).toBe('play')
+  expect((await friend())?.kind).toBe('lara')
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-world-luru-main.png` })
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('lara.club.visits')!).done)).toEqual({ lara: true })
+  await page.evaluate(() => (window as unknown as W).__lara!.sendFriendHome())
+  await expect.poll(friend, { timeout: 100_000 }).toBeNull()
+  const said = await saidSoFar(page)
+  expect(LARA_VISIT_LINES.arrive.some((l) => said.includes(`LaRa${l[0]}`))).toBe(true)
+  expect(LARA_VISIT_LINES.leave.some((l) => said.includes(`LaRa${l[0]}`))).toBe(true)
+  // LaRa に戻すと、LaRa がお店にいて、LaRa の言葉であいさつする
+  await page.evaluate(() => (window as unknown as W).__laraBuddy!('lara'))
+  await expect.poll(resident, { timeout: 20_000 }).toBe('lara')
+  await expect(page.getByRole('status', { name: 'LaRa のひとこと' }).last()).toBeVisible({ timeout: 70_000 })
   expect(db.strays).toEqual([])
 })
 

@@ -13,6 +13,7 @@ import { sound } from './sound'
 import type { Gacha } from './useGacha'
 import type { Room } from './useRoom'
 import type { Shells } from './useShells'
+import { itemLine } from './shop3d/laraVoice'
 
 /** 小さな知らせの札（はじめて！・またあえたね） */
 const BADGE = 'inline-block rounded-chip bg-mustard-300 px-2.5 py-0.5 text-[14px] font-bold text-espresso-900'
@@ -106,7 +107,7 @@ function GachaCard({ got, left }: { got: NonNullable<Gacha['got']>; left: number
             : <p className="mt-1 text-[14px] leading-snug text-muted">{item.note}</p>}
         </div>
       </div>
-      <p className="mt-2 text-[16px] font-bold leading-snug">「{item.line}」</p>
+      <p className="mt-2 text-[16px] font-bold leading-snug">「{itemLine(`shop.${item.id}`, item.line)}」</p>
     </div>
   )
 }

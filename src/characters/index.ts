@@ -14,6 +14,8 @@ export type { CharacterDef, CharacterId, FriendLines, Say } from './types'
 export const CHARACTERS: readonly CharacterDef[] = [LARA, LURU]
 export const FRIENDS = CHARACTERS.filter((c) => c.role === 'friend')
 export const getCharacter = (id: CharacterId): CharacterDef => CHARACTERS.find((c) => c.id === id) ?? LARA
+/** そのお店に遊びに来る友達（主役ではない人。LaRa Club で LuRu を選んだ人のお店には、LaRa が来る） */
+export const visitorsOf = (resident: CharacterId): CharacterDef[] => CHARACTERS.filter((c) => c.id !== resident && c.lines)
 
 /** 友達が遊びに来る頻度（設定）。often: よく / sometimes: ときどき / off: 来ない */
 export type VisitFreq = 'often' | 'sometimes' | 'off'

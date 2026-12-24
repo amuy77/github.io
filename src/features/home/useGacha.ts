@@ -4,6 +4,7 @@ import { DUP_SHELLS, EMPTY_GACHA, GACHA_T, capsuleColor, pull, readGacha, turnsL
 import { earn, readShells, receive, songsOwned, wearShown, writeShells, type ShellBook, type ShopItem } from './shells'
 import { sound } from './sound'
 import { useFirstHint } from './useFirstHint'
+import { itemLine, voicePitch } from './shop3d/laraVoice'
 
 /** いまの場面: off（していない）/ ready（まわす前）/ turning（まわして、カプセルが開くまで）/ got（出たものを見せている） */
 export type GachaStage = 'off' | 'ready' | 'turning' | 'got'
@@ -122,7 +123,7 @@ export function useGacha(sceneRef: RefObject<ShopScene | null>, opts: GachaOptio
       const had = readShells(now.shellKey)
       writeShells(now.shellKey, p.dup ? earn(had, DUP_SHELLS) : receive(had, p.item.id, now.day))
       setGot({ item: p.item, dup: p.dup, shells: p.dup ? DUP_SHELLS : 0 }); setStage('got')
-      sound.voice(p.item.line)
+      sound.voice(itemLine(`shop.${p.item.id}`, p.item.line), voicePitch())
     }, o.still ? 0.3 : GACHA_T.show)
   }, [sceneRef, setStage, clear])
 

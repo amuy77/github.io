@@ -93,13 +93,29 @@ export interface Finding {
 }
 /** 何回から「好み」と言うか */
 const OFTEN = 3
+/** 見つけたことの言い方。LaRa と、LuRu（宮崎弁。お店で LuRu を選んだ人に） */
+const WORDS = {
+  lara: {
+    tasteAll: (w: string, n: number) => `${n}回とも${w}だよ`, tasteN: (w: string, n: number) => `${w}、${n}回目だよ`, tasteIs: (w: string) => `${w}の人だね`,
+    again: (x: string, n: number) => `${x}、${n}回目だね`, friend: 'もう、ともだちだとおもう', pair: 'いつもいっしょだね。なかよしだ',
+    season: (s: string) => `前の${s}も、来てくれたよね`, was: (x: string) => `${x}だった。おぼえてる`,
+    allNew: ['いつも、ちがうのにするんだね', 'ぜんぶ気になるんだ。ララもだよ'], sweet: ['あまいの、すきでしょ', 'ララも。きが合うね'], drink: ['いつも、のみものだね', 'のどが、げんきなんだね'],
+  },
+  luru: {
+    tasteAll: (w: string, n: number) => `${n}回とも${w}やじ`, tasteN: (w: string, n: number) => `${w}、${n}回目やじ`, tasteIs: (w: string) => `${w}の人やね`,
+    again: (x: string, n: number) => `${x}、${n}回目やね`, friend: 'もう、ともだちやっちゃが', pair: 'いつもいっしょやね。なかよしや',
+    season: (s: string) => `前の${s}も、来てくれたね`, was: (x: string) => `${x}やった。おぼえちょる`,
+    allNew: ['いつも、ちがうのにするとね', 'ぜんぶ気になると？おれもやじ'], sweet: ['あまいの、すきやろ', 'おれも。気が合うね'], drink: ['いつも、のみものやね', 'プリンも、のみものやじ'],
+  },
+} as const
+export type FindingVoice = keyof typeof WORDS
 
 /**
  * その人の好みを、食べた記録から見つける（見つけやすいものから順に）。少ないうちは、何も言わない。
- * today: 今日（前の年の同じ季節の話をするため）
+ * today: 今日（前の年の同じ季節の話をするため）。who: だれの言い方で言うか（見つけるものは同じ）
  */
-export function findings(b: MenuBook, today: string): Finding[] {
-  const list = eatenList(b)
+export function findings(b: MenuBook, today: string, who: FindingVoice = 'lara'): Finding[] {
+  const list = eatenList(b), W = WORDS[who]
   const out: Finding[] = []
   /** 長い名前のときは短い言い方にして、吹き出しに収める */
   const add = (key: string, ...say: string[]) => { if (say.every((s) => [...s].length <= SAY_MAX)) out.push({ key, say }) }
@@ -112,11 +128,11 @@ export function findings(b: MenuBook, today: string): Finding[] {
     const n = new Set(list.filter((e) => find.test(e.name)).flatMap((e) => e.days)).size
     if (n >= OFTEN && n > (taste?.n ?? 0)) taste = { word, n }
   }
-  if (taste) add(`taste:${taste.word}`, taste.n === days.length ? `${taste.n}回とも${taste.word}だよ` : `${taste.word}、${taste.n}回目だよ`, `${taste.word}の人だね`)
+  if (taste) add(`taste:${taste.word}`, taste.n === days.length ? W.tasteAll(taste.word, taste.n) : W.tasteN(taste.word, taste.n), W.tasteIs(taste.word))
 
   // 同じ品を何回も
   const top = [...list].sort((x, y) => y.days.length - x.days.length)[0]
-  if (top && top.days.length >= OFTEN) add(`again:${top.id}`, `${call(top, 13)}、${top.days.length}回目だね`, 'もう、ともだちだとおもう')
+  if (top && top.days.length >= OFTEN) add(`again:${top.id}`, W.again(call(top, 13), top.days.length), W.friend)
 
   // いつもいっしょの 2 つ（同じ日に 2 回から）
   let pair: { a: Eaten & { id: string }; b: Eaten & { id: string }; n: number } | null = null
@@ -126,17 +142,17 @@ export function findings(b: MenuBook, today: string): Finding[] {
   }
   if (pair && pair.a.name !== pair.b.name) {
     const [x, y] = [call(pair.a, 10), call(pair.b, 10)]
-    if (x !== y) add(`pair:${[pair.a.id, pair.b.id].sort().join('+')}`, `${x}と${y}`, 'いつもいっしょだね。なかよしだ')
+    if (x !== y) add(`pair:${[pair.a.id, pair.b.id].sort().join('+')}`, `${x}と${y}`, W.pair)
   }
 
   // 前の年の、同じ季節
   const old = list.find((e) => e.days.some((d) => seasonOf(d) === seasonOf(today) && seasonYear(d) === seasonYear(today) - 1))
-  if (old) add(`season:${seasonYear(today)}${seasonOf(today)}`, `前の${seasonOf(today)}も、来てくれたよね`, `${call(old, 13)}だった。おぼえてる`)
+  if (old) add(`season:${seasonYear(today)}${seasonOf(today)}`, W.season(seasonOf(today)), W.was(call(old, 13)))
 
   // いつもちがうもの・あまいもの・のみもの
-  if (list.length >= 5 && list.every((e) => e.days.length === 1)) add('all-new', 'いつも、ちがうのにするんだね', 'ぜんぶ気になるんだ。ララもだよ')
-  else if (days.length >= OFTEN && list.every((e) => e.section === 'sweets')) add('sweet', 'あまいの、すきでしょ', 'ララも。きが合うね')
-  else if (days.length >= OFTEN && list.every((e) => e.section === 'drink')) add('drink', 'いつも、のみものだね', 'のどが、げんきなんだね')
+  if (list.length >= 5 && list.every((e) => e.days.length === 1)) add('all-new', ...W.allNew)
+  else if (days.length >= OFTEN && list.every((e) => e.section === 'sweets')) add('sweet', ...W.sweet)
+  else if (days.length >= OFTEN && list.every((e) => e.section === 'drink')) add('drink', ...W.drink)
   return out
 }
 /** 画面に出すとき: 吹き出しをつなげて 1 つの文に */

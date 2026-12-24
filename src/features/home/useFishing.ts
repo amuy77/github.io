@@ -3,6 +3,7 @@ import type { ShopScene } from './shop3d/shopScene'
 import { baitLeft, castPlan, isBig, readFishBook, recordCatch, rollFish, rollSize, writeFishBook, type Fish, type FishBook, type FishCtx } from './fishing'
 import { catchShells, earn, readShells, writeShells } from './shells'
 import { sound } from './sound'
+import { itemLine, voicePitch } from './shop3d/laraVoice'
 
 /**
  * 釣りのいまの場面:
@@ -173,7 +174,7 @@ export function useFishing(sceneRef: RefObject<ShopScene | null>, opts: FishingO
     later(() => {
       setGot({ fish, size, isNew: r.isNew, isBest: r.isBest, big: isBig(fish, size), shells })
       setStage('got')
-      sound.voice(fish.line)
+      sound.voice(itemLine(`fish.${fish.id}`, fish.line), voicePitch())
     }, o.still ? 0.2 : LAND_S)
   }, [sceneRef, setStage, miss, clear, later])
 

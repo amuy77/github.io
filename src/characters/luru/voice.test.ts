@@ -1,9 +1,17 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest'
 import { VOICE_LINES } from '@/features/home/shop3d/voiceLines'
-import { greetLine, monologue, petLine, setTasteLines, setVoiceGuest, setVoiceSpeaker, tapLine, weatherReport, type VoiceCtx } from '@/features/home/shop3d/laraVoice'
+import { greetLine, itemLine, monologue, petLine, setTasteLines, setVoiceGuest, setVoiceSpeaker, tapLine, voicePitch, voiceSpeaker, weatherReport, type VoiceCtx } from '@/features/home/shop3d/laraVoice'
+import { FISH } from '@/features/home/fishing'
+import { ITEMS } from '@/features/home/shells'
+import { TREASURES } from '@/features/home/album'
+import { DRIFT, SKY_BUTTON } from '@/features/home/events'
+import { CHARACTERS, FRIENDS, visitorsOf } from '@/characters'
+import { LARA_VISIT_LINES } from '@/characters/laraVisit'
+import type { FriendLines } from '@/characters/types'
 import type { Weather } from '@/features/weather/jma'
-import { LURU_VOICE_LINES } from './voiceLines'
+import { LURU_ITEM_LINES, LURU_VOICE_LINES } from './voiceLines'
+import { LURU_LINES } from './lines'
 
 /** LuRu には無くてよい場面: お店の人にだけ言うこと・お店側の花壇とテラス・LaRa の着せ替え・お客さんには使わない時間ごとのあいさつ */
 const NOT_FOR_LURU = /^(data\.|worried$|family\.|garden\.|terrace\.new\.|outfit\.|talk\.hint$|greet\.(morning|day|evening|late)$)/
@@ -115,5 +123,66 @@ describe('LuRu に話してもらう（setVoiceSpeaker）', () => {
     expect(weatherReport(w, { sleeping: true })).toEqual(['ぐー…', 'いまの宮崎は くもり、14.5℃…'])
     await setVoiceSpeaker('lara')
     expect(weatherReport(w)[0]).toBe('いまの宮崎は くもり、14.5℃だよ')
+  })
+})
+
+/** LuRu の言葉で、使わないもの（上の「使わない言葉を言わない」と同じ） */
+const NOT_LURU = [/しね/, /おまえ|わり[ゃぁ]|われ|くらす|せからし|こえちょる|がんたれ|せんいち/, /げな[。！？…]*$|どげん|ばい[。！？…]*$|むじい/, /わたし|ぼく|あたし/, /(なの|だよ|だね|なんだ)[。！？…]*$/]
+
+describe('LuRu が主役のときの、ひとつずつのひとこと（魚・買ったもの・拾ったもの・夜空）', () => {
+  it('LaRa がひとこと言うものは、LuRu も全部言える（知らない id は無い）', () => {
+    const need = [
+      ...FISH.map((f) => `fish.${f.id}`), ...ITEMS.map((i) => `shop.${i.id}`), ...TREASURES.map((t) => `find.${t.id}`), ...DRIFT.map((d) => `drift.${d.id}`),
+      ...Object.keys(SKY_BUTTON).flatMap((k) => (k === 'stars' ? [`sky.${k}`] : [`sky.${k}`, `sky.${k}.sub`])), 'sky.meteors', 'wish.ok', 'wish.again', 'wish.miss', 'wish.miss.sub',
+    ]
+    expect(need.filter((k) => !LURU_ITEM_LINES[k])).toEqual([])
+    expect(Object.keys(LURU_ITEM_LINES).filter((k) => !need.includes(k))).toEqual([])
+  })
+  it('吹き出しに出るものは 22 文字まで。使わない言葉を言わない', () => {
+    for (const [key, b] of Object.entries(LURU_ITEM_LINES)) {
+      if (!key.endsWith('.sub')) expect([...b.replaceAll('{x}', 'ふたご座流星群')].length, `${key}: 「${b}」 is too long`).toBeLessThanOrEqual(22)
+      for (const re of NOT_LURU) expect(b, `${key}: 「${b}」`).not.toMatch(re)
+      if (b.includes('{x}')) expect(key).toBe('sky.shower')
+    }
+  })
+  it('LuRu が話しているときだけ、LuRu の言い方になる。声も LuRu の高さ', async () => {
+    expect([itemLine('fish.aji', 'アジだ！フライにしたいな'), voiceSpeaker(), voicePitch()]).toEqual(['アジだ！フライにしたいな', 'lara', undefined])
+    await setVoiceSpeaker('luru')
+    expect([itemLine('fish.aji', 'アジだ！フライにしたいな'), voiceSpeaker(), voicePitch()]).toEqual([LURU_ITEM_LINES['fish.aji'], 'luru', 380])
+    expect(itemLine('sky.shower', '今夜はふたご座流星群', 'ふたご座流星群')).toBe('今夜はふたご座流星群やじ')
+    // LuRu の分が無いもの（あとから足した品など）は、LaRa の言い方のまま
+    expect(itemLine('shop.まだ無い', 'これは、ララの')).toBe('これは、ララの')
+    await setVoiceSpeaker('lara')
+    expect(itemLine('fish.aji', 'アジだ！フライにしたいな')).toBe('アジだ！フライにしたいな')
+  })
+})
+
+describe('LaRa が遊びに来る側のとき（LuRu を選んだ人のお店）', () => {
+  const flat = (o: object): [string, unknown][] => Object.entries(o).flatMap(([k, v]) => (Array.isArray(v) ? [[k, v] as [string, unknown]] : flat(v as object).map(([k2, v2]) => [`${k}.${k2}`, v2] as [string, unknown])))
+  const all = (l: FriendLines) => flat(l) as [string, string[][]][]
+  it('LuRu が来るときと同じ場面が、全部ある。吹き出しは 1〜3 個・22 文字まで', () => {
+    expect(all(LARA_VISIT_LINES).map(([k]) => k).sort()).toEqual(all(LURU_LINES).map(([k]) => k).sort())
+    for (const [key, list] of all(LARA_VISIT_LINES)) {
+      expect(list.length, key).toBeGreaterThanOrEqual(3)
+      for (const seq of list) {
+        expect(seq.length, key).toBeGreaterThan(0); expect(seq.length, key).toBeLessThanOrEqual(3)
+        for (const b of seq) expect([...b].length, `${key}: 「${b}」 is too long`).toBeLessThanOrEqual(22)
+      }
+    }
+  })
+  it('LaRa は標準語で「ララ」。返しは LuRu の宮崎弁（使わない言葉を言わない）', () => {
+    for (const [key, list] of all(LARA_VISIT_LINES)) for (const b of list.flat()) {
+      const at = `${key}: 「${b}」`
+      if (key.endsWith('Reply')) for (const re of NOT_LURU) expect(b, at).not.toMatch(re)
+      else expect(b, at).not.toMatch(/わたし|ぼく|おれ|っちゃ|やじ|ちょる|とよ[。！？]*$/)
+    }
+    const replies = all(LARA_VISIT_LINES).filter(([k]) => k.endsWith('Reply')).flatMap(([, l]) => l.flat())
+    expect(replies.some((b) => /ちょ|やじ|とよ|と！？|んね/.test(b))).toBe(true)
+  })
+  it('遊びに来るのは、主役ではないほう。お店側の「LaRa の友達」は、今までどおり LuRu だけ', () => {
+    expect(visitorsOf('lara').map((c) => c.id)).toEqual(['luru'])
+    expect(visitorsOf('luru').map((c) => c.id)).toEqual(['lara'])
+    expect(FRIENDS.map((c) => c.id)).toEqual(['luru'])
+    expect(CHARACTERS.map((c) => [c.id, c.pitch])).toEqual([['lara', 560], ['luru', 380]])
   })
 })

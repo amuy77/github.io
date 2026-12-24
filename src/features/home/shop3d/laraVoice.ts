@@ -66,14 +66,26 @@ export function setVoiceGuest(name: string | null, asIs = false) { guest = name 
  */
 export type Speaker = 'lara' | 'luru'
 let speaker: Speaker = 'lara', wanted: Speaker = 'lara'
-let luruBook: Record<string, Say[]> | null = null
+let luruBook: Record<string, Say[]> | null = null, luruItems: Record<string, string> = {}
 export async function setVoiceSpeaker(id: Speaker) {
   wanted = id
-  if (id === 'luru' && !luruBook) luruBook = (await import('@/characters/luru/voiceLines')).LURU_VOICE_LINES
+  if (id === 'luru' && !luruBook) { const m = await import('@/characters/luru/voiceLines'); luruBook = m.LURU_VOICE_LINES; luruItems = m.LURU_ITEM_LINES }
   if (wanted === id) speaker = id
 }
 const luruTalks = () => speaker === 'luru' && !!luruBook
 const book = () => (luruTalks() ? luruBook! : VOICE_LINES)
+/** いま話しているのは、だれか（読みこみが済むまでは LaRa） */
+export const voiceSpeaker = (): Speaker => (luruTalks() ? 'luru' : 'lara')
+/** 主役の声の高さ（sound.voice の base。LaRa はいつもの高さ = undefined） */
+export const voicePitch = (): number | undefined => (luruTalks() ? 380 : undefined)
+/**
+ * ひとつずつのひとこと（釣れた魚・買ったもの・拾ったもの・流れついたもの・夜空）。LaRa の分は、それぞれの持ち主の line。
+ * LuRu が主役で、LuRu の言い方があれば、そちら（key は characters/luru/voiceItems.ts。x は {x} に入れる言葉）
+ */
+export function itemLine(key: string, lara: string, x?: string): string {
+  const l = luruTalks() ? luruItems[key] : undefined
+  return l ? (x === undefined ? l : l.replaceAll('{x}', x)) : lara
+}
 
 /** お店側: いま話している家族の呼び名（設定の「あなたの名前」）。「店主さん」のかわりに、これで呼ぶ。決めていなければ '' */
 let family = ''
@@ -99,9 +111,9 @@ const grown = (scene: string, max: number) => (guest ? 0 : Math.min(max, (learne
 let known: Say[] = []
 export function setKnownLines(says: Say[]) { known = says }
 
-/** お客さんの好み（メニュー図鑑から見つけたこと。club/menuBook.ts の findings）。key は taste.any。その人の LaRa Club でだけ言う */
-let taste: Say[] = []
-export function setTasteLines(says: Say[]) { taste = says }
+/** お客さんの好み（メニュー図鑑から見つけたこと。club/menuBook.ts の findings）。key は taste.any。その人の LaRa Club でだけ言う。by: だれの言い方で書いたか（その人が話しているときだけ言う） */
+let taste: Say[] = [], tasteBy: 'lara' | 'luru' = 'lara'
+export function setTasteLines(says: Say[], by: 'lara' | 'luru' = 'lara') { taste = says; tasteBy = by }
 
 /** くもり・雨・雪の日には言わないセリフ（ひなた・お日さま・きらきら・お月さま・星の話） */
 const SUNNY = /ひなた|日なた|お日さま|まぶし|きらきら|キラキラ|青空|お月さま|月が|星/
@@ -113,7 +125,7 @@ const noteSky = (ctx: VoiceCtx) => { dull = !!ctx.weather && ctx.weather.sky !==
 /** 場面のセリフの一覧。くもり・雨・雪の日は晴れた空の話を、もう暗い夕方は夕やけの話を外す（天気のセリフ自身は外さない。全部外れるときはそのまま） */
 const lines = (key: string): Say[] => {
   // 好みのひとこと（taste.any）は、LaRa の言葉で作ってあるので、LuRu は言わない
-  const all = key === 'taste.any' ? (guest && !luruTalks() ? taste : []) : key === 'known.any' ? (guest ? [] : known) : key.startsWith('learned.') ? (guest ? [] : learned[key] ?? []) : book()[key] ?? []
+  const all = key === 'taste.any' ? (guest && tasteBy === voiceSpeaker() ? taste : []) : key === 'known.any' ? (guest ? [] : known) : key.startsWith('learned.') ? (guest ? [] : learned[key] ?? []) : book()[key] ?? []
   // お客さんには、お店の人向けの話をしない（その場面のセリフが全部そうなら、その場面は言わない）
   const pool = guest ? all.filter((s) => !STAFF_TALK.test(s.join(''))) : all
   const dark = key.endsWith('.evening') && dayPart() === 'night'
