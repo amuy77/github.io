@@ -1459,17 +1459,9 @@ test('club world: the first visit asks which friend to get close to — picking 
   expect(await resident()).toBe('lara')
   await page.screenshot({ path: `screenshots/${info.project.name}-club-buddy-ask.png` })
   await ask.getByTestId('club-buddy-luru').click()
-  // TEMP-PROBE: GitHub の機械でだけ、ここでシートが 5 秒たっても消えない。何が起きているかを記録する（分かったら消す）
-  const t0 = Date.now()
-  const probe = setInterval(() => {
-    page.evaluate(() => {
-      const w = window as unknown as { __fr?: () => number; __lara?: { debugState(): { residentKind?: string } } }
-      if (!w.__fr) { let n = 0; const tick = () => { n++; requestAnimationFrame(tick) }; requestAnimationFrame(tick); w.__fr = () => n }
-      const ds = [...document.querySelectorAll<HTMLElement>('[role=dialog]')]
-      return { dialogs: ds.length, back: (ds[0]?.children[0] as HTMLElement | undefined)?.style.opacity, panel: (ds[0]?.children[1] as HTMLElement | undefined)?.style.transform, buddy: localStorage.getItem('lara.club.buddy:1001'), asked: localStorage.getItem('lara.club.buddyAsked:1001'), frames: w.__fr(), kind: w.__lara?.debugState().residentKind ?? null }
-    }).then((v) => console.log('PROBE', Date.now() - t0, JSON.stringify(v)), () => {})
-  }, 600)
-  try { await expect(ask).toBeHidden({ timeout: 30_000 }) } finally { clearInterval(probe); console.log('HIDE-MS', Date.now() - t0) }
+  // GitHub の機械は 3D をソフトで描くので、1 コマに 0.6 秒以上かかる。シートが閉じるには数コマいるので、5 秒では足りないことがある
+  // （記録を取って確かめた: 閉じるまで 4.8〜5.6 秒。手元では 0.3 秒）
+  await expect(ask).toBeHidden({ timeout: 30_000 })
   await expect.poll(resident, { timeout: 30_000 }).toBe('luru')
   // LuRu が、あいさつする。言うことは、全部 LuRu のセリフ（呼び名と数のところは、何が入ってもよい）
   const says = page.getByRole('status', { name: 'LuRu のひとこと' })

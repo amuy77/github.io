@@ -100,10 +100,11 @@ export function WorldPage() {
   const asking = who.toAsk && !forGacha
   const [sheetUp, setSheetUp] = useState(false)
   if (asking && !sheetUp) setSheetUp(true)   // 開いたことを覚える（閉じ終わりの合図で消す）
-  // 念のため: 閉じ終わりの合図が来なくても、1.5 秒で先へ進む
+  // 念のため: 閉じ終わりの合図が来なくても、4 秒で先へ進む。
+  // 短くしすぎない: 描くのが遅い機械では、閉じる動きに 2〜3 秒かかる。その前に入れ替えを始めると、シートが出たまま固まる
   useEffect(() => {
     if (asking || !sheetUp) return
-    const id = window.setTimeout(() => setSheetUp(false), 1500)
+    const id = window.setTimeout(() => setSheetUp(false), 4000)
     return () => window.clearTimeout(id)
   }, [asking, sheetUp])
   useEffect(() => {
