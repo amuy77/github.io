@@ -7,11 +7,13 @@ import { clubConfigured } from './config'
 import { startLineLogin, type LineReturn } from './line'
 import { MenuLink } from './MenuLink'
 import { SHOP_INFO } from './terms'
+import { Phrases } from '@/components/ui/Phrases'
 
+// | は、折り返してよいところ（せまい画面で、「ス / タンプ」のように言葉の途中で折れないように）
 const POINTS = [
-  { Icon: IconQr, text: 'お店で会員証を見せると、スタンプが 1 個もらえるよ' },
-  { Icon: IconCalendar, text: 'スタンプは 1 日 1 個。来た日が、そのまま思い出になるよ' },
-  { Icon: IconMoon, text: '10 個でカードが 1 枚いっぱい。何枚でも続くよ' },
+  { Icon: IconQr, text: 'お店で|会員証を見せると、|スタンプが |1 個もらえるよ' },
+  { Icon: IconCalendar, text: 'スタンプは 1 日 1 個。|来た日が、|そのまま|思い出になるよ' },
+  { Icon: IconMoon, text: '10 個で|カードが 1 枚|いっぱい。|何枚でも続くよ' },
 ]
 
 /** ログインする前の画面。何のアプリか・何を受け取るかを先に言ってから、LINE でログインしてもらう */
@@ -34,13 +36,13 @@ export function WelcomePage({ back }: { back: LineReturn | 'working' }) {
         {POINTS.map(({ Icon, text }) => (
           <li key={text} className="flex items-center gap-3 px-4 py-3.5 text-[15px] font-bold leading-relaxed">
             <span className="grid size-10 shrink-0 place-items-center rounded-full bg-oat-100 text-green-600"><Icon /></span>
-            {text}
+            <span className="min-w-0"><Phrases text={text} /></span>
           </li>
         ))}
       </ul>
 
       {/* メニューは、会員でなくても見られる（オープン前から、どんなお店か分かるように） */}
-      {back !== 'working' && <MenuLink sub="会員でなくても見られるよ" />}
+      {back !== 'working' && <MenuLink sub="会員でなくても|見られるよ" />}
 
       {clubConfigured ? (
         back !== 'working' && (

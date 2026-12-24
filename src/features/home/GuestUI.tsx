@@ -32,7 +32,7 @@ export function GuestTalk({ guests, sceneRef, boxRef, hidden, onOpen }: { guests
   return (
     <button type="button" aria-label={`${g.name}と話す`} data-testid="guest-talk" data-guest={g.id} data-mark={mark}
       onClick={() => { sceneRef.current?.greetGuest(); onOpen() }}
-      className="pointer-events-auto absolute flex h-11 -translate-x-1/2 -translate-y-full items-center gap-1.5 rounded-full border border-line bg-paper/95 pl-3 pr-3.5 text-[14px] font-bold text-espresso shadow-card backdrop-blur"
+      className="pointer-events-auto absolute flex h-11 -translate-x-1/2 -translate-y-full items-center gap-1.5 whitespace-nowrap rounded-full border border-line bg-paper/95 pl-3 pr-3.5 text-[14px] font-bold text-espresso shadow-card backdrop-blur"
       style={{ left: pos.x, top: pos.y - 4 }}>
       <IconChat size={20} />{g.name}
       <span aria-hidden className={cx('absolute -right-1 -top-1 grid size-5 place-items-center rounded-full text-[12px] font-extrabold leading-none shadow-card', mark === 'new' ? 'bg-mustard-400 text-espresso-900' : 'bg-green-600 text-white')}>

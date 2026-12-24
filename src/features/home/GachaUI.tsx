@@ -16,7 +16,7 @@ import type { Shells } from './useShells'
 import { itemLine } from './shop3d/laraVoice'
 
 /** 小さな知らせの札（はじめて！・またあえたね） */
-const BADGE = 'inline-block rounded-chip bg-mustard-300 px-2.5 py-0.5 text-[14px] font-bold text-espresso-900'
+const BADGE = 'inline-block whitespace-nowrap rounded-chip bg-mustard-300 px-2.5 py-0.5 text-[14px] font-bold text-espresso-900'
 const ART_BG = { background: 'linear-gradient(#fbf6ea, #f1e7d2)' }
 /** 出たものを、すぐたしかめるボタンの言葉（LuRu が身につけるものは、LuRu が来たときに見られるので、無し） */
 const lookLabel = (i: ShopItem): string | null =>
@@ -68,12 +68,13 @@ export function GachaPanel({ gacha, shells, room, guest, onShow, onRoomEdit }: G
           </div>
         )}
         {/* まわっている間は、ボタン無し（カプセルが主役） */}
+        {/* 小さいスマホ（幅 320）では、いちばんのボタンが入りきらない。押しつぶさずに、下の段へ送る */}
         {stage !== 'turning' && (
-          <div className="mt-2.5 flex items-center gap-2">
+          <div className="mt-2.5 flex flex-wrap items-center gap-2">
             <Button variant="secondary" onClick={gacha.stop}>{stage === 'got' || left <= 0 ? 'おわる' : 'やめる'}</Button>
-            {look && <Button variant={left > 0 ? 'secondary' : 'primary'} className={cx(left <= 0 && 'min-w-0 flex-1')} icon={got?.item.kind === 'song' ? <IconSound size={18} /> : undefined} data-testid="gacha-look" onClick={show}>{look}</Button>}
-            {!look && <Button variant="secondary" className={cx(left <= 0 && 'min-w-0 flex-1')} icon={<IconBook size={18} />} data-testid="gacha-list-open" onClick={() => { sound.play({ kind: 'click' }); setListOpen(true) }}>あつめたもの</Button>}
-            {left > 0 && <Button className="min-w-0 flex-1" data-testid="gacha-turn" onClick={gacha.turn}>{stage === 'got' ? 'もう 1 回' : 'まわす'}</Button>}
+            {look && <Button variant={left > 0 ? 'secondary' : 'primary'} className={cx(left <= 0 && 'flex-1')} icon={got?.item.kind === 'song' ? <IconSound size={18} /> : undefined} data-testid="gacha-look" onClick={show}>{look}</Button>}
+            {!look && <Button variant="secondary" className={cx(left <= 0 && 'flex-1')} icon={<IconBook size={18} />} data-testid="gacha-list-open" onClick={() => { sound.play({ kind: 'click' }); setListOpen(true) }}>あつめたもの</Button>}
+            {left > 0 && <Button className="flex-1" data-testid="gacha-turn" onClick={gacha.turn}>{stage === 'got' ? 'もう 1 回' : 'まわす'}</Button>}
           </div>
         )}
       </div>
@@ -97,7 +98,7 @@ function GachaCard({ got, left }: { got: NonNullable<Gacha['got']>; left: number
           <ItemArt id={item.id} className="block h-auto w-full" />
         </motion.div>
         <div className="min-w-0 flex-1">
-          <div className="flex items-start justify-between gap-2">
+          <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
             <p><span className={BADGE}>{dup ? 'かぶったよ' : 'はじめて！'}</span></p>
             {left > 0 && <Left n={left} />}
           </div>
