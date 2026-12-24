@@ -76,3 +76,27 @@ export const TERMS: { title: string; lines: string[] }[] = [
     lines: ['会員になるときは、おうちの人といっしょに登録してね'],
   },
 ]
+
+/**
+ * お客さんが LaRa と話せるようになったときに足す分（スイッチ CLUB_TALK が入っているときだけ出す。まだ始めていないことは、書かない）。
+ * 「だれにも知らせない」は、店主の決めたこと（2026-12-24）。決まりが変わったら、ここも変える。
+ * 出す前に、専門の人に見てもらう（外国の会社へ送ることの書き方も。docs/opening-todo.md）
+ */
+export const TALK_TERMS: { title: string; lines: string[] } = {
+  title: 'LaRa とのお話',
+  lines: [
+    'LaRa は AI です。まちがえることもあります。体・アレルギー・薬・お金のことは、LaRa の言葉で決めないでください',
+    '話した言葉は、返事を作るために、AI の会社（アメリカの Anthropic）に送ります。向こうで 30 日間、保管されます',
+    '話の中身は、お店のデータベースには残しません。お店の人も読めません。残すのは、話した回数と、かかった費用の合計だけです',
+    'アプリから、おうちの人やお店に知らせることはありません。つらい話のときは、まわりの大人に話すようにすすめて、電話できるところを案内します',
+    'LaRa は、聞きまちがえることも、気づかないこともあります。見守りのサービスではありません',
+    '名前（名字）・住んでいる所・学校の名前は、書かないでください',
+  ],
+}
+
+/** 画面に出すお約束。会話を始めていれば、「使いみち」のあとに会話の分を足す */
+export function termsOf(talk: boolean): { title: string; lines: string[] }[] {
+  if (!talk) return TERMS
+  const at = TERMS.findIndex((t) => t.title === '使いみち') + 1
+  return [...TERMS.slice(0, at), TALK_TERMS, ...TERMS.slice(at)]
+}

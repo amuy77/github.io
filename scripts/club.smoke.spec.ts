@@ -840,6 +840,21 @@ test('club terms: a member finds the promise in settings and comes back to setti
   expect(db.strays).toEqual([])
 })
 
+test('club terms: once customers can talk with LaRa, the promise also says an AI answers, where the words go, and that nobody is told', async ({ page }, info) => {
+  await page.addInitScript(() => localStorage.setItem('lara.club.talk.test', '1'))
+  const db = await stubClub(page, { loggedIn: false })
+  await page.goto(`${CLUB}#/terms`)
+  await expect(page.getByRole('heading', { level: 2 })).toHaveText(['受け取るもの', '使いみち', 'LaRa とのお話', '見る・直す・消す', 'お子さんへ', 'LaRa Cafe & Sweets Lab'])
+  const talk = page.getByRole('region', { name: 'LaRa とのお話' })
+  await expect(talk).toContainText('LaRa は AI です')
+  await expect(talk).toContainText('AI の会社（アメリカの Anthropic）に送ります。向こうで 30 日間、保管されます')
+  await expect(talk).toContainText('お店の人も読めません')
+  await expect(talk).toContainText('おうちの人やお店に知らせることはありません')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-terms-talk.png`, fullPage: true })
+  expect(db.strays).toEqual([])
+})
+
 test('club family: a code on one phone brings the family onto one card — a shared day counts once, and leaving gives everyone their own back', async ({ page }, info) => {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))

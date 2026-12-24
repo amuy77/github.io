@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { contactHref, shopInfoOf, sinceLabel, TERMS } from './terms'
+import { contactHref, shopInfoOf, sinceLabel, TALK_TERMS, TERMS, termsOf } from './terms'
 
 const FULL = { VITE_CLUB_ADDRESS: '宮崎県宮崎市○○ 1-2-3', VITE_CLUB_OWNER: '山田 花子', VITE_CLUB_CONTACT: 'hello@example.com', VITE_CLUB_TERMS_SINCE: '2027-04-01' }
 
@@ -51,5 +51,17 @@ describe('お約束の本文', () => {
   it('まだ始めていないこと（会話）や、AI という言葉は、書いていない', () => {
     const all = TERMS.flatMap((t) => [t.title, ...t.lines]).join('\n')
     expect(all).not.toMatch(/AI|会話|チャット/)
+  })
+  it('会話を始めたら、会話の分を足す: AI が答える・どこへ送るか・お店の人は読めない・だれにも知らせない', () => {
+    expect(termsOf(false)).toBe(TERMS)
+    expect(termsOf(true).map((t) => t.title)).toEqual(['受け取るもの', '使いみち', 'LaRa とのお話', '見る・直す・消す', 'お子さんへ'])
+    const all = TALK_TERMS.lines.join('\n')
+    expect(all).toContain('LaRa は AI です')
+    expect(all).toMatch(/Anthropic.*30 日間、保管されます/)
+    expect(all).toContain('お店の人も読めません')
+    expect(all).toContain('おうちの人やお店に知らせることはありません')
+    expect(all).toContain('見守りのサービスではありません')
+    // 言いすぎない: 「どこにも残らない」「必ず守る」とは書かない
+    expect(all).not.toMatch(/どこにも残|必ず守|安心/)
   })
 })
