@@ -13,7 +13,7 @@ import { useClubPreview } from './preview'
  * スマホのない子（「いま遊んでいるのは、だれ？」）。
  * - 入れるのは、会員（おうちの人）。受け取るのは、呼び名だけ（本名・誕生日・年・性別は聞かない）
  * - 入れた人の家族みんなに見える・直せる・消せる。お店の人には見えない
- * - 会員証で「だれ？」を選ぶと、その子の名前で LaRa が呼んで、メニュー図鑑の「食べたよ」がその子の分になる。
+ * - 会員証で「だれ？」を選ぶと、その子の名前で LaRa が呼んで、メニュー図鑑の「食べたよ」と、いちばんの友だち（LaRa か LuRu）がその子の分になる。
  *   選ばなくても、今まで通り遊べる（選ぶのは、このスマホだけの話。サーバーには送らない）
  * - お店（貝がら・家具・魚）は、今まで通り、会員か家族の 1 つ。子どもごとには分けない
  * 表と決まりは supabase/migrations/20270101000000_club_kids.sql。その子の「食べたよ」を合わせるのは PlaySyncProvider.tsx
@@ -120,6 +120,8 @@ export interface Player {
   name: string
   /** メニュー図鑑（「食べたよ」）を覚える場所。まだ分からない間は null */
   menuKey: string | null
+  /** いちばんの友だち（LaRa か LuRu）を覚える場所（club/buddy.ts）。まだ分からない間は null */
+  buddyKeys: { buddy: string; asked: string } | null
   /** 選べる子（いなければ、選ぶところは出さない） */
   kids: Kid[]
   choose: (kidId: string | null) => void
@@ -139,10 +141,12 @@ export function usePlayer(enabled = true): Player {
     const list = kids ?? NOBODY
     const kid = picked ? list.find((k) => k.id === picked) ?? null : null
     const waiting = picked !== null && kids === undefined
+    const keys = no === null || waiting ? null : playKeys(kid ? `k${kid.id}` : no)
     return {
       kid, kids: list, choose,
       name: kid ? kid.name : me?.display_name ?? '',
-      menuKey: no === null || waiting ? null : playKeys(kid ? `k${kid.id}` : no).menu,
+      menuKey: keys && keys.menu,
+      buddyKeys: keys && { buddy: keys.buddy, asked: keys.buddyAsked },
     }
   }, [kids, picked, me?.display_name, no, choose])
 }

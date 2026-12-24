@@ -60,6 +60,10 @@ export const playKeys = (shop: PlayOwner) => ({
   gacha: `lara.club.gacha:${shop}`,
   /** メニュー図鑑: 自分で「食べたよ」を押したもの（club/menuBook.ts）。家族でいっしょのお店でも、これだけは自分のお店の番号で覚える */
   menu: `lara.club.menu:${shop}`,
+  /** いちばんの友だち（LaRa か LuRu）。ひとりずつ選ぶので、これも自分の番号（子は、その子）で覚える（club/buddy.ts） */
+  buddy: `lara.club.buddy:${shop}`,
+  /** 「どっちと、なかよくなる？」を、もう聞いたか（この端末だけ。サーバーには送らない） */
+  buddyAsked: `lara.club.buddyAsked:${shop}`,
   /** ボールがいちばん続いた回数（features/home/shop3d/ballPlay.ts） */
   ball: `lara.club.ball:${shop}`,
   /** サーバーと、前に合わせたときの姿（club/PlaySyncProvider.tsx） */

@@ -9,6 +9,10 @@ import { useToast } from '@/components/ui/Toast'
 import { friendlyError } from '@/lib/errors'
 import { useClubMember, useRenameMember } from './api'
 import { useFamily } from './family'
+import { useBuddy } from './buddy'
+import { BuddyCards, BuddyNote } from './BuddyPicker'
+import { usePlayer } from './kids'
+import { usePlaySync } from './playSyncContext'
 import { memberNoLabel } from './code'
 import { leaveClub } from './line'
 import { forgetClubPlay } from './finds'
@@ -26,6 +30,11 @@ export function ClubSettingsPage() {
   const member = useClubMember()
   const family = useFamily()
   const rename = useRenameMember()
+  // いちばんの友だち（LaRa か LuRu）: いま遊んでいる人の分を、ここで変えられる
+  const player = usePlayer()
+  const { ready } = usePlaySync()
+  const buddyKeys = ready ? player.buddyKeys : null
+  const who = useBuddy(buddyKeys)
   const [draft, setDraft] = useState<string | null>(null)
   const [asking, setAsking] = useState<'logout' | 'leave' | null>(null)
   const m = member.data
@@ -44,6 +53,12 @@ export function ClubSettingsPage() {
           )}
         </div>
       </SettingsGroup>
+
+      {buddyKeys && (
+        <SettingsGroup title={player.kid ? `${player.kid.name}の、なかよしの友だち` : 'なかよしの友だち'} footer={<BuddyNote />}>
+          <div className="p-4"><BuddyCards value={who.picked ?? 'lara'} onPick={who.choose} /></div>
+        </SettingsGroup>
+      )}
 
       {family && (
         <SettingsGroup title="家族のカード">

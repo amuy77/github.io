@@ -5673,6 +5673,12 @@ test('settings: the shop can open the customer app (LaRa Club) with a sample car
   await page.getByTestId('club-world-link').click()
   await page.waitForFunction(() => (window as unknown as { __lara?: { debugState(): { figure: boolean } } }).__lara?.debugState().figure, null, { timeout: 30_000 })
   await expect(bar).toHaveCount(0)
+  // はじめてのお店では、見本でも「どっちと、なかよくなる？」を聞く。LuRu を選ぶと、LuRu がお店にいる（この端末だけに覚える。サーバーには送らない）
+  const ask = page.getByRole('dialog', { name: 'どっちと、なかよくなる？' })
+  await expect(ask).toBeVisible({ timeout: 30_000 })
+  await ask.getByTestId('club-buddy-luru').click()
+  await expect(ask).toBeHidden()
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __lara?: { debugState(): { residentKind?: string } } }).__lara?.debugState().residentKind), { timeout: 30_000 }).toBe('luru')
   await page.waitForTimeout(1500)
   await page.screenshot({ path: `screenshots/${info.project.name}-club-preview-world.png` })
   await page.getByRole('link', { name: '会員証にもどる' }).click()

@@ -414,6 +414,8 @@ update public.club_family_play set data = '{"v":1,"by":{"hana":3,"ken":1},"shell
 select t.eq('written once', (select rev from public.club_family_play), 2);
 with w as (update public.club_family_play set data = '{"v":1}' where rev = 1 returning 1) select t.eq('an old copy does not overwrite', (select count(*) from w), 0::bigint);
 select t.fails($$update public.club_family_play set data = '{"v":1,"menu":{"ate":{}}}'$$, '23514');
+-- 選んだ友だち（LaRa か LuRu）も、ひとりずつのものなので、家族のお店には入れない
+select t.fails($$update public.club_family_play set data = '{"v":1,"buddy":{"id":"luru"}}'$$, '23514');
 select t.fails('update public.club_family_play set rev = 1', '42501');
 select t.fails('update public.club_family_play set family_id = gen_random_uuid()', '42501');
 select t.fails('delete from public.club_family_play', '42501');
@@ -508,8 +510,9 @@ select t.fails($$insert into public.club_kids (user_id, name) values (public.clu
 select t.fails($$insert into public.club_kids (user_id, name) values (public.club_uid(), ' そら')$$, '23514');
 select t.fails($$insert into public.club_kids (user_id, name) values (public.club_uid(), 'あいうえおかきくけこさしす')$$, '23514');
 select t.fails($$insert into public.club_kids (user_id, name, data) values (public.club_uid(), 'そら', '{"v":1}')$$, '42501');
--- 覚えるのは「食べたよ」だけ。書きかえは、読んだときの版のままのときだけ
-update public.club_kids set data = '{"v":1,"by":{"a":1},"menu":{"ate":{"m1":{"days":["2026-12-01"]}}}}' where rev = 1;
+-- 覚えるのは「食べたよ」と、選んだ友だちだけ。書きかえは、読んだときの版のままのときだけ
+update public.club_kids set data = '{"v":1,"by":{"a":1},"menu":{"ate":{"m1":{"days":["2026-12-01"]}}},"buddy":{"id":"luru"}}' where rev = 1;
+select t.eq('the kid''s friend is kept', (select data -> 'buddy' ->> 'id' from public.club_kids), 'luru');
 select t.eq('written once', (select rev from public.club_kids), 2);
 with w as (update public.club_kids set data = '{"v":1}' where rev = 1 returning 1) select t.eq('an old copy does not overwrite', (select count(*) from w), 0::bigint);
 select t.fails($$update public.club_kids set data = '{"v":1,"shells":{"n":999}}'$$, '23514');

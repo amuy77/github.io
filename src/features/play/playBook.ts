@@ -24,10 +24,12 @@ export interface PlayData {
   events?: Obj
   gacha?: Obj
   menu?: Obj
+  /** いちばんの友だち（お店にいる主役）: { id: 'lara' | 'luru' }。ひとりずつ選ぶ（club/buddy.ts） */
+  buddy?: Obj
   /** ボールがいちばん続いた回数 */
   ball?: number
 }
-export const PARTS = ['finds', 'fish', 'shells', 'room', 'guests', 'events', 'gacha', 'menu'] as const
+export const PARTS = ['finds', 'fish', 'shells', 'room', 'guests', 'events', 'gacha', 'menu', 'buddy'] as const
 export type PlayPart = (typeof PARTS)[number]
 
 // ---------- 小さな道具（こわれた中身が来ても、数は 0・一覧は空として読む） ----------
@@ -112,6 +114,8 @@ const MERGE: Record<PlayPart, (t: Three) => Obj> = {
       return [id, { ...z, ...x, days }] as const
     }).filter(([, e]) => e.days.length > 0)) }
   },
+  // 選んだ友だち: このスマホで変えていれば、それ。名前は、ここでは確かめない（あとの版で友だちが増えても、古い版が消さないように。読むときに club/buddy.ts が確かめる）
+  buddy: ([l, b, r]) => { const id = chosen(str(l.id), str(b.id), str(r.id)); return id ? { id } : {} },
 }
 
 /**

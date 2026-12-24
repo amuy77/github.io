@@ -114,7 +114,7 @@ function guestDays(): Record<string, string> {
   return Object.fromEntries([-1, 0, 1].map((n) => { const d = new Date(); d.setDate(d.getDate() + n); const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; return [day, guestOfDay(day).id] }))
 }
 
-async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[]; name?: string; menu?: object[] | 'missing'; play?: ClubDb['play']; freshGarden?: boolean; freshFinds?: boolean; freshTerrace?: boolean; freshLook?: boolean; freshTaps?: boolean; freshFish?: boolean; freshGacha?: boolean; freshShells?: boolean; freshGuest?: boolean; freshSeasons?: boolean; freshFriend?: boolean } = {}): Promise<ClubDb> {
+async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[]; name?: string; menu?: object[] | 'missing'; play?: ClubDb['play']; freshGarden?: boolean; freshFinds?: boolean; freshTerrace?: boolean; freshLook?: boolean; freshTaps?: boolean; freshFish?: boolean; freshGacha?: boolean; freshShells?: boolean; freshGuest?: boolean; freshSeasons?: boolean; freshFriend?: boolean; freshBuddy?: boolean } = {}): Promise<ClubDb> {
   const s = session()
   const now = new Date().toISOString()
   const db: ClubDb = {
@@ -152,6 +152,12 @@ async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[];
     const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
     const d = new Date(), day = iso(d), night = iso(new Date(d.getTime() - (d.getHours() < 5 ? 86_400_000 : 0)))
     localStorage.setItem('lara.club.events:1001', JSON.stringify({ said: { newyear: day, tanabata: day, tsukimi: day, halloween: day, christmas: day, drift: day, sky: night } }))
+  })
+  // 「どっちと、なかよくなる？」は、もう聞いたことにしておく（お店に入ってすぐのシートが、タップの邪魔をしないように）。そのテスト（freshBuddy）では、まだ聞いていない。
+  // 会員（1001）と、テストの子（KID_ID）の分。ログアウト・退会のあとは、置き直さない
+  if (!opts.freshBuddy) await page.addInitScript(() => {
+    if (sessionStorage.getItem('club.smoke.out')) return
+    for (const who of ['1001', 'k77777777-7777-4777-8777-0000000000aa']) localStorage.setItem(`lara.club.buddyAsked:${who}`, '1')
   })
   // 友達（LuRu）は、今日はもう来たことにしておく（昼間は遊びに来て、LaRa を外へさそったり、先に話しはじめたりする）。そのテスト（freshFriend）では、まだ来ていないところから
   if (!opts.freshFriend) await page.addInitScript(() => {
@@ -238,7 +244,7 @@ async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[];
       if (req.method() === 'GET') return route.fulfill(json(together && db.familyPlay ? [db.familyPlay] : []))
       if (req.method() !== 'PATCH') { db.strays.push(`${req.method()} ${p}`); return route.fulfill(json({ code: '42501', message: 'permission denied' }, 403)) }
       const { data } = req.postDataJSON() as { data: Record<string, unknown> }
-      if ('menu' in data) return route.fulfill(json({ code: '23514', message: 'violates check constraint' }, 400))
+      if ('menu' in data || 'buddy' in data) return route.fulfill(json({ code: '23514', message: 'violates check constraint' }, 400))
       if (!together || !db.familyPlay || new URL(req.url()).searchParams.get('rev') !== `eq.${db.familyPlay.rev}`) return route.fulfill(json([]))
       db.familyPlay = { data, rev: db.familyPlay.rev + 1 }; db.familyWrites++
       return route.fulfill(json([{ rev: db.familyPlay.rev }]))
@@ -265,7 +271,7 @@ async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[];
       if (req.method() === 'DELETE') { db.kids = db.kids.filter((k) => k.id !== id); return route.fulfill({ status: 204, body: '' }) }
       if (req.method() !== 'PATCH' || Object.keys(body!).some((k) => k !== 'name' && k !== 'data')) return route.fulfill(json({ code: '42501', message: 'permission denied' }, 403))
       if ('name' in body! && badName(body!.name)) return route.fulfill(json({ code: '23514', message: 'violates check constraint' }, 400))
-      if ('data' in body! && Object.keys(body!.data as object).some((k) => !['v', 'by', 'menu'].includes(k))) return route.fulfill(json({ code: '23514', message: 'violates check constraint' }, 400))
+      if ('data' in body! && Object.keys(body!.data as object).some((k) => !['v', 'by', 'menu', 'buddy'].includes(k))) return route.fulfill(json({ code: '23514', message: 'violates check constraint' }, 400))
       const row = hit[0]
       if (!row || (q.has('rev') && q.get('rev') !== `eq.${row.rev}`)) return route.fulfill(json([]))
       Object.assign(row, body, { rev: row.rev + 1 })
@@ -1145,6 +1151,45 @@ test('club world: when a child without a phone is playing, LaRa calls the child 
   expect(db.strays).toEqual([])
 })
 
+test('club world: each person picks their own friend — the child takes LuRu, the member keeps LaRa, and the child\'s pick is kept on the child\'s row, apart from the family shop', async ({ page }) => {
+  test.setTimeout(240_000)
+  const db = await stubClub(page, { days: [jstDay(1), jstDay(3)], freshBuddy: true })
+  db.kids = [{ id: KID_ID, user_id: USER_ID, name: 'そら', data: { v: 1 }, rev: 1 }]
+  await page.addInitScript((id) => { if (!sessionStorage.getItem('kid.seeded')) { sessionStorage.setItem('kid.seeded', '1'); localStorage.setItem('lara.club.who:1001', id) } }, KID_ID)
+  const resident = () => page.evaluate(() => (window as unknown as { __lara?: { debugState(): { residentKind: string } } }).__lara!.debugState().residentKind)
+  const kidBuddy = () => (Array.isArray(db.kids) ? db.kids[0]?.data.buddy : null)
+  const ask = page.getByRole('dialog', { name: 'どっちと、なかよくなる？' })
+  await page.goto(CLUB)
+  await expect(page.getByTestId('club-who').getByRole('button', { name: 'そら', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  // そら が選ぶ: LuRu。LuRu は、入れた呼び名のまま呼ぶ
+  await page.getByTestId('club-world-link').click()
+  await worldReady(page)
+  await expect(ask).toBeVisible({ timeout: 30_000 })
+  await ask.getByTestId('club-buddy-luru').click()
+  await expect.poll(resident, { timeout: 30_000 }).toBe('luru')
+  await expect(page.getByRole('status', { name: 'LuRu のひとこと' }).last()).toHaveText(new RegExp(`^(${LURU_VOICE_LINES['guest.greet'].map((l) => l.join('').replaceAll('{you}', 'そら')).join('|')})$`), { timeout: 70_000 })
+  // その子の行に、その子の分として入る。会員の分には入らない
+  await expect.poll(kidBuddy, { timeout: 20_000 }).toEqual({ id: 'luru' })
+  expect(db.play && db.play !== 'missing' ? db.play.data.buddy : undefined).toBeUndefined()
+  // 設定には、その子の名前で出る
+  await page.goto(`${CLUB}#/settings`)
+  await expect(page.getByRole('heading', { name: 'そらの、なかよしの友だち' })).toBeVisible()
+  await expect(page.getByTestId('club-buddy-luru')).toHaveAttribute('aria-pressed', 'true')
+  // 会員（はな）に替わると、はな の分: まだ選んでいないので、LaRa がいて、はな にも 1 回聞く
+  await page.goto(CLUB)
+  await page.getByTestId('club-who').getByRole('button', { name: 'はな さん', exact: true }).click()
+  await page.getByTestId('club-world-link').click()
+  await worldReady(page)
+  expect(await resident()).toBe('lara')
+  await expect(ask).toBeVisible({ timeout: 30_000 })
+  await ask.getByTestId('club-buddy-lara').click()
+  await expect(ask).toBeHidden()
+  expect(await resident()).toBe('lara')
+  await expect.poll(() => (db.play && db.play !== 'missing' ? db.play.data.buddy : null), { timeout: 20_000 }).toEqual({ id: 'lara' })
+  expect(kidBuddy()).toEqual({ id: 'luru' })
+  expect(db.strays).toEqual([])
+})
+
 test('club: the name can be changed, and logging out takes the card off this phone', async ({ page }, info) => {
   const db = await stubClub(page, { days: [jstDay(1)] })
   await page.goto(CLUB)
@@ -1390,21 +1435,32 @@ test('club world: on a day with a stamp, LuRu comes to play — he surprises LaR
   expect(db.strays).toEqual([])
 })
 
-test('club world: with LuRu as the best friend, LuRu lives in the shop and talks in 宮崎弁, and LaRa is the one who comes to play', async ({ page }, info) => {
+test('club world: the first visit asks which friend to get close to — picking LuRu puts LuRu in the shop talking 宮崎弁, LaRa is the one who comes to play, and settings can change it back', async ({ page }, info) => {
   test.setTimeout(300_000)
-  const db = await stubClub(page, { days: [jstDay(0)], freshFriend: true })
+  const db = await stubClub(page, { days: [jstDay(0)], freshFriend: true, freshBuddy: true })
   await stubWeather(page)
   await watchSays(page)
   await page.addInitScript(() => { Date.prototype.getHours = () => 14 })
   await page.goto(`${CLUB}#/world`)
   await worldReady(page)
-  type W = { __laraBuddy?: (id: string) => void; __lara?: { debugState(): { residentKind: string }; friendStatus(): { phase: string; kind: string } | null; sendFriendHome(): void } }
+  type W = { __lara?: { debugState(): { residentKind: string }; friendStatus(): { phase: string; kind: string } | null; sendFriendHome(): void } }
   const resident = () => page.evaluate(() => (window as unknown as W).__lara!.debugState().residentKind)
   const friend = () => page.evaluate(() => (window as unknown as W).__lara!.friendStatus())
+  // はじめてのお店: 1 回だけ聞く。男の子用・女の子用とは言わない。選ばなかった子のことも、先に言う
+  const ask = page.getByRole('dialog', { name: 'どっちと、なかよくなる？' })
+  await expect(ask).toBeVisible({ timeout: 30_000 })
+  await expect(ask.getByTestId('club-buddy-lara')).toContainText('LaRa')
+  await expect(ask.getByTestId('club-buddy-luru')).toContainText('LuRu')
+  // 2 人とも、絵が出ている（LuRu の絵も、お客さんのアプリに入っている）
+  await expect.poll(() => ask.locator('img').evaluateAll((imgs) => imgs.map((i) => (i as HTMLImageElement).naturalWidth > 0)), { timeout: 15_000 }).toEqual([true, true])
+  await expect(ask).toContainText('えらばなかった子も、あそびに来るよ')
+  await expect(ask).not.toContainText(/男の子|女の子/)
   expect(await resident()).toBe('lara')
-  await page.evaluate(() => (window as unknown as W).__laraBuddy!('luru'))
-  await expect.poll(resident, { timeout: 20_000 }).toBe('luru')
-  // LuRu が、あらためてあいさつする。言うことは、全部 LuRu のセリフ（呼び名と数のところは、何が入ってもよい）
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-buddy-ask.png` })
+  await ask.getByTestId('club-buddy-luru').click()
+  await expect(ask).toBeHidden()
+  await expect.poll(resident, { timeout: 30_000 }).toBe('luru')
+  // LuRu が、あいさつする。言うことは、全部 LuRu のセリフ（呼び名と数のところは、何が入ってもよい）
   const says = page.getByRole('status', { name: 'LuRu のひとこと' })
   await expect(says.last()).toBeVisible({ timeout: 70_000 })
   const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\\\{you\\\}/g, '.+').replace(/\\\{n\\\}/g, '\\d+')
@@ -1423,10 +1479,52 @@ test('club world: with LuRu as the best friend, LuRu lives in the shop and talks
   const said = await saidSoFar(page)
   expect(LARA_VISIT_LINES.arrive.some((l) => said.includes(`LaRa${l[0]}`))).toBe(true)
   expect(LARA_VISIT_LINES.leave.some((l) => said.includes(`LaRa${l[0]}`))).toBe(true)
-  // LaRa に戻すと、LaRa がお店にいて、LaRa の言葉であいさつする
-  await page.evaluate(() => (window as unknown as W).__laraBuddy!('lara'))
-  await expect.poll(resident, { timeout: 20_000 }).toBe('lara')
+  // 選んだことは、サーバーにも覚える（スマホを替えても、LuRu がいる）
+  await expect.poll(() => (db.play && db.play !== 'missing' ? db.play.data.buddy : null), { timeout: 20_000 }).toEqual({ id: 'luru' })
+  // 開き直しても、LuRu がいる。もう聞かない
+  await page.reload()
+  await worldReady(page)
+  await expect.poll(resident, { timeout: 30_000 }).toBe('luru')
+  await expect(ask).toHaveCount(0)
+  // あとから、設定で変えられる。LaRa に戻すと、LaRa がお店にいて、LaRa の言葉であいさつする
+  await page.goto(`${CLUB}#/settings`)
+  const group = page.getByRole('group', { name: 'なかよしの友だち' })
+  await expect(group.getByTestId('club-buddy-luru')).toHaveAttribute('aria-pressed', 'true')
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-buddy-settings.png`, fullPage: true })
+  await group.getByTestId('club-buddy-lara').click()
+  await expect(group.getByTestId('club-buddy-lara')).toHaveAttribute('aria-pressed', 'true')
+  await page.goto(`${CLUB}#/world`)
+  await worldReady(page)
+  expect(await resident()).toBe('lara')
   await expect(page.getByRole('status', { name: 'LaRa のひとこと' }).last()).toBeVisible({ timeout: 70_000 })
+  await expect.poll(() => (db.play && db.play !== 'missing' ? db.play.data.buddy : null), { timeout: 20_000 }).toEqual({ id: 'lara' })
+  expect(db.strays).toEqual([])
+})
+
+test('club world: closing the question without picking keeps LaRa and never asks again; a visit for the gacha is not interrupted', async ({ page }) => {
+  test.setTimeout(180_000)
+  const db = await stubClub(page, { days: [jstDay(0)], freshBuddy: true })
+  await stubWeather(page)
+  // ガチャを回しに来たときは、聞かない（つぎに来たときに聞く）
+  await page.goto(`${CLUB}#/world?gacha`)
+  await worldReady(page)
+  const ask = page.getByRole('dialog', { name: 'どっちと、なかよくなる？' })
+  await expect(page.getByTestId('gacha-panel')).toBeVisible({ timeout: 60_000 })
+  await expect(ask).toHaveCount(0)
+  // 会員証に戻って、もう一度お店へ: こんどは聞く
+  await page.goto(`${CLUB}#/`)
+  await page.getByTestId('club-world-link').click()
+  await worldReady(page)
+  await expect(ask).toBeVisible({ timeout: 30_000 })
+  await page.keyboard.press('Escape')
+  await expect(ask).toBeHidden()
+  expect(await page.evaluate(() => (window as unknown as { __lara?: { debugState(): { residentKind: string } } }).__lara!.debugState().residentKind)).toBe('lara')
+  await page.reload()
+  await worldReady(page)
+  await expect(page.getByRole('status', { name: 'LaRa のひとこと' }).last()).toBeVisible({ timeout: 70_000 })
+  await expect(ask).toHaveCount(0)
+  // 選んでいないので、サーバーにも「選んだ友だち」は無い
+  expect(db.play && db.play !== 'missing' ? db.play.data.buddy : undefined).toBeUndefined()
   expect(db.strays).toEqual([])
 })
 

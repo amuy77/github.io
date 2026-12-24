@@ -47,6 +47,8 @@ import { useToast } from '@/components/ui/Toast'
 import { findings } from './menuBook'
 import { useMenuBook } from './useMenuBook'
 import { usePlayer } from './kids'
+import { useBuddy } from './buddy'
+import { BuddySheet } from './BuddyPicker'
 import { useSeasons } from '@/features/home/useSeasons'
 import { SkyButton, SkyPanel } from '@/features/home/SeasonUI'
 import { CARD_HALF, CARD_SIZE, jstDay, stampCard } from './stamps'
@@ -81,31 +83,44 @@ export function WorldPage() {
   // 絵が止まったら（ブラウザが 3D を取り上げたら）、わけを言って、開き直せるようにする
   const [lost, setLost] = useState(false)
   const [round, setRound] = useState(0)
-  // いちばんの友だち（お店にいる主役）: LaRa か LuRu。LuRu にすると、LuRu がお店にいて宮崎弁で話し、LaRa が遊びに来る。
-  // talker: セリフの読みこみが済んで、ほんとうに話す人。入れ替えるときは、お店を作り直す（歩いている途中・釣りの途中でも、きれいに始まるように）
-  const [buddy, setBuddy] = useState<Speaker>('lara')
-  const [talker, setTalker] = useState<Speaker>('lara')
+  // いちばんの友だち（お店にいる主役）: LaRa か LuRu。ひとりずつ選ぶ（club/buddy.ts）。LuRu にすると、LuRu がお店にいて宮崎弁で話し、LaRa が遊びに来る。
+  // サーバーの記録が届く前に聞かないように、合わせ終わるまで待つ。ガチャを回しに来たときは、じゃましない（つぎに来たときに聞く）
+  const player = usePlayer()
+  const { ready } = usePlaySync()
+  const [params] = useSearchParams()
+  // ガチャを回しに来たか（?gacha は、回しはじめると消えるので、入ったときに覚えておく）
+  const [forGacha] = useState(() => params.has('gacha'))
+  const who = useBuddy(ready ? player.buddyKeys : null)
+  const buddy: Speaker = who.picked ?? 'lara'
+  // talker: セリフの読みこみが済んで、ほんとうに話す人。入れ替えるときは、お店を作り直す（歩いている途中・釣りの途中でも、きれいに始まるように）。
+  // null: LuRu のセリフを読みこんでいる間（LaRa を先に出して、すぐ入れ替えたりしない）。
+  // met: この画面を開いたまま入れ替わった（選んだばかり）。新しい子は、「さっきも来たね」ではなく、呼び名であいさつする
+  const [talker, setTalker] = useState<{ id: Speaker; met: boolean } | null>(() => (buddy === 'lara' ? { id: 'lara', met: false } : null))
   useEffect(() => {
     let live = true
-    void setVoiceSpeaker(buddy).then(() => { if (live) setTalker(buddy) })
+    setVoiceSpeaker(buddy).then(
+      () => { if (live) setTalker((was) => (was?.id === buddy ? was : { id: buddy, met: was !== null })) },
+      // セリフが読めなかった（圏外で、まだこのスマホに入っていない）: まっ白にしないで、LaRa のお店を出す
+      () => { if (live) setTalker((was) => was ?? { id: 'lara', met: false }) },
+    )
     return () => { live = false }
   }, [buddy])
   // お店側のアプリは、いつも LaRa（見本の会員証から戻ったときのために、出るときに戻す）
   useEffect(() => () => { void setVoiceSpeaker('lara') }, [])
-  // デバッグ・確認用: window.__laraBuddy('luru')。画面を離れたら消す
-  useEffect(() => {
-    const w = window as unknown as { __laraBuddy?: (id: Speaker) => void }
-    w.__laraBuddy = (id) => setBuddy(id === 'luru' ? 'luru' : 'lara')
-    return () => { delete w.__laraBuddy }
-  }, [])
   if (!webglAvailable()) return <WorldNote>この端末では、お店の絵を出せないみたい。ごめんね。</WorldNote>
   if (lost) return <WorldNote onRetry={() => { setLost(false); setRound((n) => n + 1) }}>お店の絵が止まっちゃった。もう一度ひらいてみてね。</WorldNote>
-  return <World key={`${round}:${talker}`} talker={talker} onContextLost={() => setLost(true)} />
+  return (
+    <>
+      {talker && <World key={`${round}:${talker.id}`} talker={talker.id} met={talker.met} onContextLost={() => setLost(true)} />}
+      <BuddySheet open={who.toAsk && !forGacha} onPick={who.choose} onLater={who.later} />
+    </>
+  )
 }
 
-function World({ talker, onContextLost }: { talker: Speaker; onContextLost: () => void }) {
-  /** お店にいる主役（この画面の間は変わらない。変わるときは、お店ごと作り直す） */
+function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; onContextLost: () => void }) {
+  /** お店にいる主役（この画面の間は変わらない。変わるときは、お店ごと作り直す）。met: いま選んだばかり */
   const talkerRef = useRef(talker)
+  const metRef = useRef(met)
   const reduced = useReducedMotion()
   const ref = useRef<HTMLDivElement>(null)
   const sceneRef = useRef<ShopScene | null>(null)
@@ -543,7 +558,7 @@ function World({ talker, onContextLost }: { talker: Speaker; onContextLost: () =
   useEffect(() => {
     if (reduced) return
     const last = readSeen(), gap = Date.now() - last
-    const away = !last ? 'normal' : gap > 2 * 86400_000 ? 'long' : gap < 10 * 60_000 ? 'soon' : 'normal'
+    const away = !last || metRef.current ? 'normal' : gap > 2 * 86400_000 ? 'long' : gap < 10 * 60_000 ? 'soon' : 'normal'
     const opened = Date.now()
     let id = 0
     const speak = () => {

@@ -59,7 +59,7 @@ const familyStoreOf = (familyId: string, onGone: () => void, onTable: (there: bo
   },
 })
 /**
- * スマホのない子の「食べたよ」（club_kids の 1 行。行は、おうちの人が呼び名を入れたときにできる）。
+ * スマホのない子の「食べたよ」と、選んだ友だち（club_kids の 1 行。行は、おうちの人が呼び名を入れたときにできる）。
  * onGone: もういなかった（家族のだれかが消した・家族からぬけた）
  */
 const kidStoreOf = (kidId: string, onGone: () => void): PlayStore => ({
@@ -75,6 +75,8 @@ const kidStoreOf = (kidId: string, onGone: () => void): PlayStore => ({
     return (rows ?? []).length > 0
   },
 })
+/** スマホのない子の分で、合わせるもの（データベースも、これだけを受け取る） */
+const KID_PARTS = ['menu', 'buddy'] as const
 /** 2 つのタブが同時に合わせないように、順番に（使えないブラウザでは、そのまま） */
 const inTurn = (fn: () => Promise<unknown>) => (navigator.locks ? navigator.locks.request('lara-club-play', fn) : fn())
 
@@ -83,8 +85,8 @@ const inTurn = (fn: () => Promise<unknown>) => (navigator.locks ? navigator.lock
  * 遊びはいつも、この端末の記録で動く（圏外でも遊べる）。サーバーとは、開いたとき・戻ってきたとき・遊んで少したったときに合わせるだけ。
  * 合わせられなくても（圏外・表がまだ無い）、だまって次の機会を待つ。合わせ方は features/play/playBook.ts
  *
- * 家族とつながっている間は、合わせる先が 2 つになる: 自分の分（「食べたよ」と、とっておく自分のお店）と、家族でいっしょのお店。
- * スマホのない子がいれば、その子の「食べたよ」も、1 人ずつ合わせる（遊べるかどうか・「保存できた」の印には、入れない）
+ * 家族とつながっている間は、合わせる先が 2 つになる: 自分の分（「食べたよ」・選んだ友だちと、とっておく自分のお店）と、家族でいっしょのお店。
+ * スマホのない子がいれば、その子の「食べたよ」と選んだ友だちも、1 人ずつ合わせる（遊べるかどうか・「保存できた」の印には、入れない）
  */
 export function PlaySyncProvider({ children }: { children: ReactNode }) {
   const preview = useClubPreview()
@@ -119,7 +121,7 @@ export function PlaySyncProvider({ children }: { children: ReactNode }) {
       // もういなかった: このスマホに覚えていたその子の分を消して、一覧を読み直す
       let lost = false
       const left = () => { lost = true; forgetKidPlay(id); void qc.invalidateQueries({ queryKey: qk.clubKids }) }
-      pairs.push({ name: 'kid', local: onlyParts(playLocal(playKeys(`k${id}`), isAlive), ['menu']), store: kidStoreOf(id, left), lost: () => lost })
+      pairs.push({ name: 'kid', local: onlyParts(playLocal(playKeys(`k${id}`), isAlive), KID_PARTS), store: kidStoreOf(id, left), lost: () => lost })
     }
     // watching: 家族のお店を見に行くだけの回（子どもの分は、読みに行かない）
     const once = async (pull: boolean, watching: boolean) => {
