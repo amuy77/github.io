@@ -159,7 +159,8 @@ Dashboard で確認したい場合: <https://supabase.com/dashboard/project/bzww
    - `link-preview`・`lara-push` は、まだ（お客さんを入れる前にやる）
 4. マイグレーション `20261221000000_club.sql`・`20261225000000_club_play.sql`（遊んだ記録）・`20261228000000_club_undo.sql`（スタンプの取り消し）・`20261229000000_club_tree.sql`（LaRa の木）・`20261230000000_club_rewards.sql`（スタンプのごほうび）・`20261231000000_club_family.sql`（家族で 1 枚のカード）・`20261231010000_club_family_play.sql`（家族で 1 つのお店。**上の 1 つと、いっしょに当てる**）を、この順に当てる → `supabase/tests/club_inventory.sql` を流して、お客さんにさわれるものが想定どおりか見る
 5. `npx supabase functions deploy club-auth --use-api --remote=bzwwprtctvwinkesdfks --yes`
-6. `.env` に `VITE_LINE_CHANNEL_ID=<チャネル ID>` を書く（公開してよい値。これが入ると、Club に「LINE でログイン」、お店側の設定に「会員証を読む」が出る）→ main に入れて公開
+6. `.env` に `VITE_LINE_CHANNEL_ID=<チャネル ID>` を書く（公開してよい値。これが入ると、Club に「LINE でログイン」、お店側の設定に「会員証を読む」が出る）→ main に入れて公開。
+   いっしょに、「お約束」に出すお店のこと（`VITE_CLUB_ADDRESS`・`VITE_CLUB_OWNER`・`VITE_CLUB_CONTACT`・`VITE_CLUB_TERMS_SINCE`。`docs/opening-todo.md` の「お約束の下書き」）も入れる
 7. 本物の LINE でログインして確かめる: 会員証が出る／ログインの証明の役割が `club_member` ／その証明で `recipes` などお店の表を読もうとしても読めない・`lara-chat` を呼んでも断られる／お店側「会員証を読む」でスタンプが押せて、2 回目は「今日はもう押してあるよ」
 
 `.env` に `VITE_LINE_CHANNEL_ID` が無い間は、Club は「もうすぐ使えるようになるよ」とだけ出し、お店側の設定にも「会員証を読む」は出ない（押しても動かないものは見せない）。

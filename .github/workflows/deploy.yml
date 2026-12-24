@@ -65,6 +65,7 @@ jobs:
           export VITE_SUPABASE_URL=https://lara-smoke.supabase.co VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_smoke
           export VITE_VAPID_PUBLIC_KEY=BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8
           export VITE_LINE_CHANNEL_ID=1234567890
+          export VITE_CLUB_ADDRESS='宮崎県宮崎市ためし町 1-2-3' VITE_CLUB_OWNER='ためし 花子' VITE_CLUB_CONTACT=hello@lara-smoke.example VITE_CLUB_TERMS_SINCE=2027-04-01
           npx vite build --outDir dist-smoke
           VITE_APP_ROLE=club npx vite build --outDir dist-smoke/club
       - name: Serve and run the smoke tests

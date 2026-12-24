@@ -12,7 +12,8 @@ import { GUEST_THANKS, guestOfDay } from '../src/features/home/guests'
 import { tapOutside } from './tapOutside'
 
 // LaRa Club（お客さん用アプリ・/github.io/club/）のスモーク。
-// 前提: `npm run build && npm run build:club` を、VITE_SUPABASE_URL=https://lara-smoke.supabase.co と VITE_LINE_CHANNEL_ID=1234567890 を付けて済ませてある。
+// 前提: `npm run build && npm run build:club` を、VITE_SUPABASE_URL=https://lara-smoke.supabase.co と VITE_LINE_CHANNEL_ID=1234567890 を付けて済ませてある
+// （「お約束」の画面のために、VITE_CLUB_ADDRESS など 4 つも。README の「画面のスモークテスト」に並べてある）。
 // Supabase も LINE も、テストの中で作りものに差し替える（外には出ない）
 const REF = 'lara-smoke'
 const CLUB = 'club/'
@@ -350,6 +351,8 @@ test('club: the welcome screen says what the card is and what LINE login takes, 
   await expect(page.getByRole('button', { name: 'LINE でログイン' })).toBeVisible()
   await expect(page.getByTestId('club-consent')).toContainText('メールアドレスやトークは見ないよ')
   await expect(page.getByTestId('club-consent')).toContainText('いつでも退会できて')
+  await expect(page.getByTestId('club-consent')).toContainText('ログインすると、下のお約束に「いいよ」と言ったことになるよ。')
+  await expect(page.getByRole('link', { name: 'お約束を読む' })).toBeVisible()
   // お店側とは別のアプリとして入る（名前・アイコン・サービスワーカーの持ち場）
   expect(await page.locator('link[rel="manifest"]').getAttribute('href')).toBe('/github.io/club/manifest.webmanifest')
   expect(await page.locator('link[rel="apple-touch-icon"]').getAttribute('href')).toBe('/github.io/club/icons/club-apple-touch-icon-180.png')
@@ -714,6 +717,51 @@ const KEN = { user_id: '55555555-5555-4555-8555-555555555555', display_name: '�
 /** 家族でいっしょのお店の記録（この端末に覚えている分） */
 const keptShop = (page: Page, part: string) => page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? 'null') as Record<string, unknown> | null, `lara.club.${part}:f${FAMILY_ID}`)
 const finds = (page: Page) => page.getByTestId('club-finds').getByRole('listitem')
+
+test('club terms: the promise can be read before logging in and from settings — what is taken, who sees it, how to erase it, and who the shop is', async ({ page }, info) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const db = await stubClub(page, { loggedIn: false })
+  await page.goto(CLUB)
+  const link = page.getByRole('link', { name: 'お約束を読む' })
+  expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await link.click()
+  await expect(page.getByRole('heading', { level: 1, name: 'LaRa Club のお約束' })).toBeVisible()
+  await expect(page.getByTestId('terms-says')).toHaveText('だいじなお約束だよ。おうちの人といっしょに読んでね。')
+  await expect(page.getByRole('heading', { level: 2 })).toHaveText(['受け取るもの', '使いみち', '見る・直す・消す', 'お子さんへ', 'LaRa Cafe & Sweets Lab'])
+  await expect(page.getByRole('region', { name: '受け取るもの' })).toContainText('メールアドレス・電話番号・LINE のトーク・友だちの一覧は、受け取りません')
+  await expect(page.getByRole('region', { name: '使いみち' })).toContainText('遊んだ記録と「食べたよ」は、お店の画面には出ません')
+  await expect(page.getByRole('region', { name: '見る・直す・消す' })).toContainText('「退会する」を押すと、会員証・スタンプ・遊んだ記録が全部消えます')
+  await expect(page.getByRole('region', { name: 'お子さんへ' })).toContainText('おうちの人といっしょに登録してね')
+  // お店のこと（住所・代表・問い合わせ先・いつから）。問い合わせ先は、押せる
+  const shop = page.getByTestId('terms-shop')
+  await expect(shop).toContainText('宮崎県宮崎市ためし町 1-2-3')
+  await expect(shop).toContainText('ためし 花子')
+  const mail = shop.getByRole('link', { name: 'hello@lara-smoke.example' })
+  await expect(mail).toHaveAttribute('href', 'mailto:hello@lara-smoke.example')
+  expect((await mail.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await expect(page.getByTestId('terms-since')).toHaveText('2027 年 4 月 1 日から')
+  // 横にはみ出さない
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-terms.png`, fullPage: true })
+  await page.getByRole('button', { name: '戻る' }).click()
+  await expect(page.getByRole('button', { name: 'LINE でログイン' })).toBeVisible()
+  // 読むだけなら、データベースに何も聞かない
+  expect(db.strays).toEqual([])
+  expect(db.fn).toEqual([])
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
+test('club terms: a member finds the promise in settings and comes back to settings', async ({ page }) => {
+  const db = await stubClub(page)
+  await page.goto(`${CLUB}#/settings`)
+  await page.getByRole('link', { name: /お約束を読む/ }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'LaRa Club のお約束' })).toBeVisible()
+  await expect(page.getByTestId('terms-shop')).toContainText('ためし 花子')
+  await page.getByRole('button', { name: '戻る' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: '設定' })).toBeVisible()
+  expect(db.strays).toEqual([])
+})
 
 test('club family: a code on one phone brings the family onto one card — a shared day counts once, and leaving gives everyone their own back', async ({ page }, info) => {
   const errors: string[] = []

@@ -13,6 +13,7 @@ import { memberNoLabel } from './code'
 import { leaveClub } from './line'
 import { forgetClubPlay } from './finds'
 import { useClubPreview } from './preview'
+import { SHOP_INFO } from './terms'
 
 /** 見本の会員証では、何も変えない（押したら、わけを言う） */
 const PREVIEW_SAYS = '見本の会員証なので、ここは変えられないよ'
@@ -51,6 +52,7 @@ export function ClubSettingsPage() {
       )}
 
       <SettingsGroup title="アカウント" footer="受け取っているのは、LINE の名前と、同じ人だと分かるための番号だけ。退会すると、会員証・スタンプ・遊んだ記録は全部消えるよ。">
+        {SHOP_INFO && <SettingsRow title="お約束を読む" sub="何を受け取って、何に使うか" to="/terms" />}
         {/* 押すと確かめるだけ（別の画面には行かない）ので、右の › は出さない */}
         <SettingsRow title="ログアウト" trailing={<></>} onClick={() => (preview ? toast(PREVIEW_SAYS) : setAsking('logout'))} />
         <SettingsRow title="退会する" danger onClick={() => (preview ? toast(PREVIEW_SAYS) : setAsking('leave'))} />
