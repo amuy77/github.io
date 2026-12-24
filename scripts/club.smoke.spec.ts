@@ -1478,7 +1478,8 @@ test('club world: the first visit asks which friend to get close to — picking 
   await page.evaluate(() => (window as unknown as W).__lara!.sendFriendHome())
   await expect.poll(friend, { timeout: 100_000 }).toBeNull()
   const said = await saidSoFar(page)
-  expect(LARA_VISIT_LINES.arrive.some((l) => said.includes(`LaRa${l[0]}`))).toBe(true)
+  // 来たときに LuRu が外にいたら、外でのあいさつになる（「LuRu、ここにいた」）
+  expect([...LARA_VISIT_LINES.arrive, ...LARA_VISIT_LINES.outside.arrive].some((l) => said.includes(`LaRa${l[0]}`))).toBe(true)
   expect(LARA_VISIT_LINES.leave.some((l) => said.includes(`LaRa${l[0]}`))).toBe(true)
   // 選んだことは、サーバーにも覚える（スマホを替えても、LuRu がいる）
   await expect.poll(() => (db.play && db.play !== 'missing' ? db.play.data.buddy : null), { timeout: 20_000 }).toEqual({ id: 'luru' })
