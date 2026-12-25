@@ -122,6 +122,9 @@ Dashboard で確認したい場合: <https://supabase.com/dashboard/project/bzww
   表 `luru_replies`（LuRu のためた返事 240 個。LaRa の `lara_replies` とは分けてある: まぜると、お店の LaRa が LuRu の言葉を話してしまう）・`club_luru_heard`（もう聞いた印。家族ごと）。関数 `club_luru_topics`・`club_luru_replies`・`club_luru_heard_mark`（サーバーの鍵だけ）。
   入れる順番: `club_talk` → `club_luru_talk` → `club_luru_replies_seed` → `club-chat` を置く。**LuRu の 2 つを入れずに `club-chat` を置くと、LuRu を選んだ人は、ためた返事が出ない**（毎回 Sonnet が答えるので、回数が早くへる。こわれはしない）
   画面を出すのは、いちばん最後: SQL と受け口を入れて、上の確かめが済んでから、`.env` に `VITE_CLUB_TALK=1` を足す（足すまでは、お客さんのアプリは何も変わらない）
+  名前なしの人気（`20270105000000_club_menu_popular.sql`。**本番にはまだ入れていない**）:
+  関数 `club_menu_popular()`（お店のメンバーだけが呼べる。お客さん・ログインしていない人は呼べない）。お客さんの「食べたよ」（`club_play`・`club_kids` の `menu`）から、品ごとの「何家族が食べたか」と、同じ日にいっしょに食べた 2 品を数えて返す。さいきん 90 日・5 家族より少ないものは返さない・会員の id や名前や日付は返さない。表は足さない（足すのは関数 1 つだけ）。
+  入れる順番: `club_play`・`club_family`・`club_kids`・公開メニューのあとなら、いつでもよい（会話とは関係ない）。入れると、お店のアプリの「お客さんのメニュー」の下に「みんなの人気」が出る。**入れる前に、お客さんのアプリ（「食べたもの」の下の言葉と、お約束）が新しい版になっていること**（古い版は「お店のアプリには出ないよ」と言っている）
 - Edge Function `club-auth`（`verify_jwt = false`。入口で自分で確かめる）
   - `{ action: 'line', … }`: LINE に code を渡して本人を確かめる → 会員を用意する → ログイン用の 1 回きりの合言葉を返す。**役割が `club_member` になっていることを確かめてからでないと、合言葉を返さない**（うまく付かなかったら、だれもログインさせない）
   - `{ action: 'leave' }`: 退会。ログインした本人の、お客さんのアカウントだけを消す（会員・スタンプも一緒に消える。お店のメンバーのアカウントは、この入口では消せない）

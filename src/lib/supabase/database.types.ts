@@ -228,6 +228,7 @@ export type Database = {
       club_checkin_undo: { Args: { p_member_no: number }; Returns: ClubUndoResult }
       club_reward_give: { Args: { p_member_no: number; p_card_no: number }; Returns: ClubRewardResult }
       club_reward_undo: { Args: { p_member_no: number; p_card_no: number }; Returns: ClubRewardResult }
+      club_menu_popular: { Args: Record<string, never>; Returns: { families: number; min: number; days: number; items: { id: string; name: string; section: string; families: number }[]; pairs: { a: string; b: string; families: number }[] } }
       club_talk_month: { Args: Record<string, never>; Returns: { usd: number | string; replies: number; people: number } }
       save_menu_log: { Args: { p_date: string; p_note: string; p_items: { recipe_id: string; sold_count: number | null }[] }; Returns: string }
       set_main_recipe: { Args: { p_ids: string[]; p_main: string | null }; Returns: null }

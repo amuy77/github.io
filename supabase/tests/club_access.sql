@@ -721,6 +721,76 @@ reset role;
 rollback to talk;
 reset role;
 
+-- ===== お店に見せる「名前なしの人気」（20270105000000_club_menu_popular.sql）: 出るのは家族の数だけ。5 家族から =====
+select t.as_user('club_member', 'c0000000-0000-4000-8000-000000000001');
+select t.fails('select public.club_menu_popular()', '42501');
+reset role;
+select t.as_user('anon', null);
+select t.fails('select public.club_menu_popular()', '42501');
+reset role;
+savepoint popular;
+insert into public.recipes (user_id, title) values ('a0000000-0000-4000-8000-000000000001', 'にんき1') returning id as pr1 \gset
+insert into public.recipes (user_id, title) values ('a0000000-0000-4000-8000-000000000001', 'にんき2') returning id as pr2 \gset
+insert into public.recipes (user_id, title) values ('a0000000-0000-4000-8000-000000000001', 'にんき3') returning id as pr3 \gset
+insert into public.menu_items (shop_id, recipe_id, name, section) values (:'tshop', :'pr1', '日向夏タルト', 'sweets') returning id as pm1 \gset
+insert into public.menu_items (shop_id, recipe_id, name, section) values (:'tshop', :'pr2', 'カフェラテ', 'drink') returning id as pm2 \gset
+-- いまは出していない品（季節もの）も、数える
+insert into public.menu_items (shop_id, recipe_id, name, section, visible) values (:'tshop', :'pr3', 'マンゴーパフェ', 'sweets', false) returning id as pm3 \gset
+select to_char((now() at time zone 'Asia/Tokyo')::date, 'YYYY-MM-DD') as pday, to_char((now() at time zone 'Asia/Tokyo')::date - 1, 'YYYY-MM-DD') as pyest,
+       to_char((now() at time zone 'Asia/Tokyo')::date - 90, 'YYYY-MM-DD') as pold \gset
+-- 6 人。1〜4 と 6 は、ひとりずつ別の家族。5 は 4 と同じ家族
+insert into public.club_families (shop_id) values (:'tshop') returning id as pfam \gset
+do $$ declare sid uuid := (select shop_id from public.club_members where user_id = 'c0000000-0000-4000-8000-000000000001'); u uuid; begin
+  for i in 1..6 loop
+    u := ('d0000000-0000-4000-8000-00000000000' || i)::uuid;
+    insert into public.club_signup_tickets (email) values ('line-p' || i || '@club.example');
+    insert into auth.users (id, email, role) values (u, 'line-p' || i || '@club.example', 'club_member');
+    insert into public.club_members (user_id, shop_id) values (u, sid);
+  end loop;
+end $$;
+update public.club_members set family_id = :'pfam' where user_id in ('d0000000-0000-4000-8000-000000000004', 'd0000000-0000-4000-8000-000000000005');
+-- 1〜4 が、今日タルトを食べた。4 と同じ家族の 5 も食べた（家族は、まだ 4 つ）。1 の家のスマホのない子も食べた
+insert into public.club_play (user_id, data)
+  select ('d0000000-0000-4000-8000-00000000000' || i)::uuid,
+    jsonb_build_object('v', 1, 'menu', jsonb_build_object('ate', jsonb_build_object(:'pm1', jsonb_build_object('name', 'ひみつの名前', 'section', 'sweets', 'days', jsonb_build_array(:'pday')))))
+  from generate_series(1, 5) i;
+insert into public.club_kids (user_id, name, data) values ('d0000000-0000-4000-8000-000000000001', 'ぽぽ',
+  jsonb_build_object('v', 1, 'menu', jsonb_build_object('ate', jsonb_build_object(:'pm1', jsonb_build_object('name', 'x', 'section', 'sweets', 'days', jsonb_build_array(:'pday', :'pyest'))))));
+select t.as_user('authenticated', 'a0000000-0000-4000-8000-000000000001');
+select t.eq('four families are too few: nothing is shown, not even how many', public.club_menu_popular(), '{"families":0,"min":5,"days":90,"items":[],"pairs":[]}'::jsonb);
+reset role;
+-- 6 が食べると、5 家族。お客さんが書いた名前ではなく、お店の名前で出る。メニューに無い品・こわれた中身・古い日・先の日は、数えない
+insert into public.club_play (user_id, data) values ('d0000000-0000-4000-8000-000000000006',
+  jsonb_build_object('v', 1, 'menu', jsonb_build_object('ate', jsonb_build_object(
+    :'pm1', jsonb_build_object('name', '<b>わるい名前</b>', 'section', 'sweets', 'days', jsonb_build_array(:'pday')),
+    :'pm2', jsonb_build_object('name', 'x', 'section', 'drink', 'days', jsonb_build_array(:'pold', '2999-01-01', 'きょう', 7)),
+    'ffffffff-ffff-4fff-8fff-ffffffffffff', jsonb_build_object('name', 'メニューに無い品', 'section', 'other', 'days', jsonb_build_array(:'pday')),
+    'こわれた', 'x'))));
+select t.as_user('authenticated', 'a0000000-0000-4000-8000-000000000001');
+select t.eq('five families: the item, by the shop''s own name, with the number of families only', public.club_menu_popular(),
+  jsonb_build_object('families', 5, 'min', 5, 'days', 90, 'pairs', '[]'::jsonb,
+    'items', jsonb_build_array(jsonb_build_object('id', :'pm1', 'name', '日向夏タルト', 'section', 'sweets', 'families', 5))));
+select t.eq('no member, no name and no day comes out', public.club_menu_popular()::text ~ '(d0000000|c0000000|ひみつ|わるい|ぽぽ|\d{4}-\d{2}-\d{2})', false);
+reset role;
+-- いっしょに食べた 2 つ: 5 家族が、同じ日にタルトとパフェ（出していない品）。ラテは 4 家族だけなので、出ない
+update public.club_play set data = jsonb_set(data, array['menu', 'ate', :'pm3'], jsonb_build_object('name', 'x', 'section', 'sweets', 'days', jsonb_build_array(:'pday')))
+  where user_id in ('d0000000-0000-4000-8000-000000000001', 'd0000000-0000-4000-8000-000000000002', 'd0000000-0000-4000-8000-000000000003', 'd0000000-0000-4000-8000-000000000005', 'd0000000-0000-4000-8000-000000000006');
+update public.club_play set data = jsonb_set(data, array['menu', 'ate', :'pm2'], jsonb_build_object('name', 'x', 'section', 'drink', 'days', jsonb_build_array(:'pday')))
+  where user_id in ('d0000000-0000-4000-8000-000000000001', 'd0000000-0000-4000-8000-000000000002', 'd0000000-0000-4000-8000-000000000003', 'd0000000-0000-4000-8000-000000000004');
+select t.as_user('authenticated', 'a0000000-0000-4000-8000-000000000001');
+select t.eq('items by how many families, the withdrawn one too; four families stay hidden', public.club_menu_popular() -> 'items',
+  jsonb_build_array(jsonb_build_object('id', :'pm3', 'name', 'マンゴーパフェ', 'section', 'sweets', 'families', 5), jsonb_build_object('id', :'pm1', 'name', '日向夏タルト', 'section', 'sweets', 'families', 5)));
+select t.eq('what is eaten together, from five families', public.club_menu_popular() -> 'pairs', jsonb_build_array(jsonb_build_object('a', (select name from public.menu_items where id = least(:'pm1'::uuid, :'pm3'::uuid)), 'b', (select name from public.menu_items where id = greatest(:'pm1'::uuid, :'pm3'::uuid)), 'families', 5)));
+-- お客さんのノートそのものは、いままでどおり読めない
+select t.fails('select 1 from public.club_play', '42501');
+select t.fails('select 1 from public.club_kids', '42501');
+reset role;
+-- よそのお店の人には、何も出ない
+select t.as_user('authenticated', 'b0000000-0000-4000-8000-000000000009');
+select t.eq('nothing for someone outside the shop', public.club_menu_popular(), '{"families":0,"min":5,"days":90,"items":[],"pairs":[]}'::jsonb);
+reset role;
+rollback to popular;
+
 -- ===== 全体の点検: お客さんの役割に許可されているものは、決めたものだけ =====
 -- 列ごとの許可（公開メニューの「見せる列」）も数えるために、表ごとではなく「どれか 1 列でも読めるか」で見る
 select t.eq('tables a member may read',

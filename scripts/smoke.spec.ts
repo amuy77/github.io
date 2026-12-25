@@ -6017,6 +6017,41 @@ test('public menu: the shop sees the whole customer menu, reorders it, and check
   expect(errors, errors.join('\n')).toEqual([])
 })
 
+test('public menu: the shop sees what families eat most — the number of families only, and nothing while too few', async ({ page }, info) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  // 準備がまだ（関数が何も返さない）: 何も出さない
+  let popular: object | null = null
+  await stubSupabase(page, { rpc: { club_menu_popular: () => popular } })
+  await page.goto('#/shop-menu/public')
+  await expect(page.getByText('3品（お客さんに見せている 2品）')).toBeVisible()
+  const box = page.getByRole('region', { name: 'みんなの人気' })
+  await expect(box).toHaveCount(0)
+  // まだ少ない: いつ出るかだけを言う。数は出さない
+  popular = { families: 0, min: 5, days: 90, items: [], pairs: [] }
+  await page.reload()
+  await expect(box).toContainText('「食べたよ」を押してくれた家族が、同じ品に 5 つ集まったら、ここに出るよ。')
+  await expect(box.getByRole('listitem')).toHaveCount(0)
+  await expect(box).not.toContainText(/\d+家族/)
+  // 集まった: 品の名前と、家族の数だけ。多い順。いっしょに食べる 2 つも
+  popular = { families: 14, min: 5, days: 90,
+    items: [{ id: 'm1', name: 'BLT サンド', section: 'sandwich', families: 11 }, { id: 'm2', name: 'LaRa ブレンド', section: 'drink', families: 8 }, { id: 'm3', name: '少なすぎる品', section: 'other', families: 2 }],
+    pairs: [{ a: 'BLT サンド', b: 'LaRa ブレンド', families: 6 }] }
+  await page.reload()
+  await expect(box).toContainText('さいきん 90 日に、「食べたよ」を押してくれた家族の数だよ。だれが食べたかは、ララにも見えないよ。')
+  await expect(box.getByRole('list').first().getByRole('listitem')).toHaveText([/^1BLT サンド11家族$/, /^2LaRa ブレンド8家族$/])
+  await expect(box).toContainText('14家族')
+  await expect(box).toContainText('いっしょに食べる家族が多いよ')
+  await expect(box).toContainText('BLT サンド と LaRa ブレンド（6家族）')
+  // サーバーがまちがえて少ない行を返しても、出さない
+  await expect(box).not.toContainText('少なすぎる品')
+  // 横にはみ出さない
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await box.evaluate((el) => el.scrollIntoView({ block: 'start' }))
+  await page.screenshot({ path: `screenshots/${info.project.name}-public-menu-popular.png` })
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
 test('public menu: the card for the tables is saved as a picture whose QR opens the customer menu', async ({ page }, info) => {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))

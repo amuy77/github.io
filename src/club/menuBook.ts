@@ -9,7 +9,7 @@ import { MENU_SECTIONS } from '@/features/publicMenu/menu'
  * - 集めても何ももらえない・「あと何品」とも言わない（食べることを急がせない）。アレルギーのことは書かない
  * - LaRa が、その人の好みを見つけて話す（findings）。言うのは、うれしいことだけ
  *   （食べる量・体・お金・「最近来ないね」は言わない）。この端末の中で数えるだけで、Claude は呼ばない
- * この端末に覚える（サーバーでは、本人だけが読める club_play の menu。お店の人は読めない）
+ * この端末に覚える（サーバーでは、本人だけが読める club_play の menu。お店の人は読めない。お店に出るのは、「何家族が食べたか」の数だけ）
  */
 export interface Eaten {
   /** 押したときの名前と分け方（メニューから下げたあとも出せるように） */
@@ -19,6 +19,8 @@ export interface Eaten {
   days: string[]
 }
 export interface MenuBook { ate: Record<string, Eaten> }
+/** 「食べたもの」の下に出す、お店に何がとどくかの説明（お店に出るのは、名前なしの数だけ。supabase の関数 club_menu_popular） */
+export const SHOP_SEES = 'お店にとどくのは、「何家族が食べたか」の数だけ。だれが食べたかは、とどかないよ。'
 export const EMPTY_BOOK: MenuBook = { ate: {} }
 
 /** 1 品に覚えておく日の数（はじめての日と、新しいほうから） */

@@ -7,7 +7,7 @@ import { MENU_SECTIONS } from '@/features/publicMenu/menu'
 import { publicPhotoUrl } from '@/lib/supabase/client'
 import type { PublicMenuItem } from '@/lib/supabase/database.types'
 import { usePlaySync } from './playSyncContext'
-import { eatenList, findingOfDay, findings, forget, type MenuBook } from './menuBook'
+import { eatenList, findingOfDay, findings, forget, SHOP_SEES, type MenuBook } from './menuBook'
 
 const md = (day: string) => `${Number(day.slice(0, 4))} 年 ${Number(day.slice(5, 7))} 月 ${Number(day.slice(8, 10))} 日`
 /** 前の日を、シートにいくつまで並べるか */
@@ -46,7 +46,7 @@ export function EatenList({ book, save, items, day, whose }: { book: MenuBook; s
         ))}
       </ul>
       <p className="px-1 text-[14px] leading-relaxed text-muted" data-testid="club-ate-note">
-        {whose ? `ここは、${whose}のノートだよ。家族には見えるけど、お店のアプリには出ないよ。` : `ここは、あなただけのノートだよ。お店のアプリには出ないよ。${saved ? 'スマホを替えても、ちゃんと残るよ。' : ''}`}
+        {whose ? `ここは、${whose}のノートだよ。家族には見えるよ。${SHOP_SEES}` : `ここは、あなただけのノートだよ。${SHOP_SEES}${saved ? 'スマホを替えても、ちゃんと残るよ。' : ''}`}
       </p>
       <Sheet open={!!picked} onClose={() => setOpen(null)} title={picked?.name ?? ''}>
         {picked && (

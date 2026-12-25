@@ -565,7 +565,7 @@ test('club menu book: a member marks what they ate once a day, it stays with dis
   const list = page.getByTestId('club-ate').getByRole('button')
   await expect(list).toHaveText([/日向夏レモネード1 回$/, /くるみのバナナブレッド1 回$/, /季節のレモンタルト2 回$/])
   await expect(page.getByTestId('club-ate-says')).toHaveText('3回ともレモンだよ。レモンの人だね。')
-  await expect(page.getByTestId('club-ate-note')).toContainText('お店のアプリには出ないよ。')
+  await expect(page.getByTestId('club-ate-note')).toContainText('お店にとどくのは、「何家族が食べたか」の数だけ。だれが食べたかは、とどかないよ。')
   await page.screenshot({ path: `screenshots/${info.project.name}-club-ate.png`, fullPage: true })
   await list.nth(2).click()
   await expect(page.getByTestId('club-ate-item')).toContainText(`${Number(far.slice(0, 4))} 年 ${Number(far.slice(5, 7))} 月 ${Number(far.slice(8))} 日`)
@@ -807,7 +807,9 @@ test('club terms: the promise can be read before logging in and from settings �
   await expect(page.getByTestId('terms-says')).toHaveText('だいじなお約束だよ。おうちの人といっしょに読んでね。')
   await expect(page.getByRole('heading', { level: 2 })).toHaveText(['受け取るもの', '使いみち', '見る・直す・消す', 'お子さんへ', 'LaRa Cafe & Sweets Lab'])
   await expect(page.getByRole('region', { name: '受け取るもの' })).toContainText('メールアドレス・電話番号・LINE のトーク・友だちの一覧は、受け取りません')
-  await expect(page.getByRole('region', { name: '使いみち' })).toContainText('遊んだ記録と「食べたよ」は、お店の画面には出ません')
+  await expect(page.getByRole('region', { name: '使いみち' })).toContainText('遊んだ記録は、お店の画面には出ません')
+  // 「食べたよ」: お店に出るのは家族の数だけ（5 家族から）。だれが・いつ、は出ない
+  await expect(page.getByRole('region', { name: '使いみち' })).toContainText('「食べたよ」は、「何家族が食べたか」の数だけが、お店の画面に出ます（さいきん 90 日の分。5 家族より少ない品は出しません）。だれが・いつ食べたかは、出ません')
   await expect(page.getByRole('region', { name: '見る・直す・消す' })).toContainText('「退会する」を押すと、会員証・スタンプ・遊んだ記録が全部消えます')
   await expect(page.getByRole('region', { name: 'お子さんへ' })).toContainText('おうちの人といっしょに登録してね')
   // お店のこと（住所・代表・問い合わせ先・いつから）。問い合わせ先は、押せる
@@ -1092,7 +1094,7 @@ test('club kids: a guardian puts in a child\'s name — the card then asks who i
   expect(await kept(page, 'menu')).toBeNull()
   await page.getByRole('tab', { name: '食べたもの' }).click()
   await expect(page.getByTestId('club-ate').getByRole('button')).toHaveText([/日向夏レモネード1 回$/])
-  await expect(page.getByTestId('club-ate-note')).toHaveText('ここは、そらちゃんのノートだよ。家族には見えるけど、お店のアプリには出ないよ。')
+  await expect(page.getByTestId('club-ate-note')).toHaveText('ここは、そらちゃんのノートだよ。家族には見えるよ。お店にとどくのは、「何家族が食べたか」の数だけ。だれが食べたかは、とどかないよ。')
   await page.screenshot({ path: `screenshots/${info.project.name}-club-kid-ate.png`, fullPage: true })
   // サーバーには、その子の行に「食べたよ」だけが入る。会員の行には入らない
   type Row = { data: { menu?: { ate: Record<string, unknown> } } }

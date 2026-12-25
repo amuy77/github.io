@@ -17,6 +17,7 @@ import { useMenuItemMutations, useMenuItems, useRemoveMenuItem } from './api'
 import { groupMenu, moveInSection, needsRecheck, priceLabel } from './menu'
 import { MenuItemSheet } from './MenuItemSheet'
 import { useEditGate } from '@/lib/query'
+import { popularSay, useMenuPopular } from '@/features/club/menuPopular'
 
 /**
  * お店のメニュー › お客さんのメニュー: LaRa Club に出している品の一覧。並べ替え・直す・外す・お客さんの画面で見る。
@@ -31,6 +32,8 @@ export function PublicMenuPage() {
   const { user } = useAuth()
   const { reorder } = useMenuItemMutations()
   const removeItem = useRemoveMenuItem()
+  // お客さんの「食べたよ」から数えた、名前なしの人気（データベースの準備がまだなら、何も出さない）
+  const popular = useMenuPopular().data
   const [editing, setEditing] = useState<MenuItemRow | null>(null)
   const me = members.data?.find((m) => m.user_id === user?.id)
   const rows = menu.data?.rows ?? []
@@ -77,6 +80,31 @@ export function PublicMenuPage() {
             ))}
           </section>
         ))}
+        {popular && rows.length > 0 && (
+          <section className="flex flex-col gap-2" aria-label="みんなの人気" data-testid="menu-popular">
+            <SectionTitle count={popular.families > 0 ? `${popular.families}家族` : undefined}>⭐ みんなの人気</SectionTitle>
+            <p className="px-1 text-[14px] leading-relaxed text-muted">{popularSay(popular)}</p>
+            {popular.items.length > 0 && (
+              <ol className="flex flex-col divide-y divide-line rounded-card border border-line bg-paper">
+                {popular.items.slice(0, 10).map((it, i) => (
+                  <li key={it.id} className="flex min-h-11 items-center gap-3 px-3 py-2 text-[16px]">
+                    <span className="w-6 shrink-0 text-center font-bold text-muted">{i + 1}</span>
+                    <span className="min-w-0 flex-1 font-bold [overflow-wrap:anywhere]">{it.name}</span>
+                    <span className="shrink-0 whitespace-nowrap text-[14px] text-muted">{it.families}家族</span>
+                  </li>
+                ))}
+              </ol>
+            )}
+            {popular.pairs.length > 0 && (
+              <div className="flex flex-col gap-1 px-1">
+                <p className="text-[14px] font-bold">いっしょに食べる家族が多いよ</p>
+                <ul className="flex flex-col gap-1 text-[14px] leading-relaxed">
+                  {popular.pairs.slice(0, 5).map((p) => <li key={`${p.a}/${p.b}`} className="[overflow-wrap:anywhere]">{p.a} と {p.b}<span className="whitespace-nowrap text-muted">（{p.families}家族）</span></li>)}
+                </ul>
+              </div>
+            )}
+          </section>
+        )}
         {/* 1 品も出していないうちは、置いても見るものが無いので出さない */}
         {rows.length > 0 && <Button variant="secondary" full onClick={() => nav(paths.publicMenuCard)}>お店に置くカード（QR）を作る</Button>}
       </div>
