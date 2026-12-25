@@ -140,6 +140,15 @@ describe('friendCall', () => {
     expect(friendCall({ action: 'friend_note', id: ROW, words: ['hi'], miyazaki: false }, ME)).toEqual({ fn: 'club_friend_note', args: { p_user: ME, p_id: ROW, p_note: { w: ['hi'] } } })
     expect(friendCall({ action: 'friend_note_clear', id: ROW, p_note: { w: ['hi'] } }, ME)).toEqual({ fn: 'club_friend_note', args: { p_user: ME, p_id: ROW } })
   })
+  it('takes one picture number with a note, or on its own — never a text, never two', () => {
+    expect(friendCall({ action: 'friend_note', id: ROW, words: ['hi'], stamp: 'smile' }, ME)!.args.p_note).toEqual({ w: ['hi'], s: 'smile' })
+    expect(friendCall({ action: 'friend_note', id: ROW, words: [], stamp: 'banzai', miyazaki: true }, ME)!.args.p_note).toEqual({ w: [], m: true, s: 'banzai' })
+    for (const stamp of [null, '', 'にこにこ', 'Smile', 'smile now', 'ate:1', ['smile'], ['smile', 'bow'], 5, 'x'.repeat(25)]) expect(friendCall({ action: 'friend_note', id: ROW, words: ['hi'], stamp }, ME)).toBeNull()
+    // 言葉も絵も無い伝言は、受け取らない
+    expect(friendCall({ action: 'friend_note', id: ROW, words: [] }, ME)).toBeNull()
+    expect(friendCall({ action: 'friend_note', id: ROW, stamp: 'smile' }, ME)).toBeNull()
+    expect(friendCall({ action: 'friend_note', id: ROW, words: [], stamp: 'smile', kid: KID }, ME)).toBeNull()
+  })
   it('takes word numbers only for a note — never text', () => {
     for (const words of [undefined, null, 'hi', [], ['a', 'b', 'c', 'd'], ['こんにちは'], ['hi there'], ['Hi'], [5], ['hi', null], ['でんわ:090'], ['hi:'], ['x'.repeat(25)]]) expect(friendCall({ action: 'friend_note', id: ROW, words }, ME)).toBeNull()
     expect(friendCall({ action: 'friend_note', id: ROW, words: ['hi'], miyazaki: 'yes' }, ME)).toBeNull()

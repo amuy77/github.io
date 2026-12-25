@@ -1086,12 +1086,18 @@ select t.eq('notes: only word numbers pass — no text, no extra field, one to t
   (select jsonb_agg(public.club_friend_note_ok(x) order by i) from jsonb_array_elements('[{"w":["hi"]},{"w":["hi","ate:0a1b2c3d-0000-4000-8000-00000000000a","play"],"m":true},{"w":[]},{"w":["a","b","c","d"]},{"w":["こんにちは"]},{"w":["hi there"]},{"w":["Hi"]},{"w":["hi"],"text":"090"},{"w":"hi"},{"w":[1]},{"w":["hi"],"m":"yes"},"hi",null,[]]'::jsonb) with ordinality as e(x, i)),
   '[true,true,false,false,false,false,false,false,false,false,false,false,false,false]'::jsonb);
 select t.eq('notes: nor a missing note', public.club_friend_note_ok(null), false);
+-- 絵（20270112000000_club_friend_stamps）: 番号を 1 つだけ。絵だけでもいい。言葉も絵も無いもの・番号でないもの・2 つは、だめ
+select t.eq('stamps: one picture number may ride along, or stand alone — never a text, never two',
+  (select jsonb_agg(public.club_friend_note_ok(x) order by i) from jsonb_array_elements('[{"w":["hi"],"s":"smile"},{"w":[],"s":"banzai"},{"w":["a","b","c"],"m":true,"s":"bow"},{"w":[]},{"s":"smile"},{"w":[],"s":"にこにこ"},{"w":[],"s":"Smile"},{"w":[],"s":"smile now"},{"w":[],"s":"ate:1"},{"w":[],"s":["smile","bow"]},{"w":[],"s":1},{"w":[],"s":null},{"w":[],"s":""},{"w":["a","b","c","d"],"s":"smile"},{"w":["hi"],"s":"smile","text":"090"}]'::jsonb) with ordinality as e(x, i)),
+  '[true,true,true,false,false,false,false,false,false,false,false,false,false,false,false]'::jsonb);
 select t.eq('notes: a stranger cannot leave one', public.club_friend_note('c0000000-0000-4000-8000-000000000009', :'na', '{"w":["hi"]}') ->> 'reason', 'no_member');
 select t.eq('notes: not on someone else''s friendship', public.club_friend_note('f0000000-0000-4000-8000-000000000003', :'na', '{"w":["hi"]}') ->> 'reason', 'no_friend');
 select t.eq('notes: the other grown-up of the family cannot write as はな', public.club_friend_note('f0000000-0000-4000-8000-000000000004', :'na', '{"w":["hi"]}') ->> 'reason', 'no_friend');
 select t.eq('notes: nor on a friendship that does not exist', public.club_friend_note('f0000000-0000-4000-8000-000000000001', gen_random_uuid(), '{"w":["hi"]}') ->> 'reason', 'no_friend');
 select t.eq('notes: text is refused', public.club_friend_note('f0000000-0000-4000-8000-000000000001', :'na', '{"w":["hi"],"text":"でんわして"}') ->> 'reason', 'bad_note');
 select t.eq('notes: four words are refused', public.club_friend_note('f0000000-0000-4000-8000-000000000001', :'na', '{"w":["a","b","c","d"]}') ->> 'reason', 'bad_note');
+select t.eq('stamps: a picture that is not a number is refused', public.club_friend_note('f0000000-0000-4000-8000-000000000001', :'na', '{"w":[],"s":"でんわして"}') ->> 'reason', 'bad_note');
+select t.eq('stamps: an empty note is refused', public.club_friend_note('f0000000-0000-4000-8000-000000000001', :'na', '{"w":[]}') ->> 'reason', 'bad_note');
 select t.eq('notes: nothing is kept by a refusal', (select count(*) from public.club_friend_notes), 0::bigint);
 -- はな が けん に残す
 select t.eq('notes: left on a day at the shop', public.club_friend_note('f0000000-0000-4000-8000-000000000001', :'na', '{"w":["hi","play"],"m":true}'), '{"ok":true}'::jsonb);
@@ -1121,6 +1127,13 @@ select t.eq('notes: leaving again replaces', public.club_friend_note('f0000000-0
 select t.eq('notes: one is kept per friend', (select jsonb_agg(note) from public.club_friend_notes), '[{"w":["thanks"]}]'::jsonb);
 select t.eq('notes: the new one waits for the next visit',
   (select x ? 'got' from jsonb_array_elements(public.club_friend_list('f0000000-0000-4000-8000-000000000002') -> 'friends') x where x ->> 'id' = :'na'), false);
+-- 絵だけの伝言（字の読めない子のため）。覚えるのは、番号だけ
+select t.eq('stamps: a picture alone can be left', public.club_friend_note('f0000000-0000-4000-8000-000000000001', :'na', '{"w":[],"s":"banzai"}'), '{"ok":true}'::jsonb);
+select t.eq('stamps: kept as its number, in place of the note before', (select jsonb_agg(note) from public.club_friend_notes), '[{"w":[],"s":"banzai"}]'::jsonb);
+select t.eq('stamps: words and a picture together', public.club_friend_note('f0000000-0000-4000-8000-000000000001', :'na', '{"w":["thanks"],"s":"bow"}'), '{"ok":true}'::jsonb);
+select t.eq('stamps: the one who left it sees the picture number too',
+  (select x -> 'sent' from jsonb_array_elements(public.club_friend_list('f0000000-0000-4000-8000-000000000001') -> 'friends') x where x ->> 'id' = :'na'), '{"w":["thanks"],"s":"bow"}'::jsonb);
+select t.eq('stamps: back to words only', public.club_friend_note('f0000000-0000-4000-8000-000000000001', :'na', '{"w":["thanks"]}'), '{"ok":true}'::jsonb);
 -- けん からも 1 通（向きごとに 1 通）
 select t.eq('notes: the friend can leave one back', public.club_friend_note('f0000000-0000-4000-8000-000000000002', :'na', '{"w":["metoo"]}'), '{"ok":true}'::jsonb);
 select t.eq('notes: one each way', (select count(*) from public.club_friend_notes where friend_id = :'na'), 2::bigint);

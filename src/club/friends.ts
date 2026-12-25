@@ -159,7 +159,7 @@ export async function removeFriend(id: string): Promise<FriendProblem | null> {
 export const noteProblemText = (p: FriendProblem) => (p === 'not_today' ? '伝言は、お店に来た日にのこせるよ。スタンプをもらってから、もう一度ためしてね。' : friendProblemText(p))
 /** 伝言をあずける（前にあずけたものは、入れかわる）。うまくいったら null */
 export async function leaveNote(id: string, note: FriendNote): Promise<FriendProblem | null> {
-  const r = await ask({ action: 'friend_note', id, words: note.w, ...(note.m ? { miyazaki: true } : {}) })
+  const r = await ask({ action: 'friend_note', id, words: note.w, ...(note.m ? { miyazaki: true } : {}), ...(note.s ? { stamp: note.s } : {}) })
   return r.ok ? null : r.problem
 }
 /** あずけた伝言を、取り消す。うまくいったら null（もう無かったときも） */

@@ -13,6 +13,7 @@ import { celebrate } from '@/features/game/celebrate'
 import { useClubMember, useClubVisits } from './api'
 import { nameOf } from './family'
 import { FriendNoteSheet } from './FriendNoteSheet'
+import { stampById } from './friendStamps'
 import { linesOf, type FriendNote } from './friendWords'
 import { clearNote, COMING_DAYS, comingText, FRIEND_MAX, friendName, friendProblemText, joinFriend, makeFriendCode, noteProblemText, removeFriend, setSign, showFriend, signProblemText, useFriends, useFriendsChanged, useMySigns, type Friend, type FriendCode, type SignKind } from './friends'
 import { usePlayer } from './kids'
@@ -161,13 +162,19 @@ export function FriendsPage() {
     const what = kind === 'here' ? '「今いるよ」' : '「行くよ」'
     toast(on ? (shown > 0 ? `${what}を、出したよ` : `${what}を、出したよ。見せる友だちを、えらんでね`) : `${what}を、取り消したよ`, on ? 'success' : 'info')
   }
-  const lines = (n: FriendNote) => (
-    <ul className="mt-1 flex flex-col gap-0.5">
-      {linesOf(n, names).map((l, i) => (
-        <li key={i} className="text-[16px] font-bold leading-snug">{l.text}{l.means && <span className="ml-2 text-[14px] font-normal text-muted">（{l.means}）</span>}</li>
-      ))}
-    </ul>
-  )
+  const lines = (n: FriendNote) => {
+    const stamp = stampById(n.s)
+    return (
+      <div className="mt-1 flex items-end justify-between gap-3">
+        <ul className="flex min-w-0 flex-col gap-0.5">
+          {linesOf(n, names).map((l, i) => (
+            <li key={i} className="text-[16px] font-bold leading-snug">{l.text}{l.means && <span className="ml-2 text-[14px] font-normal text-muted">（{l.means}）</span>}</li>
+          ))}
+        </ul>
+        {stamp && <img src={stamp.src} alt={`絵: ${stamp.name}`} className="size-16 shrink-0" data-testid="note-stamp-shown" />}
+      </div>
+    )
+  }
 
   const min = code ? Math.max(1, Math.ceil((code.until - now) / 60_000)) : 0
   const codePanel = code && (
@@ -284,7 +291,7 @@ export function FriendsPage() {
         <li>友だちになれるのは、お店に来た日だけだよ（その日のスタンプをもらってからね）。</li>
         <li>おとなどうし・子どもどうしで、友だちになれるよ。子どもの分は、おうちの人がいっしょにつないでね。</li>
         <li>友だちに見えるのは、呼び名だけ。会員番号も、来た日も、食べたものも、見えないよ。</li>
-        <li>メッセージは、送れないよ。お店に来た日に、えらんだ言葉の伝言を 1 つ、あずけられるよ。</li>
+        <li>メッセージは、送れないよ。お店に来た日に、えらんだ言葉と絵の伝言を 1 つ、あずけられるよ。</li>
         <li>伝言は、友だちがつぎにお店に来たときに、わたすよ。読んだかどうかは、分からないよ。</li>
         <li>「今いるよ」「行くよ」は、自分で出したときだけ。「見せる」をオンにした友だちにだけ、見えるよ。</li>
         <li>「今いるよ」は 2 時間、「行くよ」はその日がおわると、消えるよ。あとには、のこらないよ。</li>

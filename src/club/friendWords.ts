@@ -1,6 +1,8 @@
+import { stampById } from './friendStamps'
+
 /**
  * 友だちへの伝言で選べる言葉（docs/friend-messages.md）。
- * - 文字は打てない。1 通に、言葉を 3 つまで
+ * - 文字は打てない。1 通に、言葉を 3 つまでと、絵を 1 つ（絵は friendStamps.ts）
  * - サーバーが覚えるのは、ここの番号（id）だけ。文そのものは、アプリが持っている。
  *   だから、知らない番号は出さない（番号のところに文を入れても、相手の画面には出ない）
  * - 〇〇 には、選んだものが入る（お店のメニュー・つった魚）。番号で持つ（`ate:<メニューの id>`）
@@ -99,21 +101,23 @@ export const wordById = (id: string): FriendWord | undefined => BY_ID.get(id)
 /** その月に選べる言葉（その時期だけの言葉は、その月だけ） */
 export const wordsNow = (d: WordDrawer, month: number): FriendWord[] => d.words.filter((w) => !w.months || w.months.includes(month))
 
-/** 伝言: 言葉の番号（〇〇 に入るものがあれば `番号:入るものの番号`）と、宮崎弁で出すか */
-export type FriendNote = { w: string[]; m: boolean }
+/** 伝言: 言葉の番号（〇〇 に入るものがあれば `番号:入るものの番号`）と、宮崎弁で出すか、絵の番号（付けたときだけ） */
+export type FriendNote = { w: string[]; m: boolean; s?: string }
 const ENTRY = /^[a-z0-9_]{1,24}(:[a-z0-9_-]{1,40})?$/
 
 /** 言葉の番号と、〇〇 に入るものの番号に分ける */
 export const splitEntry = (e: string): { id: string; fill: string | null } => { const i = e.indexOf(':'); return i < 0 ? { id: e, fill: null } : { id: e.slice(0, i), fill: e.slice(i + 1) } }
 export const entryOf = (id: string, fill: string | null) => (fill ? `${id}:${fill}` : id)
 
-/** サーバーから届いた伝言を、画面で使う形に。形のちがうもの・知っている言葉が 1 つも無いものは、null（出さない） */
+/** サーバーから届いた伝言を、画面で使う形に。形のちがうもの・知っている言葉も絵も 1 つも無いものは、null（出さない） */
 export function noteOf(v: unknown): FriendNote | null {
   if (!v || typeof v !== 'object') return null
   const o = v as Record<string, unknown>
   if (!Array.isArray(o.w)) return null
   const w = (o.w as unknown[]).filter((e): e is string => typeof e === 'string' && ENTRY.test(e) && BY_ID.has(splitEntry(e).id)).slice(0, NOTE_MAX_WORDS)
-  return w.length > 0 ? { w, m: o.m === true } : null
+  const s = typeof o.s === 'string' && stampById(o.s) ? o.s : undefined
+  if (w.length === 0 && s === undefined) return null
+  return { w, m: o.m === true, ...(s === undefined ? {} : { s }) }
 }
 
 /** 〇〇 に入るものの名前を、番号からさがす（メニューは、お店のメニューから。魚は、つり図鑑から）。見つからなければ null */

@@ -34,6 +34,13 @@ describe('noteOf', () => {
   it('reads word numbers, and whether to say it the Miyazaki way', () => {
     expect(noteOf({ w: ['yaho', `ate:${MENU_ID}`], m: true })).toEqual({ w: ['yaho', `ate:${MENU_ID}`], m: true })
     expect(noteOf({ w: ['yaho'] })).toEqual({ w: ['yaho'], m: false })
+    // 絵は、知っている番号のときだけ。絵だけの伝言も、出す
+    expect(noteOf({ w: ['yaho'], s: 'smile' })).toEqual({ w: ['yaho'], m: false, s: 'smile' })
+    expect(noteOf({ w: [], s: 'banzai', m: true })).toEqual({ w: [], m: true, s: 'banzai' })
+    for (const s of ['でんわして', 'call_me', 'Smile', 5, null, ['smile']]) expect(noteOf({ w: ['yaho'], s })).toEqual({ w: ['yaho'], m: false })
+    expect(noteOf({ w: [], s: 'call_me' })).toBeNull()
+    expect(noteOf({ w: [] })).toBeNull()
+    expect(noteOf({ s: 'smile' })).toBeNull()
   })
   it('drops what it does not know — text never gets through', () => {
     expect(noteOf({ w: ['yaho', 'でんわして', 'call_me_090', 'Yaho', 5, null] })).toEqual({ w: ['yaho'], m: false })

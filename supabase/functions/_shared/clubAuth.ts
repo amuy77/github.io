@@ -114,12 +114,14 @@ function realDay(v: unknown): v is string {
 
 /** 伝言の言葉 1 つ: 言葉の番号。〇〇 に入るもの（メニューや魚の番号）があれば、: のあとに */
 const FRIEND_WORD = /^[a-z0-9_]{1,24}(:[a-z0-9_-]{1,40})?$/
+/** 絵のスタンプの番号 */
+const FRIEND_STAMP = /^[a-z0-9_]{1,24}$/
 
 /**
  * お店でできた友だち: アプリから届いた頼みごとを、データベースの関数に渡す形にする。形がちがうものは null。
  * だれが頼んだか（userId）は、受け口がログインの証明で確かめたもの。アプリから届いた id は使わない
  * （スマホのない子 kid と、やめるつながり id だけは、データベースが「自分の家族の分か」を確かめる）
- * 伝言（friend_note）は、言葉の番号だけ（1〜3 個）。文は受け取らない。形は、データベースももう一度確かめる
+ * 伝言（friend_note）は、言葉の番号（3 個まで）と、絵の番号（1 つまで）だけ。どちらも無いものと、文は受け取らない。形は、データベースももう一度確かめる
  * 「今いるよ」「行くよ」（friend_sign）は、種類と、行く日（年-月-日）だけ。時間も、文も受け取らない。見せる相手（friend_show）は、1 人ずつ
  */
 export function friendCall(body: Record<string, unknown>, userId: string): { fn: string; args: Record<string, unknown> } | null {
@@ -133,10 +135,13 @@ export function friendCall(body: Record<string, unknown>, userId: string): { fn:
     case 'friend_remove': return body.kid === undefined && uuid(body.id) ? { fn: 'club_friend_remove', args: { p_user: userId, p_id: body.id } } : null
     case 'friend_note': {
       const w = body.words
-      if (body.kid !== undefined || !uuid(body.id) || !Array.isArray(w) || w.length < 1 || w.length > 3) return null
+      if (body.kid !== undefined || !uuid(body.id) || !Array.isArray(w) || w.length > 3) return null
       if (!w.every((x): x is string => typeof x === 'string' && FRIEND_WORD.test(x))) return null
       if (body.miyazaki !== undefined && typeof body.miyazaki !== 'boolean') return null
-      return { fn: 'club_friend_note', args: { p_user: userId, p_id: body.id, p_note: { w: [...w], ...(body.miyazaki ? { m: true } : {}) } } }
+      const stamp = body.stamp
+      if (stamp !== undefined && !(typeof stamp === 'string' && FRIEND_STAMP.test(stamp))) return null
+      if (w.length === 0 && stamp === undefined) return null
+      return { fn: 'club_friend_note', args: { p_user: userId, p_id: body.id, p_note: { w: [...w], ...(body.miyazaki ? { m: true } : {}), ...(stamp === undefined ? {} : { s: stamp }) } } }
     }
     // 残した伝言を、取り消す
     case 'friend_note_clear': return body.kid === undefined && uuid(body.id) ? { fn: 'club_friend_note', args: { p_user: userId, p_id: body.id } } : null

@@ -80,7 +80,7 @@ interface ClubDb {
   /** スマホのない子（club_kids。家族に見える行）。'missing': データベースの更新の前（表が無い） */
   kids: { id: string; user_id: string; name: string; data: Record<string, unknown>; rev: number }[] | 'missing'
   /** お店でできた友だち（club_friends() の答え）。'missing': データベースの更新の前（関数が無い） */
-  friends: { id: string; mine: string | null; name: string; sent?: { w: string[]; m?: boolean }; got?: { w: string[]; m?: boolean }; show?: true; here?: true; coming?: string }[] | 'missing'
+  friends: { id: string; mine: string | null; name: string; sent?: { w: string[]; m?: boolean; s?: string }; got?: { w: string[]; m?: boolean; s?: string }; show?: true; here?: true; coming?: string }[] | 'missing'
   /** 自分と、家族の子が、いま出している「今いるよ」「行くよ」（club_friends() の signs） */
   signs: { mine: string | null; here?: string; coming?: string }[]
   /** 友だちの合言葉 314159 を入れたら、友だちになる相手（kid: 子どもの合言葉）。null: だれの合言葉でもない */
@@ -253,7 +253,7 @@ async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[];
         if (body.action === 'friend_note') {
           if (!friend) return route.fulfill(json({ ok: false, reason: 'no_friend' }))
           if (db.friendNotToday) return route.fulfill(json({ ok: false, reason: 'not_today' }))
-          friend.sent = { w: body.words as string[], ...(body.miyazaki ? { m: true } : {}) }
+          friend.sent = { w: body.words as string[], ...(body.miyazaki ? { m: true } : {}), ...(body.stamp ? { s: body.stamp as string } : {}) }
           return route.fulfill(json({ ok: true }))
         }
         if (body.action === 'friend_note_clear') { if (friend) delete friend.sent; return route.fulfill(json({ ok: true })) }
@@ -1256,7 +1256,7 @@ test('club friend notes: on a shop day a note is left from chosen words — neve
   const send = sheet.getByRole('button', { name: 'あずける' })
   await expect(send).toBeDisabled()
   const chosen = sheet.getByRole('region', { name: 'えらんだ言葉' })
-  await expect(chosen).toContainText('下から、3 つまでえらんでね。文字は、打てないよ。')
+  await expect(chosen).toContainText('下から、言葉を 3 つまでと、絵を 1 つえらべるよ。文字は、打てないよ。')
   await expect(sheet.getByRole('list', { name: 'あいさつ' }).getByRole('button')).toHaveCount(new Date().getMonth() + 1 === 12 || [1, 7, 10].includes(new Date().getMonth() + 1) ? 7 : 6)
   await sheet.getByRole('button', { name: 'やっほー', exact: true }).click()
   await expect(chosen).toContainText('えらんだ言葉（1 / 3）')
@@ -1321,6 +1321,92 @@ test('club friend notes: on a shop day a note is left from chosen words — neve
   await expect(sent).toHaveCount(0)
   expect(db.friendFn.at(-1)!.body).toEqual({ action: 'friend_note_clear', id: F1 })
   await expect(page.getByRole('button', { name: 'けん さんに伝言をのこす' })).toBeVisible()
+  expect(db.fn).toEqual([])
+  expect(db.strays).toEqual([])
+  expect(errors).toEqual([])
+})
+
+test('club friend stamps: one picture can ride along with a note or stand alone — chosen, never typed, and only its number is sent', async ({ page }, info) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const db = await stubClub(page, { days: [jstDay()] })
+  const F1 = '99999999-9999-4999-8999-000000000001'
+  // けん さんからは言葉と絵、みお さんからは絵だけ。知らない番号の絵だけの伝言は、出さない
+  db.friends = [
+    { id: F1, mine: null, name: 'けん', got: { w: ['yaho'], s: 'banzai' } },
+    { id: '99999999-9999-4999-8999-000000000002', mine: null, name: 'みお', got: { w: [], s: 'smile' } },
+    { id: '99999999-9999-4999-8999-000000000003', mine: null, name: 'そら', got: { w: [], s: 'call_me_0901234' } },
+  ]
+  await page.goto(`${CLUB}#/friends`)
+  const got = page.getByTestId('friend-got')
+  await expect(got).toHaveCount(2)
+  await expect(got.nth(0)).toHaveText('けん さんから、あずかってるよやっほー')
+  await expect(got.nth(0).getByRole('img', { name: '絵: ばんざい' })).toBeVisible()
+  await expect(got.nth(1)).toHaveText('みお さんから、あずかってるよ')
+  await expect(got.nth(1).getByRole('img', { name: '絵: にこにこ' })).toBeVisible()
+  await expect(page.locator('#root')).not.toContainText(/call_me/)
+  // 絵が、本当に読みこめている
+  await expect.poll(() => page.getByTestId('note-stamp-shown').evaluateAll((imgs) => imgs.map((i) => (i as HTMLImageElement).naturalWidth > 0))).toEqual([true, true])
+  expect(await mismatchedLabels(page)).toEqual([])
+
+  await page.getByRole('button', { name: 'けん さんに伝言をのこす' }).click()
+  const sheet = page.getByRole('dialog', { name: 'けん さんへの伝言' })
+  const send = sheet.getByRole('button', { name: 'あずける' })
+  const chosen = sheet.getByRole('region', { name: 'えらんだ言葉' })
+  await expect(send).toBeDisabled()
+  // 絵の引き出し: 6 つ。文字を打つところは無い
+  await sheet.getByRole('button', { name: '絵', exact: true }).click()
+  const stamps = sheet.getByRole('list', { name: '絵' }).getByRole('button')
+  await expect(stamps).toHaveText(['にこにこ', 'なみだ', 'ぺこり', 'びっくり', 'ばんざい', 'ゆびきり'])
+  await expect(sheet.getByTestId('note-words')).toHaveCount(0)
+  await expect(sheet.locator('input, textarea, [contenteditable]')).toHaveCount(0)
+  await expect.poll(() => stamps.locator('img').evaluateAll((imgs) => imgs.every((i) => (i as HTMLImageElement).naturalWidth > 0))).toBe(true)
+  // 絵だけでも、あずけられる。えらべるのは 1 つ（べつの絵を押すと、入れかわる）
+  await sheet.getByRole('button', { name: 'ばんざい', exact: true }).click()
+  await expect(sheet.getByRole('button', { name: 'ばんざい', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(sheet.getByTestId('note-stamp')).toHaveText('絵: ばんざいとる')
+  await expect(send).toBeEnabled()
+  await sheet.getByRole('button', { name: 'ゆびきり', exact: true }).click()
+  await expect(sheet.getByRole('list', { name: '絵' }).locator('[aria-pressed="true"]')).toHaveText(['ゆびきり'])
+  await expect(sheet.getByTestId('note-stamp')).toHaveText('絵: ゆびきりとる')
+  // 言葉もいっしょに
+  await sheet.getByRole('button', { name: 'あいさつ' }).click()
+  await sheet.getByRole('button', { name: 'やっほー', exact: true }).click()
+  await expect(chosen).toContainText('えらんだ言葉（1 / 3）')
+  await sheet.getByRole('button', { name: '絵', exact: true }).click()
+  expect(await mismatchedLabels(page)).toEqual([])
+  // 写真は、色の切りかわりが終わってから
+  await expect(sheet.getByRole('button', { name: '絵', exact: true })).toHaveCSS('color', 'rgb(255, 255, 255)')
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-friend-stamps.png` })
+  expect(db.friendFn).toEqual([])
+  await send.click()
+  await expect(page.getByText('けん さんへの伝言を、あずかったよ。つぎにお店に来たら、わたすね。')).toBeVisible()
+  await expect(sheet).toHaveCount(0)
+  // サーバーへ行くのは、番号だけ
+  expect(db.friendFn).toEqual([{ body: { action: 'friend_note', id: F1, words: ['yaho'], stamp: 'promise' }, auth: `Bearer ${db.token}` }])
+  const sent = page.getByTestId('friend-sent')
+  await expect(sent).toHaveText('あずけた伝言取り消すやっほー')
+  await expect(sent.getByRole('img', { name: '絵: ゆびきり' })).toBeVisible()
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-friend-stamps-sent.png`, fullPage: true })
+
+  // かえる: 前にあずけた絵から始まる。言葉をとって、絵だけにする
+  await page.getByRole('button', { name: 'けん さんに伝言をかえる' }).click()
+  await expect(sheet.getByTestId('note-stamp')).toHaveText('絵: ゆびきりとる')
+  await chosen.getByRole('button', { name: /^やっほー/ }).click()
+  await expect(send).toBeEnabled()
+  await send.click()
+  await expect(sheet).toHaveCount(0)
+  expect(db.friendFn.at(-1)!.body).toEqual({ action: 'friend_note', id: F1, words: [], stamp: 'promise' })
+  await expect(sent).toHaveText('あずけた伝言取り消す')
+  await expect(sent.getByRole('img', { name: '絵: ゆびきり' })).toBeVisible()
+  // 絵もとると、あずけられない
+  await page.getByRole('button', { name: 'けん さんに伝言をかえる' }).click()
+  await sheet.getByTestId('note-stamp').click()
+  await expect(sheet.getByTestId('note-stamp')).toHaveCount(0)
+  await expect(send).toBeDisabled()
+  await sheet.getByRole('button', { name: 'やめる' }).click()
+  await expect(sheet).toHaveCount(0)
+  expect(db.friendFn).toHaveLength(2)
   expect(db.fn).toEqual([])
   expect(db.strays).toEqual([])
   expect(errors).toEqual([])
