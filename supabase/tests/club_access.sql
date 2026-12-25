@@ -77,7 +77,7 @@ select t.as_user('club_member', 'c0000000-0000-4000-8000-000000000001');
 -- お店の表は、どれも読めない・書けない・消せない（表ごとの決まりではなく、役割に許可が無い）
 do $$ declare r record; n int := 0; begin
   -- 公開メニュー（menu_items）は、見せる列だけ読める（くわしくは menu_access.sql）
-  for r in select tablename from pg_tables where schemaname = 'public' and tablename not in ('club_members', 'club_member_secrets', 'club_visits', 'club_play', 'club_family_play', 'club_kids', 'club_trees', 'club_rewards', 'menu_items') loop
+  for r in select tablename from pg_tables where schemaname = 'public' and tablename not in ('club_members', 'club_member_secrets', 'club_visits', 'club_play', 'club_family_play', 'club_kids', 'club_trees', 'club_rewards', 'club_taste_share', 'menu_items') loop
     perform t.fails(format('select 1 from public.%I limit 1', r.tablename), '42501');
     perform t.fails(format('insert into public.%I default values', r.tablename), '42501');
     perform t.fails(format('delete from public.%I', r.tablename), '42501');
@@ -721,6 +721,90 @@ reset role;
 rollback to talk;
 reset role;
 
+-- ===== 「お店の人に教えてもいいよ」（20270107000000_club_taste_share.sql）: えらんだ人の分だけ・会員証を読んだ日だけ・名前 3 つだけ =====
+savepoint taste;
+delete from public.club_visits;
+delete from public.club_taste_share;
+insert into public.recipes (user_id, title) values ('a0000000-0000-4000-8000-000000000001', 'このみ1') returning id as tr1 \gset
+insert into public.recipes (user_id, title) values ('a0000000-0000-4000-8000-000000000001', 'このみ2') returning id as tr2 \gset
+insert into public.recipes (user_id, title) values ('a0000000-0000-4000-8000-000000000001', 'このみ3') returning id as tr3 \gset
+insert into public.recipes (user_id, title) values ('a0000000-0000-4000-8000-000000000001', 'このみ4') returning id as tr4 \gset
+insert into public.menu_items (shop_id, recipe_id, name, section) values (:'tshop', :'tr1', 'プリン', 'sweets') returning id as tm1 \gset
+insert into public.menu_items (shop_id, recipe_id, name, section) values (:'tshop', :'tr2', 'ホットサンド', 'sandwich') returning id as tm2 \gset
+insert into public.menu_items (shop_id, recipe_id, name, section) values (:'tshop', :'tr3', 'ココア', 'drink') returning id as tm3 \gset
+insert into public.menu_items (shop_id, recipe_id, name, section) values (:'tshop', :'tr4', 'クッキー', 'sweets') returning id as tm4 \gset
+select to_char((now() at time zone 'Asia/Tokyo')::date - n, 'YYYY-MM-DD') as d from generate_series(0, 0) n \gset
+select to_char((now() at time zone 'Asia/Tokyo')::date - 1, 'YYYY-MM-DD') as d1, to_char((now() at time zone 'Asia/Tokyo')::date - 2, 'YYYY-MM-DD') as d2,
+       to_char((now() at time zone 'Asia/Tokyo')::date - 3, 'YYYY-MM-DD') as d3, to_char((now() at time zone 'Asia/Tokyo')::date - 200, 'YYYY-MM-DD') as dold \gset
+-- 1 の人のノート: プリン 3 日・ココア 2 日・ホットサンド 1 日・クッキー 1 日（さいきん）・メニューに無い品 5 日・古い日ばかりの品
+delete from public.club_play where user_id = 'c0000000-0000-4000-8000-000000000001';
+insert into public.club_play (user_id, data) values ('c0000000-0000-4000-8000-000000000001', jsonb_build_object('v', 1, 'menu', jsonb_build_object('ate', jsonb_build_object(
+  :'tm1', jsonb_build_object('name', 'ひみつ', 'section', 'sweets', 'days', jsonb_build_array(:'d1', :'d2', :'d3', :'dold')),
+  :'tm3', jsonb_build_object('name', 'x', 'section', 'drink', 'days', jsonb_build_array(:'d2', :'d3')),
+  :'tm2', jsonb_build_object('name', 'x', 'section', 'sandwich', 'days', jsonb_build_array(:'d3')),
+  :'tm4', jsonb_build_object('name', 'x', 'section', 'sweets', 'days', jsonb_build_array(:'d1')),
+  'ffffffff-ffff-4fff-8fff-ffffffffffff', jsonb_build_object('name', 'メニューに無い品', 'section', 'other', 'days', jsonb_build_array(:'d', :'d1', :'d2', :'d3', '2026-01-01'))))));
+-- 1 の人の、スマホのない子が 2 人（ぽぽ・るる）。よその家族の人（e…01）を 1 人つくる
+insert into public.club_signup_tickets (email) values ('line-taste@club.example');
+insert into auth.users (id, email, role) values ('e0000000-0000-4000-8000-000000000001', 'line-taste@club.example', 'club_member');
+insert into public.club_members (user_id, shop_id) select 'e0000000-0000-4000-8000-000000000001', shop_id from public.club_members where user_id = 'c0000000-0000-4000-8000-000000000001';
+update public.club_members set family_id = null where user_id = 'c0000000-0000-4000-8000-000000000001';
+insert into public.club_kids (user_id, name, data) values ('c0000000-0000-4000-8000-000000000001', 'ぽぽ',
+  jsonb_build_object('v', 1, 'menu', jsonb_build_object('ate', jsonb_build_object(:'tm3', jsonb_build_object('name', 'x', 'section', 'drink', 'days', jsonb_build_array(:'d1')))))) returning id as tkid1 \gset
+insert into public.club_kids (user_id, name) values ('c0000000-0000-4000-8000-000000000001', 'るる') returning id as tkid2 \gset
+insert into public.club_kids (user_id, name) values ('e0000000-0000-4000-8000-000000000001', 'よその子') returning id as tkid3 \gset
+-- お客さん: 自分の分と、自分の家族の子の分だけ、付けたり消したりできる
+select t.as_user('club_member', 'c0000000-0000-4000-8000-000000000001');
+select t.fails('select public.club_taste(1)', '42501');
+select t.fails($$select public.club_taste_top('{}'::jsonb, gen_random_uuid())$$, '42501');
+select t.fails($$insert into public.club_taste_share (user_id) values ('e0000000-0000-4000-8000-000000000001')$$, '42501');
+select t.fails(format($$insert into public.club_taste_share (user_id, kid_id) values ('c0000000-0000-4000-8000-000000000001', %L)$$, :'tkid3'), '42501');
+insert into public.club_taste_share (user_id, kid_id) values ('c0000000-0000-4000-8000-000000000001', :'tkid1');
+select t.fails(format($$insert into public.club_taste_share (user_id, kid_id) values ('c0000000-0000-4000-8000-000000000001', %L)$$, :'tkid1'), '23505');
+select t.fails($$update public.club_taste_share set created_at = now()$$, '42501');
+select t.eq('sees the marks of the family', (select count(*) from public.club_taste_share), 1::bigint);
+reset role;
+select t.as_user('club_member', 'e0000000-0000-4000-8000-000000000001');
+select t.eq('another family sees no mark', (select count(*) from public.club_taste_share), 0::bigint);
+delete from public.club_taste_share;
+reset role;
+select t.eq('another family cannot take a mark away', (select count(*) from public.club_taste_share), 1::bigint);
+-- お店: 表は読めない。会員証を今日読んでいなければ、関数も答えない
+select t.as_user('authenticated', 'a0000000-0000-4000-8000-000000000001');
+select t.fails('select 1 from public.club_taste_share', '42501');
+select t.fails($$select public.club_taste_top('{}'::jsonb, gen_random_uuid())$$, '42501');
+select t.eq('not read today: nothing', public.club_taste(:no1), '{"ok":false,"reason":"not_today"}'::jsonb);
+select t.eq('no such card', public.club_taste(999999), '{"ok":false,"reason":"no_member"}'::jsonb);
+reset role;
+insert into public.club_visits (user_id, shop_id, day) select user_id, shop_id, (now() at time zone 'Asia/Tokyo')::date from public.club_members where member_no = :no1;
+select t.as_user('authenticated', 'a0000000-0000-4000-8000-000000000001');
+-- 本人は選んでいない → null。子は、選ばれた子（ぽぽ）だけ
+select t.eq('the member did not choose: only the chosen child', public.club_taste(:no1), jsonb_build_object('ok', true, 'me', null, 'kids', jsonb_build_array(jsonb_build_object('name', 'ぽぽ', 'top', jsonb_build_array('ココア')))));
+reset role;
+select t.as_user('club_member', 'c0000000-0000-4000-8000-000000000001');
+insert into public.club_taste_share (user_id) values ('c0000000-0000-4000-8000-000000000001');
+insert into public.club_taste_share (user_id, kid_id) values ('c0000000-0000-4000-8000-000000000001', :'tkid2');
+reset role;
+select t.as_user('authenticated', 'a0000000-0000-4000-8000-000000000001');
+-- 上位 3 つ・お店の名前・多い順（同じ数なら、さいきんのほう）。古い日・メニューに無い品は数えない。まだ何も食べていない子（るる）は出ない
+select t.eq('top three by the shop''s names, and nothing else', public.club_taste(:no1), jsonb_build_object('ok', true, 'me', jsonb_build_array('プリン', 'ココア', 'クッキー'), 'kids', jsonb_build_array(jsonb_build_object('name', 'ぽぽ', 'top', jsonb_build_array('ココア')))));
+select t.eq('no day, no count, no id comes out', public.club_taste(:no1)::text ~ '(\d{4}-\d{2}-\d{2}|ひみつ|メニューに無い|c0000000|"days"|\d 回)', false);
+reset role;
+-- よそのお店の人には、答えない
+select t.as_user('authenticated', 'b0000000-0000-4000-8000-000000000009');
+select t.fails(format('select public.club_taste(%s)', :no1), '42501');
+reset role;
+-- やめる: 本人の分を消すと、すぐ見えなくなる。子を消すと、印も消える
+select t.as_user('club_member', 'c0000000-0000-4000-8000-000000000001');
+delete from public.club_taste_share where kid_id is null;
+delete from public.club_kids where id = :'tkid1';
+reset role;
+select t.eq('the child''s mark goes with the child', (select count(*) from public.club_taste_share), 1::bigint);
+select t.as_user('authenticated', 'a0000000-0000-4000-8000-000000000001');
+select t.eq('taken back: nothing of the member, nothing of the child', public.club_taste(:no1), '{"ok":true,"me":null,"kids":[]}'::jsonb);
+reset role;
+rollback to taste;
+
 -- ===== 上限の知らせ（20270106000000_club_talk_alert.sql）: サーバーだけ。お店・月・段階ごとに 1 回だけ返る =====
 select t.as_user('club_member', 'c0000000-0000-4000-8000-000000000001');
 select t.fails('select 1 from public.club_talk_alerts', '42501');
@@ -841,12 +925,12 @@ rollback to popular;
 select t.eq('tables a member may read',
   (select string_agg(n.nspname || '.' || c.relname, ',' order by c.relname) from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where c.relkind in ('r', 'v', 'm', 'p') and n.nspname not in ('pg_catalog', 'information_schema') and has_schema_privilege('club_member', n.oid, 'usage') and has_any_column_privilege('club_member', c.oid, 'select')),
-  'public.club_family_play,public.club_kids,public.club_member_secrets,public.club_members,public.club_play,public.club_rewards,public.club_trees,public.club_visits,public.menu_items');
+  'public.club_family_play,public.club_kids,public.club_member_secrets,public.club_members,public.club_play,public.club_rewards,public.club_taste_share,public.club_trees,public.club_visits,public.menu_items');
 select t.eq('tables a member may write',
   (select string_agg(n.nspname || '.' || c.relname, ',' order by c.relname) from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where c.relkind in ('r', 'v', 'm', 'p') and n.nspname not in ('pg_catalog', 'information_schema') and has_schema_privilege('club_member', n.oid, 'usage')
       and (has_table_privilege('club_member', c.oid, 'insert') or has_table_privilege('club_member', c.oid, 'delete') or has_table_privilege('club_member', c.oid, 'truncate') or has_any_column_privilege('club_member', c.oid, 'update') or has_any_column_privilege('club_member', c.oid, 'insert'))),
-  'public.club_family_play,public.club_kids,public.club_members,public.club_play');
+  'public.club_family_play,public.club_kids,public.club_members,public.club_play,public.club_taste_share');
 select t.eq('columns a member may change',
   (select string_agg(a.attname, ',' order by a.attname) from pg_attribute a where a.attrelid = 'public.club_members'::regclass and a.attnum > 0 and not a.attisdropped and has_column_privilege('club_member', a.attrelid, a.attnum, 'update')),
   'display_name');
@@ -856,6 +940,12 @@ select t.eq('play columns a member may change',
 select t.eq('kid columns a member may change',
   (select string_agg(a.attname, ',' order by a.attname) from pg_attribute a where a.attrelid = 'public.club_kids'::regclass and a.attnum > 0 and not a.attisdropped and has_column_privilege('club_member', a.attrelid, a.attnum, 'update')),
   'data,name');
+select t.eq('taste-share columns a member may change (none: a mark is put or taken away, never edited)',
+  (select count(*) from pg_attribute a where a.attrelid = 'public.club_taste_share'::regclass and a.attnum > 0 and not a.attisdropped and has_column_privilege('club_member', a.attrelid, a.attnum, 'update')),
+  0::bigint);
+select t.eq('taste-share columns a member may fill in',
+  (select string_agg(a.attname, ',' order by a.attname) from pg_attribute a where a.attrelid = 'public.club_taste_share'::regclass and a.attnum > 0 and not a.attisdropped and has_column_privilege('club_member', a.attrelid, a.attnum, 'insert')),
+  'kid_id,user_id');
 select t.eq('kid columns a member may fill in',
   (select string_agg(a.attname, ',' order by a.attname) from pg_attribute a where a.attrelid = 'public.club_kids'::regclass and a.attnum > 0 and not a.attisdropped and has_column_privilege('club_member', a.attrelid, a.attnum, 'insert')),
   'name,user_id');
@@ -872,9 +962,9 @@ select t.eq('functions a member may call',
 -- お店のメンバーは、今まで通りお店側の関数を呼べる（「だれでも」を外しても）
 select t.eq('functions staff may still call',
   (select count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace
-    and p.proname in ('activity_days', 'save_menu_log', 'set_main_recipe', 'delete_recipe', 'delete_clip_category', 'reorder_genres', 'reorder_clip_categories', 'my_shop_ids', 'club_checkin', 'club_checkin_undo', 'club_reward_give', 'club_reward_undo')
+    and p.proname in ('activity_days', 'save_menu_log', 'set_main_recipe', 'delete_recipe', 'delete_clip_category', 'reorder_genres', 'reorder_clip_categories', 'my_shop_ids', 'club_checkin', 'club_checkin_undo', 'club_reward_give', 'club_reward_undo', 'club_taste')
     and has_function_privilege('authenticated', p.oid, 'execute')),
-  12::bigint);
+  13::bigint);
 
 -- ===== 退会: アカウントを消すと、会員・ひみつ・来店も消える =====
 delete from auth.users where id = 'c0000000-0000-4000-8000-000000000001';

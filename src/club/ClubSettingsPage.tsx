@@ -18,6 +18,7 @@ import { leaveClub } from './line'
 import { forgetClubPlay } from './finds'
 import { useClubPreview } from './preview'
 import { SHOP_INFO } from './terms'
+import { TasteShareSection } from './TasteShareSection'
 
 /** 見本の会員証では、何も変えない（押したら、わけを言う） */
 const PREVIEW_SAYS = '見本の会員証なので、ここは変えられないよ'
@@ -65,6 +66,8 @@ export function ClubSettingsPage() {
           <SettingsRow title="家族で 1 枚にまとめる" sub="家族で来たら、スタンプは 1 回に 1 個" value={family.length > 1 ? `${family.length} 人` : undefined} to="/family" />
         </SettingsGroup>
       )}
+
+      <TasteShareSection />
 
       <SettingsGroup title="アカウント" footer="受け取っているのは、LINE の名前と、同じ人だと分かるための番号だけ。退会すると、会員証・スタンプ・遊んだ記録は全部消えるよ。">
         {SHOP_INFO && <SettingsRow title="お約束を読む" sub="何を受け取って、何に使うか" to="/terms" />}

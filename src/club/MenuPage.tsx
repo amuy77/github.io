@@ -14,6 +14,7 @@ import { today } from '@/lib/dates'
 import { isUnreadable } from '@/lib/query'
 import { useClubMember } from './api'
 import { EatenList } from './EatenList'
+import { useTasteShare } from './tasteShare'
 import { usePlayer } from './kids'
 import { ateSays, ateWord, toggleAte } from './menuBook'
 import { usePlaySync } from './playSyncContext'
@@ -32,6 +33,8 @@ export function MenuPage({ guest = false }: { guest?: boolean }) {
   // だれの「食べたよ」か（スマホのない子を選んでいれば、その子の分）
   const player = usePlayer(!guest)
   const { book, save } = useMenuBook(!guest && ready && member ? player.menuKey : null)
+  // このノートの持ち主の分を「お店の人に教える」にしているか（下の言葉を、本当のことに合わせる）
+  const share = useTasteShare(!guest)
   const [params, setParams] = useSearchParams()
   const showAte = !!member && params.has('ate')
   const menu = useQuery({ queryKey: PUBLIC_MENU_KEY, queryFn: fetchPublicMenu, staleTime: 5 * 60_000 })
@@ -54,7 +57,7 @@ export function MenuPage({ guest = false }: { guest?: boolean }) {
 
       {member && <WhoPicker title="だれの「食べたよ」？" />}
 
-      {showAte ? <EatenList book={book} save={save} items={menu.data?.items ?? []} day={today()} whose={player.kid?.name} /> : menu.isPending && isUnreadable(menu) ? (
+      {showAte ? <EatenList book={book} save={save} items={menu.data?.items ?? []} day={today()} whose={player.kid?.name} shared={player.kid ? !!share?.kids.includes(player.kid.id) : !!share?.me} /> : menu.isPending && isUnreadable(menu) ? (
         <MascotSays mood="worried" size={56}><span data-testid="club-menu-offline">いま、電波がとどいていないみたい。つながったら、メニューを見せるね。</span></MascotSays>
       ) : menu.isPending ? (
         <div className="flex flex-col gap-3"><Skeleton className="h-16" /><Skeleton className="h-28" /><Skeleton className="h-28" /></div>

@@ -15,6 +15,7 @@ import { parseClubCode } from '@/club/code'
 import { REWARD_WHAT } from '@/club/reward'
 import { CARD_SIZE, jstDay } from '@/club/stamps'
 import { checkin, giveReward, outcomeText, takeBackReward, undoCheckin, type CheckinOutcome } from './checkin'
+import { tasteLine, useClubTaste } from './taste'
 import { useQrCamera } from './useQrCamera'
 
 /** 同じお客さんの会員証が映ったままでも、この間はもう一度押そうとしない */
@@ -115,6 +116,9 @@ export function ClubScanPage() {
   }
 
   const text = outcome ? outcomeText(outcome) : null
+  // 「お店の人に教えてもいいよ」を選んだ人の、よく食べるもの。会員証を読んだ結果が出ているあいだだけ
+  const taste = useClubTaste(outcome && (outcome.kind === 'stamped' || outcome.kind === 'already' || outcome.kind === 'given') ? outcome.memberNo : null, day).data
+  const tasteOwner = outcome && 'name' in outcome ? outcome.name : ''
   /** まだ渡していないごほうびがある会員を読んだところ */
   const gift = outcome && 'rewards' in outcome && outcome.kind !== 'given' && outcome.rewards > 0 && outcome.rewardCard !== null ? { memberNo: outcome.memberNo, n: outcome.rewards, card: outcome.rewardCard } : null
   const says = outcome?.kind === 'given' ? 'おめでとう。ララも、ちょっとほしいな。'
@@ -175,6 +179,17 @@ export function ClubScanPage() {
             </div>
           )}
         </section>
+
+        {taste && !busy && (
+          <section aria-label="よく食べるもの" className="flex flex-col gap-2 rounded-card border border-line bg-paper p-4" data-testid="scan-taste">
+            <p className="text-[16px] font-bold">よく食べるもの</p>
+            <dl className="flex flex-col gap-1.5 text-[16px] leading-relaxed">
+              {taste.me.length > 0 && <div><dt className="text-[14px] text-muted">{tasteOwner ? `${tasteOwner} さん` : '会員さん'}</dt><dd className="[overflow-wrap:anywhere]">{tasteLine(taste.me)}</dd></div>}
+              {taste.kids.map((k) => <div key={k.name}><dt className="text-[14px] text-muted">{k.name}</dt><dd className="[overflow-wrap:anywhere]">{tasteLine(k.top)}</dd></div>)}
+            </dl>
+            <p className="text-[14px] leading-relaxed text-muted">「お店の人に教える」をオンにしてくれた人の分だけ、出ているよ。</p>
+          </section>
+        )}
 
         <form onSubmit={submit} className="flex flex-col gap-3" aria-label="数字で押す">
           <SectionTitle>数字で押す</SectionTitle>

@@ -79,6 +79,10 @@ interface ClubDb {
   familyWrites: number
   /** スマホのない子（club_kids。家族に見える行）。'missing': データベースの更新の前（表が無い） */
   kids: { id: string; user_id: string; name: string; data: Record<string, unknown>; rev: number }[] | 'missing'
+  /** 「お店の人に教える」の印（club_taste_share）。'missing': データベースの更新の前（表が無い） */
+  tasteShare: { user_id: string; kid_id: string | null }[] | 'missing'
+  /** club_taste_share に届いた書きこみ */
+  tasteWrites: string[]
   /** club_kids に届いた書きこみ（入れる・直す・消す・「食べたよ」） */
   kidWrites: { method: string; id: string | null; body: Record<string, unknown> | null }[]
   /** 木を読んだときの select（きざんだ数だけのはず） */
@@ -156,7 +160,7 @@ async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[];
   const now = new Date().toISOString()
   const db: ClubDb = {
     member: { user_id: USER_ID, shop_id: '33333333-3333-4333-8333-333333333333', member_no: 1001, display_name: opts.name ?? 'はな', created_at: now, updated_at: now },
-    days: opts.days ?? [], family: [], code: null, joins: null, joined: false, familyPlay: null, familyWrites: 0, kids: [], kidWrites: [], rewards: [], rewardReads: [], tree: null, treeReads: [], fn: [], renames: [], logouts: 0, strays: [], token: s.access_token, menu: opts.menu ?? MENU, menuReads: [], play: opts.play ?? null, playWrites: 0,
+    days: opts.days ?? [], family: [], code: null, joins: null, joined: false, familyPlay: null, familyWrites: 0, kids: [], kidWrites: [], tasteShare: 'missing', tasteWrites: [], rewards: [], rewardReads: [], tree: null, treeReads: [], fn: [], renames: [], logouts: 0, strays: [], token: s.access_token, menu: opts.menu ?? MENU, menuReads: [], play: opts.play ?? null, playWrites: 0,
   }
   if (opts.loggedIn !== false) await page.addInitScript(([value]) => { if (!sessionStorage.getItem('club.smoke.out')) localStorage.setItem('lara-club-auth', value) }, [JSON.stringify(s)])
   // 花壇は、いまのスタンプの数の姿をもう見たことにしておく（見たことが無いと、LaRa が花壇の話を先にする）。花壇のテスト（freshGarden）では、覚えていないところから
@@ -313,6 +317,28 @@ async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[];
       if (!row || (q.has('rev') && q.get('rev') !== `eq.${row.rev}`)) return route.fulfill(json([]))
       Object.assign(row, body, { rev: row.rev + 1 })
       return route.fulfill(json(shown([row])))
+    }
+    // 「お店の人に教える」の印: 読む・付ける（自分の名前で・自分か家族の子の分だけ）・消す。直すことは無い（本番のデータベースと同じ決まり）
+    if (p.endsWith('/rest/v1/club_taste_share')) {
+      if (db.tasteShare === 'missing') return route.fulfill(json({ code: 'PGRST205', message: "Could not find the table 'public.club_taste_share' in the schema cache" }, 404))
+      const q = new URL(req.url()).searchParams
+      if (req.method() === 'GET') return route.fulfill(json(db.tasteShare))
+      if (req.method() === 'POST') {
+        const body = req.postDataJSON() as { user_id?: string; kid_id?: string | null }
+        const kid = body.kid_id ?? null
+        db.tasteWrites.push(`on ${kid ?? 'me'}`)
+        if (Object.keys(body).some((k) => k !== 'user_id' && k !== 'kid_id') || body.user_id !== USER_ID || (kid !== null && !(db.kids !== 'missing' && db.kids.some((k) => k.id === kid)))) return route.fulfill(json({ code: '42501', message: 'permission denied' }, 403))
+        if (db.tasteShare.some((r) => r.kid_id === kid && (kid !== null || r.user_id === USER_ID))) return route.fulfill(json({ code: '23505', message: 'duplicate key value' }, 409))
+        db.tasteShare.push({ user_id: USER_ID, kid_id: kid })
+        return route.fulfill({ status: 201, body: '' })
+      }
+      if (req.method() === 'DELETE') {
+        const kid = q.get('kid_id')
+        if (kid?.startsWith('eq.')) { db.tasteWrites.push(`off ${kid.slice(3)}`); db.tasteShare = db.tasteShare.filter((r) => r.kid_id !== kid.slice(3)); return route.fulfill({ status: 204, body: '' }) }
+        if (kid === 'is.null' && q.get('user_id') === `eq.${USER_ID}`) { db.tasteWrites.push('off me'); db.tasteShare = db.tasteShare.filter((r) => !(r.kid_id === null && r.user_id === USER_ID)); return route.fulfill({ status: 204, body: '' }) }
+      }
+      db.strays.push(`${req.method()} ${p}${new URL(req.url()).search}`)
+      return route.fulfill(json({ code: '42501', message: 'permission denied' }, 403))
     }
     // 受け取ったごほうび: 自分の分を読むだけ（だれが渡したかの列は、会員には読めない）
     if (p.endsWith('/rest/v1/club_rewards') && req.method() === 'GET') {
@@ -1167,6 +1193,87 @@ test('club kids: what the child ate on another phone arrives here, six names are
   await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((k) => /:k/.test(k)))).toEqual([])
   await page.getByTestId('club-menu-link').click()
   await expect(page.getByRole('button', { name: 'BLT サンド、食べたよ' })).toHaveAttribute('aria-pressed', 'false')
+  expect(db.strays).toEqual([])
+})
+
+test('club taste share: nothing is told to the shop until someone turns it on — one switch for the member and one for each child, the note under 「食べたもの」 says what the shop then sees, and it can be turned off again', async ({ page }, info) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const db = await stubClub(page, { days: [jstDay()] })
+  const kid = '77777777-7777-4777-8777-000000000001'
+  db.kids = [{ id: kid, user_id: USER_ID, name: 'そらちゃん', data: { v: 1 }, rev: 1 }]
+  db.tasteShare = []
+  await page.goto(`${CLUB}#/settings`)
+  const group = page.getByRole('region', { name: 'お店の人に教える' })
+  // はじめは、全部オフ。何が見えるようになるかを、先に言う
+  await expect(group).toContainText('オンにすると、会員証を読んでもらった日に、よく食べる 3 つが、お店の人に見えるよ。日付や回数は見えないよ。いつでもオフにできるよ。子どもの分は、おうちの人が決めてね。')
+  const mine = group.getByRole('switch', { name: 'わたしのよく食べるものを、お店の人に教える' })
+  const sora = group.getByRole('switch', { name: 'そらちゃんのよく食べるものを、お店の人に教える' })
+  await expect(group.getByRole('switch')).toHaveCount(2)
+  await expect(mine).not.toBeChecked()
+  await expect(sora).not.toBeChecked()
+  expect(db.tasteWrites).toEqual([])
+  // 押しやすい大きさ（44px 以上）で、せまい画面でもはみ出さない
+  for (const row of await group.getByTestId('taste-share-row').all()) expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+
+  // 子どもの分だけ、オンにする
+  await sora.check({ force: true })
+  await expect(page.getByText('そらちゃんのよく食べるものを、お店の人に教えるね')).toBeVisible()
+  await expect(sora).toBeChecked()
+  await expect(mine).not.toBeChecked()
+  expect(db.tasteShare).toEqual([{ user_id: USER_ID, kid_id: kid }])
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-taste-share.png`, fullPage: true })
+
+  // 「食べたもの」の下の言葉: オンにした子のノートでは、お店に見えるものを言う。オフのままの自分のノートは、今まで通り
+  await page.goto(`${CLUB}#/menu`)
+  const pick = page.getByTestId('club-who')
+  await pick.getByRole('button', { name: 'そらちゃん' }).click()
+  await page.getByRole('button', { name: '日向夏レモネード、飲んだよ' }).click()
+  await pick.getByRole('button', { name: 'はな さん' }).click()
+  await page.getByRole('button', { name: 'BLT サンド、食べたよ' }).click()
+  await page.getByRole('tab', { name: '食べたもの' }).click()
+  await expect(page.getByTestId('club-ate-note')).toContainText('ここは、あなただけのノートだよ。お店にとどくのは、「何家族が食べたか」の数だけ。だれが食べたかは、とどかないよ。')
+  await pick.getByRole('button', { name: 'そらちゃん' }).click()
+  await expect(page.getByTestId('club-ate-note')).toHaveText('ここは、そらちゃんのノートだよ。家族には見えるよ。「お店の人に教える」がオンだから、会員証を読んでもらった日に、よく食べる 3 つが、お店の人に見えるよ。')
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-taste-note.png`, fullPage: true })
+
+  // 自分の分もオンにして、子どもの分をやめる
+  await page.goto(`${CLUB}#/settings`)
+  await expect(sora).toBeChecked()
+  await mine.check({ force: true })
+  await expect(page.getByText('あなたのよく食べるものを、お店の人に教えるね')).toBeVisible()
+  await sora.uncheck({ force: true })
+  await expect(page.getByText('そらちゃんの分を、教えるのをやめたよ')).toBeVisible()
+  await expect(sora).not.toBeChecked()
+  expect(db.tasteShare).toEqual([{ user_id: USER_ID, kid_id: null }])
+  expect(db.tasteWrites).toEqual([`on ${kid}`, 'on me', `off ${kid}`])
+  await page.goto(`${CLUB}#/menu?ate`)
+  await expect(page.getByTestId('club-ate-note')).toHaveText('ここは、そらちゃんのノートだよ。家族には見えるよ。お店にとどくのは、「何家族が食べたか」の数だけ。だれが食べたかは、とどかないよ。')
+  await page.getByTestId('club-who').getByRole('button', { name: 'はな さん' }).click()
+  await expect(page.getByTestId('club-ate-note')).toContainText('ここは、あなたのノートだよ。「お店の人に教える」がオンだから、会員証を読んでもらった日に、よく食べる 3 つが、お店の人に見えるよ。')
+
+  // うまく送れなかったら、スイッチを元に戻して、わけを言う
+  await page.goto(`${CLUB}#/settings`)
+  await expect(mine).toBeChecked()
+  await page.route('**/rest/v1/club_taste_share*', (route) => (route.request().method() === 'DELETE' ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"code":"XX000","message":"boom"}' }) : route.fallback()))
+  await mine.uncheck({ force: true })
+  await expect(page.getByText('うまくいかなかったみたい。もう一度ためしてね。')).toBeVisible()
+  await expect(mine).toBeChecked()
+  expect(db.strays).toEqual([])
+  expect(errors).toEqual([])
+})
+
+test('club taste share: before the database knows about it, the settings say nothing about it, and the note under the child\'s name stays as it was', async ({ page }) => {
+  const db = await stubClub(page, { days: [jstDay()] })
+  await page.goto(`${CLUB}#/settings`)
+  await expect(page.getByRole('region', { name: 'アカウント' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'お店の人に教える' })).toHaveCount(0)
+  await expect(page.getByRole('switch')).toHaveCount(0)
+  await page.goto(`${CLUB}#/family`)
+  await page.getByRole('region', { name: 'スマホがない子' }).getByRole('button', { name: /子どもの呼び名を入れる/ }).click()
+  await expect(page.getByTestId('kid-form')).toContainText('家族のカードの人には見えるよ。お店のアプリには出ないよ。')
+  expect(db.tasteWrites).toEqual([])
   expect(db.strays).toEqual([])
 })
 

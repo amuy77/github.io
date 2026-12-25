@@ -5375,6 +5375,73 @@ test('club scan: a family shares one card — the second card of the day is told
   await page.screenshot({ path: `screenshots/${info.project.name}-club-scan-family.png`, fullPage: true })
 })
 
+test('club scan: what a member likes shows only for those who chose to tell the shop — three names at most, no dates, and it goes away with the next card', async ({ page }, info) => {
+  const asked: number[] = []
+  await stubSupabase(page, { rpc: {
+    club_checkin: (a) => ({ ok: true, already: false, member_no: (a as { p_member_no: number }).p_member_no, name: (a as { p_member_no: number }).p_member_no === 1001 ? 'はな' : 'けん', stamps: 3, rewards: 0, reward_card: null }),
+    club_checkin_undo: (a) => ({ ok: true, removed: true, member_no: (a as { p_member_no: number }).p_member_no, name: 'はな', stamps: 2, rewards: 0, reward_card: null }),
+    club_taste: (a) => {
+      const no = (a as { p_member_no: number }).p_member_no
+      asked.push(no)
+      // 1001: 本人と、子どもひとりが選んでいる。1002: だれも選んでいない
+      return no === 1001 ? { ok: true, me: ['宮崎マンゴーのパフェ', '日向夏レモネード', 'BLT サンド'], kids: [{ name: 'そらちゃん', top: ['プリン'] }] } : { ok: true, me: null, kids: [] }
+    },
+  } })
+  await page.goto('#/settings/club')
+  const result = page.getByTestId('scan-result'), taste = page.getByTestId('scan-taste')
+  const read = async (no: string) => {
+    await page.getByLabel('会員番号').fill(no)
+    await page.getByLabel('6 けたの数字').fill('123456')
+    await page.getByRole('button', { name: 'スタンプを押す' }).click()
+  }
+  // 読む前は、何も出ない（番号を知っているだけでは、聞きにも行かない）
+  await expect(taste).toHaveCount(0)
+  expect(asked).toEqual([])
+  await read('1001')
+  await expect(result).toHaveAttribute('data-kind', 'stamped')
+  await expect(taste).toBeVisible()
+  await expect(page.getByRole('region', { name: 'よく食べるもの' })).toBeVisible()
+  await expect(taste.locator('dt')).toHaveText(['はな さん', 'そらちゃん'])
+  await expect(taste.locator('dd')).toHaveText(['宮崎マンゴーのパフェ・日向夏レモネード・BLT サンド', 'プリン'])
+  await expect(taste).toContainText('「お店の人に教える」をオンにしてくれた人の分だけ、出ているよ。')
+  // 日付や回数は、出ない
+  await expect(taste).not.toContainText(/\d{4}-\d{2}|\d+ ?回|\d+ ?日/)
+  // せまい画面でも、はみ出さない
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await taste.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-scan-taste.png` })
+
+  // つぎの人へ進むと、前の人の分は消える。選んでいない人では、何も出ない
+  await result.getByRole('button', { name: 'つぎの人を読む' }).click()
+  await expect(taste).toHaveCount(0)
+  await read('1002')
+  await expect(result).toHaveAttribute('data-kind', 'stamped')
+  await expect(result).toContainText('けん')
+  await expect.poll(() => asked).toEqual([1001, 1002])
+  await expect(taste).toHaveCount(0)
+
+  // 今日のスタンプを取り消したら、もう見せない
+  await result.getByRole('button', { name: 'つぎの人を読む' }).click()
+  await read('1001')
+  await expect(taste).toBeVisible()
+  await result.getByRole('button', { name: '今日のスタンプを取り消す' }).click()
+  await expect(result).toHaveAttribute('data-kind', 'undone')
+  await expect(taste).toHaveCount(0)
+})
+
+test('club scan: before the database knows about tastes, stamping works as before and nothing more is shown', async ({ page }) => {
+  await stubSupabase(page, { rpc: { club_checkin: () => ({ ok: true, already: false, member_no: 1001, name: 'はな', stamps: 3, rewards: 0, reward_card: null }) } })
+  // 関数がまだ無い（データベースの更新の前）
+  await page.route('**/rest/v1/rpc/club_taste', (route) => route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ code: 'PGRST202', message: 'Could not find the function public.club_taste', details: null, hint: null }) }))
+  await page.goto('#/settings/club')
+  await page.getByLabel('会員番号').fill('1001')
+  await page.getByLabel('6 けたの数字').fill('123456')
+  await page.getByRole('button', { name: 'スタンプを押す' }).click()
+  await expect(page.getByTestId('scan-result')).toHaveAttribute('data-kind', 'stamped')
+  await expect(page.getByTestId('scan-says')).toHaveText('ありがとう。また来てくれるといいな。')
+  await expect(page.getByTestId('scan-taste')).toHaveCount(0)
+})
+
 test('club scan: before the database is ready, it says so instead of pretending to stamp', async ({ page }) => {
   await stubSupabase(page, { noRpc: true })
   await page.goto('#/settings/club')

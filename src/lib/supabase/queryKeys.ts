@@ -18,6 +18,8 @@ export const qk = {
   clubMenuPopular: ['club-menu-popular'] as const,
   laraTree: ['lara-tree'] as const,
   clubToday: (day: string) => ['club-today', day] as const,
+  clubTaste: (memberNo: number, day: string) => ['club-taste', memberNo, day] as const,
+  clubTasteShare: ['club-taste-share'] as const,
   activityDays: (since: string) => ['activity-days', since] as const,
   aiJobs: ['ai-jobs'] as const,
   aiWake: ['ai-wake'] as const,
