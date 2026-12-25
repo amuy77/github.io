@@ -34,6 +34,9 @@ function session() {
   const user = { id: USER_ID, aud: 'authenticated', role: 'club_member', email: 'line-u0123@amuy77.github.io', app_metadata: { provider: 'email' }, user_metadata: {}, created_at: new Date().toISOString() }
   return { access_token: fakeJwt({ sub: USER_ID, email: user.email, role: 'club_member', aud: 'authenticated', exp }), refresh_token: 'refresh', expires_at: exp, expires_in: 60 * 60 * 24 * 30, token_type: 'bearer', user }
 }
+// お店は宮崎。「きょう」は、アプリもサーバーも日本の日にちで決まるので、ブラウザの時計も日本にする。
+// （GitHub の機械は UTC。そのままだと、日本の 0 時〜9 時に走ったとき、画面の「きょう」だけが 1 日おくれる）
+test.use({ timezoneId: 'Asia/Tokyo' })
 const jstDay = (offsetDays = 0) => new Date(Date.now() + 9 * 3600_000 - offsetDays * 86_400_000).toISOString().slice(0, 10)
 
 /** 会員証の 6 けた（RFC 6238・HMAC-SHA-256）を、アプリとは別の書き方で計算する */
@@ -1257,7 +1260,7 @@ test('club friend notes: on a shop day a note is left from chosen words — neve
   await expect(send).toBeDisabled()
   const chosen = sheet.getByRole('region', { name: 'えらんだ言葉' })
   await expect(chosen).toContainText('下から、言葉を 3 つまでと、絵を 1 つえらべるよ。文字は、打てないよ。')
-  await expect(sheet.getByRole('list', { name: 'あいさつ' }).getByRole('button')).toHaveCount(new Date().getMonth() + 1 === 12 || [1, 7, 10].includes(new Date().getMonth() + 1) ? 7 : 6)
+  await expect(sheet.getByRole('list', { name: 'あいさつ' }).getByRole('button')).toHaveCount([12, 1, 7, 10].includes(+jstDay(0).slice(5, 7)) ? 7 : 6)
   await sheet.getByRole('button', { name: 'やっほー', exact: true }).click()
   await expect(chosen).toContainText('えらんだ言葉（1 / 3）')
   await expect(send).toBeEnabled()
@@ -2884,8 +2887,19 @@ test('club world: the visit gacha — one turn per stamp from the card, the mach
   await expect(page.getByRole('switch', { name: 'しっぽのリボンをつける' })).not.toBeChecked()
   await expect.poll(async () => (await state()).wear).toEqual([])
   // 原っぱのものは、ここから「原っぱに物を置く」へ行ける
+  // 閉じないときは、何が残っているかを言う（遅い機械だけで、閉じないことがあった）
+  await page.evaluate(() => {
+    const w = window as unknown as { __esc: { key: number; frames: number[] } }; w.__esc = { key: 0, frames: [] }
+    window.addEventListener('keydown', (e) => { if (e.key === 'Escape') w.__esc.key = Math.round(performance.now()) }, { capture: true })
+    const f = () => { w.__esc.frames.push(Math.round(performance.now())); if (w.__esc.frames.length < 400) requestAnimationFrame(f) }; requestAnimationFrame(f)
+  })
   await page.keyboard.press('Escape')
-  await expect(page.getByTestId('gacha-item')).toHaveCount(0)
+  await expect.poll(() => page.evaluate(() => {
+    if (!document.querySelector('[data-testid="gacha-item"]')) return 'closed'
+    const { key, frames } = (window as unknown as { __esc: { key: number; frames: number[] } }).__esc
+    const sheets = [...document.querySelectorAll('[role="dialog"], [role="alertdialog"]')].map((d) => `${d.getAttribute('aria-label')}: ${[...d.children].map((c) => c.getAttribute('style')).join(' / ')}`)
+    return `now ${Math.round(performance.now())}, Escape at ${key}, frames at ${frames.filter((t) => t > key).join(' ')}, focus ${document.activeElement?.outerHTML.slice(0, 120)}, sheets ${sheets.join(' | ')}`
+  }), { timeout: 15_000 }).toBe('closed')
   await list.locator('button[data-item="yard-fountain"]').click()
   await page.getByTestId('gacha-item').getByRole('button', { name: '原っぱに物を置く' }).click()
   await expect(page.getByTestId('yard-panel')).toBeVisible()
@@ -3230,7 +3244,7 @@ test('club world: on a meteor-shower night the member looks up at the sky too �
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   // 2026-12-13 21 時（ふたご座流星群の夜）。時計の針は進めない
-  await page.clock.setFixedTime(new Date(2026, 11, 13, 21, 0))
+  await page.clock.setFixedTime(new Date('2026-12-13T21:00:00+09:00'))
   // その日の島のお客さんとは、もう話したことにしておく
   await page.addInitScript((g: string) => {
     if (localStorage.getItem('lara.club.guests:1001')) return
