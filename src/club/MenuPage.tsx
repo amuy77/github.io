@@ -14,10 +14,11 @@ import { today } from '@/lib/dates'
 import { isUnreadable } from '@/lib/query'
 import { useClubMember } from './api'
 import { EatenList } from './EatenList'
-import { playKeys } from './finds'
+import { usePlayer } from './kids'
 import { ateSays, ateWord, toggleAte } from './menuBook'
 import { usePlaySync } from './playSyncContext'
 import { useMenuBook } from './useMenuBook'
+import { WhoPicker } from './WhoPicker'
 
 /**
  * LaRa のメニュー（お客さん用）。会員でなくても見られる（会員になる前の入口）。
@@ -28,7 +29,9 @@ import { useMenuBook } from './useMenuBook'
 export function MenuPage({ guest = false }: { guest?: boolean }) {
   const member = useClubMember(!guest).data
   const { ready } = usePlaySync()
-  const { book, save } = useMenuBook(!guest && ready && member ? playKeys(member.member_no).menu : null)
+  // だれの「食べたよ」か（スマホのない子を選んでいれば、その子の分）
+  const player = usePlayer(!guest)
+  const { book, save } = useMenuBook(!guest && ready && member ? player.menuKey : null)
   const [params, setParams] = useSearchParams()
   const showAte = !!member && params.has('ate')
   const menu = useQuery({ queryKey: PUBLIC_MENU_KEY, queryFn: fetchPublicMenu, staleTime: 5 * 60_000 })
@@ -49,7 +52,9 @@ export function MenuPage({ guest = false }: { guest?: boolean }) {
           options={[{ value: 'menu', label: 'メニュー' }, { value: 'ate', label: '食べたもの' }]} />
       )}
 
-      {showAte ? <EatenList book={book} save={save} items={menu.data?.items ?? []} day={today()} /> : menu.isPending && isUnreadable(menu) ? (
+      {member && <WhoPicker title="だれの「食べたよ」？" />}
+
+      {showAte ? <EatenList book={book} save={save} items={menu.data?.items ?? []} day={today()} whose={player.kid?.name} /> : menu.isPending && isUnreadable(menu) ? (
         <MascotSays mood="worried" size={56}><span data-testid="club-menu-offline">いま、電波がとどいていないみたい。つながったら、メニューを見せるね。</span></MascotSays>
       ) : menu.isPending ? (
         <div className="flex flex-col gap-3"><Skeleton className="h-16" /><Skeleton className="h-28" /><Skeleton className="h-28" /></div>
@@ -67,7 +72,7 @@ export function MenuPage({ guest = false }: { guest?: boolean }) {
           {groups.map((g) => (
             <section key={g.key} className="flex flex-col gap-2.5" aria-label={g.label}>
               <h2 className="font-display text-[20px] font-extrabold">{g.emoji} {g.label}</h2>
-              {g.items.map((item) => <MenuItemCard key={item.id} item={item} action={member && ready ? <AteButton item={item} book={book} save={save} /> : undefined} />)}
+              {g.items.map((item) => <MenuItemCard key={item.id} item={item} action={member && ready && player.menuKey ? <AteButton item={item} book={book} save={save} /> : undefined} />)}
             </section>
           ))}
           <p className="px-1 text-[14px] leading-relaxed text-muted" data-testid="club-menu-note">

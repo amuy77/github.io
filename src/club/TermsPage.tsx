@@ -1,7 +1,8 @@
 import { Navigate } from 'react-router'
 import { PageHeader } from '@/components/ui/Page'
 import { MascotSays } from '@/components/mascot/Mascot'
-import { contactHref, SHOP_INFO, sinceLabel, TERMS } from './terms'
+import { CLUB_TALK } from './config'
+import { contactHref, SHOP_INFO, sinceLabel, termsOf } from './terms'
 
 /**
  * LaRa Club のお約束（何を受け取って、何に使うか）。ログインの前にも、あとにも読める。
@@ -15,9 +16,10 @@ export function TermsPage({ back }: { back: string }) {
       <PageHeader title="LaRa Club のお約束" back={back} />
       <MascotSays mood="idle" size={56}><span data-testid="terms-says">だいじなお約束だよ。おうちの人といっしょに読んでね。</span></MascotSays>
 
-      {TERMS.map((t) => (
-        <section key={t.title} aria-labelledby={`terms-${t.title}`} className="flex flex-col gap-2 rounded-card border border-line bg-paper px-4 py-4 shadow-card">
-          <h2 id={`terms-${t.title}`} className="font-display text-[17px] font-bold">{t.title}</h2>
+      {termsOf(CLUB_TALK).map((t, i) => (
+        // id に見出しの字は使わない（すき間のある見出しだと、読み上げの名前が付かなくなる）
+        <section key={t.title} aria-labelledby={`terms-h${i}`} className="flex flex-col gap-2 rounded-card border border-line bg-paper px-4 py-4 shadow-card">
+          <h2 id={`terms-h${i}`} className="font-display text-[17px] font-bold">{t.title}</h2>
           <ul className="flex list-disc flex-col gap-2 pl-5 text-[16px] leading-relaxed marker:text-muted">
             {t.lines.map((l) => <li key={l}>{l}</li>)}
           </ul>

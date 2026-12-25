@@ -56,7 +56,36 @@ const STAFF_TALK = /トレイ|「話す」|ネタ帳|相談|何出した|今日�
 /** 呼び方: 呼び名に「さん」を付ける（もう敬称が付いていればそのまま。呼び名が空なら「お客さん」） */
 export const youName = (name: string) => { const n = name.trim(); return !n ? 'お客さん' : /(さん|ちゃん|くん|君|様|さま)$/.test(n) ? n : `${n}さん` }
 /** 話す相手を決める（LaRa Club が、3D のお店を開くときに呼び名を渡す。null で店主に戻す） */
-export function setVoiceGuest(name: string | null) { guest = name == null ? null : youName(name) }
+/** asIs: 入れた呼び名のまま呼ぶ（スマホのない子。「そら」なら「そら」。おうちの人が、呼んでほしい形で入れている） */
+export function setVoiceGuest(name: string | null, asIs = false) { guest = name == null ? null : asIs && name.trim() ? name.trim() : youName(name) }
+
+/**
+ * いま、だれがしゃべるか。LaRa Club で、いちばんの友だちに LuRu を選んだ人のお店では、LuRu が宮崎弁で話す
+ * （セリフは characters/luru/voiceLines.ts。key は LaRa と同じ。選んだ人だけが読みこむ）。お店側のアプリは、いつも LaRa。
+ * 続けて呼ばれたら、あとから呼ばれたほうにする（読みこみを待っている間に、LaRa に戻されたら、LaRa のまま）
+ */
+export type Speaker = 'lara' | 'luru'
+let speaker: Speaker = 'lara', wanted: Speaker = 'lara'
+let luruBook: Record<string, Say[]> | null = null, luruItems: Record<string, string> = {}
+export async function setVoiceSpeaker(id: Speaker) {
+  wanted = id
+  if (id === 'luru' && !luruBook) { const m = await import('@/characters/luru/voiceLines'); luruBook = m.LURU_VOICE_LINES; luruItems = m.LURU_ITEM_LINES }
+  if (wanted === id) speaker = id
+}
+const luruTalks = () => speaker === 'luru' && !!luruBook
+const book = () => (luruTalks() ? luruBook! : VOICE_LINES)
+/** いま話しているのは、だれか（読みこみが済むまでは LaRa） */
+export const voiceSpeaker = (): Speaker => (luruTalks() ? 'luru' : 'lara')
+/** 主役の声の高さ（sound.voice の base。LaRa はいつもの高さ = undefined） */
+export const voicePitch = (): number | undefined => (luruTalks() ? 380 : undefined)
+/**
+ * ひとつずつのひとこと（釣れた魚・買ったもの・拾ったもの・流れついたもの・夜空）。LaRa の分は、それぞれの持ち主の line。
+ * LuRu が主役で、LuRu の言い方があれば、そちら（key は characters/luru/voiceItems.ts。x は {x} に入れる言葉）
+ */
+export function itemLine(key: string, lara: string, x?: string): string {
+  const l = luruTalks() ? luruItems[key] : undefined
+  return l ? (x === undefined ? l : l.replaceAll('{x}', x)) : lara
+}
 
 /** お店側: いま話している家族の呼び名（設定の「あなたの名前」）。「店主さん」のかわりに、これで呼ぶ。決めていなければ '' */
 let family = ''
@@ -82,9 +111,9 @@ const grown = (scene: string, max: number) => (guest ? 0 : Math.min(max, (learne
 let known: Say[] = []
 export function setKnownLines(says: Say[]) { known = says }
 
-/** お客さんの好み（メニュー図鑑から見つけたこと。club/menuBook.ts の findings）。key は taste.any。その人の LaRa Club でだけ言う */
-let taste: Say[] = []
-export function setTasteLines(says: Say[]) { taste = says }
+/** お客さんの好み（メニュー図鑑から見つけたこと。club/menuBook.ts の findings）。key は taste.any。その人の LaRa Club でだけ言う。by: だれの言い方で書いたか（その人が話しているときだけ言う） */
+let taste: Say[] = [], tasteBy: 'lara' | 'luru' = 'lara'
+export function setTasteLines(says: Say[], by: 'lara' | 'luru' = 'lara') { taste = says; tasteBy = by }
 
 /** くもり・雨・雪の日には言わないセリフ（ひなた・お日さま・きらきら・お月さま・星の話） */
 const SUNNY = /ひなた|日なた|お日さま|まぶし|きらきら|キラキラ|青空|お月さま|月が|星/
@@ -95,7 +124,8 @@ let dull = false
 const noteSky = (ctx: VoiceCtx) => { dull = !!ctx.weather && ctx.weather.sky !== 'clear' }
 /** 場面のセリフの一覧。くもり・雨・雪の日は晴れた空の話を、もう暗い夕方は夕やけの話を外す（天気のセリフ自身は外さない。全部外れるときはそのまま） */
 const lines = (key: string): Say[] => {
-  const all = key === 'taste.any' ? (guest ? taste : []) : key === 'known.any' ? (guest ? [] : known) : key.startsWith('learned.') ? (guest ? [] : learned[key] ?? []) : VOICE_LINES[key] ?? []
+  // 好みのひとこと（taste.any）は、LaRa の言葉で作ってあるので、LuRu は言わない
+  const all = key === 'taste.any' ? (guest && tasteBy === voiceSpeaker() ? taste : []) : key === 'known.any' ? (guest ? [] : known) : key.startsWith('learned.') ? (guest ? [] : learned[key] ?? []) : book()[key] ?? []
   // お客さんには、お店の人向けの話をしない（その場面のセリフが全部そうなら、その場面は言わない）
   const pool = guest ? all.filter((s) => !STAFF_TALK.test(s.join(''))) : all
   const dark = key.endsWith('.evening') && dayPart() === 'night'
@@ -367,11 +397,13 @@ export function weatherReport(w: Weather, opts: { sleeping?: boolean } = {}): Sa
   const { now, today, tomorrow } = w
   const temp = now.temp != null ? `、${now.temp.toFixed(1).replace(/\.0$/, '')}℃` : ''
   const first = `いまの${w.place}は ${SKY_WORD[now.sky]}${temp}`
-  if (opts.sleeping) return ['むにゃ…', `${first}…`]
-  const out: Say = [`${first}だよ`]
+  // LuRu が言うときは、宮崎弁で（数字と予報の言葉は同じ）
+  const lu = luruTalks()
+  if (opts.sleeping) return [lu ? 'ぐー…' : 'むにゃ…', `${first}…`]
+  const out: Say = [`${first}${lu ? 'やじ' : 'だよ'}`]
   if (today?.text) {
     out.push(`このあとは「${today.text}」`)
-    if (today.pop != null) out.push(today.pop >= 50 ? `雨は ${today.pop}% くらい。傘、あるといいよ` : today.pop >= 20 ? `雨は ${today.pop}% くらい` : '雨の心配は、なさそう')
+    if (today.pop != null) out.push(today.pop >= 50 ? `雨は ${today.pop}% くらい。${lu ? 'かさ、いるかもよ' : '傘、あるといいよ'}` : today.pop >= 20 ? `雨は ${today.pop}% くらい` : lu ? '雨は、ふらんみたいやね' : '雨の心配は、なさそう')
   }
   if (tomorrow?.text) {
     const t = tomorrow, range = t.tmin != null && t.tmax != null ? `${t.tmin}〜${t.tmax}℃` : t.tmax != null ? `最高 ${t.tmax}℃` : t.tmin != null ? `最低 ${t.tmin}℃` : ''

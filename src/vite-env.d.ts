@@ -15,6 +15,8 @@ interface ImportMetaEnv {
   readonly VITE_CLUB_OWNER?: string
   readonly VITE_CLUB_CONTACT?: string
   readonly VITE_CLUB_TERMS_SINCE?: string
+  /** '1' のとき、LaRa Club で LaRa と話せる（サーバーの準備ができるまでは、入れない。src/club/config.ts） */
+  readonly VITE_CLUB_TALK?: string
 }
 
 interface ImportMeta {

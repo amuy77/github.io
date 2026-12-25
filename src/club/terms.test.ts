@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { contactHref, shopInfoOf, sinceLabel, TERMS } from './terms'
+import { contactHref, shopInfoOf, sinceLabel, TALK_TERMS, TERMS, termsOf } from './terms'
 
 const FULL = { VITE_CLUB_ADDRESS: '宮崎県宮崎市○○ 1-2-3', VITE_CLUB_OWNER: '山田 花子', VITE_CLUB_CONTACT: 'hello@example.com', VITE_CLUB_TERMS_SINCE: '2027-04-01' }
 
@@ -41,10 +41,27 @@ describe('お約束の本文', () => {
     expect(all).toContain('メールアドレス・電話番号・LINE のトーク・友だちの一覧は、受け取りません')
     expect(all).toContain('家族のだれかが来た日が見えます')
     expect(all).toContain('「退会する」を押すと、会員証・スタンプ・遊んだ記録が全部消えます')
+    // スマホのない子: 受け取るのは呼び名・「食べたよ」・えらんだ友だちだけ・だれに見えるか・消し方
+    expect(all).toContain('誕生日や年は、受け取りません')
+    expect(all).toContain('入れた人と、「家族のカード」でつながった人に見えます。お店の画面には出ません')
+    expect(all).toContain('その子の「食べたよ」・えらんだ友だち（おうちの人が入れたときだけ。')
+    expect(all).toContain('自分が入れたお子さんの呼び名・「食べたよ」・えらんだ友だちも、いっしょに消えます')
     expect(TERMS.map((t) => t.title)).toEqual(['受け取るもの', '使いみち', '見る・直す・消す', 'お子さんへ'])
   })
   it('まだ始めていないこと（会話）や、AI という言葉は、書いていない', () => {
     const all = TERMS.flatMap((t) => [t.title, ...t.lines]).join('\n')
     expect(all).not.toMatch(/AI|会話|チャット/)
+  })
+  it('会話を始めたら、会話の分を足す: AI が答える・どこへ送るか・お店の人は読めない・だれにも知らせない', () => {
+    expect(termsOf(false)).toBe(TERMS)
+    expect(termsOf(true).map((t) => t.title)).toEqual(['受け取るもの', '使いみち', 'LaRa とのお話', '見る・直す・消す', 'お子さんへ'])
+    const all = TALK_TERMS.lines.join('\n')
+    expect(all).toContain('LaRa は AI です')
+    expect(all).toMatch(/Anthropic.*30 日間、保管されます/)
+    expect(all).toContain('お店の人も読めません')
+    expect(all).toContain('おうちの人やお店に知らせることはありません')
+    expect(all).toContain('見守りのサービスではありません')
+    // 言いすぎない: 「どこにも残らない」「必ず守る」とは書かない
+    expect(all).not.toMatch(/どこにも残|必ず守|安心/)
   })
 })

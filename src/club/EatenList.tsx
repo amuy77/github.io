@@ -7,7 +7,7 @@ import { MENU_SECTIONS } from '@/features/publicMenu/menu'
 import { publicPhotoUrl } from '@/lib/supabase/client'
 import type { PublicMenuItem } from '@/lib/supabase/database.types'
 import { usePlaySync } from './playSyncContext'
-import { eatenList, findingOfDay, findings, forget, type MenuBook } from './menuBook'
+import { eatenList, findingOfDay, findings, forget, SHOP_SEES, type MenuBook } from './menuBook'
 
 const md = (day: string) => `${Number(day.slice(0, 4))} 年 ${Number(day.slice(5, 7))} 月 ${Number(day.slice(8, 10))} 日`
 /** 前の日を、シートにいくつまで並べるか */
@@ -16,8 +16,9 @@ const SHOWN = 10
 /**
  * メニュー図鑑の「食べたもの」。集めた品だけを並べる（まだの品の数や、のこりは出さない）。
  * 写真は、いまもメニューにある品だけ。下げた品は、分け方の絵文字と名前で残る
+ * whose: スマホのない子の分を見ているときの、その子の呼び名（家族には見える）
  */
-export function EatenList({ book, save, items, day }: { book: MenuBook; save: (b: MenuBook) => void; items: readonly PublicMenuItem[]; day: string }) {
+export function EatenList({ book, save, items, day, whose }: { book: MenuBook; save: (b: MenuBook) => void; items: readonly PublicMenuItem[]; day: string; whose?: string }) {
   const toast = useToast()
   const { saved } = usePlaySync()
   const [open, setOpen] = useState<string | null>(null)
@@ -27,7 +28,7 @@ export function EatenList({ book, save, items, day }: { book: MenuBook; save: (b
   const photoOf = (id: string) => { const p = items.find((i) => i.id === id)?.photo; return p ? publicPhotoUrl(p.thumb_path || p.path) : null }
   const emojiOf = (section: string) => MENU_SECTIONS.find((s) => s.key === section)?.emoji
 
-  if (!list.length) return <MascotSays size={56}><span data-testid="club-ate-empty">まだ、からっぽだよ。食べたものの「食べたよ」を押すと、ここに集まるよ。</span></MascotSays>
+  if (!list.length) return <MascotSays size={56}><span data-testid="club-ate-empty">{whose ? `${whose}のは、まだ、からっぽだよ。` : 'まだ、からっぽだよ。'}食べたものの「食べたよ」を押すと、ここに集まるよ。</span></MascotSays>
   return (
     <>
       <MascotSays mood="happy" size={56}><span data-testid="club-ate-says">{found ? found.say.map((s) => <span key={s} className="inline-block">{s}。</span>) : 'おいしかったもの、おぼえてるよ。'}</span></MascotSays>
@@ -45,7 +46,7 @@ export function EatenList({ book, save, items, day }: { book: MenuBook; save: (b
         ))}
       </ul>
       <p className="px-1 text-[14px] leading-relaxed text-muted" data-testid="club-ate-note">
-        ここは、あなただけのノートだよ。お店のアプリには出ないよ。{saved ? 'スマホを替えても、ちゃんと残るよ。' : ''}
+        {whose ? `ここは、${whose}のノートだよ。家族には見えるよ。${SHOP_SEES}` : `ここは、あなただけのノートだよ。${SHOP_SEES}${saved ? 'スマホを替えても、ちゃんと残るよ。' : ''}`}
       </p>
       <Sheet open={!!picked} onClose={() => setOpen(null)} title={picked?.name ?? ''}>
         {picked && (

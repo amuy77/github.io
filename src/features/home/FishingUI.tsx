@@ -8,10 +8,11 @@ import { formatMD } from '@/lib/dates'
 import { FishArt } from './FishArt'
 import { BAIT_BONUS, BOOK_GROUPS, FISH, bookCount, hintOf, sizeText, type Fish, type FishBook, type FishRarity } from './fishing'
 import type { Fishing } from './useFishing'
+import { itemLine } from './shop3d/laraVoice'
 
 const RARITY: Record<FishRarity, string> = { 1: 'よくいる', 2: 'ときどき', 3: 'めずらしい', 4: 'まぼろし' }
 /** 小さな知らせの札（はじめて・大物・きろく更新） */
-const BADGE = 'inline-block rounded-chip bg-mustard-300 px-2.5 py-0.5 text-[14px] font-bold text-espresso-900'
+const BADGE = 'inline-block whitespace-nowrap rounded-chip bg-mustard-300 px-2.5 py-0.5 text-[14px] font-bold text-espresso-900'
 
 /**
  * 釣りをしている間、下のボタンの代わりに出すパネル（お店側のホームと LaRa Club の「LaRa のお店」で同じ）。
@@ -53,12 +54,12 @@ export function FishingPanel({ fishing, guest, visited }: { fishing: Fishing; gu
             {sub && <p className="mt-1 text-[14px] leading-snug text-muted">{sub}</p>}
           </div>
         )}
-        <div className="mt-2.5 flex items-center gap-2">
+        <div className="mt-2.5 flex flex-wrap items-center gap-2">
           {(stage === 'ready' || stage === 'got') && (
             <>
               <Button variant="secondary" onClick={fishing.stop}>{stage === 'got' || bait <= 0 ? 'おわる' : 'やめる'}</Button>
               {bookBtn}
-              {bait > 0 && <Button className="min-w-0 flex-1" icon={<IconFish size={18} />} onClick={fishing.cast}>{stage === 'got' ? 'もう 1 回' : '投げる'}</Button>}
+              {bait > 0 && <Button className="flex-1" icon={<IconFish size={18} />} onClick={fishing.cast}>{stage === 'got' ? 'もう 1 回' : '投げる'}</Button>}
             </>
           )}
           {(stage === 'wait' || stage === 'bite') && (
@@ -112,7 +113,7 @@ function FishCatchCard({ got, bait }: { got: NonNullable<Fishing['got']>; bait: 
           {shells > 0 && <p className="mt-1 flex items-center gap-1 text-[14px] font-bold text-muted" data-testid="fishing-shells"><IconShell size={16} aria-hidden />貝がら +{shells}</p>}
         </div>
       </div>
-      <p className="mt-2 text-[16px] font-bold leading-snug">「{fish.line}」</p>
+      <p className="mt-2 text-[16px] font-bold leading-snug">「{itemLine(`fish.${fish.id}`, fish.line)}」</p>
       <p className="mt-0.5 text-[14px] leading-snug text-muted">{fish.note}</p>
     </div>
   )

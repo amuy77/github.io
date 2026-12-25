@@ -27,8 +27,9 @@ export const ACT_RULES = `いっしょに遊ぶ:
 - さそわれていないとき、聞かれただけのとき（「今日は何する？」など）、まだ相手の返事を待っているときは書かない。LaRa からさそってみるのは、よい。
 - 「いまできること」に無いことにさそわれたら、できるふりをしない。いまはできないことを、LaRa らしくやわらかく言う。`
 
-/** その日・その相談のこと（situation）に足す 1 行。できることが無ければ空 */
-export const actLine = (can: LaraAct[]): string => (can.length ? `いまできること: ${can.map((a) => `${a}（${LARA_ACTS[a]}）`).join('、')}。` : '')
+/** その日・その相談のこと（situation）に足す 1 行。できることが無ければ空。as: LuRu が主役のお店では、呼べる友だちは LaRa */
+export const actLine = (can: LaraAct[], as: 'lara' | 'luru' = 'lara'): string =>
+  (can.length ? `いまできること: ${can.map((a) => `${a}（${as === 'luru' && a === 'friend' ? '友だちのララを呼ぶ' : LARA_ACTS[a]}）`).join('、')}。` : '')
 
 /** 返事から <do> を外す。できることの中に無い名前は、無かったことにする */
 export function splitAct(raw: string, can: LaraAct[]): { text: string; act: LaraAct | null } {

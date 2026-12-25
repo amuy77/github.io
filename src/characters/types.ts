@@ -9,7 +9,7 @@ export type CharacterRole = 'resident' | 'friend'
 export type Say = string[]
 
 /**
- * 遊びに来る友達のセリフ。*Reply は LaRa の返し（標準語）。
+ * 遊びに来る友達のセリフ。*Reply は、お店にいる主役の返し（LaRa なら標準語、LuRu なら宮崎弁）。
  * どれも 1 つの吹き出しは 22 文字くらいまで
  */
 export interface FriendLines {
@@ -58,6 +58,8 @@ export interface CharacterDef {
   comic?: string
   /** 3D の体（laraFigure.ts のどの形で作るか） */
   figure: FigureKind
-  /** 友達のセリフ（resident は voiceLines.ts / laraVoice.ts を使う） */
+  /** 遊びに来る側のときのセリフ（お店にいる主役のセリフは voiceLines.ts / laraVoice.ts） */
   lines?: FriendLines
+  /** 声の高さ（sound.voice の base。無ければ LaRa の高さ） */
+  pitch?: number
 }

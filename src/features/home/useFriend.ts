@@ -5,7 +5,7 @@ import type { FriendEvent, ShopScene } from './shop3d/shopScene'
 import { bubbleMs } from './shop3d/bubbleLines'
 import { sound } from './sound'
 
-/** 友達の声の高さ（LaRa より低め） */
+/** 友達の声の高さ（決めていない友達は、LaRa より低め） */
 const FRIEND_VOICE = 380
 const pickLine = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)]
 
@@ -34,6 +34,8 @@ export interface FriendOptions {
     cut: () => void
     /** 掛け合いの LaRa のひとこと（null で消す） */
     show: (speech: Speech | null) => void
+    /** お店にいる主役の声の高さ（LuRu が主役のとき。無ければ LaRa の高さ） */
+    pitch?: () => number | undefined
   }
 }
 
@@ -95,8 +97,8 @@ export function useFriend(sceneRef: RefObject<ShopScene | null>, boxRef: RefObje
         if (who === 'friend') {
           const speech = place(scene.friendScreenPos(), text, true)
           setBubble(speech && { ...speech, name: friendRef.current?.name ?? '友達' })
-          sound.voice(text, FRIEND_VOICE)
-        } else if (!talking()) { laraUp.current = true; optsRef.current.lara.show(place(scene.residentScreenPos(), text, false)); sound.voice(text) }
+          sound.voice(text, friendRef.current?.pitch ?? FRIEND_VOICE)
+        } else if (!talking()) { laraUp.current = true; optsRef.current.lara.show(place(scene.residentScreenPos(), text, false)); sound.voice(text, optsRef.current.lara.pitch?.()) }
       }, at))
       at += bubbleMs(text)
       if (who === 'lara') laraUntil = at
@@ -131,7 +133,7 @@ export function useFriend(sceneRef: RefObject<ShopScene | null>, boxRef: RefObje
   /** 友達を呼ぶ（もう誰か来ていれば何もしない） */
   const visit = useCallback((id: CharacterId) => {
     const scene = sceneRef.current, c = getCharacter(id)
-    if (!scene || friendRef.current || c.role !== 'friend') return
+    if (!scene || friendRef.current || !c.lines) return
     friendRef.current = c
     scene.visitFriend(c.figure)
     if (!scene.friendStatus()) friendRef.current = null

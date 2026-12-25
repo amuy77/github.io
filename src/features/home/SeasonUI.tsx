@@ -75,7 +75,8 @@ export function EventStamps({ book }: { book: EventBook }) {
   return (
     <div className="flex flex-col gap-3" data-testid="event-stamps">
       <p className="text-[14px] text-muted">行事の日や、特別な夜にお店をのぞくと、スタンプが押されるよ（<span data-testid="event-stamps-count">{got}</span> / {STAMPS.length}）。見のがしても、また来年</p>
-      <ul className="grid grid-cols-2 gap-2">
+      {/* 幅 320 のスマホで 2 列にすると、名前が 3 文字ずつに折れる。せまいときは 1 列 */}
+      <ul className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2">
         {STAMPS.map((s) => {
           const at = book.seen[s.id]
           return (

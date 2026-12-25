@@ -14,4 +14,5 @@ export const LURU: CharacterDef = {
   comic: `${BASE}brand/luru-comic.jpg`,
   figure: 'luru',
   lines: LURU_LINES,
+  pitch: 380,
 }

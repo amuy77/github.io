@@ -24,7 +24,7 @@ const CLUB_SHARE = [
 /** public にあるが、Club では使わないもの */
 const CLUB_UNUSED = [
   'tabs', 'push-sw.js',
-  'brand/luru-comic.jpg', 'brand/luru.png',
+  'brand/luru-comic.jpg',
   'icons/pwa-192.png', 'icons/pwa-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon-180.png', 'icons/favicon.svg',
 ]
 
@@ -68,7 +68,7 @@ const clubHtml = (): Plugin => ({
       .replace('/icons/apple-touch-icon-180.png', '/icons/club-apple-touch-icon-180.png')
       .replace('/icons/favicon.svg', '/icons/club-favicon.svg'),
   },
-  // Club が使わないもの（別アプリ・お店側のお知らせ・お店側のアイコン・ほかのキャラクターの絵）は配らない。お客さんの通信量を減らす
+  // Club が使わないもの（別アプリ・お店側のお知らせ・お店側のアイコン・LuRu の 4 コマ）は配らない。LuRu の立ち絵は、友だちを選ぶ画面で使う。お客さんの通信量を減らす
   writeBundle(options) {
     if (!options.dir) return
     for (const f of CLUB_UNUSED) rmSync(`${options.dir}/${f}`, { recursive: true, force: true })
@@ -99,7 +99,7 @@ export default defineConfig({
     VitePWA({
       registerType: 'prompt',
       // それぞれのアプリが使うアイコンだけを、オフライン用にしまう
-      includeAssets: [...(CLUB ? ['icons/club-*'] : ['icons/pwa-*.png', 'icons/maskable-*.png', 'icons/apple-touch-icon-*.png', 'icons/favicon.svg']), 'brand/lara*.png', 'brand/wordmark.png', 'brand/logo-full.png'],
+      includeAssets: [...(CLUB ? ['icons/club-*', 'brand/luru.png'] : ['icons/pwa-*.png', 'icons/maskable-*.png', 'icons/apple-touch-icon-*.png', 'icons/favicon.svg']), 'brand/lara*.png', 'brand/wordmark.png', 'brand/logo-full.png'],
       manifest: {
         id: BASE,
         name: CLUB ? 'LaRa Club' : 'LaRa 店主ノート',

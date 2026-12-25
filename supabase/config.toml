@@ -15,6 +15,10 @@ verify_jwt = false
 [functions.club-auth]
 verify_jwt = false
 
+# お客さんが LaRa と話す。ログインした人だけ（中で、お客さんの役割かも確かめる）
+[functions.club-chat]
+verify_jwt = true
+
 # データベースの定期実行だけが呼ぶ（合言葉を関数の中で確かめる）
 [functions.wake-worker]
 verify_jwt = false

@@ -77,7 +77,7 @@ select t.as_user('club_member', 'c0000000-0000-4000-8000-000000000001');
 -- お店の表は、どれも読めない・書けない・消せない（表ごとの決まりではなく、役割に許可が無い）
 do $$ declare r record; n int := 0; begin
   -- 公開メニュー（menu_items）は、見せる列だけ読める（くわしくは menu_access.sql）
-  for r in select tablename from pg_tables where schemaname = 'public' and tablename not in ('club_members', 'club_member_secrets', 'club_visits', 'club_play', 'club_family_play', 'club_trees', 'club_rewards', 'menu_items') loop
+  for r in select tablename from pg_tables where schemaname = 'public' and tablename not in ('club_members', 'club_member_secrets', 'club_visits', 'club_play', 'club_family_play', 'club_kids', 'club_trees', 'club_rewards', 'menu_items') loop
     perform t.fails(format('select 1 from public.%I limit 1', r.tablename), '42501');
     perform t.fails(format('insert into public.%I default values', r.tablename), '42501');
     perform t.fails(format('delete from public.%I', r.tablename), '42501');
@@ -414,6 +414,8 @@ update public.club_family_play set data = '{"v":1,"by":{"hana":3,"ken":1},"shell
 select t.eq('written once', (select rev from public.club_family_play), 2);
 with w as (update public.club_family_play set data = '{"v":1}' where rev = 1 returning 1) select t.eq('an old copy does not overwrite', (select count(*) from w), 0::bigint);
 select t.fails($$update public.club_family_play set data = '{"v":1,"menu":{"ate":{}}}'$$, '23514');
+-- 選んだ友だち（LaRa か LuRu）も、ひとりずつのものなので、家族のお店には入れない
+select t.fails($$update public.club_family_play set data = '{"v":1,"buddy":{"id":"luru"}}'$$, '23514');
 select t.fails('update public.club_family_play set rev = 1', '42501');
 select t.fails('update public.club_family_play set family_id = gen_random_uuid()', '42501');
 select t.fails('delete from public.club_family_play', '42501');
@@ -495,28 +497,323 @@ select t.eq('nothing is left of the family', (select count(*) from public.club_f
 rollback to family_shop;
 reset role;
 
+-- ===== スマホのない子（20270101000000_club_kids.sql） =====
+-- 会員 1（みかん）が、子どもの呼び名を入れる。会員 2（けん）は、まだ家族ではない
+savepoint kids;
+select t.as_user('club_member', 'c0000000-0000-4000-8000-000000000001');
+insert into public.club_kids (user_id, name) values (public.club_uid(), 'そらちゃん');
+select id as kid1 from public.club_kids \gset
+select t.eq('a new kid starts empty', (select data from public.club_kids), '{"v":1}'::jsonb);
+-- 入れられるのは、自分の子としてだけ。呼び名は 1〜12 文字・前後の空白なし
+select t.fails($$insert into public.club_kids (user_id, name) values ('c0000000-0000-4000-8000-000000000002', 'よその子')$$, '42501');
+select t.fails($$insert into public.club_kids (user_id, name) values (public.club_uid(), '')$$, '23514');
+select t.fails($$insert into public.club_kids (user_id, name) values (public.club_uid(), ' そら')$$, '23514');
+select t.fails($$insert into public.club_kids (user_id, name) values (public.club_uid(), 'あいうえおかきくけこさしす')$$, '23514');
+select t.fails($$insert into public.club_kids (user_id, name, data) values (public.club_uid(), 'そら', '{"v":1}')$$, '42501');
+-- 覚えるのは「食べたよ」と、選んだ友だちだけ。書きかえは、読んだときの版のままのときだけ
+update public.club_kids set data = '{"v":1,"by":{"a":1},"menu":{"ate":{"m1":{"days":["2026-12-01"]}}},"buddy":{"id":"luru"}}' where rev = 1;
+select t.eq('the kid''s friend is kept', (select data -> 'buddy' ->> 'id' from public.club_kids), 'luru');
+select t.eq('written once', (select rev from public.club_kids), 2);
+with w as (update public.club_kids set data = '{"v":1}' where rev = 1 returning 1) select t.eq('an old copy does not overwrite', (select count(*) from w), 0::bigint);
+select t.fails($$update public.club_kids set data = '{"v":1,"shells":{"n":999}}'$$, '23514');
+select t.fails($$update public.club_kids set data = '[]'$$, '23514');
+select t.fails('update public.club_kids set rev = 1', '42501');
+select t.fails($$update public.club_kids set user_id = 'c0000000-0000-4000-8000-000000000002'$$, '42501');
+update public.club_kids set name = 'そら';
+select t.eq('renamed', (select name from public.club_kids), 'そら');
+-- 6 人まで
+insert into public.club_kids (user_id, name) select public.club_uid(), 'こ' || n from generate_series(2, 6) n;
+select t.fails($$insert into public.club_kids (user_id, name) values (public.club_uid(), 'ななにんめ')$$, 'P0001');
+delete from public.club_kids where name like 'こ%';
+select t.eq('back to one', (select count(*) from public.club_kids), 1::bigint);
+reset role;
+-- 家族ではない人と、お店のスタッフには見えない・さわれない
+select t.as_user('club_member', 'c0000000-0000-4000-8000-000000000002');
+select t.eq('a stranger does not see the kid', (select count(*) from public.club_kids), 0::bigint);
+with w as (update public.club_kids set name = 'x' returning 1) select t.eq('a stranger cannot rename', (select count(*) from w), 0::bigint);
+with w as (delete from public.club_kids returning 1) select t.eq('a stranger cannot remove', (select count(*) from w), 0::bigint);
+reset role;
+select t.as_user('authenticated', 'a0000000-0000-4000-8000-000000000001');
+select t.fails('select 1 from public.club_kids', '42501');
+reset role;
+-- 家族になると、家族みんなに見える・「食べたよ」を書ける・呼び名を直せる
+set role service_role;
+select public.club_family_code('c0000000-0000-4000-8000-000000000001') ->> 'code' as famcode \gset
+select t.eq('the family joins', public.club_family_join('c0000000-0000-4000-8000-000000000002', :'famcode'), '{"ok":true}'::jsonb);
+reset role;
+select t.as_user('club_member', 'c0000000-0000-4000-8000-000000000002');
+select t.eq('the family sees the kid', (select name from public.club_kids), 'そら');
+update public.club_kids set data = jsonb_set(data, '{menu,ate,m2}', '{"days":["2026-12-03"]}') where rev = 3;
+select t.eq('the family writes what the kid ate', (select data -> 'menu' -> 'ate' ? 'm2' from public.club_kids), true);
+insert into public.club_kids (user_id, name) values (public.club_uid(), 'りく');
+reset role;
+select t.as_user('club_member', 'c0000000-0000-4000-8000-000000000001');
+select t.eq('both kids on the family card', (select string_agg(name, ',' order by name collate "C") from public.club_kids), 'そら,りく');
+reset role;
+-- ぬけると、入れた人についていく
+savepoint kids_leave;
+set role service_role;
+select t.eq('the other leaves', public.club_family_leave('c0000000-0000-4000-8000-000000000002'), '{"ok":true}'::jsonb);
+reset role;
+select t.as_user('club_member', 'c0000000-0000-4000-8000-000000000001');
+select t.eq('the kid stays with the one who put the name in', (select string_agg(name, ',') from public.club_kids), 'そら');
+reset role;
+select t.as_user('club_member', 'c0000000-0000-4000-8000-000000000002');
+select t.eq('and the other keeps theirs', (select string_agg(name, ',') from public.club_kids), 'りく');
+reset role;
+rollback to kids_leave;
+-- 入れた人が退会: その人が入れた子の分も、いっしょに消える（家族が残っていても）。ほかの人が入れた子は、そのまま
+delete from auth.users where id = 'c0000000-0000-4000-8000-000000000001';
+select t.as_user('club_member', 'c0000000-0000-4000-8000-000000000002');
+select t.eq('gone with the one who put the name in', (select string_agg(name, ',') from public.club_kids), 'りく');
+reset role;
+delete from auth.users where id = 'c0000000-0000-4000-8000-000000000002';
+select t.eq('nothing is left', (select count(*) from public.club_kids), 0::bigint);
+rollback to kids;
+reset role;
+
 -- このあとのテストのために、元に戻す（会員 1 の今日の 1 個だけ）
 delete from public.club_visits;
 insert into public.club_visits (user_id, shop_id, day) select user_id, shop_id, (now() at time zone 'Asia/Tokyo')::date from public.club_members where member_no = :no1;
 delete from auth.users where id = 'c0000000-0000-4000-8000-000000000003';
+
+-- ===== お客さんも LaRa と話せる（20270103000000_club_talk.sql） =====
+-- 会員 1（みかん）は今日来店している。会員 2（けん）は、まだ家族ではない。表にも関数にも、さわれるのはサーバーだけ
+savepoint talk;
+select shop_id as tshop from public.club_members where member_no = :no1 \gset
+delete from public.lara_replies;
+insert into public.lara_replies (shop_id, topic, say) values (:'tshop', 'おはよう', 'おはよ。') returning id as reply1 \gset
+insert into public.shops (id, name) values ('99999999-9999-4999-8999-999999999997', 'よその店');
+insert into public.lara_replies (shop_id, topic, say) values ('99999999-9999-4999-8999-999999999997', 'よその話', 'よそ。') returning id as reply9 \gset
+-- お客さん・ログインしていない人・スタッフは、表も、サーバー用の関数も、さわれない
+select t.as_user('club_member', 'c0000000-0000-4000-8000-000000000001');
+select t.fails('select 1 from public.club_talk_usage', '42501');
+select t.fails('select 1 from public.club_reply_heard', '42501');
+select t.fails($$insert into public.club_reply_heard (user_id, reply_id) select public.club_uid(), id from public.lara_replies$$, '42501');
+select t.fails($$select public.club_talk_state('c0000000-0000-4000-8000-000000000001', 'm')$$, '42501');
+select t.fails($$select * from public.club_talk_replies('c0000000-0000-4000-8000-000000000001', 'おはよう')$$, '42501');
+select t.fails(format($$select public.club_talk_heard('c0000000-0000-4000-8000-000000000001', %L)$$, :'reply1'), '42501');
+select t.fails($$select public.club_talk_used('c0000000-0000-4000-8000-000000000001', 'm', 1, 0, 0, 0, 0, 0)$$, '42501');
+select t.fails('select public.club_talk_month()', '42501');
+reset role;
+select t.as_user('anon', null);
+select t.fails('select 1 from public.club_talk_usage', '42501');
+select t.fails($$select public.club_talk_state('c0000000-0000-4000-8000-000000000001', 'm')$$, '42501');
+select t.fails('select public.club_talk_month()', '42501');
+reset role;
+select t.as_user('authenticated', 'a0000000-0000-4000-8000-000000000001');
+select t.fails('select 1 from public.club_talk_usage', '42501');
+select t.fails('select 1 from public.club_reply_heard', '42501');
+select t.fails($$select public.club_talk_state('c0000000-0000-4000-8000-000000000001', 'm')$$, '42501');
+select t.fails($$select public.club_talk_used('c0000000-0000-4000-8000-000000000001', 'm', 1, 0, 0, 0, 0, 0)$$, '42501');
+reset role;
+
+-- サーバーが読むもの: 話しはじめる前のようす
+set role service_role;
+select public.club_talk_state('c0000000-0000-4000-8000-000000000001', 'talk-model') as st \gset
+select t.eq('a member who has not talked yet', (:'st')::jsonb - 'shop_id', '{"ok":true,"name":"みかん","kids":[],"talked":0,"calls":0,"visited":true,"month_usd":0,"topics":["おはよう"]}'::jsonb);
+select t.eq('the shop is the member''s own', (:'st')::jsonb ->> 'shop_id', :'tshop');
+select t.eq('no visit today: the usual number', (public.club_talk_state('c0000000-0000-4000-8000-000000000002', 'talk-model') ->> 'visited')::boolean, false);
+select t.eq('not a member', public.club_talk_state('c0000000-0000-4000-8000-000000000009', 'talk-model'), '{"ok":false,"reason":"no-member"}'::jsonb);
+-- 使った分: 回数に数えるのは、考えた返事（talk-model）だけ。呼んだ回数は、全部
+select public.club_talk_used('c0000000-0000-4000-8000-000000000001', 'talk-model', 1, 100, 0, 0, 50, 0.01);
+select public.club_talk_used('c0000000-0000-4000-8000-000000000001', 'talk-model', 2, 100, 0, 0, 50, 0.01);
+select public.club_talk_used('c0000000-0000-4000-8000-000000000001', 'watch-model', 1, 100, 0, 0, 5, 0.00012);
+select public.club_talk_used('c0000000-0000-4000-8000-000000000009', 'talk-model', 1, 1, 0, 0, 1, 9);
+select t.eq('a stranger''s use is not written', (select count(*) from public.club_talk_usage), 3::bigint);
+select t.fails($$select public.club_talk_used('c0000000-0000-4000-8000-000000000001', 'talk-model', 0, 0, 0, 0, 0, 0)$$, '23514');
+select t.fails($$select public.club_talk_used('c0000000-0000-4000-8000-000000000001', 'talk-model', 1, 0, 0, 0, 0, -1)$$, '23514');
+reset role;
+-- 先月の分は、今日の回数にも、今月の合計にも入らない
+insert into public.club_talk_usage (shop_id, user_id, day, model, rounds, input_tokens, cache_write_tokens, cache_read_tokens, output_tokens, cost_usd)
+  values (:'tshop', 'c0000000-0000-4000-8000-000000000001', date_trunc('month', (now() at time zone 'Asia/Tokyo')::date)::date - 1, 'talk-model', 1, 0, 0, 0, 0, 99);
+-- よそのお店の分も、入らない
+insert into public.club_talk_usage (shop_id, user_id, model, rounds, input_tokens, cache_write_tokens, cache_read_tokens, output_tokens, cost_usd)
+  values ('99999999-9999-4999-8999-999999999997', null, 'talk-model', 1, 0, 0, 0, 0, 50);
+set role service_role;
+select t.eq('counted after talking', public.club_talk_state('c0000000-0000-4000-8000-000000000001', 'talk-model') - 'shop_id', '{"ok":true,"name":"みかん","kids":[],"talked":2,"calls":3,"visited":true,"month_usd":0.02012,"topics":["おはよう"]}'::jsonb);
+select t.eq('another member has their own count', (public.club_talk_state('c0000000-0000-4000-8000-000000000002', 'talk-model') ->> 'talked')::int, 0);
+select t.eq('but the month is the whole shop''s', (public.club_talk_state('c0000000-0000-4000-8000-000000000002', 'talk-model') ->> 'month_usd')::numeric, 0.02012);
+
+-- ためた返事: 自分のお店の分だけ。「聞いた」印は、ひとりずつ（家族になるまでは、ほかの人には付かない）
+select t.eq('the shop''s reply, not yet heard', (select count(*) from public.club_talk_replies('c0000000-0000-4000-8000-000000000001', 'おはよう') where heard_at is null), 1::bigint);
+select t.eq('another shop''s reply is not served', (select count(*) from public.club_talk_replies('c0000000-0000-4000-8000-000000000001', 'よその話')), 0::bigint);
+select public.club_talk_heard('c0000000-0000-4000-8000-000000000001', :'reply1');
+select public.club_talk_heard('c0000000-0000-4000-8000-000000000001', :'reply1');
+select public.club_talk_heard('c0000000-0000-4000-8000-000000000001', :'reply9');
+select public.club_talk_heard('c0000000-0000-4000-8000-000000000009', :'reply1');
+select t.eq('one mark, only for the own shop''s reply', (select count(*) from public.club_reply_heard), 1::bigint);
+select t.eq('heard by the one who heard it', (select count(*) from public.club_talk_replies('c0000000-0000-4000-8000-000000000001', 'おはよう') where heard_at is not null), 1::bigint);
+select t.eq('not heard by another member', (select count(*) from public.club_talk_replies('c0000000-0000-4000-8000-000000000002', 'おはよう') where heard_at is null), 1::bigint);
+-- お店の印（お店のふたりが聞いた印）は、お客さんの分では動かない
+select t.eq('the shop''s own mark is untouched', (select count(*) from public.lara_replies where heard_at is not null), 0::bigint);
+
+-- 家族になると: 回数も、来店した日も、「聞いた」印も、家族でひとつ。家族が入れた子の呼び名も渡る
+select public.club_family_code('c0000000-0000-4000-8000-000000000001') ->> 'code' as talkcode \gset
+select t.eq('the family joins', public.club_family_join('c0000000-0000-4000-8000-000000000002', :'talkcode'), '{"ok":true}'::jsonb);
+reset role;
+insert into public.club_kids (user_id, name) values ('c0000000-0000-4000-8000-000000000001', 'そら');
+set role service_role;
+select public.club_talk_state('c0000000-0000-4000-8000-000000000002', 'talk-model') as st2 \gset
+select t.eq('the family shares the count and the visit', (:'st2')::jsonb - 'shop_id' - 'kids', '{"ok":true,"name":"けん","talked":2,"calls":3,"visited":true,"month_usd":0.02012,"topics":["おはよう"]}'::jsonb);
+select t.eq('the family''s kid by name', (:'st2')::jsonb #>> '{kids,0,name}', 'そら');
+select t.eq('heard by the family', (select count(*) from public.club_talk_replies('c0000000-0000-4000-8000-000000000002', 'おはよう') where heard_at is not null), 1::bigint);
+select public.club_talk_used('c0000000-0000-4000-8000-000000000002', 'talk-model', 1, 100, 0, 0, 50, 0.01);
+select t.eq('either one''s talk counts for both', (public.club_talk_state('c0000000-0000-4000-8000-000000000001', 'talk-model') ->> 'talked')::int, 3);
+reset role;
+
+-- お店のメンバーが見るのは、今月の合計だけ（だれが・何を、は出ない）
+select t.as_user('authenticated', 'a0000000-0000-4000-8000-000000000001');
+select t.eq('the month, for the shop''s people', public.club_talk_month(), '{"usd":0.03012,"replies":4,"people":2}'::jsonb);
+reset role;
+select t.as_user('authenticated', 'b0000000-0000-4000-8000-000000000009');
+select t.eq('nothing for someone outside the shop', public.club_talk_month(), '{"usd":0,"replies":0,"people":0}'::jsonb);
+reset role;
+
+-- ===== LuRu と話す（20270104000000_club_luru_talk.sql）: LuRu の返事は、LaRa の返事とは別の表。さわれるのはサーバーだけ =====
+delete from public.luru_replies;
+insert into public.luru_replies (shop_id, topic, say) values (:'tshop', 'おはよう', 'おはよ！') returning id as lreply1 \gset
+insert into public.luru_replies (shop_id, topic, say) values (:'tshop', 'ララってだれ？', 'おれの友だちやとよ。');
+insert into public.luru_replies (shop_id, topic, say) values ('99999999-9999-4999-8999-999999999997', 'よその話', 'よそやじ。') returning id as lreply9 \gset
+select t.as_user('club_member', 'c0000000-0000-4000-8000-000000000001');
+select t.fails('select 1 from public.luru_replies', '42501');
+select t.fails('select 1 from public.club_luru_heard', '42501');
+select t.fails($$select public.club_luru_topics('c0000000-0000-4000-8000-000000000001')$$, '42501');
+select t.fails($$select * from public.club_luru_replies('c0000000-0000-4000-8000-000000000001', 'おはよう')$$, '42501');
+select t.fails(format($$select public.club_luru_heard_mark('c0000000-0000-4000-8000-000000000001', %L)$$, :'lreply1'), '42501');
+reset role;
+select t.as_user('anon', null);
+select t.fails('select 1 from public.luru_replies', '42501');
+select t.fails($$select public.club_luru_topics('c0000000-0000-4000-8000-000000000001')$$, '42501');
+reset role;
+select t.as_user('authenticated', 'a0000000-0000-4000-8000-000000000001');
+select t.fails('select 1 from public.luru_replies', '42501');
+select t.fails('select 1 from public.club_luru_heard', '42501');
+select t.fails($$select public.club_luru_topics('c0000000-0000-4000-8000-000000000001')$$, '42501');
+select t.fails($$select * from public.club_luru_replies('c0000000-0000-4000-8000-000000000001', 'おはよう')$$, '42501');
+reset role;
+set role service_role;
+select t.eq('LuRu''s topics: the own shop''s only', (select string_agg(x, ',' order by x) from jsonb_array_elements_text(public.club_luru_topics('c0000000-0000-4000-8000-000000000001')) x), 'おはよう,ララってだれ？');
+select t.eq('no topics for someone who is not a member', public.club_luru_topics('c0000000-0000-4000-8000-000000000009'), '[]'::jsonb);
+select t.eq('LuRu''s reply, not yet heard', (select string_agg(say, ',') from public.club_luru_replies('c0000000-0000-4000-8000-000000000001', 'おはよう') where heard_at is null), 'おはよ！');
+select t.eq('another shop''s reply is not served', (select count(*) from public.club_luru_replies('c0000000-0000-4000-8000-000000000001', 'よその話')), 0::bigint);
+select t.eq('LuRu''s words are not mixed into LaRa''s', (select string_agg(say, ',') from public.club_talk_replies('c0000000-0000-4000-8000-000000000001', 'おはよう')), 'おはよ。');
+select count(*) as lara_marks from public.club_reply_heard \gset
+select public.club_luru_heard_mark('c0000000-0000-4000-8000-000000000001', :'lreply1');
+select public.club_luru_heard_mark('c0000000-0000-4000-8000-000000000001', :'lreply1');
+select public.club_luru_heard_mark('c0000000-0000-4000-8000-000000000001', :'lreply9');
+select public.club_luru_heard_mark('c0000000-0000-4000-8000-000000000001', :'reply1');
+select public.club_luru_heard_mark('c0000000-0000-4000-8000-000000000009', :'lreply1');
+select t.eq('one mark, only for the own shop''s LuRu reply', (select count(*) from public.club_luru_heard), 1::bigint);
+select t.eq('heard by the family', (select count(*) from public.club_luru_replies('c0000000-0000-4000-8000-000000000002', 'おはよう') where heard_at is not null), 1::bigint);
+select t.eq('LaRa''s marks are kept apart', (select count(*) from public.club_reply_heard), :lara_marks::bigint);
+reset role;
+
+-- 退会: 「聞いた」印は消える。使った分は、だれの分かだけが消えて、お店の合計は減らない
+delete from auth.users where id = 'c0000000-0000-4000-8000-000000000001';
+select t.eq('leaving removes the heard marks', (select count(*) from public.club_reply_heard), 0::bigint);
+select t.eq('leaving removes LuRu''s heard marks too', (select count(*) from public.club_luru_heard), 0::bigint);
+select t.eq('leaving keeps the shop''s total', (select count(*) from public.club_talk_usage where shop_id = :'tshop' and user_id is null), 4::bigint);
+set role service_role;
+select t.eq('the month is unchanged', (public.club_talk_state('c0000000-0000-4000-8000-000000000002', 'talk-model') ->> 'month_usd')::numeric, 0.03012);
+select t.eq('the one who stays keeps only their own count', (public.club_talk_state('c0000000-0000-4000-8000-000000000002', 'talk-model') ->> 'talked')::int, 1);
+reset role;
+rollback to talk;
+reset role;
+
+-- ===== お店に見せる「名前なしの人気」（20270105000000_club_menu_popular.sql）: 出るのは家族の数だけ。5 家族から =====
+select t.as_user('club_member', 'c0000000-0000-4000-8000-000000000001');
+select t.fails('select public.club_menu_popular()', '42501');
+reset role;
+select t.as_user('anon', null);
+select t.fails('select public.club_menu_popular()', '42501');
+reset role;
+savepoint popular;
+insert into public.recipes (user_id, title) values ('a0000000-0000-4000-8000-000000000001', 'にんき1') returning id as pr1 \gset
+insert into public.recipes (user_id, title) values ('a0000000-0000-4000-8000-000000000001', 'にんき2') returning id as pr2 \gset
+insert into public.recipes (user_id, title) values ('a0000000-0000-4000-8000-000000000001', 'にんき3') returning id as pr3 \gset
+insert into public.menu_items (shop_id, recipe_id, name, section) values (:'tshop', :'pr1', '日向夏タルト', 'sweets') returning id as pm1 \gset
+insert into public.menu_items (shop_id, recipe_id, name, section) values (:'tshop', :'pr2', 'カフェラテ', 'drink') returning id as pm2 \gset
+-- いまは出していない品（季節もの）も、数える
+insert into public.menu_items (shop_id, recipe_id, name, section, visible) values (:'tshop', :'pr3', 'マンゴーパフェ', 'sweets', false) returning id as pm3 \gset
+select to_char((now() at time zone 'Asia/Tokyo')::date, 'YYYY-MM-DD') as pday, to_char((now() at time zone 'Asia/Tokyo')::date - 1, 'YYYY-MM-DD') as pyest,
+       to_char((now() at time zone 'Asia/Tokyo')::date - 90, 'YYYY-MM-DD') as pold \gset
+-- 6 人。1〜4 と 6 は、ひとりずつ別の家族。5 は 4 と同じ家族
+insert into public.club_families (shop_id) values (:'tshop') returning id as pfam \gset
+do $$ declare sid uuid := (select shop_id from public.club_members where user_id = 'c0000000-0000-4000-8000-000000000001'); u uuid; begin
+  for i in 1..6 loop
+    u := ('d0000000-0000-4000-8000-00000000000' || i)::uuid;
+    insert into public.club_signup_tickets (email) values ('line-p' || i || '@club.example');
+    insert into auth.users (id, email, role) values (u, 'line-p' || i || '@club.example', 'club_member');
+    insert into public.club_members (user_id, shop_id) values (u, sid);
+  end loop;
+end $$;
+update public.club_members set family_id = :'pfam' where user_id in ('d0000000-0000-4000-8000-000000000004', 'd0000000-0000-4000-8000-000000000005');
+-- 1〜4 が、今日タルトを食べた。4 と同じ家族の 5 も食べた（家族は、まだ 4 つ）。1 の家のスマホのない子も食べた
+insert into public.club_play (user_id, data)
+  select ('d0000000-0000-4000-8000-00000000000' || i)::uuid,
+    jsonb_build_object('v', 1, 'menu', jsonb_build_object('ate', jsonb_build_object(:'pm1', jsonb_build_object('name', 'ひみつの名前', 'section', 'sweets', 'days', jsonb_build_array(:'pday')))))
+  from generate_series(1, 5) i;
+insert into public.club_kids (user_id, name, data) values ('d0000000-0000-4000-8000-000000000001', 'ぽぽ',
+  jsonb_build_object('v', 1, 'menu', jsonb_build_object('ate', jsonb_build_object(:'pm1', jsonb_build_object('name', 'x', 'section', 'sweets', 'days', jsonb_build_array(:'pday', :'pyest'))))));
+select t.as_user('authenticated', 'a0000000-0000-4000-8000-000000000001');
+select t.eq('four families are too few: nothing is shown, not even how many', public.club_menu_popular(), '{"families":0,"min":5,"days":90,"items":[],"pairs":[]}'::jsonb);
+reset role;
+-- 6 が食べると、5 家族。お客さんが書いた名前ではなく、お店の名前で出る。メニューに無い品・こわれた中身・古い日・先の日は、数えない
+insert into public.club_play (user_id, data) values ('d0000000-0000-4000-8000-000000000006',
+  jsonb_build_object('v', 1, 'menu', jsonb_build_object('ate', jsonb_build_object(
+    :'pm1', jsonb_build_object('name', '<b>わるい名前</b>', 'section', 'sweets', 'days', jsonb_build_array(:'pday')),
+    :'pm2', jsonb_build_object('name', 'x', 'section', 'drink', 'days', jsonb_build_array(:'pold', '2999-01-01', 'きょう', 7)),
+    'ffffffff-ffff-4fff-8fff-ffffffffffff', jsonb_build_object('name', 'メニューに無い品', 'section', 'other', 'days', jsonb_build_array(:'pday')),
+    'こわれた', 'x'))));
+select t.as_user('authenticated', 'a0000000-0000-4000-8000-000000000001');
+select t.eq('five families: the item, by the shop''s own name, with the number of families only', public.club_menu_popular(),
+  jsonb_build_object('families', 5, 'min', 5, 'days', 90, 'pairs', '[]'::jsonb,
+    'items', jsonb_build_array(jsonb_build_object('id', :'pm1', 'name', '日向夏タルト', 'section', 'sweets', 'families', 5))));
+select t.eq('no member, no name and no day comes out', public.club_menu_popular()::text ~ '(d0000000|c0000000|ひみつ|わるい|ぽぽ|\d{4}-\d{2}-\d{2})', false);
+reset role;
+-- いっしょに食べた 2 つ: 5 家族が、同じ日にタルトとパフェ（出していない品）。ラテは 4 家族だけなので、出ない
+update public.club_play set data = jsonb_set(data, array['menu', 'ate', :'pm3'], jsonb_build_object('name', 'x', 'section', 'sweets', 'days', jsonb_build_array(:'pday')))
+  where user_id in ('d0000000-0000-4000-8000-000000000001', 'd0000000-0000-4000-8000-000000000002', 'd0000000-0000-4000-8000-000000000003', 'd0000000-0000-4000-8000-000000000005', 'd0000000-0000-4000-8000-000000000006');
+update public.club_play set data = jsonb_set(data, array['menu', 'ate', :'pm2'], jsonb_build_object('name', 'x', 'section', 'drink', 'days', jsonb_build_array(:'pday')))
+  where user_id in ('d0000000-0000-4000-8000-000000000001', 'd0000000-0000-4000-8000-000000000002', 'd0000000-0000-4000-8000-000000000003', 'd0000000-0000-4000-8000-000000000004');
+select t.as_user('authenticated', 'a0000000-0000-4000-8000-000000000001');
+select t.eq('items by how many families, the withdrawn one too; four families stay hidden', public.club_menu_popular() -> 'items',
+  jsonb_build_array(jsonb_build_object('id', :'pm3', 'name', 'マンゴーパフェ', 'section', 'sweets', 'families', 5), jsonb_build_object('id', :'pm1', 'name', '日向夏タルト', 'section', 'sweets', 'families', 5)));
+select t.eq('what is eaten together, from five families', public.club_menu_popular() -> 'pairs', jsonb_build_array(jsonb_build_object('a', (select name from public.menu_items where id = least(:'pm1'::uuid, :'pm3'::uuid)), 'b', (select name from public.menu_items where id = greatest(:'pm1'::uuid, :'pm3'::uuid)), 'families', 5)));
+-- お客さんのノートそのものは、いままでどおり読めない
+select t.fails('select 1 from public.club_play', '42501');
+select t.fails('select 1 from public.club_kids', '42501');
+reset role;
+-- よそのお店の人には、何も出ない
+select t.as_user('authenticated', 'b0000000-0000-4000-8000-000000000009');
+select t.eq('nothing for someone outside the shop', public.club_menu_popular(), '{"families":0,"min":5,"days":90,"items":[],"pairs":[]}'::jsonb);
+reset role;
+rollback to popular;
 
 -- ===== 全体の点検: お客さんの役割に許可されているものは、決めたものだけ =====
 -- 列ごとの許可（公開メニューの「見せる列」）も数えるために、表ごとではなく「どれか 1 列でも読めるか」で見る
 select t.eq('tables a member may read',
   (select string_agg(n.nspname || '.' || c.relname, ',' order by c.relname) from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where c.relkind in ('r', 'v', 'm', 'p') and n.nspname not in ('pg_catalog', 'information_schema') and has_schema_privilege('club_member', n.oid, 'usage') and has_any_column_privilege('club_member', c.oid, 'select')),
-  'public.club_family_play,public.club_member_secrets,public.club_members,public.club_play,public.club_rewards,public.club_trees,public.club_visits,public.menu_items');
+  'public.club_family_play,public.club_kids,public.club_member_secrets,public.club_members,public.club_play,public.club_rewards,public.club_trees,public.club_visits,public.menu_items');
 select t.eq('tables a member may write',
   (select string_agg(n.nspname || '.' || c.relname, ',' order by c.relname) from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where c.relkind in ('r', 'v', 'm', 'p') and n.nspname not in ('pg_catalog', 'information_schema') and has_schema_privilege('club_member', n.oid, 'usage')
       and (has_table_privilege('club_member', c.oid, 'insert') or has_table_privilege('club_member', c.oid, 'delete') or has_table_privilege('club_member', c.oid, 'truncate') or has_any_column_privilege('club_member', c.oid, 'update') or has_any_column_privilege('club_member', c.oid, 'insert'))),
-  'public.club_family_play,public.club_members,public.club_play');
+  'public.club_family_play,public.club_kids,public.club_members,public.club_play');
 select t.eq('columns a member may change',
   (select string_agg(a.attname, ',' order by a.attname) from pg_attribute a where a.attrelid = 'public.club_members'::regclass and a.attnum > 0 and not a.attisdropped and has_column_privilege('club_member', a.attrelid, a.attnum, 'update')),
   'display_name');
 select t.eq('play columns a member may change',
   (select string_agg(a.attname, ',' order by a.attname) from pg_attribute a where a.attrelid in ('public.club_play'::regclass, 'public.club_family_play'::regclass) and a.attnum > 0 and not a.attisdropped and has_column_privilege('club_member', a.attrelid, a.attnum, 'update')),
   'data,data');
+select t.eq('kid columns a member may change',
+  (select string_agg(a.attname, ',' order by a.attname) from pg_attribute a where a.attrelid = 'public.club_kids'::regclass and a.attnum > 0 and not a.attisdropped and has_column_privilege('club_member', a.attrelid, a.attnum, 'update')),
+  'data,name');
+select t.eq('kid columns a member may fill in',
+  (select string_agg(a.attname, ',' order by a.attname) from pg_attribute a where a.attrelid = 'public.club_kids'::regclass and a.attnum > 0 and not a.attisdropped and has_column_privilege('club_member', a.attrelid, a.attnum, 'insert')),
+  'name,user_id');
 -- 持ち主の権限で動く関数（security definer）で、お客さんが呼べるのは 1 つだけ（自分の家族の id を返すだけのもの。受け取るものは無い）
 select t.eq('security definer functions a member may call',
   (select string_agg(n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')', ',') from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname not in ('pg_catalog', 'information_schema') and p.prosecdef and has_schema_privilege('club_member', n.oid, 'usage') and has_function_privilege('club_member', p.oid, 'execute')),

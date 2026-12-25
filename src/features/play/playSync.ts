@@ -44,17 +44,17 @@ export async function syncPlay(local: PlayLocal, store: PlayStore, pull = true):
 }
 
 /** 変わったら知らせてくる合図（それぞれの持ち主が、書いたときに出す） */
-const EVENTS: Record<PlayPart | 'ball', string> = { finds: 'lara-finds', fish: 'lara-fish', shells: 'lara-shells', room: 'lara-room', guests: 'lara-guests', events: 'lara-events', gacha: 'lara-gacha', menu: 'lara-menu', ball: 'lara-ball' }
+const EVENTS: Record<PlayPart | 'ball', string> = { finds: 'lara-finds', fish: 'lara-fish', shells: 'lara-shells', room: 'lara-room', guests: 'lara-guests', events: 'lara-events', gacha: 'lara-gacha', menu: 'lara-menu', buddy: 'lara-buddy', ball: 'lara-ball' }
 export const PLAY_EVENTS = Object.values(EVENTS)
 
 /**
  * 家族でいっしょのお店の分。みんなで 1 つなのに、つりの「今日のえさ」だけは、スマホ 1 台ごとに数える（だれかが先に使いきって、つれなくならないように）。
- * だから、えさの数はサーバーに送らない・サーバーの数もこのスマホに入れない。「食べたよ」は、ひとりずつの記録なので、家族のお店には入れない
+ * だから、えさの数はサーバーに送らない・サーバーの数もこのスマホに入れない。「食べたよ」と、選んだ友だちは、ひとりずつの記録なので、家族のお店には入れない
  */
 export function sharedLocal(local: PlayLocal): PlayLocal {
   const DAILY = ['day', 'used', 'more'] as const
   const drop = <T extends Omit<PlayData, 'v'>>(d: T): T => {
-    const { menu: _menu, ...rest } = d
+    const { menu: _menu, buddy: _buddy, ...rest } = d
     return (rest.fish ? { ...rest, fish: Object.fromEntries(Object.entries(rest.fish).filter(([k]) => !DAILY.includes(k as never))) } : rest) as T
   }
   return {
@@ -66,6 +66,16 @@ export function sharedLocal(local: PlayLocal): PlayLocal {
       local.write(bare.fish ? { ...bare, fish: { ...bare.fish, ...own } } : bare, was.fish ? { ...was, fish: { ...was.fish, ...own } } : was)
     },
   }
+}
+
+/** 決めた部分だけを合わせる（スマホのない子の分は「食べたよ」と、選んだ友だちだけ。ほかの部分は、読まない・書かない・送らない） */
+export function onlyParts(local: PlayLocal, parts: readonly PlayPart[]): PlayLocal {
+  const pick = <T extends Omit<PlayData, 'v'>>(d: T): T => {
+    const out: Record<string, unknown> = {}
+    for (const [k, v] of Object.entries(d)) if (k === 'v' || k === 'by' || parts.includes(k as PlayPart)) out[k] = v
+    return out as T
+  }
+  return { ...local, read: () => pick(local.read()), write: (next, was) => local.write(pick(next), pick(was)) }
 }
 
 export type PlayKeys = Record<PlayPart | 'ball' | 'mark', string>

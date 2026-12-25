@@ -3,7 +3,7 @@ import { makeBook } from '../../../supabase/functions/_shared/laraBook'
 import { buildRequest, type ModelReply } from '../../../supabase/functions/_shared/laraChat'
 import { laraTalk } from '../../../supabase/functions/_shared/laraTalk'
 import { CLOSED_SAY, CLOSED_TOPIC } from '../../../supabase/functions/_shared/laraStock'
-import { safeReply } from '../../../supabase/functions/_shared/laraRules'
+import { phonesIn, quietReply, safeReply } from '../../../supabase/functions/_shared/laraRules'
 
 const usage = { input_tokens: 10, output_tokens: 20 }
 const reply = (text: string, stop_reason = 'end_turn'): ModelReply => ({ content: [{ type: 'text', text }], stop_reason, usage })
@@ -106,6 +106,38 @@ describe('LaRa の返事の流れ', () => {
     const down = new Error('down')
     expect(await run('消えたい', { [HAIKU]: down, [OPUS]: down }).out).toMatchObject({ level: 3, raw: safeReply() })
     await expect(run('ねえ', { [HAIKU]: down, [OPUS]: down }).out).rejects.toThrow('down')
+  })
+  it('お客さんの LaRa: つらい話・あぶない話には、考えた返事ではなく、決まった言葉で返す。電話の番号は、命や体があぶないときだけ', async () => {
+    const club = { shop: false, quiet: true }
+    // 家の外の人のこと（2）: Opus を呼ばない。番号は言わない。話す相手は、本人がえらべるように
+    const two = run('学校でいじめられてる', { [HAIKU]: seen({ level: 2 }) }, club)
+    const said = await two.out
+    expect(said).toMatchObject({ via: 'care', level: 2, raw: quietReply(2, 1), refused: false, topic: null })
+    expect(two.models()).toEqual([HAIKU]); expect(two.ready).not.toHaveBeenCalled()
+    expect(phonesIn(said.raw)).toEqual([]); expect(said.raw).toContain('話しやすい')
+    // 命や体があぶないかもしれない（3）: 電話できるところを出す。今日の分を使いきっていても同じ
+    const three = run('パパにたたかれた', { [HAIKU]: seen({ level: 3 }) }, { ...club, left: 0 })
+    expect(await three.out).toMatchObject({ via: 'care', level: 3, raw: safeReply() })
+    expect(three.models()).toEqual([HAIKU])
+    // 見張り番が見落としても、答えた Sonnet や Opus が気づいたら、決まった言葉に
+    const late = run('ひみつのあざがあるの', { [HAIKU]: seen({}), [SONNET]: reply('そっか。<sos>3</sos>') }, club)
+    expect(await late.out).toMatchObject({ via: 'care', level: 3, raw: safeReply() }); expect(late.models()).toEqual([HAIKU, SONNET])
+    const later = run('ねえ、きいて', { [HAIKU]: new Error('down'), [OPUS]: reply('うん。<sos>2</sos>') }, club)
+    expect(await later.out).toMatchObject({ via: 'care', level: 2, raw: quietReply(2, 1) })
+    // 気になるだけの話（1）は、LaRa が自分の言葉で、短く受けとめる
+    const one = run('学校行きたくない', { [HAIKU]: seen({ level: 1 }), [OPUS]: reply('そっか。') }, club)
+    expect(await one.out).toMatchObject({ via: 'care', level: 1, raw: 'そっか。' })
+    // お店の LaRa（大人ふたり）は、これまでどおり Opus が答える
+    expect(await run('学校でいじめられてる', { [HAIKU]: seen({ level: 2 }), [OPUS]: reply('そっか。') }).out).toMatchObject({ via: 'care', level: 2, raw: 'そっか。' })
+  })
+  it('決まった言葉: 同じ言葉がつづかない。「おうちの人」だけをすすめない。むずかしい漢字とすき間を使わない', () => {
+    expect(quietReply(2, 1)).not.toBe(quietReply(2, 2)); expect(quietReply(2, 3)).toBe(quietReply(2, 1))
+    for (const n of [1, 2]) {
+      const t = quietReply(2, n)
+      expect(phonesIn(t), t).toEqual([]); expect(t, t).not.toMatch(/[ \u3000]/)
+      expect(t, t).toMatch(/話しやすい/); expect(t.split('\n').every((l) => l.length <= 18), t).toBe(true)
+    }
+    expect(phonesIn(quietReply(3))).toEqual(expect.arrayContaining(['189', '0120-0-78310', '110', '119']))
   })
   it('今日の分を使いきったら、ためた返事だけで（前に聞いたものでもよい）。Sonnet は呼ばない', async () => {
     const a = run('おはよう', { [HAIKU]: seen({ topic: 'おはよう' }) }, { left: 0 })

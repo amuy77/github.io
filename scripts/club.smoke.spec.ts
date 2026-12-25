@@ -2,6 +2,8 @@ import { test, expect, type Page } from '@playwright/test'
 import { createHmac } from 'node:crypto'
 import jsQR from 'jsqr'
 import { LURU_LINES } from '../src/characters/luru/lines'
+import { LURU_VOICE_LINES } from '../src/characters/luru/voiceLines'
+import { LARA_VISIT_LINES } from '../src/characters/laraVisit'
 import { VOICE_LINES } from '../src/features/home/shop3d/voiceLines'
 import { clubGarden } from '../src/features/home/garden'
 import { CLUB_TERRACE_AT } from '../src/features/home/terrace'
@@ -75,6 +77,10 @@ interface ClubDb {
   /** 家族でいっしょのお店（club_family_play。家族で 1 行）。null: まだ無い（家族になると、合言葉を作った人のお店から作られる）/ 'missing': データベースの更新の前（表が無い） */
   familyPlay: { data: Record<string, unknown>; rev: number } | null | 'missing'
   familyWrites: number
+  /** スマホのない子（club_kids。家族に見える行）。'missing': データベースの更新の前（表が無い） */
+  kids: { id: string; user_id: string; name: string; data: Record<string, unknown>; rev: number }[] | 'missing'
+  /** club_kids に届いた書きこみ（入れる・直す・消す・「食べたよ」） */
+  kidWrites: { method: string; id: string | null; body: Record<string, unknown> | null }[]
   /** 木を読んだときの select（きざんだ数だけのはず） */
   treeReads: string[]
   /** 受け口（club-auth）に届いたもの */
@@ -108,12 +114,49 @@ function guestDays(): Record<string, string> {
   return Object.fromEntries([-1, 0, 1].map((n) => { const d = new Date(); d.setDate(d.getDate() + n); const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; return [day, guestOfDay(day).id] }))
 }
 
-async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[]; name?: string; menu?: object[] | 'missing'; play?: ClubDb['play']; freshGarden?: boolean; freshFinds?: boolean; freshTerrace?: boolean; freshLook?: boolean; freshTaps?: boolean; freshFish?: boolean; freshGacha?: boolean; freshShells?: boolean; freshGuest?: boolean; freshSeasons?: boolean; freshFriend?: boolean } = {}): Promise<ClubDb> {
+/**
+ * 読み上げの名前（aria-label）に、見えている文字が入っていないボタンやリンクを返す。
+ * 声で操作する人は見えている文字で呼ぶので、名前が別の言葉だと押せない（「つり」と書いてあるのに、名前は「釣りをする」など）。
+ * 絵文字や記号は数えない。読み上げだけの文字（sr-only）と、読み上げから隠した文字（aria-hidden）も数えない
+ */
+const mismatchedLabels = (page: Page) => page.evaluate(() => {
+  const norm = (x: string) => (x.match(/[\p{L}\p{N}]+/gu) ?? []).join('').toLowerCase()
+  const seen = (el: Element) => {
+    let t = ''
+    const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+      const p = n.parentElement
+      if (!p || p.closest('.sr-only')) continue
+      const hid = p.closest('[aria-hidden="true"]')
+      if (hid && el.contains(hid)) continue
+      t += n.textContent ?? ''
+    }
+    return t
+  }
+  return [...document.querySelectorAll<HTMLElement>('button[aria-label], a[aria-label]')]
+    .filter((el) => el.getClientRects().length > 0)
+    .map((el) => ({ label: el.getAttribute('aria-label') ?? '', text: seen(el) }))
+    .filter(({ label, text }) => norm(text) !== '' && !norm(label).includes(norm(text)))
+    .map(({ label, text }) => `${label} ≠ ${text.trim()}`)
+})
+
+/**
+ * ログアウト・退会をすると、アプリは画面ごと開きなおす（features/auth/AuthProvider）。開きなおす前の画面にも
+ * ログインのボタンが一瞬出るので、それだけを待って次を調べると、開きなおしとぶつかって落ちることがある
+ * （Execution context was destroyed）。act のあと、開きなおしが終わるまで待つ
+ */
+async function untilReopened(page: Page, act: () => Promise<unknown>) {
+  await page.evaluate(() => { (window as unknown as { smokeOld?: boolean }).smokeOld = true })
+  await act()
+  await expect.poll(() => page.evaluate(() => !(window as unknown as { smokeOld?: boolean }).smokeOld).catch(() => false), { timeout: 30_000 }).toBe(true)
+}
+
+async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[]; name?: string; menu?: object[] | 'missing'; play?: ClubDb['play']; freshGarden?: boolean; freshFinds?: boolean; freshTerrace?: boolean; freshLook?: boolean; freshTaps?: boolean; freshFish?: boolean; freshGacha?: boolean; freshShells?: boolean; freshGuest?: boolean; freshSeasons?: boolean; freshFriend?: boolean; freshBuddy?: boolean } = {}): Promise<ClubDb> {
   const s = session()
   const now = new Date().toISOString()
   const db: ClubDb = {
     member: { user_id: USER_ID, shop_id: '33333333-3333-4333-8333-333333333333', member_no: 1001, display_name: opts.name ?? 'はな', created_at: now, updated_at: now },
-    days: opts.days ?? [], family: [], code: null, joins: null, joined: false, familyPlay: null, familyWrites: 0, rewards: [], rewardReads: [], tree: null, treeReads: [], fn: [], renames: [], logouts: 0, strays: [], token: s.access_token, menu: opts.menu ?? MENU, menuReads: [], play: opts.play ?? null, playWrites: 0,
+    days: opts.days ?? [], family: [], code: null, joins: null, joined: false, familyPlay: null, familyWrites: 0, kids: [], kidWrites: [], rewards: [], rewardReads: [], tree: null, treeReads: [], fn: [], renames: [], logouts: 0, strays: [], token: s.access_token, menu: opts.menu ?? MENU, menuReads: [], play: opts.play ?? null, playWrites: 0,
   }
   if (opts.loggedIn !== false) await page.addInitScript(([value]) => { if (!sessionStorage.getItem('club.smoke.out')) localStorage.setItem('lara-club-auth', value) }, [JSON.stringify(s)])
   // 花壇は、いまのスタンプの数の姿をもう見たことにしておく（見たことが無いと、LaRa が花壇の話を先にする）。花壇のテスト（freshGarden）では、覚えていないところから
@@ -146,6 +189,12 @@ async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[];
     const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
     const d = new Date(), day = iso(d), night = iso(new Date(d.getTime() - (d.getHours() < 5 ? 86_400_000 : 0)))
     localStorage.setItem('lara.club.events:1001', JSON.stringify({ said: { newyear: day, tanabata: day, tsukimi: day, halloween: day, christmas: day, drift: day, sky: night } }))
+  })
+  // 「どっちと、なかよくなる？」は、もう聞いたことにしておく（お店に入ってすぐのシートが、タップの邪魔をしないように）。そのテスト（freshBuddy）では、まだ聞いていない。
+  // 会員（1001）と、テストの子（KID_ID）の分。ログアウト・退会のあとは、置き直さない
+  if (!opts.freshBuddy) await page.addInitScript(() => {
+    if (sessionStorage.getItem('club.smoke.out')) return
+    for (const who of ['1001', 'k77777777-7777-4777-8777-0000000000aa']) localStorage.setItem(`lara.club.buddyAsked:${who}`, '1')
   })
   // 友達（LuRu）は、今日はもう来たことにしておく（昼間は遊びに来て、LaRa を外へさそったり、先に話しはじめたりする）。そのテスト（freshFriend）では、まだ来ていないところから
   if (!opts.freshFriend) await page.addInitScript(() => {
@@ -232,10 +281,38 @@ async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[];
       if (req.method() === 'GET') return route.fulfill(json(together && db.familyPlay ? [db.familyPlay] : []))
       if (req.method() !== 'PATCH') { db.strays.push(`${req.method()} ${p}`); return route.fulfill(json({ code: '42501', message: 'permission denied' }, 403)) }
       const { data } = req.postDataJSON() as { data: Record<string, unknown> }
-      if ('menu' in data) return route.fulfill(json({ code: '23514', message: 'violates check constraint' }, 400))
+      if ('menu' in data || 'buddy' in data) return route.fulfill(json({ code: '23514', message: 'violates check constraint' }, 400))
       if (!together || !db.familyPlay || new URL(req.url()).searchParams.get('rev') !== `eq.${db.familyPlay.rev}`) return route.fulfill(json([]))
       db.familyPlay = { data, rev: db.familyPlay.rev + 1 }; db.familyWrites++
       return route.fulfill(json([{ rev: db.familyPlay.rev }]))
+    }
+    // スマホのない子: 家族に見える行。入れるのは呼び名だけ・書けるのは呼び名と「食べたよ」だけ（本番のデータベースと同じ決まり）
+    if (p.endsWith('/rest/v1/club_kids')) {
+      if (db.kids === 'missing') return route.fulfill(json({ code: 'PGRST205', message: "Could not find the table 'public.club_kids' in the schema cache" }, 404))
+      const q = new URL(req.url()).searchParams, id = q.get('id')?.replace(/^eq\./, '') ?? null
+      const cols = (q.get('select') ?? 'id,user_id,name,data,rev').split(',').map((c) => c.trim())
+      const shown = (rows: typeof db.kids) => rows.map((r) => Object.fromEntries(cols.map((c) => [c, (r as Record<string, unknown>)[c]])))
+      const hit = db.kids.filter((k) => id === null || k.id === id)
+      if (req.method() === 'GET') return route.fulfill(json(shown(hit)))
+      const body = req.method() === 'DELETE' ? null : req.postDataJSON() as Record<string, unknown>
+      db.kidWrites.push({ method: req.method(), id, body })
+      const badName = (n: unknown) => typeof n !== 'string' || n !== n.trim() || [...n].length < 1 || [...n].length > 12
+      if (req.method() === 'POST') {
+        if (Object.keys(body!).sort().join() !== 'name,user_id' || body!.user_id !== db.member?.user_id) return route.fulfill(json({ code: '42501', message: 'permission denied' }, 403))
+        if (badName(body!.name)) return route.fulfill(json({ code: '23514', message: 'violates check constraint' }, 400))
+        if (db.kids.filter((k) => k.user_id === body!.user_id).length >= 6) return route.fulfill(json({ code: 'P0001', message: 'kids_full' }, 400))
+        db.kids.push({ id: `77777777-7777-4777-8777-${String(db.kidWrites.length).padStart(12, '0')}`, user_id: USER_ID, name: body!.name as string, data: { v: 1 }, rev: 1 })
+        return route.fulfill({ status: 201, body: '' })
+      }
+      if (id === null) { db.strays.push(`${req.method()} ${p} (every row)`); return route.fulfill(json({ code: '21000', message: 'needs a where clause' }, 400)) }
+      if (req.method() === 'DELETE') { db.kids = db.kids.filter((k) => k.id !== id); return route.fulfill({ status: 204, body: '' }) }
+      if (req.method() !== 'PATCH' || Object.keys(body!).some((k) => k !== 'name' && k !== 'data')) return route.fulfill(json({ code: '42501', message: 'permission denied' }, 403))
+      if ('name' in body! && badName(body!.name)) return route.fulfill(json({ code: '23514', message: 'violates check constraint' }, 400))
+      if ('data' in body! && Object.keys(body!.data as object).some((k) => !['v', 'by', 'menu', 'buddy'].includes(k))) return route.fulfill(json({ code: '23514', message: 'violates check constraint' }, 400))
+      const row = hit[0]
+      if (!row || (q.has('rev') && q.get('rev') !== `eq.${row.rev}`)) return route.fulfill(json([]))
+      Object.assign(row, body, { rev: row.rev + 1 })
+      return route.fulfill(json(shown([row])))
     }
     // 受け取ったごほうび: 自分の分を読むだけ（だれが渡したかの列は、会員には読めない）
     if (p.endsWith('/rest/v1/club_rewards') && req.method() === 'GET') {
@@ -488,7 +565,7 @@ test('club menu book: a member marks what they ate once a day, it stays with dis
   const list = page.getByTestId('club-ate').getByRole('button')
   await expect(list).toHaveText([/日向夏レモネード1 回$/, /くるみのバナナブレッド1 回$/, /季節のレモンタルト2 回$/])
   await expect(page.getByTestId('club-ate-says')).toHaveText('3回ともレモンだよ。レモンの人だね。')
-  await expect(page.getByTestId('club-ate-note')).toContainText('お店のアプリには出ないよ。')
+  await expect(page.getByTestId('club-ate-note')).toContainText('お店にとどくのは、「何家族が食べたか」の数だけ。だれが食べたかは、とどかないよ。')
   await page.screenshot({ path: `screenshots/${info.project.name}-club-ate.png`, fullPage: true })
   await list.nth(2).click()
   await expect(page.getByTestId('club-ate-item')).toContainText(`${Number(far.slice(0, 4))} 年 ${Number(far.slice(5, 7))} 月 ${Number(far.slice(8))} 日`)
@@ -730,7 +807,9 @@ test('club terms: the promise can be read before logging in and from settings �
   await expect(page.getByTestId('terms-says')).toHaveText('だいじなお約束だよ。おうちの人といっしょに読んでね。')
   await expect(page.getByRole('heading', { level: 2 })).toHaveText(['受け取るもの', '使いみち', '見る・直す・消す', 'お子さんへ', 'LaRa Cafe & Sweets Lab'])
   await expect(page.getByRole('region', { name: '受け取るもの' })).toContainText('メールアドレス・電話番号・LINE のトーク・友だちの一覧は、受け取りません')
-  await expect(page.getByRole('region', { name: '使いみち' })).toContainText('遊んだ記録と「食べたよ」は、お店の画面には出ません')
+  await expect(page.getByRole('region', { name: '使いみち' })).toContainText('遊んだ記録は、お店の画面には出ません')
+  // 「食べたよ」: お店に出るのは家族の数だけ（5 家族から）。だれが・いつ、は出ない
+  await expect(page.getByRole('region', { name: '使いみち' })).toContainText('「食べたよ」は、「何家族が食べたか」の数だけが、お店の画面に出ます（さいきん 90 日の分。5 家族より少ない品は出しません）。だれが・いつ食べたかは、出ません')
   await expect(page.getByRole('region', { name: '見る・直す・消す' })).toContainText('「退会する」を押すと、会員証・スタンプ・遊んだ記録が全部消えます')
   await expect(page.getByRole('region', { name: 'お子さんへ' })).toContainText('おうちの人といっしょに登録してね')
   // お店のこと（住所・代表・問い合わせ先・いつから）。問い合わせ先は、押せる
@@ -760,6 +839,21 @@ test('club terms: a member finds the promise in settings and comes back to setti
   await expect(page.getByTestId('terms-shop')).toContainText('ためし 花子')
   await page.getByRole('button', { name: '戻る' }).click()
   await expect(page.getByRole('heading', { level: 1, name: '設定' })).toBeVisible()
+  expect(db.strays).toEqual([])
+})
+
+test('club terms: once customers can talk with LaRa, the promise also says an AI answers, where the words go, and that nobody is told', async ({ page }, info) => {
+  await page.addInitScript(() => localStorage.setItem('lara.club.talk.test', '1'))
+  const db = await stubClub(page, { loggedIn: false })
+  await page.goto(`${CLUB}#/terms`)
+  await expect(page.getByRole('heading', { level: 2 })).toHaveText(['受け取るもの', '使いみち', 'LaRa とのお話', '見る・直す・消す', 'お子さんへ', 'LaRa Cafe & Sweets Lab'])
+  const talk = page.getByRole('region', { name: 'LaRa とのお話' })
+  await expect(talk).toContainText('LaRa は AI です')
+  await expect(talk).toContainText('AI の会社（アメリカの Anthropic）に送ります。向こうで 30 日間、保管されます')
+  await expect(talk).toContainText('お店の人も読めません')
+  await expect(talk).toContainText('おうちの人やお店に知らせることはありません')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-terms-talk.png`, fullPage: true })
   expect(db.strays).toEqual([])
 })
 
@@ -939,6 +1033,220 @@ test('club family: before the database knows about families, the card says nothi
   await expect(page.getByText('家族のカード')).toHaveCount(0)
 })
 
+// ===== スマホのない子（「いま遊んでいるのは、だれ？」） =====
+const KID_ID = '77777777-7777-4777-8777-0000000000aa'
+const keptKid = (page: Page, id: string, part = 'menu') => page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? 'null') as Record<string, unknown> | null, `lara.club.${part}:k${id}`)
+
+test('club kids: a guardian puts in a child\'s name — the card then asks who is playing, and the child\'s 「食べたよ」 is kept as the child\'s own, apart from the member\'s', async ({ page }, info) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const db = await stubClub(page, { days: [jstDay()] })
+  await page.goto(CLUB)
+  await expect(page.getByTestId('club-name')).toHaveText('はな さん')
+  // だれも入れていない間は、何も聞かない
+  await expect(page.getByTestId('club-who')).toHaveCount(0)
+
+  // 家族のカードのページで、呼び名だけを入れる
+  await page.goto(`${CLUB}#/family`)
+  const group = page.getByRole('region', { name: 'スマホがない子' })
+  await expect(group).toContainText('入れるのは、呼び名だけ。誕生日や年は聞かないよ。')
+  const addRow = group.getByRole('button', { name: /子どもの呼び名を入れる/ })
+  expect((await addRow.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await addRow.click()
+  const form = page.getByTestId('kid-form'), box = form.getByRole('textbox', { name: '呼び名' })
+  await expect(form).toContainText('本名でなくていいよ。')
+  await form.getByRole('button', { name: '保存する' }).click()
+  await expect(form.getByRole('alert')).toHaveText('呼び名を入れてね。')
+  expect(db.kidWrites).toEqual([])
+  await box.fill('  そらちゃん ')
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-kid-new.png` })
+  await form.getByRole('button', { name: '保存する' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'そらちゃんを、入れたよ' })).toBeVisible()
+  await expect(group.getByRole('button', { name: 'そらちゃん' })).toBeVisible()
+  // 送るのは、呼び名だけ（前後の空白はとる）
+  expect(db.kidWrites).toEqual([{ method: 'POST', id: null, body: { user_id: USER_ID, name: 'そらちゃん' } }])
+  const kid = (db.kids as { id: string }[])[0].id
+  await expect(form).toBeHidden()
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-family-kids.png`, fullPage: true })
+
+  // 会員証に「だれ？」が出る。はじめは、スマホの持ち主
+  await page.goto(CLUB)
+  const who = page.getByTestId('club-who')
+  await expect(who).toContainText('いま遊んでいるのは、だれ？')
+  const me = who.getByRole('button', { name: 'はな さん' }), sora = who.getByRole('button', { name: 'そらちゃん' })
+  await expect(me).toHaveAttribute('aria-pressed', 'true')
+  expect((await sora.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await sora.click()
+  await expect(sora).toHaveAttribute('aria-pressed', 'true')
+  await expect(me).toHaveAttribute('aria-pressed', 'false')
+  await who.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-who.png` })
+
+  // メニューでも同じ子が選ばれている。押した「食べたよ」は、その子の分
+  await page.getByTestId('club-menu-link').click()
+  const pick = page.getByTestId('club-who')
+  await expect(pick).toContainText('だれの「食べたよ」？')
+  await expect(pick.getByRole('button', { name: 'そらちゃん' })).toHaveAttribute('aria-pressed', 'true')
+  const lemon = page.getByRole('button', { name: '日向夏レモネード、飲んだよ' })
+  await lemon.click()
+  await expect(lemon).toHaveAttribute('aria-pressed', 'true')
+  expect(Object.keys(((await keptKid(page, kid))?.ate ?? {}) as object)).toEqual(['m2'])
+  expect(await kept(page, 'menu')).toBeNull()
+  await page.getByRole('tab', { name: '食べたもの' }).click()
+  await expect(page.getByTestId('club-ate').getByRole('button')).toHaveText([/日向夏レモネード1 回$/])
+  await expect(page.getByTestId('club-ate-note')).toHaveText('ここは、そらちゃんのノートだよ。家族には見えるよ。お店にとどくのは、「何家族が食べたか」の数だけ。だれが食べたかは、とどかないよ。')
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-kid-ate.png`, fullPage: true })
+  // サーバーには、その子の行に「食べたよ」だけが入る。会員の行には入らない
+  type Row = { data: { menu?: { ate: Record<string, unknown> } } }
+  await expect.poll(() => Object.keys((db.kids as Row[])[0].data.menu?.ate ?? {}), { timeout: 15_000 }).toEqual(['m2'])
+  expect(Object.keys((db.kids as Row[])[0].data).sort()).toEqual(['by', 'menu', 'v'])
+  expect((db.play as Row | null)?.data.menu).toBeUndefined()
+
+  // 持ち主に戻すと、持ち主のノート（からっぽ）。子どもの分は、そのまま
+  await pick.getByRole('button', { name: 'はな さん' }).click()
+  await expect(page.getByTestId('club-ate-empty')).toContainText('まだ、からっぽだよ。')
+  await page.getByRole('tab', { name: 'メニュー', exact: true }).click()
+  await expect(lemon).toHaveAttribute('aria-pressed', 'false')
+  await pick.getByRole('button', { name: 'そらちゃん' }).click()
+  await expect(lemon).toHaveAttribute('aria-pressed', 'true')
+
+  // 呼び名を直す
+  await page.goto(`${CLUB}#/family`)
+  await group.getByRole('button', { name: 'そらちゃん' }).click()
+  await expect(box).toHaveValue('そらちゃん')
+  await box.fill('そら')
+  await form.getByRole('button', { name: '保存する' }).click()
+  await expect(group.getByRole('button', { name: 'そら', exact: true })).toBeVisible()
+  expect(db.kidWrites.at(-1)).toEqual({ method: 'PATCH', id: kid, body: { name: 'そら' } })
+
+  // 消す: 戻せないので、先に確かめる。消えるものを言う。このスマホに覚えていたその子の分も消える
+  await group.getByRole('button', { name: 'そら', exact: true }).click()
+  await form.getByRole('button', { name: '削除する' }).click()
+  const sure = page.getByRole('alertdialog', { name: 'そらを消しますか？' })
+  await expect(sure).toContainText('この子の「食べたよ」も消えます。元に戻せません')
+  await sure.getByRole('button', { name: '削除する' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'そらを、消したよ' })).toBeVisible()
+  await expect(group.getByRole('button', { name: 'そら', exact: true })).toHaveCount(0)
+  expect(db.kids).toEqual([])
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => /:k|\.who:/.test(k)))).toEqual([])
+  await page.goto(CLUB)
+  await expect(page.getByTestId('club-name')).toHaveText('はな さん')
+  await expect(page.getByTestId('club-who')).toHaveCount(0)
+  expect(db.strays).toEqual([])
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
+test('club kids: what the child ate on another phone arrives here, six names are the most, and a child taken off elsewhere leaves nothing behind on this phone', async ({ page }) => {
+  const db = await stubClub(page, { days: [jstDay(2)] })
+  // 家族のスマホで入れた子（食べたものも、そっちで押してある）。このスマホでは、その子を選んであった
+  db.kids = [{ id: KID_ID, user_id: KEN.user_id, name: 'りくくん', data: { v: 1, by: { other: 2 }, menu: { ate: { m1: { name: 'BLT サンド', section: 'sandwich', days: [jstDay()] } } } }, rev: 3 }]
+  await page.addInitScript((id) => { if (!sessionStorage.getItem('kid.seeded')) { sessionStorage.setItem('kid.seeded', '1'); localStorage.setItem('lara.club.who:1001', id) } }, KID_ID)
+  await page.goto(`${CLUB}#/menu`)
+  await expect(page.getByTestId('club-who').getByRole('button', { name: 'りくくん' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: 'BLT サンド、食べたよ' })).toHaveAttribute('aria-pressed', 'true', { timeout: 15_000 })
+  // 読んだだけでは、書きもどさない
+  expect(db.kidWrites).toEqual([])
+
+  // 1 人が入れられるのは 6 人まで（7 人目は、データベースが断る → LaRa がわけを言う）
+  await page.goto(`${CLUB}#/family`)
+  const group = page.getByRole('region', { name: 'スマホがない子' }), form = page.getByTestId('kid-form')
+  for (let i = 1; i <= 6; i++) db.kids.push({ id: `77777777-7777-4777-8777-00000000001${i}`, user_id: USER_ID, name: `こ${i}`, data: { v: 1 }, rev: 1 })
+  await group.getByRole('button', { name: /子どもの呼び名を入れる/ }).click()
+  await form.getByRole('textbox', { name: '呼び名' }).fill('ななにんめ')
+  await form.getByRole('button', { name: '保存する' }).click()
+  await expect(form.getByRole('alert')).toHaveText('ひとりが入れられるのは、6 人までだよ。')
+  await form.getByRole('button', { name: 'やめる' }).click()
+
+  // 家族のスマホで、その子が消された: 読み直すと「だれ？」から消えて、持ち主に戻る。このスマホに覚えていた分も残らない
+  expect(await keptKid(page, KID_ID)).not.toBeNull()
+  db.kids = []
+  await page.goto(CLUB)
+  await page.reload()
+  await expect(page.getByTestId('club-name')).toHaveText('はな さん')
+  await expect(page.getByTestId('club-who')).toHaveCount(0)
+  await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((k) => /:k/.test(k)))).toEqual([])
+  await page.getByTestId('club-menu-link').click()
+  await expect(page.getByRole('button', { name: 'BLT サンド、食べたよ' })).toHaveAttribute('aria-pressed', 'false')
+  expect(db.strays).toEqual([])
+})
+
+test('club kids: before the database knows about them, nothing asks about children, and the member\'s own 「食べたよ」 works as before', async ({ page }) => {
+  const db = await stubClub(page, { days: [jstDay()] })
+  db.kids = 'missing'
+  await page.addInitScript(() => localStorage.setItem('lara.club.who:1001', 'someone-from-before'))
+  await page.goto(`${CLUB}#/family`)
+  await expect(page.getByTestId('family-rules')).toBeVisible()
+  await expect(page.getByText('スマホがない子', { exact: true })).toHaveCount(0)
+  await page.goto(CLUB)
+  await expect(page.getByTestId('club-name')).toHaveText('はな さん')
+  await expect(page.getByTestId('club-who')).toHaveCount(0)
+  await page.getByTestId('club-menu-link').click()
+  await expect(page.getByTestId('club-who')).toHaveCount(0)
+  const lemon = page.getByRole('button', { name: '日向夏レモネード、飲んだよ' })
+  await lemon.click()
+  await expect(lemon).toHaveAttribute('aria-pressed', 'true')
+  expect(Object.keys(((await kept(page, 'menu'))?.ate ?? {}) as object)).toEqual(['m2'])
+  type Row = { data: { menu?: { ate: Record<string, unknown> } } } | null
+  await expect.poll(() => Object.keys((db.play as Row)?.data.menu?.ate ?? {}), { timeout: 15_000 }).toEqual(['m2'])
+  expect(db.strays).toEqual([])
+})
+
+test('club world: when a child without a phone is playing, LaRa calls the child by the name the family put in', async ({ page }) => {
+  const db = await stubClub(page, { days: [jstDay(1), jstDay(3)] })
+  db.kids = [{ id: KID_ID, user_id: USER_ID, name: 'そら', data: { v: 1 }, rev: 1 }]
+  await page.addInitScript((id) => localStorage.setItem('lara.club.who:1001', id), KID_ID)
+  await page.goto(CLUB)
+  await expect(page.getByTestId('club-who').getByRole('button', { name: 'そら', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await page.getByTestId('club-world-link').click()
+  await worldReady(page)
+  // 入れた呼び名のまま（「さん」を足さない）
+  const bubble = page.getByRole('status', { name: 'LaRa のひとこと' })
+  await expect(bubble).toHaveText(new RegExp(`^(${VOICE_LINES['guest.greet'].map((l) => l.join('').replaceAll('{you}', 'そら')).join('|')})$`), { timeout: 15_000 })
+  expect(db.strays).toEqual([])
+})
+
+test('club world: each person picks their own friend — the child takes LuRu, the member keeps LaRa, and the child\'s pick is kept on the child\'s row, apart from the family shop', async ({ page }) => {
+  test.setTimeout(240_000)
+  const db = await stubClub(page, { days: [jstDay(1), jstDay(3)], freshBuddy: true })
+  db.kids = [{ id: KID_ID, user_id: USER_ID, name: 'そら', data: { v: 1 }, rev: 1 }]
+  await page.addInitScript((id) => { if (!sessionStorage.getItem('kid.seeded')) { sessionStorage.setItem('kid.seeded', '1'); localStorage.setItem('lara.club.who:1001', id) } }, KID_ID)
+  const resident = () => page.evaluate(() => (window as unknown as { __lara?: { debugState(): { residentKind: string } } }).__lara!.debugState().residentKind)
+  const kidBuddy = () => (Array.isArray(db.kids) ? db.kids[0]?.data.buddy : null)
+  const ask = page.getByRole('dialog', { name: 'どっちと、なかよくなる？' })
+  // 昼にしておく: 夜は、お店の子が寝ていて、あいさつをしない（テストを流す時刻で、結果が変わらないように）
+  await page.addInitScript(() => { Date.prototype.getHours = () => 14 })
+  await page.goto(CLUB)
+  await expect(page.getByTestId('club-who').getByRole('button', { name: 'そら', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  // そら が選ぶ: LuRu。LuRu は、入れた呼び名のまま呼ぶ
+  await page.getByTestId('club-world-link').click()
+  await worldReady(page)
+  await expect(ask).toBeVisible({ timeout: 30_000 })
+  await ask.getByTestId('club-buddy-luru').click()
+  await expect.poll(resident, { timeout: 30_000 }).toBe('luru')
+  // あいさつは、吹き出し 2 つに分かれるものもある（「そらや〜！」→「おれ、るすばんしちょるとよ」）。呼び名が入る 1 つ目を見る
+  await expect(page.getByRole('status', { name: 'LuRu のひとこと' }).last()).toHaveText(new RegExp(`^(${LURU_VOICE_LINES['guest.greet'].map((l) => l[0].replaceAll('{you}', 'そら')).join('|')})$`), { timeout: 70_000 })
+  // その子の行に、その子の分として入る。会員の分には入らない
+  await expect.poll(kidBuddy, { timeout: 20_000 }).toEqual({ id: 'luru' })
+  expect(db.play && db.play !== 'missing' ? db.play.data.buddy : undefined).toBeUndefined()
+  // 設定には、その子の名前で出る
+  await page.goto(`${CLUB}#/settings`)
+  await expect(page.getByRole('heading', { name: 'そらの、なかよしの友だち' })).toBeVisible()
+  await expect(page.getByTestId('club-buddy-luru')).toHaveAttribute('aria-pressed', 'true')
+  // 会員（はな）に替わると、はな の分: まだ選んでいないので、LaRa がいて、はな にも 1 回聞く
+  await page.goto(CLUB)
+  await page.getByTestId('club-who').getByRole('button', { name: 'はな さん', exact: true }).click()
+  await page.getByTestId('club-world-link').click()
+  await worldReady(page)
+  expect(await resident()).toBe('lara')
+  await expect(ask).toBeVisible({ timeout: 30_000 })
+  await ask.getByTestId('club-buddy-lara').click()
+  await expect(ask).toBeHidden({ timeout: 30_000 })
+  expect(await resident()).toBe('lara')
+  await expect.poll(() => (db.play && db.play !== 'missing' ? db.play.data.buddy : null), { timeout: 20_000 }).toEqual({ id: 'lara' })
+  expect(kidBuddy()).toEqual({ id: 'luru' })
+  expect(db.strays).toEqual([])
+})
+
 test('club: the name can be changed, and logging out takes the card off this phone', async ({ page }, info) => {
   const db = await stubClub(page, { days: [jstDay(1)] })
   await page.goto(CLUB)
@@ -960,7 +1268,7 @@ test('club: the name can be changed, and logging out takes the card off this pho
   await page.getByRole('link', { name: '設定' }).click()
   await page.evaluate(() => sessionStorage.setItem('club.smoke.out', '1'))
   await page.getByRole('button', { name: 'ログアウト' }).click()
-  await page.getByRole('alertdialog', { name: 'ログアウトしますか？' }).getByRole('button', { name: 'ログアウト' }).click()
+  await untilReopened(page, () => page.getByRole('alertdialog', { name: 'ログアウトしますか？' }).getByRole('button', { name: 'ログアウト' }).click())
   await expect(page.getByRole('button', { name: 'LINE でログイン' })).toBeVisible()
   expect(db.logouts).toBe(1)
   expect(await page.evaluate(() => localStorage.getItem('lara-club-auth'))).toBeNull()
@@ -1026,10 +1334,10 @@ test('club: leaving asks first, deletes the account on the server, and goes back
   await expect(ask).toContainText('元に戻せません')
   // やめる: 何も起きない
   await ask.getByRole('button', { name: /やめる|キャンセル/ }).click()
-  await expect(ask).toBeHidden()
+  await expect(ask).toBeHidden({ timeout: 30_000 })
   expect(db.fn).toEqual([])
   await page.getByRole('button', { name: '退会する' }).click()
-  await page.getByRole('alertdialog', { name: '退会しますか？' }).getByRole('button', { name: '退会する' }).click()
+  await untilReopened(page, () => page.getByRole('alertdialog', { name: '退会しますか？' }).getByRole('button', { name: '退会する' }).click())
   await expect(page.getByRole('button', { name: 'LINE でログイン' })).toBeVisible()
   // だれを消すかは、ログインの証明（トークン）で決まる。画面からは「退会」としか送らない
   expect(db.fn).toEqual([{ body: { action: 'leave' }, auth: `Bearer ${db.token}` }])
@@ -1069,7 +1377,7 @@ test("club world: LaRa's shop is one tap below the card; she greets the customer
   await expect(bubble).toHaveText(new RegExp(`^(${VOICE_LINES['guest.greet'].map((l) => l.join('').replaceAll('{you}', 'はなさん')).join('|')})$`))
   await expect(bubble).toHaveCount(0, { timeout: 15_000 })
   // 押すところは 44px 以上。いまの宮崎の空を押すと、LaRa が天気を教えてくれる
-  for (const b of [page.getByRole('link', { name: '会員証にもどる' }), page.getByTestId('world-sound'), page.getByRole('button', { name: '釣りをする' }), page.getByTestId('weather-chip')]) {
+  for (const b of [page.getByRole('link', { name: '会員証にもどる' }), page.getByTestId('world-sound'), page.getByRole('button', { name: 'つりをする' }), page.getByTestId('weather-chip')]) {
     const box = await b.boundingBox()
     expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(44)
   }
@@ -1184,6 +1492,102 @@ test('club world: on a day with a stamp, LuRu comes to play — he surprises LaR
   expect(db.strays).toEqual([])
 })
 
+test('club world: the first visit asks which friend to get close to — picking LuRu puts LuRu in the shop talking 宮崎弁, LaRa is the one who comes to play, and settings can change it back', async ({ page }, info) => {
+  test.setTimeout(300_000)
+  const db = await stubClub(page, { days: [jstDay(0)], freshFriend: true, freshBuddy: true })
+  await stubWeather(page)
+  await watchSays(page)
+  await page.addInitScript(() => { Date.prototype.getHours = () => 14 })
+  await page.goto(`${CLUB}#/world`)
+  await worldReady(page)
+  type W = { __lara?: { debugState(): { residentKind: string }; friendStatus(): { phase: string; kind: string } | null; sendFriendHome(): void } }
+  const resident = () => page.evaluate(() => (window as unknown as W).__lara!.debugState().residentKind)
+  const friend = () => page.evaluate(() => (window as unknown as W).__lara!.friendStatus())
+  // はじめてのお店: 1 回だけ聞く。男の子用・女の子用とは言わない。選ばなかった子のことも、先に言う
+  const ask = page.getByRole('dialog', { name: 'どっちと、なかよくなる？' })
+  await expect(ask).toBeVisible({ timeout: 30_000 })
+  await expect(ask.getByTestId('club-buddy-lara')).toContainText('LaRa')
+  await expect(ask.getByTestId('club-buddy-luru')).toContainText('LuRu')
+  // 2 人とも、絵が出ている（LuRu の絵も、お客さんのアプリに入っている）
+  await expect.poll(() => ask.locator('img').evaluateAll((imgs) => imgs.map((i) => (i as HTMLImageElement).naturalWidth > 0)), { timeout: 15_000 }).toEqual([true, true])
+  await expect(ask).toContainText('えらばなかった子も、あそびに来るよ')
+  await expect(ask).not.toContainText(/男の子|女の子/)
+  expect(await resident()).toBe('lara')
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-buddy-ask.png` })
+  await ask.getByTestId('club-buddy-luru').click()
+  // GitHub の機械は 3D をソフトで描くので、1 コマに 0.6 秒以上かかる。シートが閉じるには数コマいるので、5 秒では足りないことがある
+  // （記録を取って確かめた: 閉じるまで 4.8〜5.6 秒。手元では 0.3 秒）
+  await expect(ask).toBeHidden({ timeout: 30_000 })
+  await expect.poll(resident, { timeout: 30_000 }).toBe('luru')
+  // LuRu が、あいさつする。言うことは、全部 LuRu のセリフ（呼び名と数のところは、何が入ってもよい）
+  const says = page.getByRole('status', { name: 'LuRu のひとこと' })
+  await expect(says.last()).toBeVisible({ timeout: 70_000 })
+  const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\\\{you\\\}/g, '.+').replace(/\\\{n\\\}/g, '\\d+')
+  const luruSays = new RegExp(`^(${Object.values(LURU_VOICE_LINES).flat(2).map(esc).join('|')})$`)
+  await expect(says.last()).toHaveText(luruSays)
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-world-luru-greet.png` })
+  await expect(page.getByRole('status', { name: 'LaRa のひとこと' })).toHaveCount(0)
+  // スタンプを押した日は、かならず友達が来る。LuRu がお店にいるので、来るのは LaRa
+  await expect(page.getByRole('status', { name: 'LaRa のセリフ' })).toBeVisible({ timeout: 90_000 })
+  await expect.poll(async () => (await friend())?.phase, { timeout: 110_000 }).toBe('play')
+  expect((await friend())?.kind).toBe('lara')
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-world-luru-main.png` })
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('lara.club.visits')!).done)).toEqual({ lara: true })
+  await page.evaluate(() => (window as unknown as W).__lara!.sendFriendHome())
+  await expect.poll(friend, { timeout: 100_000 }).toBeNull()
+  const said = await saidSoFar(page)
+  // 来たときに LuRu が外にいたら、外でのあいさつになる（「LuRu、ここにいた」）
+  expect([...LARA_VISIT_LINES.arrive, ...LARA_VISIT_LINES.outside.arrive].some((l) => said.includes(`LaRa${l[0]}`))).toBe(true)
+  expect(LARA_VISIT_LINES.leave.some((l) => said.includes(`LaRa${l[0]}`))).toBe(true)
+  // 選んだことは、サーバーにも覚える（スマホを替えても、LuRu がいる）
+  await expect.poll(() => (db.play && db.play !== 'missing' ? db.play.data.buddy : null), { timeout: 20_000 }).toEqual({ id: 'luru' })
+  // 開き直しても、LuRu がいる。もう聞かない
+  await page.reload()
+  await worldReady(page)
+  await expect.poll(resident, { timeout: 30_000 }).toBe('luru')
+  await expect(ask).toHaveCount(0)
+  // あとから、設定で変えられる。LaRa に戻すと、LaRa がお店にいて、LaRa の言葉であいさつする
+  await page.goto(`${CLUB}#/settings`)
+  const group = page.getByRole('group', { name: 'なかよしの友だち' })
+  await expect(group.getByTestId('club-buddy-luru')).toHaveAttribute('aria-pressed', 'true')
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-buddy-settings.png`, fullPage: true })
+  await group.getByTestId('club-buddy-lara').click()
+  await expect(group.getByTestId('club-buddy-lara')).toHaveAttribute('aria-pressed', 'true')
+  await page.goto(`${CLUB}#/world`)
+  await worldReady(page)
+  expect(await resident()).toBe('lara')
+  await expect(page.getByRole('status', { name: 'LaRa のひとこと' }).last()).toBeVisible({ timeout: 70_000 })
+  await expect.poll(() => (db.play && db.play !== 'missing' ? db.play.data.buddy : null), { timeout: 20_000 }).toEqual({ id: 'lara' })
+  expect(db.strays).toEqual([])
+})
+
+test('club world: closing the question without picking keeps LaRa and never asks again; a visit for the gacha is not interrupted', async ({ page }) => {
+  test.setTimeout(180_000)
+  const db = await stubClub(page, { days: [jstDay(0)], freshBuddy: true })
+  await stubWeather(page)
+  // ガチャを回しに来たときは、聞かない（つぎに来たときに聞く）
+  await page.goto(`${CLUB}#/world?gacha`)
+  await worldReady(page)
+  const ask = page.getByRole('dialog', { name: 'どっちと、なかよくなる？' })
+  await expect(page.getByTestId('gacha-panel')).toBeVisible({ timeout: 60_000 })
+  await expect(ask).toHaveCount(0)
+  // 会員証に戻って、もう一度お店へ: こんどは聞く
+  await page.goto(`${CLUB}#/`)
+  await page.getByTestId('club-world-link').click()
+  await worldReady(page)
+  await expect(ask).toBeVisible({ timeout: 30_000 })
+  await page.keyboard.press('Escape')
+  await expect(ask).toBeHidden({ timeout: 30_000 })
+  expect(await page.evaluate(() => (window as unknown as { __lara?: { debugState(): { residentKind: string } } }).__lara!.debugState().residentKind)).toBe('lara')
+  await page.reload()
+  await worldReady(page)
+  await expect(page.getByRole('status', { name: 'LaRa のひとこと' }).last()).toBeVisible({ timeout: 70_000 })
+  await expect(ask).toHaveCount(0)
+  // 選んでいないので、サーバーにも「選んだ友だち」は無い
+  expect(db.play && db.play !== 'missing' ? db.play.data.buddy : undefined).toBeUndefined()
+  expect(db.strays).toEqual([])
+})
+
 test('club world: LaRa tells you once that you can tap outside to go for a walk — and never says you can chat, which is not ready yet', async ({ page }) => {
   test.setTimeout(120_000)
   await stubClub(page, { freshTaps: true })
@@ -1193,6 +1597,288 @@ test('club world: LaRa tells you once that you can tap outside to go for a walk 
   await expect(page.getByRole('status', { name: 'LaRa のひとこと' }).last()).toHaveText(new RegExp(VOICE_LINES['out.hint'].flat().join('|')), { timeout: 70_000 })
   expect(await page.evaluate(() => localStorage.getItem('lara.club.outHint'))).toBe('1')
   expect(await page.evaluate(() => localStorage.getItem('lara.home.talkHint'))).toBeNull()
+})
+
+/** お客さんが LaRa と話せるビルドにする印（画面テスト用のビルドでだけ効く。本番のビルドでは、印があっても話せない） */
+const talkOn = (page: Page) => page.addInitScript(() => localStorage.setItem('lara.club.talk.test', '1'))
+type TalkWorld = { __lara: { debugState(): { figure: boolean; area: string; listening: boolean; fishing: { on: boolean } | null }; debugGoto(a: string): void; residentScreenPos(): { x: number; y: number } | null; debugPickAt(x: number, y: number): string | null } }
+const listening = (page: Page) => page.evaluate(() => (window as unknown as TalkWorld).__lara.debugState().listening)
+/** 立ち止まっている LaRa をタップする（歩いている間に位置を読むと、外れることがあるので） */
+async function tapClubLara(page: Page) {
+  const at = await page.evaluate(async () => {
+    const l = (window as unknown as TalkWorld).__lara
+    if (!l.debugState().listening && l.debugState().area === 'inside') l.debugGoto('counter')
+    await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))
+    return l.residentScreenPos()
+  })
+  await page.mouse.click(at!.x, at!.y + 24)
+}
+type ChatBody = { messages: { role: string; content: string }[]; who?: string; can?: string[]; as?: string }
+/** お客さんの LaRa の受け口（club-chat）。届いたものを覚えて、answer の返事を返す */
+async function stubClubChat(page: Page, answer: (body: ChatBody) => { status?: number; body: object }) {
+  const sent: ChatBody[] = []
+  await page.route(`https://${REF}.supabase.co/functions/v1/club-chat`, (route) => {
+    if (route.request().method() !== 'POST') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: '' })
+    const body = route.request().postDataJSON() as ChatBody
+    sent.push(body)
+    const a = answer(body)
+    return route.fulfill({ status: a.status ?? 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(a.body) })
+  })
+  return sent
+}
+
+test('club talk: tapping LaRa makes her speak and opens the talk — the first time says she is an AI, her answer tells how many talks are left today, and nothing said stays on the phone', async ({ page }, info) => {
+  test.setTimeout(150_000)
+  const db = await stubClub(page, { days: [jstDay(2)] })
+  await stubWeather(page)
+  await talkOn(page)
+  const sent = await stubClubChat(page, (b) => ({ body: /プリンすき/.test(b.messages[b.messages.length - 1].content) ? { text: 'だいすき', via: 'talk', level: 0, left: 8, limit: 10 } : { text: 'おひるねしてたよ。\nゆめで、プリンたべた', via: 'talk', level: 0, left: 9, limit: 10 } }))
+  await page.goto(`${CLUB}#/world`)
+  await worldReady(page)
+  const line = page.getByRole('status', { name: 'LaRa のひとこと' }), reply = page.getByRole('status', { name: 'LaRa の返事' }), box = page.getByRole('textbox', { name: 'LaRa に話しかける' })
+  // あいさつが終わってから
+  await expect(line).toBeVisible({ timeout: 15_000 })
+  await expect(line).toHaveCount(0, { timeout: 15_000 })
+  await expect(box).toHaveCount(0)
+  await tapClubLara(page)
+  // しゃべるのと同時に、下に入力欄。キーボードは、さわるまで出さない。することのボタンも、まだ残っている
+  await expect(line).toBeVisible()
+  await expect(box).toBeVisible()
+  await expect(box).not.toBeFocused()
+  expect(await listening(page)).toBe(true)
+  await expect(page.getByRole('button', { name: 'つりをする' })).toBeVisible()
+  await expect(page.getByTestId('talk-note')).toHaveText('LaRa は AI だよ')
+  const said = (await line.locator('p').last().textContent())!
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-talk-tap.png` })
+  // 入力欄にさわると、はじめの 1 回だけ、知らせが出る（AI だということ・書かないでほしいこと・お店の人には見えないこと）
+  await box.click()
+  const note = page.getByRole('note')
+  await expect(note).toContainText('LaRa は AI だよ。まちがえることもあるよ')
+  await expect(note).toContainText('名前・住んでいる所・学校は、書かないでね')
+  await expect(note).toContainText('お店の人にも見えないよ')
+  await expect(page.getByRole('button', { name: 'つりをする' })).toHaveCount(0)
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-talk-intro.png` })
+  await note.getByRole('button', { name: 'わかった' }).click()
+  await expect(note).toHaveCount(0)
+  expect(await page.evaluate(() => localStorage.getItem('lara.club.talkIntro'))).toBe('1')
+  // すぐ送れる言葉は、やさしい字で。押すところは 44px 以上
+  const chip = page.getByRole('button', { name: 'なにしてたの？' })
+  for (const b of [chip, page.getByRole('button', { name: '送る' }), page.getByRole('button', { name: '話すのをやめる' }), page.getByRole('button', { name: 'こまったとき' })]) {
+    const r = await b.boundingBox()
+    expect(Math.min(r!.width, r!.height)).toBeGreaterThanOrEqual(44)
+  }
+  expect((await box.evaluate((el) => parseFloat(getComputedStyle(el).fontSize)))).toBeGreaterThanOrEqual(16)
+  // 読み上げの名前には、見えている文字がそのまま入っている
+  expect(await mismatchedLabels(page), 'the talk').toEqual([])
+  await chip.click()
+  // LaRa が言ったひとことも、いっしょに届く（それに返事ができる）。だれが話しているか（子を選んでいない）・いまできることも
+  await expect(reply.getByText('「なにしてたの？」')).toBeVisible()
+  await expect(reply).toContainText('ゆめで、プリンたべた')
+  expect(sent).toHaveLength(1)
+  expect(sent[0].messages.at(-1)).toEqual({ role: 'user', content: 'なにしてたの？' })
+  expect(sent[0].messages.at(-2)).toEqual({ role: 'assistant', content: said })
+  expect(sent[0].who).toBeUndefined()
+  expect(sent[0].can).toEqual(expect.arrayContaining(['outside', 'fish']))
+  // 今日、あと何回話せるか
+  await expect(page.getByTestId('talk-note')).toHaveText('LaRa は AI だよ・今日はあと 9 回')
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-talk.png` })
+  // つづけて話すと、さっきのやりとりも届く
+  await box.fill('プリンすきなの？'); await box.press('Enter')
+  await expect.poll(() => sent.length).toBe(2)
+  expect(sent[1].messages.slice(-3)).toEqual([{ role: 'user', content: 'なにしてたの？' }, { role: 'assistant', content: 'おひるねしてたよ。\nゆめで、プリンたべた' }, { role: 'user', content: 'プリンすきなの？' }])
+  await expect(reply.getByText('「プリンすきなの？」')).toBeVisible()
+  // 返事が届くまで待つ（考えている間も、聞いた言葉は出ている。考えている間は、ほかの所をさわっても、しまわない）
+  await expect(reply.getByText('だいすき')).toBeVisible()
+  await expect(page.getByTestId('talk-note')).toContainText('今日はあと 8 回')
+  // 話したことは、この端末のどこにも残さない（家族で 1 台のスマホを使うことがある）
+  const kept = await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]))
+  for (const word of ['なにしてたの', 'プリン']) expect(kept).not.toContain(word)
+  // 書きかけの文があるうちは、ほかの所をさわってもしまわない。空なら、しまう（LaRa は自分のことに戻る）
+  // （LaRa の立っている所とカメラの寄りぐあいで、まわりにある物やボタンが変わる。決め打ちの場所だと、物・ボタン・LaRa 自身に当たることがあるので、
+  //   タップのたびに、何も無い所を確かめてからタップする。しまわなかったときは、そのとき何があったかを言う）
+  const around = () => page.evaluate(() => {
+    const l = (window as unknown as TalkWorld).__lara, p = l.residentScreenPos()!
+    const seen = ([dx, dy]: number[]) => { const x = Math.round(p.x + dx), y = Math.round(p.y + dy), e = document.elementFromPoint(x, y); return { x, y, on: e ? e.tagName + (e.getAttribute('data-testid') ? `#${e.getAttribute('data-testid')}` : '') : null, hit: l.debugPickAt(x, y) } }
+    return { lara: { x: Math.round(p.x), y: Math.round(p.y) }, area: l.debugState().area, listening: l.debugState().listening, spots: [[130, 90], [-130, 90], [170, 20], [-170, 20], [130, 150], [-130, 150], [220, 60], [-220, 60], [0, 150]].map(seen) }
+  })
+  const tapEmpty = async () => {
+    const seen = await around(), spot = seen.spots.find((s) => s.on === 'CANVAS' && s.hit === null)
+    expect(spot, `an empty spot near LaRa: ${JSON.stringify(seen)}`).toBeTruthy()
+    await page.mouse.click(spot!.x, spot!.y)
+    return { seen, spot }
+  }
+  await box.fill('まだ書いてる')
+  await tapEmpty()
+  await expect(box).toHaveValue('まだ書いてる')
+  await box.fill('')
+  // （しまわなかったときに、タップが 3D の画面へどう届いたかを言えるように、届いた合図を覚えておく）
+  await page.evaluate(() => { const w = window as unknown as { __taps: string[] }; w.__taps = []; for (const t of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'lostpointercapture']) window.addEventListener(t, (e) => { const p = e as PointerEvent; w.__taps.push(`${t}:${(e.target as Element).tagName}:${p.pointerId}:${p.pointerType}:${Math.round(p.clientX)},${Math.round(p.clientY)}`) }, true) })
+  const tapped = await tapEmpty()
+  const closed = await expect.poll(() => listening(page), { timeout: 5_000 }).toBe(false).then(() => true, () => false)
+  if (!closed) throw new Error(`tapping an empty spot did not end the talk: ${JSON.stringify({ tapped, after: await around(), box: await box.inputValue().catch(() => null), says: await reply.innerText().catch(() => null), taps: await page.evaluate(() => (window as unknown as { __taps: string[] }).__taps.slice(-12)), focus: await page.evaluate(() => document.activeElement?.tagName ?? null) })}`)
+  await expect(box).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'つりをする' })).toBeVisible()
+  expect(db.strays).toEqual([])
+})
+
+test('club talk: an invitation really starts — 「つりしよう」 begins fishing without asking the server, and the keyboard can open the talk too', async ({ page }) => {
+  test.setTimeout(150_000)
+  const db = await stubClub(page, { days: [jstDay(2)] })
+  await stubWeather(page)
+  await talkOn(page)
+  await page.addInitScript(() => localStorage.setItem('lara.club.talkIntro', '1'))
+  // 昼にしておく: 晴れた夜は「星を見よう」が先に並んで、「つりしよう」が 3 つの中に入らない（テストを流す時刻で、結果が変わらないように）
+  await page.addInitScript(() => { Date.prototype.getHours = () => 14 })
+  const sent = await stubClubChat(page, () => ({ body: { text: 'うん', via: 'talk', level: 0, left: 9, limit: 10 } }))
+  await page.goto(`${CLUB}#/world`)
+  await worldReady(page)
+  await page.evaluate(() => (window as unknown as TalkWorld).__lara.debugGoto('counter'))
+  const line = page.getByRole('status', { name: 'LaRa のひとこと' }), reply = page.getByRole('status', { name: 'LaRa の返事' }), box = page.getByRole('textbox', { name: 'LaRa に話しかける' })
+  await expect(line).toBeVisible({ timeout: 15_000 })
+  await expect(line).toHaveCount(0, { timeout: 15_000 })
+  // 3D の絵の中は指でしかさわれないので、キーボードと読み上げには、見えないボタンがある。LaRa は「なあに？」と聞く
+  await page.getByRole('button', { name: 'LaRa と話す' }).press('Enter')
+  await expect(line).toHaveText(/^(なあに？|ん？ どうしたの？|はーい…。ララに用事？|んー？ 呼んだ？|ふあ…。なにかあった？|ララだよ。なにかな？)$/)
+  await expect(box).toBeFocused()
+  // さそいの言葉が、すぐ送れるところに並ぶ
+  await page.getByRole('button', { name: 'つりしよう' }).click()
+  await expect(reply.getByText('「つりしよう」')).toBeVisible()
+  await expect(reply).toContainText(/うん、しよ。大きいの、つれるかな|つり…！ララ、待つのはとくいだよ|いいよ。おさかなさん、起きてるかな/)
+  // 返事を読めるだけ待ってから、本当に釣りが始まる。会話はしまう
+  await expect(page.getByTestId('fishing-panel')).toBeVisible({ timeout: 15_000 })
+  await expect(box).toHaveCount(0)
+  expect(await page.evaluate(() => (window as unknown as TalkWorld).__lara.debugState().fishing?.on)).toBe(true)
+  // さそいは、その場で始める（サーバーには聞かない・回数も使わない）
+  expect(sent).toHaveLength(0)
+  expect(db.strays).toEqual([])
+})
+
+test('club talk: a worrying message is never taken as play — it goes to the server as the child who is playing, the phone numbers are given even when nothing answers, and 「こまったとき」 is always one tap away', async ({ page }, info) => {
+  test.setTimeout(150_000)
+  const db = await stubClub(page, { days: [jstDay(2)] })
+  db.kids = [{ id: KID_ID, user_id: USER_ID, name: 'そら', data: { v: 1 }, rev: 1 }]
+  await page.addInitScript((id) => localStorage.setItem('lara.club.who:1001', id), KID_ID)
+  await stubWeather(page)
+  await talkOn(page)
+  await page.addInitScript(() => localStorage.setItem('lara.club.talkIntro', '1'))
+  // サーバーは、まだ準備ができていない（受け口はあるが、表が無い）
+  const sent = await stubClubChat(page, () => ({ status: 503, body: { error: { code: 'NOT_READY', message: 'not ready' } } }))
+  await page.goto(`${CLUB}#/world`)
+  await worldReady(page)
+  await page.evaluate(() => (window as unknown as TalkWorld).__lara.debugGoto('counter'))
+  const line = page.getByRole('status', { name: 'LaRa のひとこと' }), reply = page.getByRole('status', { name: 'LaRa の返事' }), box = page.getByRole('textbox', { name: 'LaRa に話しかける' })
+  await expect(line).toBeVisible({ timeout: 15_000 })
+  await expect(line).toHaveCount(0, { timeout: 15_000 })
+  await page.getByRole('button', { name: 'LaRa と話す' }).press('Enter')
+  // ふつうの話: いまは話せないことを、そのまま言う（「もう一回言って」とは言わない）
+  await box.fill('すきな色は？'); await box.press('Enter')
+  await expect(reply).toContainText('いまは、お話しできないみたい')
+  expect(sent[0].who).toBe(KID_ID)
+  // 「外」「つり」が入っていても、つらい話は、遊びのさそいにしない。サーバーへ届けて、答えが無くても、電話できるところを必ず伝える
+  await box.fill('外であそびたくない。もうしにたい'); await box.press('Enter')
+  await expect(reply).toContainText('ひとりでがまんしないでね')
+  await expect(reply.locator('a[href="tel:189"]')).toBeVisible()
+  await expect(reply.locator('a[href="tel:0120078310"]')).toBeVisible()
+  await expect(reply.locator('a[href="tel:0120279338"]')).toBeVisible()
+  expect(sent).toHaveLength(2)
+  expect(sent[1].messages.at(-1)).toEqual({ role: 'user', content: '外であそびたくない。もうしにたい' })
+  // つらい話をしているときに、遊びのさそいを並べない
+  await expect(page.getByRole('button', { name: 'なにしてたの？' })).toHaveCount(0)
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-talk-care.png` })
+  // 「こまったとき」は、いつでも開ける: 電話できるところ
+  await page.getByRole('button', { name: 'こまったとき' }).click()
+  const sheet = page.getByRole('dialog', { name: 'こまったとき' })
+  await expect(sheet).toContainText('ひとりでがまんしないでね')
+  for (const tel of ['189', '0120078310', '0120279338', '110', '119']) await expect(sheet.locator(`a[href="tel:${tel}"]`)).toBeVisible()
+  expect(await mismatchedLabels(page), 'the help sheet').toEqual([])
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-talk-help.png` })
+  await page.keyboard.press('Escape')
+  await expect(sheet).toHaveCount(0)
+  // やめる（×）: しまって、つづきも忘れる。もう一度話しかけても、さっきの話は届かない
+  await page.getByRole('button', { name: '話すのをやめる' }).click()
+  await expect(box).toHaveCount(0)
+  await page.getByRole('button', { name: 'LaRa と話す' }).press('Enter')
+  await box.fill('おはよう'); await box.press('Enter')
+  await expect.poll(() => sent.length).toBe(3)
+  expect(JSON.stringify(sent[2].messages)).not.toContain('しにたい')
+  expect(db.strays).toEqual([])
+})
+
+test('club talk: someone who picked LuRu talks with LuRu — he opens in 宮崎弁, the server is told that LuRu answers, the first time says LuRu is an AI, and a worrying message still gets the phone numbers when nothing answers', async ({ page }, info) => {
+  test.setTimeout(240_000)
+  const db = await stubClub(page, { days: [jstDay(2)] })
+  await stubWeather(page)
+  await talkOn(page)
+  // 昼にしておく（夜は、お店の子が寝ている。テストを流す時刻で、結果が変わらないように）
+  await page.addInitScript(() => { Date.prototype.getHours = () => 14 })
+  // いちばんの友だちに、もう LuRu を選んである
+  await page.addInitScript(() => { if (!sessionStorage.getItem('club.smoke.out')) localStorage.setItem('lara.club.buddy:1001', JSON.stringify({ id: 'luru' })) })
+  const sent = await stubClubChat(page, (b) => (/しにたい/.test(b.messages[b.messages.length - 1].content)
+    ? { status: 503, body: { error: { code: 'NOT_READY', message: 'not ready' } } }
+    : { body: { text: 'ひるねしちょったとよ。\nプリンのゆめ見た！', via: 'talk', level: 0, left: 9, limit: 10 } }))
+  await page.goto(`${CLUB}#/world`)
+  await worldReady(page)
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __lara?: { debugState(): { residentKind: string } } }).__lara?.debugState().residentKind), { timeout: 60_000 }).toBe('luru')
+  const line = page.getByRole('status', { name: 'LuRu のひとこと' }), reply = page.getByRole('status', { name: 'LuRu の返事' }), box = page.getByRole('textbox', { name: 'LuRu に話しかける' })
+  // あいさつが終わってから
+  await expect(line.last()).toBeVisible({ timeout: 70_000 })
+  await expect(line).toHaveCount(0, { timeout: 30_000 })
+  // LaRa の名前の入口は、無い。天気を聞く相手も、LuRu
+  await expect(page.getByRole('button', { name: 'LaRa と話す' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /。LuRu に天気を聞く$/ })).toBeVisible()
+  await page.getByRole('button', { name: 'LuRu と話す' }).press('Enter')
+  // LuRu の言い方で聞く（LaRa の「なあに？」ではない）
+  await expect(line).toHaveText(/^(なん？|おっ、どんげしたと？|おれに用事やと？|ん？呼んだ？|なんね、なんね？|おう！なんかあったと？)$/)
+  await expect(box).toBeFocused()
+  // はじめの 1 回の知らせも、LuRu の名前で
+  const note = page.getByRole('note')
+  await expect(note).toContainText('LuRu とお話しできるよ')
+  await expect(note).toContainText('LuRu は AI だよ。まちがえることもあるよ')
+  await expect(note).toContainText('名前・住んでいる所・学校は、書かないでね')
+  await expect(note).not.toContainText('LaRa')
+  await note.getByRole('button', { name: 'わかった' }).click()
+  await expect(page.getByTestId('talk-note')).toHaveText('LuRu は AI だよ')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await box.fill('なにしてたの'); await box.press('Enter')
+  await expect(reply.getByText('「なにしてたの」')).toBeVisible()
+  await expect(reply).toContainText('ひるねしちょったとよ。')
+  await expect(page.getByTestId('talk-note')).toHaveText('LuRu は AI だよ・今日はあと 9 回')
+  // サーバーには、LuRu が答えることを伝える（LaRa のときは、何も付けない）
+  expect(sent).toHaveLength(1)
+  expect(sent[0].as).toBe('luru')
+  expect(sent[0].messages.at(-1)).toEqual({ role: 'user', content: 'なにしてたの' })
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-talk-luru.png` })
+  // 気になる話: サーバーが答えられなくても、電話できるところは必ず出る（LuRu のお店でも、ふざけない・同じ言葉）
+  await box.fill('もうしにたい'); await box.press('Enter')
+  await expect(reply.locator('a[href="tel:189"]')).toBeVisible({ timeout: 15_000 })
+  await expect(reply.locator('a[href="tel:0120078310"]')).toBeVisible()
+  await expect(reply).toContainText('話してくれてありがとう')
+  await expect(reply).not.toContainText(/っちゃ|やじ|ちょる/)
+  expect(sent[1].as).toBe('luru')
+  // 「こまったとき」は、LuRu のお店でも、いつでも開ける
+  await page.getByRole('button', { name: 'こまったとき' }).click()
+  await expect(page.getByRole('dialog', { name: 'こまったとき' }).locator('a[href="tel:189"]')).toBeVisible()
+  expect(db.strays).toEqual([])
+})
+
+test('club talk: in the real build the talk is switched off — tapping LaRa only makes her speak, and nothing offers a chat', async ({ page }) => {
+  test.setTimeout(120_000)
+  const db = await stubClub(page, { days: [jstDay(2)] })
+  await stubWeather(page)
+  const sent = await stubClubChat(page, () => ({ body: { text: 'うん', via: 'talk', level: 0, left: 9, limit: 10 } }))
+  await page.goto(`${CLUB}#/world`)
+  await worldReady(page)
+  const line = page.getByRole('status', { name: 'LaRa のひとこと' })
+  await expect(line).toBeVisible({ timeout: 15_000 })
+  await expect(line).toHaveCount(0, { timeout: 15_000 })
+  await tapClubLara(page)
+  await expect(line).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'LaRa に話しかける' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'LaRa と話す' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'こまったとき' })).toHaveCount(0)
+  expect(await listening(page)).toBe(false)
+  expect(sent).toHaveLength(0)
+  expect(db.strays).toEqual([])
 })
 
 test("club world: the flowerbed blooms with the customer's visits — one flower per stamp, and LaRa says so in their name", async ({ page }, info) => {
@@ -1327,6 +2013,8 @@ test("club world: LaRa's tree grows with everyone's visits — it is shown growi
   expect(await picks()).toEqual(expect.arrayContaining(['swing', 'treebench']))
   await page.evaluate(() => (window as unknown as { __lara: L }).__lara.debugOutGoto('swing'))
   await expect.poll(async () => (await state()).tree?.riding, { timeout: 90_000 }).toBe(true)
+  // 行けるところの一覧は、LaRa がどこにいても同じ（乗っている間も、ブランコが入っている）
+  expect(await picks()).toContain('swing')
   await page.waitForTimeout(2500)
   await page.screenshot({ path: `screenshots/${info.project.name}-club-tree-swing.png` })
   // 木をタップすると、いまの姿のことを話す
@@ -1411,11 +2099,11 @@ test("club world: fishing at the pier — LaRa says there is a rod, the catch go
   await expect(page.getByRole('status', { name: 'LaRa のひとこと' }).last()).toHaveText(new RegExp(`^(${VOICE_LINES['fish.hint'].flat().join('|')})$`), { timeout: 60_000 })
   expect(await page.evaluate(() => localStorage.getItem('lara.club.fishHint'))).toBe('1')
 
-  await page.getByRole('button', { name: '釣りをする' }).click()
+  await page.getByRole('button', { name: 'つりをする' }).click()
   await expect(panel).toHaveAttribute('data-stage', 'ready')
   await expect(bait).toHaveText('えさ あと 6 こ')
   // 釣りの間は、ほかのボタンをしまう。会員証へ戻るボタンと音のボタンは残る
-  await expect(page.getByRole('button', { name: /お店の外へ|お店にもどる|釣りをする/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /お店の外へ|お店にもどる|つりをする/ })).toHaveCount(0)
   await expect(page.getByRole('link', { name: '会員証にもどる' })).toBeVisible()
   await expect.poll(async () => (await state()).watching, { timeout: 90_000 }).toBe(true)
   await page.getByRole('button', { name: '投げる' }).click()
@@ -1443,13 +2131,13 @@ test("club world: fishing at the pier — LaRa says there is a rod, the catch go
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'おわる' }).click()
   await expect(panel).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '釣りをする' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'つりをする' })).toBeVisible()
 
   // お店でスタンプを押してもらった日: えさが 4 つふえる（使った 1 つはそのまま）。ふしぎな生きものもまじる
   db.days.push(jstDay(0))
   await page.reload()
   await worldReady(page)
-  await page.getByRole('button', { name: '釣りをする' }).click()
+  await page.getByRole('button', { name: 'つりをする' }).click()
   await expect(bait).toHaveText('えさ あと 9 こ')
   await expect(panel).toContainText('来てくれた日は、ふしぎな生きものも来るよ')
   await page.getByRole('button', { name: 'やめる' }).click()
@@ -1475,7 +2163,7 @@ test('club world: the visit gacha — one turn per stamp from the card, the mach
   await expect(page).toHaveURL(/#\/world$/)
   await expect(left).toHaveText('あと 2 回')
   // ガチャの間は、ほかのボタンをしまう。会員証へ戻るボタンは残る
-  await expect(page.getByRole('button', { name: /お店の外へ|お店にもどる|釣りをする/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /お店の外へ|お店にもどる|つりをする/ })).toHaveCount(0)
   await expect(page.getByRole('link', { name: '会員証にもどる' })).toBeVisible()
   // LaRa が見に来る（来なくても、まわせる）
   await expect.poll(async () => (await state()).watching, { timeout: 90_000 }).toBe(true)
@@ -1504,7 +2192,7 @@ test('club world: the visit gacha — one turn per stamp from the card, the mach
   await page.getByRole('button', { name: 'きいてみる' }).click()
   await page.getByRole('button', { name: 'おわる' }).click()
   await expect(panel).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '釣りをする' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'つりをする' })).toBeVisible()
 
   // まわせない日も、機械の前で「あつめたもの」は見られる。まだのものは、名前を出さない
   const open = page.getByRole('button', { name: 'ガチャ', exact: true })
@@ -1686,7 +2374,7 @@ test('club world: 模様替え is kept per member — furniture bought with shel
   await editBtn.click()
   const panel = page.getByTestId('room-panel')
   await expect(panel).toBeVisible()
-  await expect(page.getByRole('button', { name: '釣りをする' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'つりをする' })).toHaveCount(0)
   await expect(page.getByTestId('room-slot')).toHaveCount(8)
   const slot = (id: string) => page.locator(`[data-testid="room-slot"][data-slot="${id}"]`)
   for (const id of ['nook', 'cornerL', 'front', 'frontR', 'mid', 'right', 'wallBack', 'wallLeft']) {
@@ -1713,7 +2401,7 @@ test('club world: 模様替え is kept per member — furniture bought with shel
   await expect.poll(async () => (await room()).skins.rug).toBe(false)
   await panel.getByRole('button', { name: 'おわる' }).click()
   await expect(panel).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '釣りをする' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'つりをする' })).toBeVisible()
   // 会員ごとにこの端末に覚える。お店側のアプリの置き方（同じ場所に置いてある別アプリの記録）にはさわらない
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('lara.club.room:1001')!) as object)).toEqual({ wall: null, floor: null, rug: null, spots: { mid: 'cushion' } })
   expect(await page.evaluate(() => localStorage.getItem('lara.room'))).toBeNull()
@@ -1733,7 +2421,7 @@ test('club world: when the picture stops, LaRa says so, and it can be opened aga
   await page.getByRole('button', { name: 'もう一度ひらく' }).click()
   await worldReady(page)
   await expect(note).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '釣りをする' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'つりをする' })).toBeVisible()
 })
 
 test('club world: on a phone that cannot draw 3D, the card shows no way in, and the address says why', async ({ page }) => {
@@ -1768,6 +2456,33 @@ test.describe('club world, before it has been saved for offline', () => {
     await expect(page.getByTestId('club-name')).toHaveText('はな さん')
     await expect(page.getByRole('img', { name: '会員証の QR コード' })).toBeVisible()
   })
+})
+
+test('club: the name read aloud includes what is written on every button — the welcome screen and the menu before joining', async ({ page }) => {
+  await stubClub(page, { loggedIn: false, menu: MENU })
+  await page.goto(CLUB)
+  await expect(page.getByRole('button', { name: 'LINE でログイン' })).toBeVisible()
+  expect(await mismatchedLabels(page), 'welcome').toEqual([])
+  await page.goto(`${CLUB}#/menu`)
+  await page.waitForTimeout(1200)
+  expect(await mismatchedLabels(page), 'menu').toEqual([])
+})
+
+test('club world: the name read aloud includes what is written on every button — the card, settings, the family page, the menu and the shop', async ({ page }) => {
+  test.setTimeout(120_000)
+  await stubClub(page, { days: [jstDay(0), jstDay(3)], menu: MENU })
+  await stubWeather(page)
+  for (const at of ['/', '/settings', '/family', '/menu']) {
+    await page.goto(`${CLUB}#${at}`)
+    if (at === '/') await expect(page.getByTestId('club-name')).toBeVisible()
+    await page.waitForTimeout(1200)
+    expect(await mismatchedLabels(page), at).toEqual([])
+  }
+  await page.goto(`${CLUB}#/world`)
+  await worldReady(page)
+  // つりのボタンは、会員が分かってから出る
+  await expect(page.getByRole('button', { name: 'つりをする' })).toBeVisible({ timeout: 20_000 })
+  expect(await mismatchedLabels(page), 'the shop').toEqual([])
 })
 
 test('club: the shop app and the customer app keep to their own pages', async ({ page }) => {
@@ -1807,7 +2522,7 @@ test('club world: on a meteor-shower night the member looks up at the sky too �
   const panel = page.getByTestId('sky-panel')
   await expect(panel).toContainText('今夜はふたご座流星群')
   // 見ている間は、ほかのボタンをしまう。会員証へ戻るボタンは残る
-  await expect(page.getByRole('button', { name: '釣りをする' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'つりをする' })).toHaveCount(0)
   await expect(page.getByRole('link', { name: '会員証にもどる' })).toBeVisible()
   // もらったものはパネルの中に少しの間だけ出る（重い機械では見のがすので、出たことを覚えておいて確かめる）
   await expectSkyStamp(page, 'lara.club.events:1001', 'shower', '2026-12-13')

@@ -888,10 +888,10 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
             <div className="flex min-w-0 flex-wrap-reverse items-end gap-2">
               {/* 見えないけれど、キーボードと読み上げでは押せる（3D の絵の中は、指でしかさわれないので） */}
               <button type="button" aria-label="LaRa と話す" className={cx(AREA_BTN, 'key-only pointer-events-auto')} onClick={() => startTalk()}><IconChat size={20} /> 話す</button>
-              {toOutside && <button type="button" aria-label="お店の外へ" className={cx(AREA_BTN, 'key-only pointer-events-auto')} onClick={() => { sound.play({ kind: 'click' }); sceneRef.current?.goOutside() }}><IconPalm size={20} /> そと</button>}
+              {toOutside && <button type="button" aria-label="そと（お店の外へ）" className={cx(AREA_BTN, 'key-only pointer-events-auto')} onClick={() => { sound.play({ kind: 'click' }); sceneRef.current?.goOutside() }}><IconPalm size={20} /> そと</button>}
               {gacha.ready && <button type="button" className={cx(AREA_BTN, 'key-only pointer-events-auto')} onClick={() => { sound.play({ kind: 'click' }); startGacha() }}>{GACHA_NAME}</button>}
               {/* 桟橋で釣りをする（カメラが桟橋へ。LaRa は来られるときは見に来る） */}
-              <button type="button" aria-label="釣りをする" className={cx(AREA_BTN, 'pointer-events-auto')} onClick={() => { sound.play({ kind: 'click' }); startFishing() }}><IconFish size={20} /> つり</button>
+              <button type="button" aria-label="つりをする" className={cx(AREA_BTN, 'pointer-events-auto')} onClick={() => { sound.play({ kind: 'click' }); startFishing() }}><IconFish size={20} /> つり</button>
               {/* LaRa が外にいる間だけ: お店にもどる（玄関まで歩いて、ドアから入る。出かける途中なら引き返す）。お店をタップしても同じ。
                   浜辺や桟橋にいて、お店が画面に見えていないときのために置いておく */}
               {!toOutside && <button type="button" aria-label="お店にもどる" className={cx(AREA_BTN, 'pointer-events-auto')} onClick={() => { sound.play({ kind: 'click' }); sceneRef.current?.goInside() }}><IconHome size={20} /> おみせ</button>}

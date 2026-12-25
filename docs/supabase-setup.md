@@ -109,9 +109,22 @@ Dashboard で確認したい場合: <https://supabase.com/dashboard/project/bzww
   お客さんに許しているのは: 自分の `club_members` の行を読む・呼び名（`display_name`）を変える、自分の `club_member_secrets` を読む、自分の `club_visits` を読む、自分の `club_play`（遊んだ記録・2026-12-23）を読む・書く、LaRa の木の大きさ（`club_trees` の `grown` だけ・2026-12-24）を読む、自分が受け取ったごほうび（`club_rewards` のカードの番号と時刻だけ・2026-12-24）を読む。それだけ。
   **家族とつながっている人**（`20261231000000_club_family.sql`・2026-12-24）は、家族の会員の行（呼び名・会員番号）・家族のスタンプの日・家族のごほうびも読める。だれが来た日かの列は読めない。会員証の合言葉のもとと、自分の遊んだ記録（`club_play`。「食べたよ」が入っている）は、家族にも見えない。
   家族でいっしょのお店の記録（`club_family_play`・`20261231010000_club_family_play.sql`）は、家族だけが読める・中身だけ書ける（スタッフにも見えない）
+  スマホのない子（`club_kids`・`20270101000000_club_kids.sql`）は、入れた人とその家族だけが読める・呼び名と「食べたよ」と、選んだ友だち（`20270102000000_club_buddy.sql`）だけ書ける・消せる。入れられるのは、自分の子として、呼び名だけ（スタッフにも見えない）
 - 表（マイグレーション `20261221000000_club.sql`）: `club_members`（会員。会員番号は 1001 から）、`club_member_secrets`（LINE のだれか・会員証の合言葉のもと。本人だけが読める）、`club_visits`（来店 = スタンプ。1 人 1 日 1 行）、`club_signup_tickets`（登録の通行証。サーバーだけがさわる）
 - 登録の門（`check_allowed_email`）は「許可リストの人、**または** 通行証がある人」に変わる。通行証は受け口（`club-auth`）が LINE で確かめたあとにだけ作り、登録が済んだらすぐ消す。だから、ふつうのメール登録の窓口から勝手にお客さんにはなれない
 - スタンプを押すのは関数 `club_checkin(会員番号, 6 けた)`。お店のメンバー（`shop_members`）だけが呼べる。会員証の 6 けた（30 秒ごとに変わる・RFC 6238）が合っているかを確かめて、今日の分を 1 個だけ足す
+- お客さんと LaRa の会話（`20270103000000_club_talk.sql`・Edge Function `club-chat`。**本番にはまだ入れていない**）:
+  表 `club_talk_usage`（使った分。数だけ）・`club_reply_heard`（もう聞いた、ためた返事の印）。**話の中身を入れる表は無い。** どちらの表も、お客さんにもお店のメンバーにも見せない。
+  さわるのは受け口だけ（サーバーの鍵で、関数 `club_talk_state`・`club_talk_replies`・`club_talk_heard`・`club_talk_used` を呼ぶ）。お店のメンバーが呼べるのは、今月の合計を返す `club_talk_month` だけ。
+  入れる順番: ほかの club の SQL を全部当ててから、この SQL → `npx supabase functions deploy club-chat --use-api --remote=bzwwprtctvwinkesdfks --yes`（鍵は `lara-chat` と同じ `ANTHROPIC_API_KEY`）。
+  入れる前に確かめること: `docs/lara-village.md` の「公開の前に確かめること」（数を増やした試し・専門の人の目・電話番号・お約束への書き足し）
+  LuRu を選んだ人の会話（`20270104000000_club_luru_talk.sql`・`20270104000100_club_luru_replies_seed.sql`。**本番にはまだ入れていない**）:
+  表 `luru_replies`（LuRu のためた返事 240 個。LaRa の `lara_replies` とは分けてある: まぜると、お店の LaRa が LuRu の言葉を話してしまう）・`club_luru_heard`（もう聞いた印。家族ごと）。関数 `club_luru_topics`・`club_luru_replies`・`club_luru_heard_mark`（サーバーの鍵だけ）。
+  入れる順番: `club_talk` → `club_luru_talk` → `club_luru_replies_seed` → `club-chat` を置く。**LuRu の 2 つを入れずに `club-chat` を置くと、LuRu を選んだ人は、ためた返事が出ない**（毎回 Sonnet が答えるので、回数が早くへる。こわれはしない）
+  画面を出すのは、いちばん最後: SQL と受け口を入れて、上の確かめが済んでから、`.env` に `VITE_CLUB_TALK=1` を足す（足すまでは、お客さんのアプリは何も変わらない）
+  名前なしの人気（`20270105000000_club_menu_popular.sql`。**本番にはまだ入れていない**）:
+  関数 `club_menu_popular()`（お店のメンバーだけが呼べる。お客さん・ログインしていない人は呼べない）。お客さんの「食べたよ」（`club_play`・`club_kids` の `menu`）から、品ごとの「何家族が食べたか」と、同じ日にいっしょに食べた 2 品を数えて返す。さいきん 90 日・5 家族より少ないものは返さない・会員の id や名前や日付は返さない。表は足さない（足すのは関数 1 つだけ）。
+  入れる順番: `club_play`・`club_family`・`club_kids`・公開メニューのあとなら、いつでもよい（会話とは関係ない）。入れると、お店のアプリの「お客さんのメニュー」の下に「みんなの人気」が出る。**入れる前に、お客さんのアプリ（「食べたもの」の下の言葉と、お約束）が新しい版になっていること**（古い版は「お店のアプリには出ないよ」と言っている）
 - Edge Function `club-auth`（`verify_jwt = false`。入口で自分で確かめる）
   - `{ action: 'line', … }`: LINE に code を渡して本人を確かめる → 会員を用意する → ログイン用の 1 回きりの合言葉を返す。**役割が `club_member` になっていることを確かめてからでないと、合言葉を返さない**（うまく付かなかったら、だれもログインさせない）
   - `{ action: 'leave' }`: 退会。ログインした本人の、お客さんのアカウントだけを消す（会員・スタンプも一緒に消える。お店のメンバーのアカウントは、この入口では消せない）
@@ -157,7 +170,7 @@ Dashboard で確認したい場合: <https://supabase.com/dashboard/project/bzww
      確かめたこと: ログインなし → 401（入口で断る）／ログインしていない鍵（anon）→ 関数が起動して 401「ログインが必要です」。
      このとき（12-22 の昼）Edge Function Secrets に `ANTHROPIC_API_KEY` はまだ無かったので、お店のメンバーが呼ぶと今まで通り 503 `NO_API_KEY` → アプリが相談を預けて、AI ワーカー（定期処理）が答える
    - `link-preview`・`lara-push` は、まだ（お客さんを入れる前にやる）
-4. マイグレーション `20261221000000_club.sql`・`20261225000000_club_play.sql`（遊んだ記録）・`20261228000000_club_undo.sql`（スタンプの取り消し）・`20261229000000_club_tree.sql`（LaRa の木）・`20261230000000_club_rewards.sql`（スタンプのごほうび）・`20261231000000_club_family.sql`（家族で 1 枚のカード）・`20261231010000_club_family_play.sql`（家族で 1 つのお店。**上の 1 つと、いっしょに当てる**）を、この順に当てる → `supabase/tests/club_inventory.sql` を流して、お客さんにさわれるものが想定どおりか見る
+4. マイグレーション `20261221000000_club.sql`・`20261225000000_club_play.sql`（遊んだ記録）・`20261228000000_club_undo.sql`（スタンプの取り消し）・`20261229000000_club_tree.sql`（LaRa の木）・`20261230000000_club_rewards.sql`（スタンプのごほうび）・`20261231000000_club_family.sql`（家族で 1 枚のカード）・`20261231010000_club_family_play.sql`（家族で 1 つのお店。**上の 1 つと、いっしょに当てる**）・`20270101000000_club_kids.sql`（スマホのない子の呼び名。「だれ？」）・`20270102000000_club_buddy.sql`（LaRa か LuRu を、ひとりずつ選ぶ。**上の 1 つと、いっしょに当てる**）を、この順に当てる → `supabase/tests/club_inventory.sql` を流して、お客さんにさわれるものが想定どおりか見る
 5. `npx supabase functions deploy club-auth --use-api --remote=bzwwprtctvwinkesdfks --yes`
 6. `.env` に `VITE_LINE_CHANNEL_ID=<チャネル ID>` を書く（公開してよい値。これが入ると、Club に「LINE でログイン」、お店側の設定に「会員証を読む」が出る）→ main に入れて公開。
    いっしょに、「お約束」に出すお店のこと（`VITE_CLUB_ADDRESS`・`VITE_CLUB_OWNER`・`VITE_CLUB_CONTACT`・`VITE_CLUB_TERMS_SINCE`。`docs/opening-todo.md` の「お約束の下書き」）も入れる
@@ -168,7 +181,7 @@ Dashboard で確認したい場合: <https://supabase.com/dashboard/project/bzww
 メモ:
 
 - **Planner（兄弟アプリ）への申し送り**: Planner は同じ Supabase のログインを使っている。お客さんのログインも「正しいログイン」に見えるので、Planner の API 側でも、役割が `authenticated` の人だけを通すようにしておくと安心（Planner の表そのものは、お客さんの役割では読めない）。Planner は別の担当なので、こちらからは触っていない
-- 新しい Edge Function を足すときの決まり: お店側のものは `requireStaff` を使う。`requireUser` は「お客さんも通す」入口（いまは `club-auth` の退会と、家族のカードだけ）
+- 新しい Edge Function を足すときの決まり: お店側のものは `requireStaff` を使う。`requireUser` は「お客さんも通す」入口（いまは `club-auth` の退会と家族のカード、`club-chat`。`club-chat` は、役割が `club_member` の人だけを通す）
 - やめたいとき: `.env` から `VITE_LINE_CHANNEL_ID` を消して公開し直せば、入口が閉じる（表と会員は残る）。お客さんを全員消すなら、`auth.users` から `role = 'club_member'` の行を消す（会員・スタンプも一緒に消える）
 - お店が 2 つ以上になったら: いまは「最初のお店」の会員として作る。`club_members.shop_id` があるので、そのとき選べるようにする
 - スタンプを取り消したいとき（押しまちがい）: 押したあとの「今日のスタンプを取り消す」（関数 `club_checkin_undo`。お店の人だけ・今日の 1 個だけ）。前の日までの分は画面からは消えないので、`delete from club_visits where id = …`（サーバーの鍵で）
