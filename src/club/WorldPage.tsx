@@ -54,6 +54,8 @@ import { BuddySheet } from './BuddyPicker'
 import { useSeasons } from '@/features/home/useSeasons'
 import { SkyButton, SkyPanel } from '@/features/home/SeasonUI'
 import { CARD_HALF, CARD_SIZE, jstDay, stampCard } from './stamps'
+import { flagFriends, flagSay, flagsFor } from './friendFlags'
+import { useFriends } from './friends'
 import { worldCounts } from './world'
 import { WorldNote } from './WorldNote'
 import { CLUB_TALK } from './config'
@@ -167,6 +169,7 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
   const startFishRef = useRef<() => void>(() => {})
   const tapGachaRef = useRef<() => void>(() => {})
   const startFarmRef = useRef<() => void>(() => {})
+  const tapFlagsRef = useRef<() => void>(() => {})
   const tapBedRef = useRef<(bed: number) => void>(() => {})
   const { sound: soundOn } = useSettings()
 
@@ -308,6 +311,8 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
         if (h === 'gacha') { tapGachaRef.current(); return }
         // はたけ: 畑の画面へ（始まったら、うねのタップは onFarm）
         if (h === 'farm') { startFarmRef.current(); return }
+        // 友だちの旗: だれの旗か、教える
+        if (h === 'flags') { tapFlagsRef.current(); return }
         // 原っぱの立て札: 物を置く画面へ
         if (h === 'yard') { startYardRef.current(); return }
         greetedRef.current = true
@@ -638,6 +643,21 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
   useEffect(() => { sceneRef.current?.setCounts(worldCounts(total)) }, [total])
   useEffect(() => { outfitRef.current = outfit; sceneRef.current?.setResidentOutfit(outfit) }, [outfit])
 
+  // 友だちの旗: 友だちが「今いるよ」を見せてくれている間だけ、お店の前に立つ（club/friendFlags.ts）。LaRa から言いだすことはしない
+  const friendList = useFriends('slow'), whose = player.kid?.id ?? null
+  const flags = useMemo(() => flagFriends(friendList, whose, jstDay(Date.now())), [friendList, whose])
+  useEffect(() => { sceneRef.current?.setFriendFlags(flagsFor(flags)) }, [flags, reduced])
+  function tapFlags() {
+    const scene = sceneRef.current
+    if (!scene || !flags.length) return
+    greetedRef.current = true
+    const st = scene.residentStatus(), words = flagSay(flags, talker)
+    // 寝ているときは、起こさない（下に出すだけ）
+    if (st.sleeping || st.waking) toast(words.join('。'))
+    else say(scene, words)
+  }
+  useEffect(() => { tapFlagsRef.current = tapFlags })
+
   // ひとりごと: 開いて 2.5〜4 秒後に最初のあいさつ、その後は 20〜40 秒おき（寝ているときは寝言をもっとまれに）。
   // LaRa が止まっているときだけ。吹き出しが出ているとき、画面が隠れているとき、動きを減らす設定のときは出さない
   useEffect(() => {
@@ -760,6 +780,7 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
           {!fishing.on && toOutside && <button type="button" aria-label="そと（お店の外へ）" className={cx(FLOAT_BTN, 'key-only')} onClick={() => { sound.play({ kind: 'click' }); talkUi.leave(); sceneRef.current?.goOutside() }}><IconPalm size={20} /> そと</button>}
           {!fishing.on && gacha.ready && <button type="button" className={cx(FLOAT_BTN, 'key-only')} onClick={() => { sound.play({ kind: 'click' }); startGacha() }}>{GACHA_NAME}</button>}
           {!fishing.on && farm.ready && <button type="button" className={cx(FLOAT_BTN, 'key-only')} onClick={() => { sound.play({ kind: 'click' }); startFarm() }}>{FARM_NAME}</button>}
+          {!fishing.on && flags.length > 0 && <button type="button" className={cx(FLOAT_BTN, 'key-only')} onClick={() => { sound.play({ kind: 'click' }); tapFlags() }}>友だちの旗</button>}
           {/* 桟橋で釣りをする（カメラが桟橋へ。LaRa は来られるときは見に来る）。会員が分かるまでは出さない */}
           {!fishing.on && fishing.ready && (
             <button type="button" aria-label="つりをする" className={FLOAT_BTN} onClick={() => { sound.play({ kind: 'click' }); startFishing() }}><IconFish size={20} /> つり</button>

@@ -33,6 +33,11 @@ export const FOLLOW = { x0: -7.5, x1: FIELD.x1 - 2.9, z0: FIELD.z0 + 3.9, z1: 9.
 export const MAILBOX: [number, number] = [1.9, ROOM.z1 + 0.55]
 export const DOOR_POTS: [number, number][] = [[DOOR_X - 0.85, ROOM.z1 + 0.5], [DOOR_X + 0.85, ROOM.z1 + 0.5]]
 export const SIGNBOARD: [number, number] = [4.4, ROOM.z1 + 1.2]
+/**
+ * 友だちの旗（お客さんのお店だけ。friendFlags.ts）が立つところ。先の 2 本は、ガチャと郵便受けの間（スマホで開いてすぐ見えるところ）、
+ * あとは、ガチャの左。face: いつものカメラの方へ、すこし向ける
+ */
+export const FRIEND_FLAGS = { x: [1.22, 0.74, -1.35, -1.82, -2.29], z: ROOM.z1 + 0.4, face: 0.35 }
 /** テラス（ウッドデッキ。お店の右どなり）と、テーブル・椅子 */
 export const DECK = { x0: ROOM.x1 + 0.14, x1: 9.6, z0: -2.4, z1: 2.4, h: 0.1 }
 export const TABLE: [number, number] = [7.2, -0.1]
@@ -243,6 +248,8 @@ export const OBSTACLES: Obstacle[] = [
   ...BUSHES.map(([x, z, r]) => ({ kind: 'circle' as const, x, z, r: r * 0.8 })),
   // 原っぱの立て札
   { kind: 'circle', x: YARD_SIGN[0], z: YARD_SIGN[1], r: 0.14 },
+  // 友だちの旗が立つところ（立っていない日も、よけて歩く）
+  ...FRIEND_FLAGS.x.map((x) => ({ kind: 'circle' as const, x, z: FRIEND_FLAGS.z, r: 0.08 })),
   // はたけ（うねがふえる前から、全体をよけて歩く）と、その立て札
   { kind: 'rect', x0: FARM.x0, x1: FARM.x0 + FARM.cols * FARM.w, z0: FARM.z0, z1: FARM.z0 + FARM.rows * FARM.d },
   { kind: 'circle', x: FARM.sign[0], z: FARM.sign[1], r: 0.14 },

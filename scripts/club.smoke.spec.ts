@@ -1505,6 +1505,51 @@ test('club friend signs: nothing shows until a friend is chosen — 「今いる
   expect(errors).toEqual([])
 })
 
+test('club friend signs: a small flag stands in front of the shop only while a friend shows it — under the child who is playing, tapping says whose it is, and LaRa never brings it up herself', async ({ page }, info) => {
+  test.setTimeout(200_000)
+  type W = { __lara: { debugState(): { flags: string[] }; debugSetHour(h: number | null): void; debugHotspotScreenPos(id: string): { x: number; y: number } | null } }
+  const db = await stubClub(page, { days: [jstDay()] })
+  db.kids = [{ id: KID_ID, user_id: USER_ID, name: 'そら', data: { v: 1 }, rev: 1 }]
+  const id = (n: number) => `99999999-9999-4999-8999-00000000000${n}`
+  // そらちゃんの友だち: はな（いまいる）・うみ（今日来る）・りく（あした来る = 旗は立たない）。みさきさんは、おうちの人の友だち
+  db.friends = [{ id: id(1), mine: KID_ID, name: 'うみ', coming: jstDay() }, { id: id(2), mine: KID_ID, name: 'はな', here: true }, { id: id(3), mine: KID_ID, name: 'りく', coming: jstDay(-1) }, { id: id(4), mine: null, name: 'みさき', here: true }]
+  await page.addInitScript((k) => { if (!sessionStorage.getItem('who')) { sessionStorage.setItem('who', '1'); localStorage.setItem('lara.club.who:1001', k) } }, KID_ID)
+  await page.addInitScript(sayRecorder)
+  await page.goto(`${CLUB}#/world`)
+  await worldReady(page)
+  await page.evaluate(() => (window as unknown as W).__lara.debugSetHour(14))
+  const flags = () => page.evaluate(() => (window as unknown as W).__lara.debugState().flags)
+  await expect.poll(flags, { timeout: 20_000 }).toEqual(['は:here', 'う:today'])
+  const about = async () => (await saidSoFar(page)).filter((t) => /はな|うみ|りく|みさき|旗/.test(t))
+  expect(await about()).toEqual([])
+  await page.waitForTimeout(600)
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-friend-flags.png` })
+  // 旗をさわると、だれの旗か教える
+  let at: { x: number; y: number } | null = null
+  await expect.poll(async () => {
+    at = await page.evaluate(() => (window as unknown as W).__lara.debugHotspotScreenPos('flags'))
+    return !!at && await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName === 'CANVAS', [at.x, at.y] as const)
+  }, { timeout: 30_000 }).toBe(true)
+  await page.mouse.click(at!.x, at!.y)
+  await expect.poll(about, { timeout: 20_000 }).toEqual(['はな、いま、ほんもののお店にいるよ', 'うみは、今日、来るって'])
+
+  // おうちの人が遊ぶときは、おうちの人の友だちの旗。キーボードでも聞ける
+  await page.evaluate(() => localStorage.removeItem('lara.club.who:1001'))
+  await page.reload()
+  await worldReady(page)
+  await page.evaluate(() => (window as unknown as W).__lara.debugSetHour(14))
+  await expect.poll(flags, { timeout: 20_000 }).toEqual(['み:here'])
+  await page.getByRole('button', { name: '友だちの旗' }).press('Enter')
+  await expect.poll(async () => (await about()).at(-1), { timeout: 20_000 }).toBe('みさきさん、いま、ほんもののお店にいるよ')
+  // 友だちが帰ったら、旗も無くなる
+  db.friends = []
+  await page.reload()
+  await worldReady(page)
+  await expect.poll(flags, { timeout: 20_000 }).toEqual([])
+  await expect(page.getByRole('button', { name: '友だちの旗' })).toHaveCount(0)
+  expect(db.strays).toEqual([])
+})
+
 test('club friend signs: not from home — 「今いるよ」 needs today\'s stamp, 「行くよ」 can be said from anywhere, and a child\'s goes out under the child', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))

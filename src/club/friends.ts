@@ -103,8 +103,9 @@ export function signsOf(v: unknown): MySign[] {
 /**
  * 自分と、家族のカードにいる子の、友だち。null: まだ始まっていない（データベースの更新の前）→ 画面では、友だちの話をしない。
  * 見本の会員証では、だれもいない。watch: 合言葉を出している間は、入ってきたらすぐ分かるように読み直す
+ * （'slow': LaRa のお店を開いている間。友だちの旗のために、5 分ごと）
  */
-export function useFriends(watch = false): Friend[] | null | undefined {
+export function useFriends(watch: boolean | 'slow' = false): Friend[] | null | undefined {
   const d = useFriendData(watch)
   return d ? d.friends : d
 }
@@ -113,14 +114,14 @@ export function useMySigns(): MySign[] {
   return useFriendData(false)?.signs ?? NO_SIGNS
 }
 type FriendData = { friends: Friend[]; signs: MySign[] }
-function useFriendData(watch: boolean): FriendData | null | undefined {
+function useFriendData(watch: boolean | 'slow'): FriendData | null | undefined {
   const preview = useClubPreview()
   const me = useClubMember().data
   const q = useQuery({
     queryKey: qk.clubFriends,
     enabled: !preview && !!me,
     staleTime: 60_000,
-    refetchInterval: watch && !preview ? 3000 : false,
+    refetchInterval: !watch || preview ? false : watch === 'slow' ? 5 * 60_000 : 3000,
     // 読むのは、データベースの関数を直接（だれの分かは、ログインの証明で決まる）。関数がまだ無い = データベースの更新の前
     queryFn: async (): Promise<FriendData | null> => {
       const { data, error } = await getSupabase().rpc('club_friends')
