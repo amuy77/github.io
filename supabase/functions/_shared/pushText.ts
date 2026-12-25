@@ -1,6 +1,7 @@
 // お知らせ（プッシュ通知）の文と、「いま送るか」の決め方。DB も通信も使わない（テストしやすいように）
 import type { Sky, WeatherDay } from './jma.ts'
 import { rainTenths, type RainEffect } from './weatherSales.ts'
+import { CLUB_MONTH_WARN, CLUB_MONTH_YEN, YEN_PER_USD } from './laraRules.ts'
 
 /** 端末に届く中身。url はアプリの中の場所（#/…）、tag が同じお知らせは新しいものに置きかわる */
 export interface PushMessage { title: string; body: string; url: string; tag: string }
@@ -52,6 +53,20 @@ export function morningMessage(o: { place: string; day: WeatherDay | null; rain?
   if (o.letter) lines.push(d ? '今週の手紙も届いてるよ。' : '先週のふりかえりを書いたよ。ひらいて読んでね。')
   if (!lines.length) return null
   return { title: d ? 'おはよう、LaRa だよ' : 'LaRa から手紙が届いたよ', body: lines.join('\n'), url: '#/', tag: 'lara-morning' }
+}
+
+/** お客さんとの会話の、今月の上限の知らせ: near = もうすぐ（8 割）、over = こえた */
+export type CapLevel = 'near' | 'over'
+/** データベースに渡す金額（ドル）。設定の行（talkMonth.ts）と同じ数え方: ドルのまま比べる */
+export const CAP_USD = { near: (CLUB_MONTH_YEN * CLUB_MONTH_WARN) / YEN_PER_USD, over: CLUB_MONTH_YEN / YEN_PER_USD } as const
+/** 上限の知らせを送ってよい時間（日本時間 7:00〜21:00）。夜中にこえたら、朝に知らせる */
+export const capHours = (now: { minutes: number }) => now.minutes >= 7 * 60 && now.minutes < 21 * 60
+/** 上限の知らせの文。言うことは、設定の「お客さんの会話」の行と同じ。押すと、設定が開く */
+export function capMessage(level: CapLevel): PushMessage {
+  const cap = `${CLUB_MONTH_YEN.toLocaleString('ja-JP')} 円`
+  return level === 'over'
+    ? { title: 'LaRa だよ', body: `お客さんとの会話が、今月の上限（${cap}）をこえたよ。\nふだんの会話は、ためた返事だけ。こまった話への返事は、止めていないよ。`, url: '#/settings', tag: 'lara-club-cap' }
+    : { title: 'LaRa だよ', body: `お客さんとの会話が、もうすぐ今月の上限（${cap}）だよ。\nこえると、ふだんの会話は、ためた返事だけになるよ。`, url: '#/settings', tag: 'lara-club-cap' }
 }
 
 /** 設定の「ためしに送ってみる」 */

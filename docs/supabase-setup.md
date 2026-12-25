@@ -122,6 +122,10 @@ Dashboard で確認したい場合: <https://supabase.com/dashboard/project/bzww
   表 `luru_replies`（LuRu のためた返事 240 個。LaRa の `lara_replies` とは分けてある: まぜると、お店の LaRa が LuRu の言葉を話してしまう）・`club_luru_heard`（もう聞いた印。家族ごと）。関数 `club_luru_topics`・`club_luru_replies`・`club_luru_heard_mark`（サーバーの鍵だけ）。
   入れる順番: `club_talk` → `club_luru_talk` → `club_luru_replies_seed` → `club-chat` を置く。**LuRu の 2 つを入れずに `club-chat` を置くと、LuRu を選んだ人は、ためた返事が出ない**（毎回 Sonnet が答えるので、回数が早くへる。こわれはしない）
   画面を出すのは、いちばん最後: SQL と受け口を入れて、上の確かめが済んでから、`.env` に `VITE_CLUB_TALK=1` を足す（足すまでは、お客さんのアプリは何も変わらない）
+  上限の知らせ（`20270106000000_club_talk_alert.sql`。**本番にはまだ入れていない**）:
+  表 `club_talk_alerts`（お店・月・段階ごとの「もう知らせた」印）と、関数 `club_talk_alert_claim(もうすぐの金額, 上限の金額)`（サーバーの鍵だけ。いま知らせるお店を返して、同時に印を付ける）。
+  送るのは `lara-push`（15 分ごとの定期の中で確かめる。日本時間 7〜21 時だけ。お知らせをオンにしている、お店のメンバーの端末へ）。金額は `_shared/laraRules.ts` の 1 か所（SQL には数字を書いていない）。
+  入れる順番: `club_talk` → この SQL → `lara-push` を置きなおす。**SQL より先に `lara-push` を置きなおしても、こわれない**（関数が無いあいだは、上限の知らせだけ何もしない。朝のお知らせは、いままでどおり）
   名前なしの人気（`20270105000000_club_menu_popular.sql`。**本番にはまだ入れていない**）:
   関数 `club_menu_popular()`（お店のメンバーだけが呼べる。お客さん・ログインしていない人は呼べない）。お客さんの「食べたよ」（`club_play`・`club_kids` の `menu`）から、品ごとの「何家族が食べたか」と、同じ日にいっしょに食べた 2 品を数えて返す。さいきん 90 日・5 家族より少ないものは返さない・会員の id や名前や日付は返さない。表は足さない（足すのは関数 1 つだけ）。
   入れる順番: `club_play`・`club_family`・`club_kids`・公開メニューのあとなら、いつでもよい（会話とは関係ない）。入れると、お店のアプリの「お客さんのメニュー」の下に「みんなの人気」が出る。**入れる前に、お客さんのアプリ（「食べたもの」の下の言葉と、お約束）が新しい版になっていること**（古い版は「お店のアプリには出ないよ」と言っている）
@@ -239,6 +243,7 @@ LaRa Club に「LaRa のメニュー」を出す。**会員でなくても（ロ
 - アプリ: 端末の宛先（endpoint と鍵）を `push_subscriptions` に本人の行として入れる。サービスワーカー（`public/push-sw.js`）が受け取って表示する
 - Edge Function `lara-push`（`verify_jwt = false`。入口で自分で確かめる）
   - 定期（合言葉 `x-lara-cron` 付き）: 朝の時刻になった端末に送る。同じ日に 2 回は送らない（`push_log`）。届かなくなった宛先は消す
+    同じ定期の中で、お客さんとの会話が今月の上限の 8 割をこえた・上限をこえたお店の人にも、月に 1 回ずつ知らせる（日本時間 7〜21 時だけ。`club_talk_alert_claim`。関数が無いあいだは何もしない）
   - アプリから（ログインした本人）: `{ action: 'test' }` で自分の端末にためしの 1 通
 - 15 分ごとの呼び出し: `pg_cron` → `pg_net`（マイグレーション `20261220000100_push_cron.sql`）。合言葉は Vault の `lara_push_cron` から読む
 - 送り方は Web Push の決まり（RFC 8291 / 8292）そのまま。`supabase/functions/_shared/webpush.ts`（決まりの見本と 1 バイトも違わないことをテストで確かめてある）

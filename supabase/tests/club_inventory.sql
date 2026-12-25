@@ -17,6 +17,7 @@
 --   function public.club_uid            … 自分の id を読むだけ
 --   function public.club_household      … SECURITY DEFINER。自分の家族の id を返すだけ（受け取るものは無い）。家族のカード（20261231000000）を当てたあと。public の関数は、この 2 つだけ
 --   function net.*                 … 上と同じ。API からは届かない
+-- 上限の知らせ（20270106000000_club_talk_alert）を当てても、行は増えない（表 club_talk_alerts も、関数 club_talk_alert_claim も、サーバーだけ）。
 -- 名前なしの人気（20270105000000_club_menu_popular）を当てても、行は増えない（関数 club_menu_popular は、お店のメンバーだけ）。
 -- LuRu との会話（20270104000000_club_luru_talk）を当てても、行は増えない（表 luru_replies・club_luru_heard も、関数 club_luru_* も、サーバーだけ）。
 -- お客さんと LaRa の会話（20270103000000_club_talk）を当てても、行は増えない（表 club_talk_usage・club_reply_heard も、関数 club_talk_* も、サーバーだけ）。出たら止めて調べる。

@@ -721,6 +721,51 @@ reset role;
 rollback to talk;
 reset role;
 
+-- ===== 上限の知らせ（20270106000000_club_talk_alert.sql）: サーバーだけ。お店・月・段階ごとに 1 回だけ返る =====
+select t.as_user('club_member', 'c0000000-0000-4000-8000-000000000001');
+select t.fails('select 1 from public.club_talk_alerts', '42501');
+select t.fails('select * from public.club_talk_alert_claim(1, 2)', '42501');
+reset role;
+select t.as_user('authenticated', 'a0000000-0000-4000-8000-000000000001');
+select t.fails('select 1 from public.club_talk_alerts', '42501');
+select t.fails('select * from public.club_talk_alert_claim(1, 2)', '42501');
+reset role;
+select t.as_user('anon', null);
+select t.fails('select * from public.club_talk_alert_claim(1, 2)', '42501');
+reset role;
+savepoint alert;
+delete from public.club_talk_alerts;
+delete from public.club_talk_usage;
+-- 今月 20 ドル・先月 100 ドル（先月の分は数えない）
+insert into public.club_talk_usage (shop_id, user_id, model, rounds, input_tokens, cache_write_tokens, cache_read_tokens, output_tokens, cost_usd)
+  values (:'tshop', 'c0000000-0000-4000-8000-000000000001', 'm', 1, 0, 0, 0, 0, 20);
+insert into public.club_talk_usage (shop_id, user_id, day, model, rounds, input_tokens, cache_write_tokens, cache_read_tokens, output_tokens, cost_usd)
+  values (:'tshop', 'c0000000-0000-4000-8000-000000000001', (date_trunc('month', (now() at time zone 'Asia/Tokyo')::date) - interval '1 day')::date, 'm', 1, 0, 0, 0, 0, 100);
+set local role service_role;
+select t.eq('under the warning line: nothing to tell', (select count(*) from public.club_talk_alert_claim(26.6, 33.3)), 0::bigint);
+select t.eq('odd amounts tell nothing', (select count(*) from public.club_talk_alert_claim(0, 33.3)) + (select count(*) from public.club_talk_alert_claim(40, 33.3)) + (select count(*) from public.club_talk_alert_claim(null, 33.3)), 0::bigint);
+reset role;
+insert into public.club_talk_usage (shop_id, user_id, model, rounds, input_tokens, cache_write_tokens, cache_read_tokens, output_tokens, cost_usd)
+  values (:'tshop', null, 'm', 1, 0, 0, 0, 0, 7);
+set local role service_role;
+select t.eq('past 80%: told once, as near', (select jsonb_agg(jsonb_build_object('shop', c.shop_id, 'level', c.level)) from public.club_talk_alert_claim(26.6, 33.3) c), jsonb_build_array(jsonb_build_object('shop', :'tshop', 'level', 'near')));
+select t.eq('the same month is not told twice', (select count(*) from public.club_talk_alert_claim(26.6, 33.3)), 0::bigint);
+reset role;
+insert into public.club_talk_usage (shop_id, user_id, model, rounds, input_tokens, cache_write_tokens, cache_read_tokens, output_tokens, cost_usd)
+  values (:'tshop', null, 'm', 1, 0, 0, 0, 0, 7);
+set local role service_role;
+select t.eq('past the cap: told once more, as over', (select jsonb_agg(c.level) from public.club_talk_alert_claim(26.6, 33.3) c), '["over"]'::jsonb);
+select t.eq('and then no more this month', (select count(*) from public.club_talk_alert_claim(26.6, 33.3)), 0::bigint);
+reset role;
+-- いきなり上限をこえた月: 「こえた」だけを知らせる。あとから「もうすぐ」は来ない
+delete from public.club_talk_alerts;
+set local role service_role;
+select t.eq('straight past the cap: only over', (select jsonb_agg(c.level) from public.club_talk_alert_claim(26.6, 33.3) c), '["over"]'::jsonb);
+select t.eq('near is marked too, so it never follows', (select count(*) from public.club_talk_alert_claim(26.6, 33.3)), 0::bigint);
+reset role;
+select t.eq('two marks for the month', (select count(*) from public.club_talk_alerts where shop_id = :'tshop'), 2::bigint);
+rollback to alert;
+
 -- ===== お店に見せる「名前なしの人気」（20270105000000_club_menu_popular.sql）: 出るのは家族の数だけ。5 家族から =====
 select t.as_user('club_member', 'c0000000-0000-4000-8000-000000000001');
 select t.fails('select public.club_menu_popular()', '42501');

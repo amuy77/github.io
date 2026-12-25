@@ -21,7 +21,7 @@ export const NOT_IN_BACKUP: Record<string, string> = {
   club_signup_tickets: '登録の通行証（数分で消える）', club_members: 'お客さんの情報（スマホに書き出さない）', club_member_secrets: 'お客さんの情報（スマホに書き出さない）',
   club_visits: 'お客さんの情報（スマホに書き出さない）', club_play: 'お客さんの情報（スマホに書き出さない）', club_trees: 'スタンプの合計だけの表（LaRa の木。お客さんの来店とひとまとまり）',
   club_rewards: 'お客さんの情報（スマホに書き出さない）', club_families: 'お客さんの情報（スマホに書き出さない）', club_family_play: 'お客さんの遊びの記録（スマホに書き出さない）', club_kids: 'お客さんの情報（スマホに書き出さない）', club_family_codes: '家族の合言葉（10 分で消える）', club_family_tries: '合言葉をまちがえた回数',
-  club_talk_usage: 'お客さんが話した分の費用の記録（スマホに書き出さない）', club_reply_heard: 'お客さんが、もう聞いた返事の印（スマホに書き出さない）',
+  club_talk_usage: 'お客さんが話した分の費用の記録（スマホに書き出さない）', club_reply_heard: 'お客さんが、もう聞いた返事の印（スマホに書き出さない）', club_talk_alerts: '上限の知らせを、もう送ったかの印（スマホに書き出さない）',
   luru_replies: 'LuRu のためた返事（もとは migrations にある。スマホに書き出さない）', club_luru_heard: 'お客さんが、もう聞いた LuRu の返事の印（スマホに書き出さない）',
 }
 
