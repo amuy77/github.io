@@ -14,6 +14,8 @@ export type Lesson = (typeof LESSONS)[number]
 
 /** 言いたがっている案内は、1 秒ごとに聞いてくる。これより前に聞いたきりのものは、もう待っていない（ほかのことを始めた など） */
 const WAITING_MS = 2_500
+/** だれかがしゃべっていた間は、だれも聞いてこない。静かになったら、みんなが 1 回ずつ聞いてくるまで待ってから、順番を決める */
+const ROUND_MS = 1_200
 /** 今日いくつ教えたか（この端末で） */
 export const LESSONS_KEY = 'lara.lessons'
 
@@ -22,6 +24,9 @@ export class TalkPace {
   private topicAt = -Infinity
   private lessonAt = -Infinity
   private waiting = new Map<Lesson, number>()
+  /** 案内がさいごに聞いてきた時刻と、とぎれずに聞いてくるようになった時刻 */
+  private askedAt = -Infinity
+  private quietFrom = 0
   private readonly count: { read: (day: string) => number; write: (day: string, n: number) => void }
   constructor(count: { read: (day: string) => number; write: (day: string, n: number) => void }) { this.count = count }
   /** ついさっき、何か言い出したばかり（次の知らせは、まだ） */
@@ -30,8 +35,10 @@ export class TalkPace {
   note(now: number) { this.topicAt = now }
   /** この案内を、いま言っていい？（true なら、もう言ったものとして数える） */
   lesson(l: Lesson, now: number, day: string): boolean {
+    if (now - this.askedAt > ROUND_MS) this.quietFrom = now
+    this.askedAt = now
     this.waiting.set(l, now)
-    if (this.soon(now) || now - this.lessonAt < LESSON_GAP_MS) return false
+    if (now - this.quietFrom < ROUND_MS || this.soon(now) || now - this.lessonAt < LESSON_GAP_MS) return false
     const n = this.count.read(day)
     if (n >= LESSONS_A_DAY) return false
     for (const [other, at] of this.waiting) if (now - at < WAITING_MS && LESSONS.indexOf(other) < LESSONS.indexOf(l)) return false

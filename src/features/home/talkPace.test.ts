@@ -43,20 +43,31 @@ describe('LaRa が自分から言い出すことの間合い', () => {
     expect(run(pace, { fish: 0, farm: 0 }, 200).map((x) => x.l)).toEqual(['fish', 'farm'])
     // 先の案内が聞いてこなくなったら、2 秒ほどで次へ
     const b = make().pace
-    b.note(0)
-    expect(b.lesson('out', 1000, 'd')).toBe(false)
-    expect(b.lesson('farm', TOPIC_GAP_MS + 1000, 'd')).toBe(true)
+    b.lesson('out', 0, 'd')
+    for (const t of [500, 1500, 2400]) expect(b.lesson('farm', t, 'd')).toBe(false)
+    expect(b.lesson('farm', 3400, 'd')).toBe(true)
+  })
+  it('だれかがしゃべっていて、みんなの待ちが切れたあとも、順番は変わらない', () => {
+    const { pace } = make()
+    // 12 秒から聞いていた「おさんぽ」も、しゃべっている間（20〜50 秒）は聞けない。静かになって、はじめに聞いてきたのが「はたけ」でも、おさんぽが先
+    pace.note(10_000)
+    for (let t = 12_000; t < 20_000; t += 1000) expect(pace.lesson('out', t, 'd')).toBe(false)
+    expect(pace.lesson('farm', 50_100, 'd')).toBe(false)
+    expect(pace.lesson('out', 50_600, 'd')).toBe(false)
+    expect(pace.lesson('farm', 51_100, 'd')).toBe(false)
+    expect(pace.lesson('out', 51_600, 'd')).toBe(true)
   })
   it('知らせのすぐあとには、知らせも案内も言わない', () => {
     const { pace } = make()
     expect(pace.soon(0)).toBe(false)
     pace.note(10_000)
     expect(pace.soon(10_000 + TOPIC_GAP_MS - 1)).toBe(true)
-    expect(pace.lesson('talk', 12_000, 'd')).toBe(false)
-    expect(pace.soon(10_000 + TOPIC_GAP_MS)).toBe(false)
-    expect(pace.lesson('talk', 10_000 + TOPIC_GAP_MS, 'd')).toBe(true)
+    const end = 10_000 + TOPIC_GAP_MS
+    for (let t = 12_000; t < end; t += 1000) expect(pace.lesson('talk', t, 'd')).toBe(false)
+    expect(pace.soon(end)).toBe(false)
+    expect(pace.lesson('talk', end, 'd')).toBe(true)
     // 案内も、知らせのうちに数える
-    expect(pace.soon(10_000 + TOPIC_GAP_MS + 1000)).toBe(true)
+    expect(pace.soon(end + 1000)).toBe(true)
   })
 })
 
