@@ -1,0 +1,143 @@
+import { useMemo, useState } from 'react'
+import { Button } from '@/components/ui/Button'
+import { Chip } from '@/components/ui/Chip'
+import { Sheet } from '@/components/ui/Sheet'
+import { useToast } from '@/components/ui/Toast'
+import { cx } from '@/lib/cx'
+import { FISH, readFishBook } from '@/features/home/fishing'
+import { playKeys } from './finds'
+import { entryOf, lineOf, NOTE_MAX_WORDS, splitEntry, WORD_DRAWERS, wordsNow, type FillKind, type FriendWord } from './friendWords'
+import { friendName, leaveNote, noteProblemText, type Friend } from './friends'
+import { usePlaySync } from './playSyncContext'
+import { NOTHING, useNoteThings, type Thing } from './useNoteThings'
+
+/** えらべないときに、LaRa が言うこと */
+const NO_THINGS: Record<FillKind, string> = { menu: 'メニューが、まだないみたい。', fish: 'まだ、つれていないみたい。村のさんばしで、つってみてね。' }
+
+/**
+ * 友だちへの伝言を、言葉から選んであずける（文字は打てない。3 つまで）。
+ * 前にあずけたものがあれば、そこから始める（あずけ直すと、入れかわる）。
+ */
+export function FriendNoteSheet({ friend, onClose, onDone }: { friend: Friend | null; onClose: () => void; onDone: () => Promise<unknown> }) {
+  const toast = useToast()
+  const { shop } = usePlaySync()
+  const { menu, names } = useNoteThings(friend !== null)
+  const [chosen, setChosen] = useState<string[]>([])
+  const [miya, setMiya] = useState(false)
+  const [drawer, setDrawer] = useState(WORD_DRAWERS[0].id)
+  const [filling, setFilling] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
+  // 開くたびに、その友だちの分から始める。last: 閉じる動きの間も、名前を出しておく
+  const [openFor, setOpenFor] = useState<string | null>(null)
+  const [last, setLast] = useState<Friend | null>(null)
+  const openId = friend?.id ?? null
+  if (openId !== openFor) {
+    setOpenFor(openId)
+    if (friend) { setLast(friend); setChosen(friend.sent?.w ?? []); setMiya(friend.sent?.m ?? false); setDrawer(WORD_DRAWERS[0].id); setFilling(null); setProblem(null) }
+  }
+
+  // つった魚（つり図鑑にあるものだけ。家族でいっしょのお店なら、家族の図鑑）
+  const fish = useMemo<Thing[]>(() => {
+    if (openId === null || shop === null) return NOTHING
+    const caught = readFishBook(playKeys(shop).fish).caught
+    return FISH.filter((f) => (caught[f.id]?.n ?? 0) > 0).map((f) => ({ id: f.id, name: f.name }))
+  }, [openId, shop])
+  const things = (kind: FillKind) => (kind === 'menu' ? menu : fish)
+
+  const name = last ? friendName(last) : ''
+  const month = new Date().getMonth() + 1
+  const current = WORD_DRAWERS.find((d) => d.id === drawer) ?? WORD_DRAWERS[0]
+  const full = chosen.length >= NOTE_MAX_WORDS
+  const entryFor = (w: FriendWord) => chosen.find((e) => splitEntry(e).id === w.id)
+  const drop = (entry: string) => { setChosen((c) => c.filter((e) => e !== entry)); setProblem(null) }
+  const add = (entry: string) => { setChosen((c) => (c.length >= NOTE_MAX_WORDS || c.includes(entry) ? c : [...c, entry])); setFilling(null); setProblem(null) }
+  const tap = (w: FriendWord) => {
+    const on = entryFor(w)
+    if (on) { drop(on); setFilling(null); return }
+    if (full) return
+    if (w.fill) setFilling(filling === w.id ? null : w.id)
+    else add(w.id)
+  }
+
+  const send = async () => {
+    if (!last || chosen.length === 0) return
+    setBusy(true); setProblem(null)
+    const p = await leaveNote(last.id, { w: chosen, m: miya })
+    if (p) { setBusy(false); setProblem(noteProblemText(p)); return }
+    await onDone()
+    setBusy(false)
+    toast(`${name}への伝言を、あずかったよ。つぎにお店に来たら、わたすね。`, 'success')
+    onClose()
+  }
+
+  return (
+    <Sheet open={friend !== null} onClose={onClose} title={`${name}への伝言`} tall
+      footer={(
+        <div className="flex items-center justify-between gap-3">
+          <button type="button" className="min-h-11 px-1 text-[16px] font-bold text-espresso-700" onClick={onClose} disabled={busy}>やめる</button>
+          <Button variant="primary" loading={busy} disabled={chosen.length === 0} onClick={() => void send()}>あずける</Button>
+        </div>
+      )}>
+      <div className="flex flex-col gap-4">
+        <section aria-label="えらんだ言葉" className="rounded-card bg-mustard-300/25 px-4 py-3" data-testid="note-chosen">
+          <h3 className="text-[14px] font-bold text-espresso-700">えらんだ言葉（{chosen.length} / {NOTE_MAX_WORDS}）</h3>
+          {chosen.length === 0 ? <p className="mt-1 text-[14px] text-espresso-700">下から、{NOTE_MAX_WORDS} つまでえらんでね。文字は、打てないよ。</p> : (
+            <ol className="mt-2 flex flex-col gap-2">
+              {chosen.map((e) => (
+                <li key={e}>
+                  <button type="button" onClick={() => drop(e)} className="flex min-h-11 w-full items-center justify-between gap-3 rounded-[12px] bg-paper px-3 py-2 text-left text-[16px] font-bold active:bg-oat-50 focus-visible:outline-2 focus-visible:outline-mustard-400">
+                    <span className="min-w-0">{lineOf(e, miya, names)?.text}</span>
+                    <span className="shrink-0 text-[14px] font-normal text-muted">とる</span>
+                  </button>
+                </li>
+              ))}
+            </ol>
+          )}
+          {chosen.some((e) => splitEntry(e).id === 'sad') && <p className="mt-2 text-[14px] text-espresso-700">おうちの人にも、話してみる？</p>}
+          {full && <p className="mt-2 text-[14px] text-espresso-700">{NOTE_MAX_WORDS} つえらんだよ。かえるときは、上の言葉をおしてね。</p>}
+        </section>
+
+        <div className="flex flex-wrap gap-2" role="group" aria-label="言葉の引き出し">
+          {WORD_DRAWERS.map((d) => (
+            <Chip key={d.id} active={d.id === current.id} onClick={() => { setDrawer(d.id); setFilling(null) }} className="h-11 px-4 text-[14px]">{d.title}</Chip>
+          ))}
+        </div>
+
+        <ul className="flex flex-col gap-2" aria-label={current.title} data-testid="note-words">
+          {wordsNow(current, month).map((w) => {
+            const on = entryFor(w)
+            const choices = w.fill ? things(w.fill) : NOTHING
+            return (
+              <li key={w.id} className="flex flex-col gap-2">
+                <button type="button" aria-pressed={!!on} aria-expanded={w.fill ? filling === w.id : undefined} disabled={!on && full} onClick={() => tap(w)}
+                  className={cx('flex min-h-12 w-full flex-col justify-center rounded-[14px] border px-4 py-2 text-left text-[16px] font-bold transition-colors focus-visible:outline-2 focus-visible:outline-mustard-400 disabled:opacity-45',
+                    on ? 'border-green-600 bg-green-600 text-white' : 'border-line bg-paper active:bg-oat-50')}>
+                  <span>{on ? lineOf(on, miya, names)?.text : miya && w.miya ? w.miya : w.text}</span>
+                  {w.means && <span className={cx('text-[14px] font-normal', on ? 'text-white/85' : 'text-muted')}>{w.means}</span>}
+                </button>
+                {w.fill && filling === w.id && (
+                  <div className="flex flex-col gap-2 rounded-[14px] bg-oat-100 px-3 py-3" role="group" aria-label="〇〇 に入れるもの">
+                    <p className="text-[14px] font-bold text-espresso-700">{choices.length > 0 ? 'どれにする？' : NO_THINGS[w.fill]}</p>
+                    {choices.length > 0 && (
+                      <div className="flex flex-wrap gap-2">
+                        {choices.map((c) => <Chip key={c.id} onClick={() => add(entryOf(w.id, c.id))} className="h-11 max-w-full px-4 text-[14px]"><span className="truncate">{c.name}</span></Chip>)}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+
+        <div className="flex flex-col gap-1.5">
+          <Chip active={miya} onClick={() => setMiya((m) => !m)} className="h-11 self-start px-4 text-[14px]">宮崎弁にする</Chip>
+          <p className="text-[14px] text-muted">宮崎弁にできる言葉だけ、かわるよ。</p>
+        </div>
+
+        {problem && <p role="alert" className="text-[14px] font-bold text-brick-500">{problem}</p>}
+      </div>
+    </Sheet>
+  )
+}

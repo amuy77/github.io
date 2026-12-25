@@ -130,6 +130,10 @@ Dashboard で確認したい場合: <https://supabase.com/dashboard/project/bzww
   表 `club_friends`（だれとだれが友だちか、だけ）・`club_friend_codes`（合言葉。10 分で消える）・`club_friend_tries`（まちがえた回数）。**3 つとも、お客さんにも、お店のメンバーにも読めない**（読むのも書くのも、関数だけ）。
   関数 `club_friends()`（お客さんが直接呼ぶ。受け取るものは無い。自分と、家族のカードにいる子の友だちの、つながりの id と相手の呼び名だけを返す）と、`club_friend_code`・`club_friend_join`・`club_friend_remove`（サーバーだけ。受け口 `club-auth` が、ログインした本人を確かめてから呼ぶ）。
   入れる順番: `club_family`・`club_kids` のあと。**入れたら、受け口 `club-auth` も入れ直す**（古い受け口は、友だちの頼みごとを知らない）。入れると、お客さんの設定に「お店の友だち」が出る。お約束のページを出す前に、「お店の友だち」の行（`docs/opening-todo.md`）も見てもらう
+  お店でできた友だち ②・伝言（`20270110000000_club_friend_notes.sql`。**本番にはまだ入れていない**）:
+  表 `club_friend_notes`（友だち 1 人につき、向きごとに 1 通。中身は言葉の番号だけ）。**お客さんにも、お店のメンバーにも読めない**。
+  関数 `club_friend_note`（伝言を残す・取り消す。サーバーだけ）と、形を確かめる `club_friend_note_ok`。`club_friend_list` を、伝言も返す形に作り直す（`club_friends()` は、そのまま）。
+  入れる順番: `club_friends` のすぐあと（**いっしょに当てる**）。**入れたら、受け口 `club-auth` も入れ直す**。お客さんに出す前に、届出のこと（`docs/lara-village.md` の「作る前に確かめること」）を、もう一度考える
   お客さんのようす（`20270108000000_club_stats.sql`。**本番にはまだ入れていない**）:
   関数 `club_stats()`（お店のメンバーだけが呼べる）。来店（`club_visits`）と「食べたよ」を、名前なしの数にまとめて返す（表は足さない・新しく集めるものも無い）。
   入れる順番: `club_play`・`club_family`・`club_kids`・公開メニューのあとなら、いつでもよい。入れると、設定の LaRa Club に「お客さんのようす」が出る

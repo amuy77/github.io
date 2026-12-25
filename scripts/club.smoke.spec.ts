@@ -80,7 +80,7 @@ interface ClubDb {
   /** スマホのない子（club_kids。家族に見える行）。'missing': データベースの更新の前（表が無い） */
   kids: { id: string; user_id: string; name: string; data: Record<string, unknown>; rev: number }[] | 'missing'
   /** お店でできた友だち（club_friends() の答え）。'missing': データベースの更新の前（関数が無い） */
-  friends: { id: string; mine: string | null; name: string }[] | 'missing'
+  friends: { id: string; mine: string | null; name: string; sent?: { w: string[]; m?: boolean }; got?: { w: string[]; m?: boolean } }[] | 'missing'
   /** 友だちの合言葉 314159 を入れたら、友だちになる相手（kid: 子どもの合言葉）。null: だれの合言葉でもない */
   friendJoins: { name: string; kid: boolean } | null
   /** 今日はまだ、お店でスタンプをもらっていない（合言葉を作れない） */
@@ -246,6 +246,15 @@ async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[];
           return route.fulfill(json({ ok: true, name: db.friendJoins.name, already }))
         }
         if (body.action === 'friend_remove') { db.friends = db.friends.filter((f) => f.id !== body.id); return route.fulfill(json({ ok: true })) }
+        // 伝言: 言葉の番号だけを覚える。残せるのは、お店に来た日だけ（取り消すのは、いつでも）
+        const friend = db.friends.find((f) => f.id === body.id)
+        if (body.action === 'friend_note') {
+          if (!friend) return route.fulfill(json({ ok: false, reason: 'no_friend' }))
+          if (db.friendNotToday) return route.fulfill(json({ ok: false, reason: 'not_today' }))
+          friend.sent = { w: body.words as string[], ...(body.miyazaki ? { m: true } : {}) }
+          return route.fulfill(json({ ok: true }))
+        }
+        if (body.action === 'friend_note_clear') { if (friend) delete friend.sent; return route.fulfill(json({ ok: true })) }
         return route.fulfill(json({ error: { code: 'BAD_REQUEST' } }, 400))
       }
       db.fn.push({ body, auth: req.headers()['authorization'] ?? '' })
@@ -1128,7 +1137,7 @@ test('club friends: a code on this phone makes a friend at the shop — the frie
   const list = page.getByRole('region', { name: 'はな さんの友だち' })
   await expect(list.getByRole('button', { name: 'けん さんをはずす' })).toBeVisible()
   // 相手のことは、呼び名のほかは出ない
-  await expect(list).toHaveText(/^はな さんの友だちけん さんはずす$/)
+  await expect(list).toHaveText(/^はな さんの友だちけん さんはずす伝言をのこす$/)
   await expect(page.locator('#root')).not.toContainText(/No\.|1002/)
   await page.screenshot({ path: `screenshots/${info.project.name}-club-friends.png` })
   await page.getByRole('button', { name: '戻る' }).click()
@@ -1205,6 +1214,129 @@ test('club friends: typing the other phone\'s code joins — grown-ups with grow
   await expect(page.getByTestId('friend-code-panel')).toHaveCount(0)
   expect(db.friendFn.at(-1)!.body).toEqual({ action: 'friend_code', kid: KID_ID })
   expect(db.strays).toEqual([])
+})
+
+test('club friend notes: on a shop day a note is left from chosen words — never typed — and the friend\'s note is handed over in LaRa\'s words', async ({ page }, info) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const db = await stubClub(page, { days: [jstDay()] })
+  const F1 = '99999999-9999-4999-8999-000000000001'
+  // けん さんから 1 通、あずかっている（宮崎弁・メニューの名前入り・宮崎のことば）。知らない番号は、出さない
+  db.friends = [{ id: F1, mine: null, name: 'けん', got: { w: ['yaho', 'ate:m2', 'jaga'], m: true } }, { id: '99999999-9999-4999-8999-000000000002', mine: null, name: 'みお', got: { w: ['no_such_word', 'call_me_0901234'] } }]
+  await page.goto(`${CLUB}#/friends`)
+  await expect(page.getByTestId('friends-says')).toHaveText('友だちから、伝言をあずかってるよ。')
+  const got = page.getByTestId('friend-got')
+  await expect(got).toHaveCount(1)
+  await expect(got).toHaveText('けん さんから、あずかってるよやっほー日向夏レモネード食べたじじゃがじゃが（そうそう！）')
+  await expect(page.locator('#root')).not.toContainText(/call_me|no_such/)
+  await expect(page.getByTestId('friends-rules')).toContainText('伝言は、友だちがつぎにお店に来たときに、わたすよ。読んだかどうかは、分からないよ。')
+  expect(await mismatchedLabels(page)).toEqual([])
+
+  // 言葉を選ぶ: 文字を打つところは無い
+  await page.getByRole('button', { name: 'けん さんに伝言をのこす' }).click()
+  const sheet = page.getByRole('dialog', { name: 'けん さんへの伝言' })
+  await expect(sheet).toBeVisible()
+  await expect(sheet.locator('input, textarea, [contenteditable]')).toHaveCount(0)
+  const send = sheet.getByRole('button', { name: 'あずける' })
+  await expect(send).toBeDisabled()
+  const chosen = sheet.getByRole('region', { name: 'えらんだ言葉' })
+  await expect(chosen).toContainText('下から、3 つまでえらんでね。文字は、打てないよ。')
+  await expect(sheet.getByRole('list', { name: 'あいさつ' }).getByRole('button')).toHaveCount(new Date().getMonth() + 1 === 12 || [1, 7, 10].includes(new Date().getMonth() + 1) ? 7 : 6)
+  await sheet.getByRole('button', { name: 'やっほー', exact: true }).click()
+  await expect(chosen).toContainText('えらんだ言葉（1 / 3）')
+  await expect(send).toBeEnabled()
+  // 〇〇 には、お店のメニューから選んだものが入る
+  await sheet.getByRole('button', { name: 'お店と村のこと' }).click()
+  await sheet.getByRole('button', { name: '〇〇食べたよ' }).click()
+  const pick = sheet.getByRole('group', { name: '〇〇 に入れるもの' })
+  await expect(pick).toContainText('どれにする？')
+  await expect(pick.getByRole('button')).toHaveCount(4)
+  await pick.getByRole('button', { name: '日向夏レモネード' }).click()
+  await expect(pick).toHaveCount(0)
+  await expect(chosen.getByRole('button', { name: /日向夏レモネード食べたよ/ })).toBeVisible()
+  // まだ何もつっていないと、魚は選べない（わけを言う）
+  await sheet.getByRole('button', { name: '〇〇つれたよ' }).click()
+  await expect(pick).toHaveText('まだ、つれていないみたい。村のさんばしで、つってみてね。')
+  await sheet.getByRole('button', { name: '〇〇つれたよ' }).click()
+  await expect(pick).toHaveCount(0)
+  // 宮崎弁にする: できる言葉だけ、かわる
+  await sheet.getByRole('button', { name: '宮崎弁にする' }).click()
+  await expect(chosen.getByRole('button', { name: /日向夏レモネード食べたじ/ })).toBeVisible()
+  await expect(chosen.getByRole('button', { name: /やっほー/ })).toBeVisible()
+  // 3 つまで。大事な気持ちは、宮崎弁にしない
+  await sheet.getByRole('button', { name: 'きもち' }).click()
+  await sheet.getByRole('button', { name: 'この前のこと、ちょっとかなしかった' }).click()
+  await expect(chosen).toContainText('えらんだ言葉（3 / 3）')
+  await expect(chosen).toContainText('おうちの人にも、話してみる？')
+  await expect(chosen).toContainText('3 つえらんだよ。かえるときは、上の言葉をおしてね。')
+  await expect(sheet.getByRole('list', { name: 'きもち' }).getByRole('button', { name: 'てげ楽しかった' })).toBeDisabled()
+  expect(await mismatchedLabels(page)).toEqual([])
+  // 色がかわりきってから、写真をとる
+  await expect(sheet.getByRole('button', { name: 'この前のこと、ちょっとかなしかった' }).last()).toHaveCSS('color', 'rgb(255, 255, 255)')
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-friend-note.png` })
+  // 上の言葉をおすと、とれる。えらび直せる
+  await chosen.getByRole('button', { name: /やっほー/ }).click()
+  await expect(chosen).toContainText('えらんだ言葉（2 / 3）')
+  await sheet.getByRole('button', { name: '宮崎のことば' }).click()
+  await expect(sheet.getByRole('list', { name: '宮崎のことば' }).getByRole('button')).toHaveCount(12)
+  await sheet.getByRole('button', { name: /^おおきん/ }).click()
+  expect(db.friendFn).toEqual([])
+  await send.click()
+  await expect(page.getByText('けん さんへの伝言を、あずかったよ。つぎにお店に来たら、わたすね。')).toBeVisible()
+  await expect(sheet).toHaveCount(0)
+  // サーバーへ行くのは、言葉の番号だけ
+  expect(db.friendFn).toEqual([{ body: { action: 'friend_note', id: F1, words: ['ate:m2', 'sad', 'ookin'], miyazaki: true }, auth: `Bearer ${db.token}` }])
+  const sent = page.getByTestId('friend-sent')
+  await expect(sent).toHaveText('あずけた伝言取り消す日向夏レモネード食べたじこの前のこと、ちょっとかなしかったおおきん（ありがとう）')
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-friend-notes.png`, fullPage: true })
+  // かえる: 前にあずけたものから始まる
+  await page.getByRole('button', { name: 'けん さんに伝言をかえる' }).click()
+  await expect(chosen).toContainText('えらんだ言葉（3 / 3）')
+  await expect(sheet.getByRole('button', { name: '宮崎弁にする' })).toHaveAttribute('aria-pressed', 'true')
+  await sheet.getByRole('button', { name: 'やめる' }).click()
+  await expect(sheet).toHaveCount(0)
+  expect(db.friendFn).toHaveLength(1)
+  // 取り消す: 確かめてから
+  await page.getByRole('button', { name: 'けん さんへの伝言を取り消す' }).click()
+  const ask = page.getByRole('alertdialog', { name: 'けん さんへの伝言を、取り消しますか？' })
+  await expect(ask).toContainText('取り消すと、もどせません。伝言は、お店に来た日にだけ、あずけられます')
+  await ask.getByRole('button', { name: '取り消す' }).click()
+  await expect(page.getByText('けん さんへの伝言を、取り消したよ')).toBeVisible()
+  await expect(sent).toHaveCount(0)
+  expect(db.friendFn.at(-1)!.body).toEqual({ action: 'friend_note_clear', id: F1 })
+  await expect(page.getByRole('button', { name: 'けん さんに伝言をのこす' })).toBeVisible()
+  expect(db.fn).toEqual([])
+  expect(db.strays).toEqual([])
+  expect(errors).toEqual([])
+})
+
+test('club friend notes: not from home — a note can only be left on a day at the shop, a child\'s note shows under the child, and taking one back works anywhere', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const db = await stubClub(page, { days: [jstDay(-3)] })
+  db.kids = [{ id: KID_ID, user_id: USER_ID, name: 'ぽぽ', data: {}, rev: 1 }]
+  const F1 = '99999999-9999-4999-8999-000000000001', F2 = '99999999-9999-4999-8999-000000000002'
+  db.friends = [{ id: F1, mine: null, name: 'けん', sent: { w: ['again'] } }, { id: F2, mine: KID_ID, name: 'るる', got: { w: ['thanks_play', 'caught:aji'] } }]
+  await page.goto(`${CLUB}#/friends`)
+  const mine = page.getByRole('region', { name: 'はな さんの友だち' })
+  await expect(mine.getByTestId('friend-sent')).toContainText('またあそぼう')
+  await expect(page.getByTestId('friend-got')).toHaveCount(0)
+  // 今日はお店に来ていない → 選ぶ画面は開かず、わけを言う
+  await page.getByRole('button', { name: 'けん さんに伝言をかえる' }).click()
+  await expect(page.getByText('伝言は、お店に来た日にのこせるよ。スタンプをもらってから、もう一度ためしてね。')).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect(db.friendFn).toEqual([])
+  // 取り消すのは、家からでもできる
+  await page.getByRole('button', { name: 'けん さんへの伝言を取り消す' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: '取り消す' }).click()
+  await expect(mine.getByTestId('friend-sent')).toHaveCount(0)
+  expect(db.friendFn.map((f) => f.body)).toEqual([{ action: 'friend_note_clear', id: F1 }])
+  // 子どもの友だちからの伝言は、その子のところに出る（魚の名前は、つり図鑑の名前で）
+  await page.getByTestId('friends-who').getByRole('button', { name: 'ぽぽ' }).click()
+  await expect(page.getByRole('region', { name: 'ぽぽの友だち' }).getByTestId('friend-got')).toHaveText('るるから、あずかってるよあそんでくれてありがとうアジつれたよ')
+  expect(await mismatchedLabels(page)).toEqual([])
+  expect(db.strays).toEqual([])
+  expect(errors).toEqual([])
 })
 
 test('club friends: before the database knows about friends, the settings say nothing about it and the page sends you back', async ({ page }) => {

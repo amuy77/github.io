@@ -6,13 +6,19 @@ const A = 'a0000000-0000-4000-8000-000000000001', B = 'b0000000-0000-4000-8000-0
 describe('friendsOf', () => {
   it('keeps the link id, whose friend it is, and the name — nothing else', () => {
     expect(friendsOf([{ id: A, mine: null, name: 'けん', member_no: 12, day: '2027-01-09' }, { id: B, mine: KID, name: 'るる' }]))
-      .toEqual([{ id: A, mine: null, name: 'けん' }, { id: B, mine: KID, name: 'るる' }])
+      .toEqual([{ id: A, mine: null, name: 'けん', sent: null, got: null }, { id: B, mine: KID, name: 'るる', sent: null, got: null }])
+  })
+  it('keeps the notes as word numbers only — whatever else came with them is dropped', () => {
+    const [f] = friendsOf([{ id: A, mine: null, name: 'けん', sent: { w: ['yaho', 'again'], m: true, text: 'でんわして' }, got: { w: ['thanks', 'でんわして', 'no_such_word'], at: '2027-01-09' } }])
+    expect(f.sent).toEqual({ w: ['yaho', 'again'], m: true })
+    expect(f.got).toEqual({ w: ['thanks'], m: false })
+    expect(friendsOf([{ id: A, mine: null, name: 'けん', got: { w: ['no_such_word'] }, sent: 'やっほー' }])[0]).toMatchObject({ sent: null, got: null })
   })
   it('drops rows of another shape, and never trusts a long or missing name', () => {
     expect(friendsOf(null)).toEqual([])
     expect(friendsOf({ friends: [] })).toEqual([])
     expect(friendsOf([null, 'x', { id: 'not-an-id', name: 'x' }, { name: 'no id' }])).toEqual([])
-    expect(friendsOf([{ id: A, mine: 'someone', name: 5 }])).toEqual([{ id: A, mine: null, name: '' }])
+    expect(friendsOf([{ id: A, mine: 'someone', name: 5 }])).toEqual([{ id: A, mine: null, name: '', sent: null, got: null }])
     expect(friendsOf([{ id: A, mine: null, name: 'あ'.repeat(40) }])[0].name).toHaveLength(20)
   })
 })

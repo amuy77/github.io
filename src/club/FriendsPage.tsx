@@ -4,21 +4,28 @@ import { Button } from '@/components/ui/Button'
 import { Chip } from '@/components/ui/Chip'
 import { Input } from '@/components/ui/Field'
 import { PageHeader, Skeleton } from '@/components/ui/Page'
-import { SettingsGroup, SettingsRow } from '@/components/ui/Settings'
+import { SettingsGroup } from '@/components/ui/Settings'
 import { Confirm } from '@/components/ui/Sheet'
 import { useToast } from '@/components/ui/Toast'
 import { MascotSays } from '@/components/mascot/Mascot'
 import { celebrate } from '@/features/game/celebrate'
-import { useClubMember } from './api'
+import { useClubMember, useClubVisits } from './api'
 import { nameOf } from './family'
-import { FRIEND_MAX, friendName, friendProblemText, joinFriend, makeFriendCode, removeFriend, useFriends, useFriendsChanged, type Friend, type FriendCode } from './friends'
+import { FriendNoteSheet } from './FriendNoteSheet'
+import { linesOf, type FriendNote } from './friendWords'
+import { clearNote, FRIEND_MAX, friendName, friendProblemText, joinFriend, makeFriendCode, noteProblemText, removeFriend, useFriends, useFriendsChanged, type Friend, type FriendCode } from './friends'
 import { usePlayer } from './kids'
 import { useClubPreview } from './preview'
+import { jstDay } from './stamps'
+import { useNoteThings } from './useNoteThings'
 
 /** 見本の会員証では、何も変えない（押したら、わけを言う） */
 const PREVIEW_SAYS = '見本の会員証なので、ここは変えられないよ'
 
-/** お店の友だち: お店でなかよくなった人と、合言葉で友だちになる（おとなどうし・子どもどうし。見えるのは呼び名だけ） */
+/**
+ * お店の友だち: お店でなかよくなった人と、合言葉で友だちになる（おとなどうし・子どもどうし。見えるのは呼び名だけ）。
+ * 伝言: お店に来た日に、選ぶ言葉を 1 通あずけられる。受け取るのは、次にお店に来たとき（club/friendWords.ts・FriendNoteSheet.tsx）
+ */
 export function FriendsPage() {
   const toast = useToast()
   const preview = useClubPreview()
@@ -34,9 +41,16 @@ export function FriendsPage() {
   const [typed, setTyped] = useState('')
   const [problem, setProblem] = useState<{ at: 'make' | 'join'; text: string } | null>(null)
   const [asking, setAsking] = useState<Friend | null>(null)
+  // 伝言: noting = 言葉を選んでいる相手。taking = あずけた伝言を取り消そうとしている相手
+  const [noting, setNoting] = useState<Friend | null>(null)
+  const [taking, setTaking] = useState<Friend | null>(null)
+  const visits = useClubVisits(!preview)
+  const { names } = useNoteThings(!!friends?.some((f) => f.sent || f.got))
 
   // 合言葉の残り時間（古くなったら、しまう）
   const [now, setNow] = useState(() => Date.now())
+  // 今日、スタンプをもらったか（伝言は、お店に来た日にだけ。サーバーも確かめる）
+  const here = Boolean(visits.data?.some((v) => v.day === jstDay(now)))
   useEffect(() => {
     if (!code) return
     const t = window.setInterval(() => { setNow(Date.now()); if (Date.now() >= code.until) setCode(null) }, 1000)
@@ -92,6 +106,25 @@ export function FriendsPage() {
     toast(`${friendName(f)}を、はずしたよ`, 'info')
   }
 
+  const note = (f: Friend) => {
+    if (preview) { toast(PREVIEW_SAYS); return }
+    if (!here) { toast(noteProblemText('not_today')); return }
+    setNoting(f)
+  }
+  const take = async (f: Friend) => {
+    const p = await clearNote(f.id)
+    if (p) { toast(noteProblemText(p), 'error'); throw new Error(p) }
+    await changed()
+    toast(`${friendName(f)}への伝言を、取り消したよ`, 'info')
+  }
+  const lines = (n: FriendNote) => (
+    <ul className="mt-1 flex flex-col gap-0.5">
+      {linesOf(n, names).map((l, i) => (
+        <li key={i} className="text-[16px] font-bold leading-snug">{l.text}{l.means && <span className="ml-2 text-[14px] font-normal text-muted">（{l.means}）</span>}</li>
+      ))}
+    </ul>
+  )
+
   const min = code ? Math.max(1, Math.ceil((code.until - now) / 60_000)) : 0
   const codePanel = code && (
     <div className="flex flex-col items-center gap-2 rounded-card bg-mustard-300/25 px-4 py-4 text-center" data-testid="friend-code-panel">
@@ -104,7 +137,7 @@ export function FriendsPage() {
   return (
     <div className="flex flex-col gap-5">
       <PageHeader title="お店の友だち" back="/settings" />
-      <MascotSays mood="happy" size={56}><span data-testid="friends-says">{friends.length > 0 ? 'お店でできた友だちだよ。また会えるといいね。' : 'お店でなかよくなった人と、友だちになれるよ。となりにいるときに、合言葉を見せっこしてね。'}</span></MascotSays>
+      <MascotSays mood="happy" size={56}><span data-testid="friends-says">{friends.some((f) => f.got) ? '友だちから、伝言をあずかってるよ。' : friends.length > 0 ? 'お店でできた友だちだよ。また会えるといいね。' : 'お店でなかよくなった人と、友だちになれるよ。となりにいるときに、合言葉を見せっこしてね。'}</span></MascotSays>
 
       {kids.length > 0 && (
         <section aria-label="だれの友だち？" data-testid="friends-who" className="flex flex-col gap-2">
@@ -121,8 +154,28 @@ export function FriendsPage() {
       {list.length > 0 ? (
         <SettingsGroup title={`${whoName}の友だち`}>
           {list.map((f) => (
-            <SettingsRow key={f.id} title={friendName(f)}
-              trailing={<Button variant="ghost" size="sm" aria-label={`${friendName(f)}をはずす`} onClick={() => (preview ? toast(PREVIEW_SAYS) : setAsking(f))}>はずす</Button>} />
+            <div key={f.id} className="flex flex-col gap-2.5 px-4 py-3" data-testid="friend-row">
+              <div className="flex min-h-10 items-center gap-3">
+                <span className="min-w-0 flex-1 truncate text-[16px] font-bold leading-snug">{friendName(f)}</span>
+                <Button variant="ghost" size="sm" aria-label={`${friendName(f)}をはずす`} onClick={() => (preview ? toast(PREVIEW_SAYS) : setAsking(f))}>はずす</Button>
+              </div>
+              {f.got && (
+                <div className="rounded-[14px] bg-mustard-300/25 px-3 py-2.5" data-testid="friend-got">
+                  <p className="text-[14px] font-bold text-espresso-700">{friendName(f)}から、あずかってるよ</p>
+                  {lines(f.got)}
+                </div>
+              )}
+              {f.sent && (
+                <div className="rounded-[14px] border border-line px-3 py-2.5" data-testid="friend-sent">
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="text-[14px] font-bold text-muted">あずけた伝言</p>
+                    <button type="button" className="-my-2 min-h-11 px-1 text-[14px] font-bold text-espresso-700 underline underline-offset-4" aria-label={`${friendName(f)}への伝言を取り消す`} onClick={() => setTaking(f)}>取り消す</button>
+                  </div>
+                  {lines(f.sent)}
+                </div>
+              )}
+              <Button variant="secondary" size="sm" full aria-label={`${friendName(f)}に${f.sent ? '伝言をかえる' : '伝言をのこす'}`} onClick={() => note(f)}>{f.sent ? '伝言をかえる' : '伝言をのこす'}</Button>
+            </div>
           ))}
         </SettingsGroup>
       ) : (
@@ -150,7 +203,8 @@ export function FriendsPage() {
         <li>友だちになれるのは、お店に来た日だけだよ（その日のスタンプをもらってからね）。</li>
         <li>おとなどうし・子どもどうしで、友だちになれるよ。子どもの分は、おうちの人がいっしょにつないでね。</li>
         <li>友だちに見えるのは、呼び名だけ。会員番号も、来た日も、食べたものも、見えないよ。</li>
-        <li>メッセージは、送れないよ。</li>
+        <li>メッセージは、送れないよ。お店に来た日に、えらんだ言葉の伝言を 1 つ、あずけられるよ。</li>
+        <li>伝言は、友だちがつぎにお店に来たときに、わたすよ。読んだかどうかは、分からないよ。</li>
         <li>いつでもはずせるよ。相手には、知らせないよ。</li>
       </ul>
 
@@ -159,6 +213,12 @@ export function FriendsPage() {
         body="相手には、知らせません。相手の画面からも、消えます。合言葉があれば、また友だちになれます"
         confirmLabel="はずす"
         onConfirm={() => remove(asking!)} />
+      <Confirm open={taking !== null} onClose={() => setTaking(null)} danger
+        title={`${taking ? friendName(taking) : ''}への伝言を、取り消しますか？`}
+        body="取り消すと、もどせません。伝言は、お店に来た日にだけ、あずけられます"
+        confirmLabel="取り消す"
+        onConfirm={() => take(taking!)} />
+      <FriendNoteSheet friend={noting} onClose={() => setNoting(null)} onDone={changed} />
     </div>
   )
 }

@@ -103,12 +103,16 @@ export function familyCall(body: Record<string, unknown>, userId: string): { fn:
   }
 }
 
+/** 伝言の言葉 1 つ: 言葉の番号。〇〇 に入るもの（メニューや魚の番号）があれば、: のあとに */
+const FRIEND_WORD = /^[a-z0-9_]{1,24}(:[a-z0-9_-]{1,40})?$/
+
 /**
  * お店でできた友だち: アプリから届いた頼みごとを、データベースの関数に渡す形にする。形がちがうものは null。
  * だれが頼んだか（userId）は、受け口がログインの証明で確かめたもの。アプリから届いた id は使わない
  * （スマホのない子 kid と、やめるつながり id だけは、データベースが「自分の家族の分か」を確かめる）
+ * 伝言（friend_note）は、言葉の番号だけ（1〜3 個）。文は受け取らない。形は、データベースももう一度確かめる
  */
-export function friendCall(body: Record<string, unknown>, userId: string): { fn: string; args: Record<string, string> } | null {
+export function friendCall(body: Record<string, unknown>, userId: string): { fn: string; args: Record<string, unknown> } | null {
   const uuid = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v)
   // 子どもの分なら kid。無ければ本人の分。形がちがえば、頼みごとごと断る
   if (body.kid !== undefined && !uuid(body.kid)) return null
@@ -117,6 +121,15 @@ export function friendCall(body: Record<string, unknown>, userId: string): { fn:
     case 'friend_code': return { fn: 'club_friend_code', args: { p_user: userId, ...kid } }
     case 'friend_join': return typeof body.code === 'string' && /^[0-9]{6}$/.test(body.code) ? { fn: 'club_friend_join', args: { p_user: userId, p_code: body.code, ...kid } } : null
     case 'friend_remove': return body.kid === undefined && uuid(body.id) ? { fn: 'club_friend_remove', args: { p_user: userId, p_id: body.id } } : null
+    case 'friend_note': {
+      const w = body.words
+      if (body.kid !== undefined || !uuid(body.id) || !Array.isArray(w) || w.length < 1 || w.length > 3) return null
+      if (!w.every((x): x is string => typeof x === 'string' && FRIEND_WORD.test(x))) return null
+      if (body.miyazaki !== undefined && typeof body.miyazaki !== 'boolean') return null
+      return { fn: 'club_friend_note', args: { p_user: userId, p_id: body.id, p_note: { w: [...w], ...(body.miyazaki ? { m: true } : {}) } } }
+    }
+    // 残した伝言を、取り消す
+    case 'friend_note_clear': return body.kid === undefined && uuid(body.id) ? { fn: 'club_friend_note', args: { p_user: userId, p_id: body.id } } : null
     default: return null
   }
 }

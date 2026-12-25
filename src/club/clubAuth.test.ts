@@ -136,6 +136,18 @@ describe('friendCall', () => {
     expect(friendCall({ action: 'friend_join', code: '012345', p_user: OTHER }, ME)).toEqual({ fn: 'club_friend_join', args: { p_user: ME, p_code: '012345' } })
     expect(friendCall({ action: 'friend_join', code: '012345', kid: KID }, ME)).toEqual({ fn: 'club_friend_join', args: { p_user: ME, p_code: '012345', p_kid: KID } })
     expect(friendCall({ action: 'friend_remove', id: ROW, p_user: OTHER }, ME)).toEqual({ fn: 'club_friend_remove', args: { p_user: ME, p_id: ROW } })
+    expect(friendCall({ action: 'friend_note', id: ROW, words: ['hi', 'ate:0a1b2c3d-0000-4000-8000-00000000000a'], miyazaki: true, p_user: OTHER }, ME)).toEqual({ fn: 'club_friend_note', args: { p_user: ME, p_id: ROW, p_note: { w: ['hi', 'ate:0a1b2c3d-0000-4000-8000-00000000000a'], m: true } } })
+    expect(friendCall({ action: 'friend_note', id: ROW, words: ['hi'], miyazaki: false }, ME)).toEqual({ fn: 'club_friend_note', args: { p_user: ME, p_id: ROW, p_note: { w: ['hi'] } } })
+    expect(friendCall({ action: 'friend_note_clear', id: ROW, p_note: { w: ['hi'] } }, ME)).toEqual({ fn: 'club_friend_note', args: { p_user: ME, p_id: ROW } })
+  })
+  it('takes word numbers only for a note — never text', () => {
+    for (const words of [undefined, null, 'hi', [], ['a', 'b', 'c', 'd'], ['こんにちは'], ['hi there'], ['Hi'], [5], ['hi', null], ['でんわ:090'], ['hi:'], ['x'.repeat(25)]]) expect(friendCall({ action: 'friend_note', id: ROW, words }, ME)).toBeNull()
+    expect(friendCall({ action: 'friend_note', id: ROW, words: ['hi'], miyazaki: 'yes' }, ME)).toBeNull()
+    expect(friendCall({ action: 'friend_note', id: 'someone', words: ['hi'] }, ME)).toBeNull()
+    expect(friendCall({ action: 'friend_note', id: ROW, words: ['hi'], kid: KID }, ME)).toBeNull()
+    // 文や、ほかの入れものは、データベースへ渡さない
+    expect(friendCall({ action: 'friend_note', id: ROW, words: ['hi'], text: 'でんわして', note: { w: ['hi'], text: 'x' } }, ME)!.args.p_note).toEqual({ w: ['hi'] })
+    for (const id of [undefined, null, '', 'someone']) expect(friendCall({ action: 'friend_note_clear', id }, ME)).toBeNull()
   })
   it('turns away anything of another shape', () => {
     for (const code of [undefined, 123456, '12345', '1234567', '12 456', "1' or"]) expect(friendCall({ action: 'friend_join', code }, ME)).toBeNull()
