@@ -34,12 +34,14 @@ export interface TalkOut {
   used: { model: Model; usage: Usage }[]
 }
 
-export async function laraTalk({ turns, work, shop = true, quiet = false, topics, left, ready, create, stock }: {
+export async function laraTalk({ turns, work, shop = true, quiet = false, topics, left, ready, create, stock, closedSay = CLOSED_SAY }: {
   turns: Turn[]
   /** 相談の画面から: お店の相談として答える（あぶない・気になる話でなければ） */
   work: boolean
   /** お店の相談（ノートを見て答える）があるか。お客さんの LaRa には無い: 見張り番が「お店の相談」と見ても、ふつうの話として答える */
   shop?: boolean
+  /** 今日の分を話しおわって、ためた返事も無いときに言う言葉（LuRu が答えるときは、LuRu の言い方） */
+  closedSay?: string
   /** お客さんの LaRa: つらい話・あぶない話（見立て 2 以上）には、考えた返事ではなく、決まった言葉で返す（laraRules.ts の quietReply） */
   quiet?: boolean
   topics: string[]
@@ -102,7 +104,7 @@ export async function laraTalk({ turns, work, shop = true, quiet = false, topics
   }
   if (left <= 0) {
     const r = await stock(CLOSED_TOPIC, true)
-    return { via: 'closed', level: 0, raw: r?.say ?? CLOSED_SAY, refused: false, topic, used }
+    return { via: 'closed', level: 0, raw: r?.say ?? closedSay, refused: false, topic, used }
   }
 
   // 4) Sonnet が考える。あぶない話だと気づいたら、Opus が答えなおす

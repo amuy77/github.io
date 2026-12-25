@@ -118,6 +118,9 @@ Dashboard で確認したい場合: <https://supabase.com/dashboard/project/bzww
   さわるのは受け口だけ（サーバーの鍵で、関数 `club_talk_state`・`club_talk_replies`・`club_talk_heard`・`club_talk_used` を呼ぶ）。お店のメンバーが呼べるのは、今月の合計を返す `club_talk_month` だけ。
   入れる順番: ほかの club の SQL を全部当ててから、この SQL → `npx supabase functions deploy club-chat --use-api --remote=bzwwprtctvwinkesdfks --yes`（鍵は `lara-chat` と同じ `ANTHROPIC_API_KEY`）。
   入れる前に確かめること: `docs/lara-village.md` の「公開の前に確かめること」（数を増やした試し・専門の人の目・電話番号・お約束への書き足し）
+  LuRu を選んだ人の会話（`20270104000000_club_luru_talk.sql`・`20270104000100_club_luru_replies_seed.sql`。**本番にはまだ入れていない**）:
+  表 `luru_replies`（LuRu のためた返事 240 個。LaRa の `lara_replies` とは分けてある: まぜると、お店の LaRa が LuRu の言葉を話してしまう）・`club_luru_heard`（もう聞いた印。家族ごと）。関数 `club_luru_topics`・`club_luru_replies`・`club_luru_heard_mark`（サーバーの鍵だけ）。
+  入れる順番: `club_talk` → `club_luru_talk` → `club_luru_replies_seed` → `club-chat` を置く。**LuRu の 2 つを入れずに `club-chat` を置くと、LuRu を選んだ人は、ためた返事が出ない**（毎回 Sonnet が答えるので、回数が早くへる。こわれはしない）
   画面を出すのは、いちばん最後: SQL と受け口を入れて、上の確かめが済んでから、`.env` に `VITE_CLUB_TALK=1` を足す（足すまでは、お客さんのアプリは何も変わらない）
 - Edge Function `club-auth`（`verify_jwt = false`。入口で自分で確かめる）
   - `{ action: 'line', … }`: LINE に code を渡して本人を確かめる → 会員を用意する → ログイン用の 1 回きりの合言葉を返す。**役割が `club_member` になっていることを確かめてからでないと、合言葉を返さない**（うまく付かなかったら、だれもログインさせない）

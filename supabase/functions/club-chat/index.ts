@@ -5,6 +5,8 @@
 //  - お店全体で月 5,000 円をこえたら、ふだんの会話は、ためた返事だけ。気になる話の返事と電話の窓口は、止めない
 //  - 1 日に何百回も呼ばれたら、その日は Claude を呼ばない（あぶない言葉には、電話の窓口だけは返す）
 // データベースは、サーバーの鍵で、決まった関数だけを呼ぶ（20270103000000_club_talk.sql）。だれが呼んだかは、ログインの証明で確かめたもの。
+//  - いちばんの友だちに LuRu を選んだ人には、LuRu が答える（as: 'luru'）。性格とためた返事だけが LuRu のもので、流れ・回数・子どもを守る決まりは同じ
+//    （ためた返事は 20270104000000_club_luru_talk.sql。見張り番は、どちらのときも同じ）
 // 秘密: ANTHROPIC_API_KEY（lara-chat と同じ）。
 import Anthropic from 'npm:@anthropic-ai/sdk@0.128.0'
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.117.2'
@@ -18,9 +20,9 @@ import { cleanNotes } from '../_shared/laraLife.ts'
 import { buildRequest, cleanTurns, costUsd, type Kind, type ModelReply, type Usage } from '../_shared/laraChat.ts'
 import { soundsUrgent } from '../_shared/laraDanger.ts'
 import { CARE_MODEL, safeReply, TALK_MODEL, WATCH_MODEL } from '../_shared/laraRules.ts'
-import { CLOSED_SAY, CLOSED_TOPIC, pickReply, type StockReply } from '../_shared/laraStock.ts'
+import { CLOSED_TOPIC, pickReply, type StockReply } from '../_shared/laraStock.ts'
 import { laraTalk, type TalkOut, type Via } from '../_shared/laraTalk.ts'
-import { callsOver, clubLeft, clubLimit, clubSituation, readState } from '../_shared/laraClub.ts'
+import { callsOver, CLUB_SAY, clubLeft, clubLimit, clubSituation, readState, talkerOf } from '../_shared/laraClub.ts'
 
 function admin(): SupabaseClient | null {
   let key = ''
@@ -52,12 +54,13 @@ Deno.serve(async (req) => {
   // お客さんだけ（役割は、認証サーバーが持っている値）。お店のメンバーは lara-chat を使う
   if (user.role !== CLUB_ROLE) return jsonError(req, 403, 'FORBIDDEN', 'お客さんのアカウントで使ってください')
 
-  // who: アプリの「だれ？」で選んだ子の id（家族が入れた子と合うときだけ使う）。life: アプリの島であったこと。can: アプリの LaRa が、いまできること
-  let body: { messages?: unknown; who?: unknown; life?: unknown; can?: unknown }
+  // who: アプリの「だれ？」で選んだ子の id（家族が入れた子と合うときだけ使う）。life: アプリの島であったこと。can: アプリの LaRa が、いまできること。as: だれが答えるか（'luru' のときだけ LuRu）
+  let body: { messages?: unknown; who?: unknown; life?: unknown; can?: unknown; as?: unknown }
   try { body = await req.json() } catch { return jsonError(req, 400, 'BAD_REQUEST', 'JSON が読めません') }
   const turns = cleanTurns(body?.messages)
   if (!turns.length) return jsonError(req, 400, 'BAD_REQUEST', '話しかけが空です')
   const said = turns.at(-1)!.content
+  const as = talkerOf(body.as), luru = as === 'luru', say = CLUB_SAY[as]
   /** Claude を呼べないときでも、あぶない言葉には、電話できるところだけは返す */
   const safe = () => json(req, 200, { text: safeReply(), via: 'care', level: 3, left: 0, limit: 0 })
 
@@ -65,7 +68,11 @@ Deno.serve(async (req) => {
   if (!db || !apiKey) return soundsUrgent(said) ? safe() : jsonError(req, 503, db ? 'NO_API_KEY' : 'NOT_READY', '準備がまだです')
 
   const now = new Date()
-  const read = await db.rpc('club_talk_state', { p_user: user.userId, p_model: TALK_MODEL })
+  // LuRu のためた返事は、別の表（LaRa の返事に混ぜると、お店の LaRa が LuRu の言葉で話してしまう）
+  const [read, luruTopics] = await Promise.all([
+    db.rpc('club_talk_state', { p_user: user.userId, p_model: TALK_MODEL }),
+    luru ? db.rpc('club_luru_topics', { p_user: user.userId }) : null,
+  ])
   const state = read.error ? null : readState(read.data)
   if (!state) {
     if (soundsUrgent(said)) return safe()
@@ -75,25 +82,28 @@ Deno.serve(async (req) => {
     return jsonError(req, 403, 'FORBIDDEN', '会員のアカウントで使ってください')
   }
   const limit = clubLimit(state), left = clubLeft(state)
-  if (callsOver(state)) return soundsUrgent(said) ? safe() : json(req, 200, { text: CLOSED_SAY, via: 'closed', level: 0, left: 0, limit })
+  if (callsOver(state)) return soundsUrgent(said) ? safe() : json(req, 200, { text: say.closed, via: 'closed', level: 0, left: 0, limit })
 
   const can = cleanActs(body.can)
-  const topics = state.topics.filter((t) => t !== CLOSED_TOPIC)
-  const situation = clubSituation({ now, state, who: body.who, notes: cleanNotes(body.life), can })
-  const ready = () => Promise.resolve({ book: NO_BOOK, request: (kind: Kind, note?: string) => buildRequest({ kind, book: NO_BOOK, memory: null, situation: note ? `${situation}\n${note}` : situation, turns, who: 'club' }) })
+  // LuRu の返事の表がまだ無い・読めないときは、ためた返事なしで話す（LaRa の返事は使わない）
+  const luruKnown = luruTopics && !luruTopics.error && Array.isArray(luruTopics.data) ? (luruTopics.data as unknown[]).filter((t): t is string => typeof t === 'string') : []
+  const known = luru ? luruKnown : state.topics
+  const topics = known.filter((t) => t !== CLOSED_TOPIC)
+  const situation = clubSituation({ now, state, who: body.who, notes: cleanNotes(body.life), can, as })
+  const ready = () => Promise.resolve({ book: NO_BOOK, request: (kind: Kind, note?: string) => buildRequest({ kind, book: NO_BOOK, memory: null, situation: note ? `${situation}\n${note}` : situation, turns, who: 'club', as }) })
 
   /** ためておいた返事を 1 つ出して、「聞いた」印を付ける（印は、この家族の分） */
   const stock = async (topic: string, force: boolean) => {
-    const { data, error } = await db.rpc('club_talk_replies', { p_user: user.userId, p_topic: topic })
+    const { data, error } = await db.rpc(luru ? 'club_luru_replies' : 'club_talk_replies', { p_user: user.userId, p_topic: topic })
     const r = error ? null : pickReply((data ?? []) as StockReply[], { now, can, force })
-    if (r) await db.rpc('club_talk_heard', { p_user: user.userId, p_reply: r.id })
+    if (r) await db.rpc(luru ? 'club_luru_heard_mark' : 'club_talk_heard', { p_user: user.userId, p_reply: r.id })
     return r
   }
 
   const client = new Anthropic({ apiKey, timeout: 60_000, maxRetries: 1 })
   try {
     const out = await laraTalk({
-      turns, work: false, shop: false, quiet: true, topics, left, ready, stock,
+      turns, work: false, shop: false, quiet: true, topics, left, ready, stock, closedSay: say.closed,
       create: (p) => client.beta.messages.create(p as Anthropic.Beta.Messages.MessageCreateParamsNonStreaming) as unknown as Promise<ModelReply>,
     })
     const { via, level } = out
@@ -101,10 +111,10 @@ Deno.serve(async (req) => {
     const { text, act } = splitAct(splitMemo(out.raw).text, can)
     await saveUsage(db, user.userId, out).catch((e) => console.error('usage failed', e))
     const count = { via, level, left: Math.max(0, left - (via === 'talk' ? 1 : 0)), limit }
-    if (out.refused) return json(req, 200, { text: 'ごめんね、うまく答えられなかった。言い方を変えて、もう一回話してみて。', ...count })
+    if (out.refused) return json(req, 200, { text: say.refused, ...count })
     // あぶない話のとちゅうで、遊びをはじめない
     const doing = level >= 2 ? undefined : out.act ?? act
-    return json(req, 200, { text: text || (doing ? 'うん、いこ。' : '（うまく言葉にできなかった。もう一回話してみて）'), act: doing, ...count })
+    return json(req, 200, { text: text || (doing ? say.go : say.empty), act: doing, ...count })
   } catch (e) {
     if (soundsUrgent(said)) return safe()
     if (e instanceof Anthropic.RateLimitError) return jsonError(req, 429, 'RATE_LIMITED', '混み合っています。少し待ってからもう一度どうぞ')

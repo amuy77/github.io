@@ -670,9 +670,49 @@ select t.as_user('authenticated', 'b0000000-0000-4000-8000-000000000009');
 select t.eq('nothing for someone outside the shop', public.club_talk_month(), '{"usd":0,"replies":0,"people":0}'::jsonb);
 reset role;
 
+-- ===== LuRu と話す（20270104000000_club_luru_talk.sql）: LuRu の返事は、LaRa の返事とは別の表。さわれるのはサーバーだけ =====
+delete from public.luru_replies;
+insert into public.luru_replies (shop_id, topic, say) values (:'tshop', 'おはよう', 'おはよ！') returning id as lreply1 \gset
+insert into public.luru_replies (shop_id, topic, say) values (:'tshop', 'ララってだれ？', 'おれの友だちやとよ。');
+insert into public.luru_replies (shop_id, topic, say) values ('99999999-9999-4999-8999-999999999997', 'よその話', 'よそやじ。') returning id as lreply9 \gset
+select t.as_user('club_member', 'c0000000-0000-4000-8000-000000000001');
+select t.fails('select 1 from public.luru_replies', '42501');
+select t.fails('select 1 from public.club_luru_heard', '42501');
+select t.fails($$select public.club_luru_topics('c0000000-0000-4000-8000-000000000001')$$, '42501');
+select t.fails($$select * from public.club_luru_replies('c0000000-0000-4000-8000-000000000001', 'おはよう')$$, '42501');
+select t.fails(format($$select public.club_luru_heard_mark('c0000000-0000-4000-8000-000000000001', %L)$$, :'lreply1'), '42501');
+reset role;
+select t.as_user('anon', null);
+select t.fails('select 1 from public.luru_replies', '42501');
+select t.fails($$select public.club_luru_topics('c0000000-0000-4000-8000-000000000001')$$, '42501');
+reset role;
+select t.as_user('authenticated', 'a0000000-0000-4000-8000-000000000001');
+select t.fails('select 1 from public.luru_replies', '42501');
+select t.fails('select 1 from public.club_luru_heard', '42501');
+select t.fails($$select public.club_luru_topics('c0000000-0000-4000-8000-000000000001')$$, '42501');
+select t.fails($$select * from public.club_luru_replies('c0000000-0000-4000-8000-000000000001', 'おはよう')$$, '42501');
+reset role;
+set role service_role;
+select t.eq('LuRu''s topics: the own shop''s only', (select string_agg(x, ',' order by x) from jsonb_array_elements_text(public.club_luru_topics('c0000000-0000-4000-8000-000000000001')) x), 'おはよう,ララってだれ？');
+select t.eq('no topics for someone who is not a member', public.club_luru_topics('c0000000-0000-4000-8000-000000000009'), '[]'::jsonb);
+select t.eq('LuRu''s reply, not yet heard', (select string_agg(say, ',') from public.club_luru_replies('c0000000-0000-4000-8000-000000000001', 'おはよう') where heard_at is null), 'おはよ！');
+select t.eq('another shop''s reply is not served', (select count(*) from public.club_luru_replies('c0000000-0000-4000-8000-000000000001', 'よその話')), 0::bigint);
+select t.eq('LuRu''s words are not mixed into LaRa''s', (select string_agg(say, ',') from public.club_talk_replies('c0000000-0000-4000-8000-000000000001', 'おはよう')), 'おはよ。');
+select count(*) as lara_marks from public.club_reply_heard \gset
+select public.club_luru_heard_mark('c0000000-0000-4000-8000-000000000001', :'lreply1');
+select public.club_luru_heard_mark('c0000000-0000-4000-8000-000000000001', :'lreply1');
+select public.club_luru_heard_mark('c0000000-0000-4000-8000-000000000001', :'lreply9');
+select public.club_luru_heard_mark('c0000000-0000-4000-8000-000000000001', :'reply1');
+select public.club_luru_heard_mark('c0000000-0000-4000-8000-000000000009', :'lreply1');
+select t.eq('one mark, only for the own shop''s LuRu reply', (select count(*) from public.club_luru_heard), 1::bigint);
+select t.eq('heard by the family', (select count(*) from public.club_luru_replies('c0000000-0000-4000-8000-000000000002', 'おはよう') where heard_at is not null), 1::bigint);
+select t.eq('LaRa''s marks are kept apart', (select count(*) from public.club_reply_heard), :lara_marks::bigint);
+reset role;
+
 -- 退会: 「聞いた」印は消える。使った分は、だれの分かだけが消えて、お店の合計は減らない
 delete from auth.users where id = 'c0000000-0000-4000-8000-000000000001';
 select t.eq('leaving removes the heard marks', (select count(*) from public.club_reply_heard), 0::bigint);
+select t.eq('leaving removes LuRu''s heard marks too', (select count(*) from public.club_luru_heard), 0::bigint);
 select t.eq('leaving keeps the shop''s total', (select count(*) from public.club_talk_usage where shop_id = :'tshop' and user_id is null), 4::bigint);
 set role service_role;
 select t.eq('the month is unchanged', (public.club_talk_state('c0000000-0000-4000-8000-000000000002', 'talk-model') ->> 'month_usd')::numeric, 0.03012);

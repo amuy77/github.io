@@ -234,14 +234,15 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
   })
   const friendRef = useRef(friend)
   friendRef.current = friend
-  // お客さんと LaRa の会話: スイッチが入っているビルドで、主役が LaRa のときだけ（LuRu との会話は、まだ無い）。
+  // お客さんと LaRa（LuRu を選んだ人は LuRu）の会話: スイッチが入っているビルドだけ。
   // LaRa をタップすると、ひとことと同時に、下に入力欄が出る。
   // 見本の会員証（お店の人のログイン）では、スイッチが切れていても試せる: お店の LaRa が答える（お客さんのデータベースは使わない）
   const preview = useClubPreview()
-  const talkOn = (CLUB_TALK || !!preview) && talker === 'lara' && !!member
+  // 話せるのは、会話のスイッチが入っているとき。見本の会員証は、お店の LaRa が答えるので、LaRa が主役のときだけ（LuRu の声は、お客さんの受け口にしか無い）
+  const talkOn = !!member && (preview ? talker === 'lara' : CLUB_TALK)
   const talkOnRef = useRef(talkOn)
   talkOnRef.current = talkOn
-  const talk = useClubTalk({ who: player.kid?.id ?? null, can: canDo, preview: !!preview })
+  const talk = useClubTalk({ who: player.kid?.id ?? null, can: canDo, preview: !!preview, speaker: talker })
   const talkUi = useTalkScene({
     talk, sceneRef, boxRef: ref, doAct,
     onOpen: () => { cutBubble(); friendRef.current.hush(); greetedRef.current = true },
@@ -740,7 +741,7 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
         {/* LaRa をタップしただけの間は、ボタンを残す。入力欄にさわったら、すぐ送れる言葉に替わる */}
         {!seasons.sky.watching && !gacha.on && (!talkUi.talking || talkUi.casual) && <div className="flex flex-wrap-reverse items-end gap-2">
           {/* 見えないけれど、キーボードと読み上げでは押せる（3D の絵の中は、指でしかさわれないので） */}
-          {talkOn && !talkUi.talking && !fishing.on && <button type="button" aria-label="LaRa と話す" className={cx(FLOAT_BTN, 'key-only')} onClick={() => { sound.play({ kind: 'click' }); talkUi.open() }}><IconChat size={20} /> 話す</button>}
+          {talkOn && !talkUi.talking && !fishing.on && <button type="button" aria-label={`${getCharacter(talker).name} と話す`} className={cx(FLOAT_BTN, 'key-only')} onClick={() => { sound.play({ kind: 'click' }); talkUi.open() }}><IconChat size={20} /> 話す</button>}
           {!fishing.on && toOutside && <button type="button" aria-label="そと（お店の外へ）" className={cx(FLOAT_BTN, 'key-only')} onClick={() => { sound.play({ kind: 'click' }); talkUi.leave(); sceneRef.current?.goOutside() }}><IconPalm size={20} /> そと</button>}
           {!fishing.on && gacha.ready && <button type="button" className={cx(FLOAT_BTN, 'key-only')} onClick={() => { sound.play({ kind: 'click' }); startGacha() }}>{GACHA_NAME}</button>}
           {/* 桟橋で釣りをする（カメラが桟橋へ。LaRa は来られるときは見に来る）。会員が分かるまでは出さない */}
@@ -761,7 +762,7 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
           )}
         </div>}
         {/* 話している間: 入力欄・AI だという知らせ・こまったとき */}
-        {talkUi.talking && !fishing.on && !gacha.on && !seasons.sky.watching && <ClubTalkBar ui={talkUi} talk={talk} can={canDo()} />}
+        {talkUi.talking && !fishing.on && !gacha.on && !seasons.sky.watching && <ClubTalkBar ui={talkUi} talk={talk} can={canDo()} name={getCharacter(talker).name} />}
         {/* 釣りをしている間: 投げる・ひく・釣れたもの・図鑑 */}
         <FishingPanel fishing={fishing} guest visited={stampedToday} />
         {/* ガチャの間: まわす・出たもの・あつめたもの */}

@@ -17,7 +17,7 @@ const introSeen = () => { try { return localStorage.getItem(INTRO_KEY) === '1' }
 const markIntro = () => { try { localStorage.setItem(INTRO_KEY, '1') } catch { /* 覚えられなくても、話せる */ } }
 
 /** はじめて話すときの知らせ: AI だということ・書かないでほしいこと・だれに見えるか（「どこにも残らない」とは言わない。docs/lara-village.md） */
-const INTRO = ['LaRa は AI だよ。|まちがえる|こともあるよ', '名前・|住んでいる所・|学校は、|書かないでね', '話したことは、|お店の人にも|見えないよ']
+const INTRO = ['{name} は AI だよ。|まちがえる|こともあるよ', '名前・|住んでいる所・|学校は、|書かないでね', '話したことは、|お店の人にも|見えないよ']
 
 /** 電話できるところ（番号は _shared/laraRules.ts の HELP。公開の前に、もう一度確かめる）。名前は、LaRa が話すときと同じ（_shared/laraPersona.ts） */
 const WINDOWS: { tels: string[]; who: string }[] = [
@@ -84,9 +84,9 @@ function HelpSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
 
 /**
  * 話している間、下に出す入力欄。LaRa をタップしただけのとき（ui.casual）は、入力欄だけ（することのボタンは、上に残る）。
- * さわったら、すぐ送れる言葉が出る。can: いま LaRa といっしょにできること
+ * さわったら、すぐ送れる言葉が出る。can: いま LaRa といっしょにできること。name: 話している相手の名前（LaRa か LuRu）
  */
-export function ClubTalkBar({ ui, talk, can = [] }: { ui: TalkScene; talk: ClubTalk; can?: LaraAct[] }) {
+export function ClubTalkBar({ ui, talk, can = [], name = 'LaRa' }: { ui: TalkScene; talk: ClubTalk; can?: LaraAct[]; name?: string }) {
   const [text, setText] = useState('')
   const [help, setHelp] = useState(false)
   const [intro, setIntro] = useState(() => !introSeen())
@@ -102,9 +102,9 @@ export function ClubTalkBar({ ui, talk, can = [] }: { ui: TalkScene; talk: ClubT
       {/* はじめの 1 回だけ: AI だということと、書かないでほしいこと */}
       {intro && !ui.casual && (
         <div role="note" className="relative z-20 rounded-card border border-line bg-paper p-3 text-[14px] leading-relaxed shadow-card">
-          <p className="font-bold">LaRa とお話しできるよ</p>
+          <p className="font-bold">{name} とお話しできるよ</p>
           <ul className="mt-1 list-disc pl-5">
-            {INTRO.map((t) => <li key={t}><Phrases text={t} /></li>)}
+            {INTRO.map((t) => <li key={t}><Phrases text={t.replace('{name}', name)} /></li>)}
           </ul>
           <div className="mt-2 flex justify-end">
             <button type="button" onClick={() => { markIntro(); setIntro(false) }} className="min-h-11 rounded-chip bg-green-600 px-5 text-[14px] font-bold text-white">わかった</button>
@@ -118,13 +118,13 @@ export function ClubTalkBar({ ui, talk, can = [] }: { ui: TalkScene; talk: ClubT
       )}
       <div className="rounded-card border border-line bg-paper/95 p-2 shadow-card backdrop-blur">
         <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); send(text) }}>
-          <input value={text} onChange={(e) => write(e.target.value)} placeholder="LaRa に話しかける" aria-label="LaRa に話しかける" enterKeyHint="send" maxLength={200} autoFocus={!ui.casual}
+          <input value={text} onChange={(e) => write(e.target.value)} placeholder={`${name} に話しかける`} aria-label={`${name} に話しかける`} enterKeyHint="send" maxLength={200} autoFocus={!ui.casual}
             className="h-11 min-w-0 flex-1 rounded-chip border border-line bg-paper px-4 text-[16px] focus:border-green-600 focus:outline-none" />
           <button type="submit" disabled={!text.trim() || talk.busy} className="h-11 shrink-0 rounded-chip bg-green-600 px-4 text-[14px] font-bold text-white disabled:opacity-40">送る</button>
           <button type="button" onClick={ui.stop} aria-label="話すのをやめる" className="grid size-11 shrink-0 place-items-center rounded-full text-muted"><IconX /></button>
         </form>
         <div className="mt-1 flex items-center justify-between gap-2 pl-2">
-          <p className="min-w-0 text-[12px] text-muted" data-testid="talk-note">LaRa は AI だよ{left !== undefined && <span className="whitespace-nowrap">・今日はあと {left} 回</span>}</p>
+          <p className="min-w-0 text-[12px] text-muted" data-testid="talk-note">{name} は AI だよ{left !== undefined && <span className="whitespace-nowrap">・今日はあと {left} 回</span>}</p>
           <button type="button" onClick={() => setHelp(true)} className="min-h-11 shrink-0 whitespace-nowrap rounded-chip px-3 text-[14px] font-bold text-green-700">こまったとき</button>
         </div>
       </div>

@@ -4,6 +4,7 @@
 import { actLine, type LaraAct } from './laraActs.ts'
 import { lifeNow, todayLine } from './laraLife.ts'
 import { CLUB_CALLS_A_DAY, CLUB_MONTH_YEN, TALK_A_DAY, YEN_PER_USD } from './laraRules.ts'
+import { CLOSED_SAY } from './laraStock.ts'
 
 /** データベースの club_talk_state が返すもの */
 export interface ClubState {
@@ -58,13 +59,32 @@ export function speakerOf(s: Pick<ClubState, 'name' | 'kids'>, who: unknown): { 
 }
 
 /** その日のこと（毎回変わるので、決まりのうしろに付ける） */
-export function clubSituation({ now, state, who, notes, can }: { now: Date; state: Pick<ClubState, 'name' | 'kids' | 'visited'>; who: unknown; notes: string[]; can: LaraAct[] }): string {
+export function clubSituation({ now, state, who, notes, can, as = 'lara' }: { now: Date; state: Pick<ClubState, 'name' | 'kids' | 'visited'>; who: unknown; notes: string[]; can: LaraAct[]; as?: 'lara' | 'luru' }): string {
   const me = speakerOf(state, who)
   const out = [todayLine(now)]
   out.push(me.name ? `いま話しているのは「${me.name}」。${me.kid ? 'おうちの人が呼び名を入れた、子ども。' : ''}` : '話している人の名前は、分からない。')
   if (state.visited) out.push('今日、お店に来てくれた。')
   const life = lifeNow({ now, weather: [], lines: [], notes })
-  if (life) out.push(life)
-  if (can.length) out.push(actLine(can))
+  if (life) out.push(as === 'luru' ? life.replaceAll('LaRa', 'LuRu') : life)
+  if (can.length) out.push(actLine(can, as))
   return out.join('\n')
+}
+
+/** だれが答えるか（アプリが送ってくる）。知らない値は LaRa */
+export const talkerOf = (v: unknown): 'lara' | 'luru' => (v === 'luru' ? 'luru' : 'lara')
+
+/** 受け口が、考えずに返す言葉（今日はもう呼べない・うまく答えられなかった・さそいに「うん」だけ・言葉にならなかった）。LuRu の分は下書き（docs/luru-voice.md） */
+export const CLUB_SAY: Record<'lara' | 'luru', { closed: string; refused: string; go: string; empty: string }> = {
+  lara: {
+    closed: CLOSED_SAY,
+    refused: 'ごめんね、うまく答えられなかった。言い方を変えて、もう一回話してみて。',
+    go: 'うん、いこ。',
+    empty: '（うまく言葉にできなかった。もう一回話してみて）',
+  },
+  luru: {
+    closed: '今日はてげしゃべったね。むずかしい話は、また明日にしようや。',
+    refused: 'ごめん、うまく答えられんかった。言い方をかえて、もう一回話してみらんね。',
+    go: 'おう、行こうや！',
+    empty: '（うまく言葉にできんかった。もう一回話してみらんね）',
+  },
 }
