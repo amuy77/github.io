@@ -5,10 +5,12 @@ import { Sheet } from '@/components/ui/Sheet'
 import { useToast } from '@/components/ui/Toast'
 import { cx } from '@/lib/cx'
 import { FISH, readFishBook } from '@/features/home/fishing'
+import { useBuddy } from './buddy'
 import { playKeys } from './finds'
-import { FRIEND_STAMPS, stampById } from './friendStamps'
+import { stampById, stampLabel, stampShelves } from './friendStamps'
 import { entryOf, lineOf, NOTE_MAX_WORDS, splitEntry, WORD_DRAWERS, wordsNow, type FillKind, type FriendWord } from './friendWords'
 import { friendName, leaveNote, noteProblemText, type Friend } from './friends'
+import { usePlayer } from './kids'
 import { usePlaySync } from './playSyncContext'
 import { NOTHING, useNoteThings, type Thing } from './useNoteThings'
 
@@ -24,7 +26,10 @@ const STAMP_DRAWER = 'stamp'
  */
 export function FriendNoteSheet({ friend, onClose, onDone }: { friend: Friend | null; onClose: () => void; onDone: () => Promise<unknown> }) {
   const toast = useToast()
-  const { shop } = usePlaySync()
+  const { shop, ready } = usePlaySync()
+  // 絵は、いま遊んでいる人のいちばんの友だち（LaRa か LuRu）から並べる
+  const player = usePlayer()
+  const shelves = stampShelves(useBuddy(ready ? player.buddyKeys : null).picked)
   const { menu, names } = useNoteThings(friend !== null)
   const [chosen, setChosen] = useState<string[]>([])
   const [miya, setMiya] = useState(false)
@@ -104,7 +109,7 @@ export function FriendNoteSheet({ friend, onClose, onDone }: { friend: Friend | 
           )}
           {picked && (
             <button type="button" onClick={() => setStamp(null)} data-testid="note-stamp" className="mt-2 flex min-h-11 w-full items-center justify-between gap-3 rounded-[12px] bg-paper px-3 py-1.5 text-left text-[16px] font-bold active:bg-oat-50 focus-visible:outline-2 focus-visible:outline-mustard-400">
-              <span className="flex min-w-0 items-center gap-2"><img src={picked.src} alt="" className="size-11 shrink-0" />絵: {picked.name}</span>
+              <span className="flex min-w-0 items-center gap-2"><img src={picked.src} alt="" className="size-11 shrink-0" />絵: {stampLabel(picked)}</span>
               <span className="shrink-0 text-[14px] font-normal text-muted">とる</span>
             </button>
           )}
@@ -119,20 +124,23 @@ export function FriendNoteSheet({ friend, onClose, onDone }: { friend: Friend | 
           <Chip active={stamps} onClick={() => { setDrawer(STAMP_DRAWER); setFilling(null) }} className="h-11 px-4 text-[14px]">絵</Chip>
         </div>
 
-        {stamps && (
-          <ul className="grid grid-cols-3 gap-2" aria-label="絵" data-testid="note-stamps">
-            {FRIEND_STAMPS.map((s) => (
-              <li key={s.id}>
-                <button type="button" aria-pressed={stamp === s.id} onClick={() => { setStamp(stamp === s.id ? null : s.id); setProblem(null) }}
-                  className={cx('flex w-full flex-col items-center gap-0.5 rounded-[14px] border-2 px-1 pb-2 pt-1 text-[14px] font-bold transition-colors focus-visible:outline-2 focus-visible:outline-mustard-400',
-                    stamp === s.id ? 'border-green-600 bg-mustard-300/25' : 'border-line bg-paper active:bg-oat-50')}>
-                  <img src={s.src} alt="" className="aspect-square w-full max-w-24" />
-                  <span>{s.name}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+        {stamps && shelves.map((shelf) => (
+          <section key={shelf.who} className="flex flex-col gap-2" data-testid="note-stamps">
+            <h3 className="text-[14px] font-bold text-espresso-700">{shelf.title}</h3>
+            <ul className="grid grid-cols-3 gap-2" aria-label={shelf.title}>
+              {shelf.stamps.map((s) => (
+                <li key={s.id}>
+                  <button type="button" aria-pressed={stamp === s.id} onClick={() => { setStamp(stamp === s.id ? null : s.id); setProblem(null) }}
+                    className={cx('flex w-full flex-col items-center gap-0.5 rounded-[14px] border-2 px-1 pb-2 pt-1 text-[14px] font-bold transition-colors focus-visible:outline-2 focus-visible:outline-mustard-400',
+                      stamp === s.id ? 'border-green-600 bg-mustard-300/25' : 'border-line bg-paper active:bg-oat-50')}>
+                    <img src={s.src} alt="" className="aspect-square w-full max-w-24" />
+                    <span>{s.name}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
         {!stamps && (
           <ul className="flex flex-col gap-2" aria-label={current.title} data-testid="note-words">
             {wordsNow(current, month).map((w) => {

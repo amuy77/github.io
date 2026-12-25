@@ -13,7 +13,7 @@ import { celebrate } from '@/features/game/celebrate'
 import { useClubMember, useClubVisits } from './api'
 import { nameOf } from './family'
 import { FriendNoteSheet } from './FriendNoteSheet'
-import { stampById } from './friendStamps'
+import { stampById, stampLabel } from './friendStamps'
 import { linesOf, type FriendNote } from './friendWords'
 import { clearNote, COMING_DAYS, comingText, FRIEND_MAX, friendName, friendProblemText, joinFriend, makeFriendCode, noteProblemText, removeFriend, setSign, showFriend, signProblemText, useFriends, useFriendsChanged, useMySigns, type Friend, type FriendCode, type SignKind } from './friends'
 import { usePlayer } from './kids'
@@ -171,7 +171,7 @@ export function FriendsPage() {
             <li key={i} className="text-[16px] font-bold leading-snug">{l.text}{l.means && <span className="ml-2 text-[14px] font-normal text-muted">（{l.means}）</span>}</li>
           ))}
         </ul>
-        {stamp && <img src={stamp.src} alt={`絵: ${stamp.name}`} className="size-16 shrink-0" data-testid="note-stamp-shown" />}
+        {stamp && <img src={stamp.src} alt={`絵: ${stampLabel(stamp)}`} className="size-16 shrink-0" data-testid="note-stamp-shown" />}
       </div>
     )
   }

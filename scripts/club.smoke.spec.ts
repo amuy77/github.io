@@ -1334,16 +1334,16 @@ test('club friend stamps: one picture can ride along with a note or stand alone 
   // けん さんからは言葉と絵、みお さんからは絵だけ。知らない番号の絵だけの伝言は、出さない
   db.friends = [
     { id: F1, mine: null, name: 'けん', got: { w: ['yaho'], s: 'banzai' } },
-    { id: '99999999-9999-4999-8999-000000000002', mine: null, name: 'みお', got: { w: [], s: 'smile' } },
+    { id: '99999999-9999-4999-8999-000000000002', mine: null, name: 'みお', got: { w: [], s: 'luru_grin' } },
     { id: '99999999-9999-4999-8999-000000000003', mine: null, name: 'そら', got: { w: [], s: 'call_me_0901234' } },
   ]
   await page.goto(`${CLUB}#/friends`)
   const got = page.getByTestId('friend-got')
   await expect(got).toHaveCount(2)
   await expect(got.nth(0)).toHaveText('けん さんから、あずかってるよやっほー')
-  await expect(got.nth(0).getByRole('img', { name: '絵: ばんざい' })).toBeVisible()
+  await expect(got.nth(0).getByRole('img', { name: '絵: LaRa のばんざい' })).toBeVisible()
   await expect(got.nth(1)).toHaveText('みお さんから、あずかってるよ')
-  await expect(got.nth(1).getByRole('img', { name: '絵: にこにこ' })).toBeVisible()
+  await expect(got.nth(1).getByRole('img', { name: '絵: LuRu のにやり' })).toBeVisible()
   await expect(page.locator('#root')).not.toContainText(/call_me/)
   // 絵が、本当に読みこめている
   await expect.poll(() => page.getByTestId('note-stamp-shown').evaluateAll((imgs) => imgs.map((i) => (i as HTMLImageElement).naturalWidth > 0))).toEqual([true, true])
@@ -1354,21 +1354,25 @@ test('club friend stamps: one picture can ride along with a note or stand alone 
   const send = sheet.getByRole('button', { name: 'あずける' })
   const chosen = sheet.getByRole('region', { name: 'えらんだ言葉' })
   await expect(send).toBeDisabled()
-  // 絵の引き出し: 6 つ。文字を打つところは無い
+  // 絵の引き出し: LaRa の 6 つと、LuRu の 6 つ。文字を打つところは無い
   await sheet.getByRole('button', { name: '絵', exact: true }).click()
-  const stamps = sheet.getByRole('list', { name: '絵' }).getByRole('button')
-  await expect(stamps).toHaveText(['にこにこ', 'なみだ', 'ぺこり', 'びっくり', 'ばんざい', 'ゆびきり'])
+  const lara = sheet.getByRole('list', { name: 'LaRa の絵' }), luru = sheet.getByRole('list', { name: 'LuRu の絵' })
+  const stamps = sheet.getByTestId('note-stamps').getByRole('button')
+  await expect(lara.getByRole('button')).toHaveText(['にこにこ', 'なみだ', 'ぺこり', 'びっくり', 'ばんざい', 'ゆびきり'])
+  await expect(luru.getByRole('button')).toHaveText(['にやり', 'なみだ', 'ぺこり', 'びっくり', 'ばんざい', 'ゆびきり'])
+  // まだ友だちを選んでいない人には、LaRa から
+  await expect(sheet.getByTestId('note-stamps').getByRole('heading')).toHaveText(['LaRa の絵', 'LuRu の絵'])
   await expect(sheet.getByTestId('note-words')).toHaveCount(0)
   await expect(sheet.locator('input, textarea, [contenteditable]')).toHaveCount(0)
   await expect.poll(() => stamps.locator('img').evaluateAll((imgs) => imgs.every((i) => (i as HTMLImageElement).naturalWidth > 0))).toBe(true)
   // 絵だけでも、あずけられる。えらべるのは 1 つ（べつの絵を押すと、入れかわる）
-  await sheet.getByRole('button', { name: 'ばんざい', exact: true }).click()
-  await expect(sheet.getByRole('button', { name: 'ばんざい', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  await expect(sheet.getByTestId('note-stamp')).toHaveText('絵: ばんざいとる')
+  await lara.getByRole('button', { name: 'ばんざい', exact: true }).click()
+  await expect(lara.getByRole('button', { name: 'ばんざい', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(sheet.getByTestId('note-stamp')).toHaveText('絵: LaRa のばんざいとる')
   await expect(send).toBeEnabled()
-  await sheet.getByRole('button', { name: 'ゆびきり', exact: true }).click()
-  await expect(sheet.getByRole('list', { name: '絵' }).locator('[aria-pressed="true"]')).toHaveText(['ゆびきり'])
-  await expect(sheet.getByTestId('note-stamp')).toHaveText('絵: ゆびきりとる')
+  await luru.getByRole('button', { name: 'ゆびきり', exact: true }).click()
+  await expect(sheet.getByTestId('note-stamps').locator('[aria-pressed="true"]')).toHaveText(['ゆびきり'])
+  await expect(sheet.getByTestId('note-stamp')).toHaveText('絵: LuRu のゆびきりとる')
   // 言葉もいっしょに
   await sheet.getByRole('button', { name: 'あいさつ' }).click()
   await sheet.getByRole('button', { name: 'やっほー', exact: true }).click()
@@ -1383,22 +1387,22 @@ test('club friend stamps: one picture can ride along with a note or stand alone 
   await expect(page.getByText('けん さんへの伝言を、あずかったよ。つぎにお店に来たら、わたすね。')).toBeVisible()
   await expect(sheet).toHaveCount(0)
   // サーバーへ行くのは、番号だけ
-  expect(db.friendFn).toEqual([{ body: { action: 'friend_note', id: F1, words: ['yaho'], stamp: 'promise' }, auth: `Bearer ${db.token}` }])
+  expect(db.friendFn).toEqual([{ body: { action: 'friend_note', id: F1, words: ['yaho'], stamp: 'luru_promise' }, auth: `Bearer ${db.token}` }])
   const sent = page.getByTestId('friend-sent')
   await expect(sent).toHaveText('あずけた伝言取り消すやっほー')
-  await expect(sent.getByRole('img', { name: '絵: ゆびきり' })).toBeVisible()
+  await expect(sent.getByRole('img', { name: '絵: LuRu のゆびきり' })).toBeVisible()
   await page.screenshot({ path: `screenshots/${info.project.name}-club-friend-stamps-sent.png`, fullPage: true })
 
   // かえる: 前にあずけた絵から始まる。言葉をとって、絵だけにする
   await page.getByRole('button', { name: 'けん さんに伝言をかえる' }).click()
-  await expect(sheet.getByTestId('note-stamp')).toHaveText('絵: ゆびきりとる')
+  await expect(sheet.getByTestId('note-stamp')).toHaveText('絵: LuRu のゆびきりとる')
   await chosen.getByRole('button', { name: /^やっほー/ }).click()
   await expect(send).toBeEnabled()
   await send.click()
   await expect(sheet).toHaveCount(0)
-  expect(db.friendFn.at(-1)!.body).toEqual({ action: 'friend_note', id: F1, words: [], stamp: 'promise' })
+  expect(db.friendFn.at(-1)!.body).toEqual({ action: 'friend_note', id: F1, words: [], stamp: 'luru_promise' })
   await expect(sent).toHaveText('あずけた伝言取り消す')
-  await expect(sent.getByRole('img', { name: '絵: ゆびきり' })).toBeVisible()
+  await expect(sent.getByRole('img', { name: '絵: LuRu のゆびきり' })).toBeVisible()
   // 絵もとると、あずけられない
   await page.getByRole('button', { name: 'けん さんに伝言をかえる' }).click()
   await sheet.getByTestId('note-stamp').click()
