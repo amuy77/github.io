@@ -26,6 +26,7 @@
 -- LuRu との会話（20270104000000_club_luru_talk）を当てても、行は増えない（表 luru_replies・club_luru_heard も、関数 club_luru_* も、サーバーだけ）。
 -- お客さんと LaRa の会話（20270103000000_club_talk）を当てても、行は増えない（表 club_talk_usage・club_reply_heard も、関数 club_talk_* も、サーバーだけ）。出たら止めて調べる。
 -- お店でできた友だち（20270109000000_club_friends）を当てると、上の club_friends の 1 行だけが増える（表 club_friends・club_friend_codes・club_friend_tries も、関数 club_friend_* も、サーバーだけ）。
+-- 「今いるよ」「行くよ」（20270111000000_club_friend_signs）を当てても、行は増えない（表 club_friend_shows・club_friend_signs も、関数 club_friend_show・club_friend_sign・club_friend_side も、サーバーだけ）。
 -- 伝言（20270110000000_club_friend_notes）を当てても、行は増えない（表 club_friend_notes も、関数 club_friend_note・club_friend_note_ok も、サーバーだけ）。
 -- これ以外の行（とくに public の表、club_household・club_friends のほかの SECURITY DEFINER の関数、planner / storage / auth / vault のもの）が出たら、公開を止めて調べる。
 with sch as (

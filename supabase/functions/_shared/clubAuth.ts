@@ -103,6 +103,15 @@ export function familyCall(body: Record<string, unknown>, userId: string): { fn:
   }
 }
 
+/** 本当にある日にち（年-月-日）か。2 月 30 日のような日は、通さない */
+function realDay(v: unknown): v is string {
+  if (typeof v !== 'string') return false
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v)
+  if (!m) return false
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]))
+  return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3]
+}
+
 /** 伝言の言葉 1 つ: 言葉の番号。〇〇 に入るもの（メニューや魚の番号）があれば、: のあとに */
 const FRIEND_WORD = /^[a-z0-9_]{1,24}(:[a-z0-9_-]{1,40})?$/
 
@@ -111,6 +120,7 @@ const FRIEND_WORD = /^[a-z0-9_]{1,24}(:[a-z0-9_-]{1,40})?$/
  * だれが頼んだか（userId）は、受け口がログインの証明で確かめたもの。アプリから届いた id は使わない
  * （スマホのない子 kid と、やめるつながり id だけは、データベースが「自分の家族の分か」を確かめる）
  * 伝言（friend_note）は、言葉の番号だけ（1〜3 個）。文は受け取らない。形は、データベースももう一度確かめる
+ * 「今いるよ」「行くよ」（friend_sign）は、種類と、行く日（年-月-日）だけ。時間も、文も受け取らない。見せる相手（friend_show）は、1 人ずつ
  */
 export function friendCall(body: Record<string, unknown>, userId: string): { fn: string; args: Record<string, unknown> } | null {
   const uuid = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v)
@@ -130,6 +140,14 @@ export function friendCall(body: Record<string, unknown>, userId: string): { fn:
     }
     // 残した伝言を、取り消す
     case 'friend_note_clear': return body.kid === undefined && uuid(body.id) ? { fn: 'club_friend_note', args: { p_user: userId, p_id: body.id } } : null
+    case 'friend_show': return body.kid === undefined && uuid(body.id) && typeof body.on === 'boolean' ? { fn: 'club_friend_show', args: { p_user: userId, p_id: body.id, p_on: body.on } } : null
+    case 'friend_sign': {
+      if ((body.kind !== 'here' && body.kind !== 'coming') || typeof body.on !== 'boolean') return null
+      const args = { p_user: userId, p_kind: body.kind, p_on: body.on, ...kid }
+      // 行く日がいるのは、「行くよ」を出すときだけ。ほかのときに日にちが付いていたら、断る
+      if (!(body.on && body.kind === 'coming')) return body.day === undefined ? { fn: 'club_friend_sign', args } : null
+      return realDay(body.day) ? { fn: 'club_friend_sign', args: { ...args, p_day: body.day } } : null
+    }
     default: return null
   }
 }

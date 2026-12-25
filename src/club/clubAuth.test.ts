@@ -154,6 +154,18 @@ describe('friendCall', () => {
     for (const kid of [null, '', 'someone', 5]) { expect(friendCall({ action: 'friend_code', kid }, ME)).toBeNull(); expect(friendCall({ action: 'friend_join', code: '012345', kid }, ME)).toBeNull() }
     for (const id of [undefined, null, '', 'someone', 5]) expect(friendCall({ action: 'friend_remove', id }, ME)).toBeNull()
     expect(friendCall({ action: 'friend_other' }, ME)).toBeNull()
+  })
+  it('takes a kind and a day for a sign — never a time or a text — and one friend at a time to show it to', () => {
+    expect(friendCall({ action: 'friend_show', id: ROW, on: true, p_user: OTHER }, ME)).toEqual({ fn: 'club_friend_show', args: { p_user: ME, p_id: ROW, p_on: true } })
+    expect(friendCall({ action: 'friend_show', id: ROW, on: false }, ME)).toEqual({ fn: 'club_friend_show', args: { p_user: ME, p_id: ROW, p_on: false } })
+    for (const b of [{ id: ROW }, { id: ROW, on: 'yes' }, { id: 'all', on: true }, { on: true }, { id: ROW, on: true, kid: KID }]) expect(friendCall({ action: 'friend_show', ...b }, ME)).toBeNull()
+    expect(friendCall({ action: 'friend_sign', kind: 'here', on: true, p_user: OTHER, until: '2099-01-01' }, ME)).toEqual({ fn: 'club_friend_sign', args: { p_user: ME, p_kind: 'here', p_on: true } })
+    expect(friendCall({ action: 'friend_sign', kind: 'here', on: true, kid: KID }, ME)).toEqual({ fn: 'club_friend_sign', args: { p_user: ME, p_kind: 'here', p_on: true, p_kid: KID } })
+    expect(friendCall({ action: 'friend_sign', kind: 'here', on: false }, ME)).toEqual({ fn: 'club_friend_sign', args: { p_user: ME, p_kind: 'here', p_on: false } })
+    expect(friendCall({ action: 'friend_sign', kind: 'coming', on: true, day: '2027-04-10', time: '15:00', text: 'まってるね' }, ME)).toEqual({ fn: 'club_friend_sign', args: { p_user: ME, p_kind: 'coming', p_on: true, p_day: '2027-04-10' } })
+    expect(friendCall({ action: 'friend_sign', kind: 'coming', on: false, kid: KID }, ME)).toEqual({ fn: 'club_friend_sign', args: { p_user: ME, p_kind: 'coming', p_on: false, p_kid: KID } })
+    for (const day of [undefined, null, '', '2027-4-10', '2027-04-10T15:00', '2027-02-30', '2027-13-01', '4/10', 20270410, "2027-04-10' or"]) expect(friendCall({ action: 'friend_sign', kind: 'coming', on: true, day }, ME)).toBeNull()
+    for (const b of [{ kind: 'here', on: true, day: '2027-04-10' }, { kind: 'coming', on: false, day: '2027-04-10' }, { kind: 'leaving', on: true }, { kind: 'here' }, { kind: 'here', on: 1 }, { on: true }, { kind: 'here', on: true, kid: 'someone' }]) expect(friendCall({ action: 'friend_sign', ...b }, ME)).toBeNull()
     expect(friendCall({ action: 'friend_list' }, ME)).toBeNull()
     expect(friendCall({ action: 'family_code' }, ME)).toBeNull()
   })

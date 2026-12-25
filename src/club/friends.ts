@@ -14,6 +14,8 @@ import { useClubPreview } from './preview'
  * - 相手について見えるのは、呼び名だけ。メッセージは送れない
  * お店でできた友だち ②: 伝言。お店に来た日にだけ、選ぶ言葉（3 つまで）を 1 通あずけられる。相手は、次にお店に来たときに受け取る
  * （言葉は club/friendWords.ts。決まりは supabase/migrations/20270110000000_club_friend_notes.sql）
+ * お店でできた友だち ③: 「今いるよ」「行くよ」。自分で押したときだけ出る。見えるのは、1 人ずつ選んだ友だちにだけ。
+ * 「今いるよ」は 2 時間、「行くよ」はその日のおわりに、ひとりでに消える（supabase/migrations/20270111000000_club_friend_signs.sql）
  * - いつでもはずせる。相手には知らせない
  * 数えるのも、確かめるのも、データベースがする（supabase/migrations/20270109000000_club_friends.sql）。ここは読むのと、頼むだけ
  */
@@ -22,14 +24,20 @@ export const FRIEND_MAX = 30
 /**
  * 友だち 1 人。mine: だれの友だちか（null = 自分・あれば、家族のカードにいる子の id）。name: 相手の呼び名（付けていない人は空）
  * sent: こちらがあずけた伝言（相手が受け取ったかは、分からない）。got: 相手から受け取った伝言（お店に来るまでは、届かない）
+ * show: こちらの「今いるよ」「行くよ」を、この友だちに見せる。here・coming: 相手が出していて、こちらに見せると選んでいるもの（coming は、行く日）
  */
-export type Friend = { id: string; mine: string | null; name: string; sent: FriendNote | null; got: FriendNote | null }
+export type Friend = { id: string; mine: string | null; name: string; sent: FriendNote | null; got: FriendNote | null; show: boolean; here: boolean; coming: string | null }
+/** 自分（mine = null）か、家族のカードにいる子が、いま出している知らせ。here: 消える時刻（ミリ秒）。coming: 行く日 */
+export type MySign = { mine: string | null; here: number | null; coming: string | null }
+export type SignKind = 'here' | 'coming'
+/** 「行くよ」は、今日から何日先まで言えるか */
+export const COMING_DAYS = 14
 
 /** 呼び名。おとなは「〜 さん」（まだ付けていない人は「会員さん」）。子どもは、呼び名のまま */
 export const friendName = (f: Pick<Friend, 'mine' | 'name'>) => (f.mine ? f.name || 'お友だち' : f.name ? `${f.name} さん` : '会員さん')
 
-export type FriendProblem = 'bad_code' | 'own_code' | 'mismatch' | 'wait' | 'not_today' | 'no_kid' | 'full' | 'their_full' | 'busy' | 'no_friend' | 'bad_note' | 'offline' | 'not_ready' | 'failed'
-const PROBLEMS: FriendProblem[] = ['bad_code', 'own_code', 'mismatch', 'wait', 'not_today', 'no_kid', 'full', 'their_full', 'busy', 'no_friend', 'bad_note']
+export type FriendProblem = 'bad_code' | 'own_code' | 'mismatch' | 'wait' | 'not_today' | 'no_kid' | 'full' | 'their_full' | 'busy' | 'no_friend' | 'bad_note' | 'bad_day' | 'offline' | 'not_ready' | 'failed'
+const PROBLEMS: FriendProblem[] = ['bad_code', 'own_code', 'mismatch', 'wait', 'not_today', 'no_kid', 'full', 'their_full', 'busy', 'no_friend', 'bad_note', 'bad_day']
 
 /** うまくいかなかったわけを、LaRa の言葉に */
 export function friendProblemText(p: FriendProblem): string {
@@ -43,6 +51,7 @@ export function friendProblemText(p: FriendProblem): string {
     case 'full': return `友だちは、${FRIEND_MAX} 人までだよ。`
     case 'their_full': return `相手の友だちが、もう ${FRIEND_MAX} 人いるみたい。`
     case 'no_friend': return 'もう、友だちではないみたい。相手がはずしたのかも。'
+    case 'bad_day': return `行く日は、今日から ${COMING_DAYS} 日先までだよ。`
     case 'offline': return 'つながらないみたい。電波のいいところで、もう一度ためしてね。'
     case 'not_ready': return 'まだ準備中だよ。'
     default: return 'うまくいかなかったみたい。もう一度ためしてね。'
@@ -71,7 +80,22 @@ export function friendsOf(v: unknown): Friend[] {
   for (const x of v as Record<string, unknown>[]) {
     if (!x || typeof x !== 'object' || typeof x.id !== 'string' || !UUID.test(x.id)) continue
     const mine = typeof x.mine === 'string' && UUID.test(x.mine) ? x.mine : null
-    out.push({ id: x.id, mine, name: typeof x.name === 'string' ? x.name.slice(0, 20) : '', sent: noteOf(x.sent), got: noteOf(x.got) })
+    out.push({ id: x.id, mine, name: typeof x.name === 'string' ? x.name.slice(0, 20) : '', sent: noteOf(x.sent), got: noteOf(x.got), show: x.show === true, here: x.here === true, coming: dayOf(x.coming) })
+  }
+  return out
+}
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+const dayOf = (v: unknown) => (typeof v === 'string' && DAY.test(v) ? v : null)
+/** 自分たちが出している知らせ（形のちがう行は、捨てる。何も出していない人は、入れない） */
+export function signsOf(v: unknown): MySign[] {
+  if (!Array.isArray(v)) return []
+  const out: MySign[] = []
+  for (const x of v as Record<string, unknown>[]) {
+    if (!x || typeof x !== 'object') continue
+    if (x.mine !== null && !(typeof x.mine === 'string' && UUID.test(x.mine))) continue
+    const until = typeof x.here === 'string' ? Date.parse(x.here) : NaN
+    const s: MySign = { mine: x.mine as string | null, here: Number.isFinite(until) ? until : null, coming: dayOf(x.coming) }
+    if (s.here !== null || s.coming !== null) out.push(s)
   }
   return out
 }
@@ -81,6 +105,15 @@ export function friendsOf(v: unknown): Friend[] {
  * 見本の会員証では、だれもいない。watch: 合言葉を出している間は、入ってきたらすぐ分かるように読み直す
  */
 export function useFriends(watch = false): Friend[] | null | undefined {
+  const d = useFriendData(watch)
+  return d ? d.friends : d
+}
+/** 自分と、家族のカードにいる子が、いま出している「今いるよ」「行くよ」（友だちの一覧と、いっしょに読む） */
+export function useMySigns(): MySign[] {
+  return useFriendData(false)?.signs ?? NO_SIGNS
+}
+type FriendData = { friends: Friend[]; signs: MySign[] }
+function useFriendData(watch: boolean): FriendData | null | undefined {
   const preview = useClubPreview()
   const me = useClubMember().data
   const q = useQuery({
@@ -89,16 +122,18 @@ export function useFriends(watch = false): Friend[] | null | undefined {
     staleTime: 60_000,
     refetchInterval: watch && !preview ? 3000 : false,
     // 読むのは、データベースの関数を直接（だれの分かは、ログインの証明で決まる）。関数がまだ無い = データベースの更新の前
-    queryFn: async (): Promise<Friend[] | null> => {
+    queryFn: async (): Promise<FriendData | null> => {
       const { data, error } = await getSupabase().rpc('club_friends')
       if (error) { if (error.code === NOT_FOUND) return null; throw error }
-      return friendsOf((data as { friends?: unknown } | null)?.friends)
+      const d = data as { friends?: unknown; signs?: unknown } | null
+      return { friends: friendsOf(d?.friends), signs: signsOf(d?.signs) }
     },
   })
   if (!me) return undefined
   return preview ? NOBODY : q.data
 }
-const NOBODY: Friend[] = []
+const NO_SIGNS: MySign[] = []
+const NOBODY: FriendData = { friends: [], signs: NO_SIGNS }
 
 export type FriendCode = { code: string; until: number }
 /** 合言葉を作る（前に作ったものは、使えなくなる）。kid: スマホのない子の分なら、その子の id */
@@ -131,6 +166,28 @@ export async function leaveNote(id: string, note: FriendNote): Promise<FriendPro
 export async function clearNote(id: string): Promise<FriendProblem | null> {
   const r = await ask({ action: 'friend_note_clear', id })
   return r.ok ? null : r.problem
+}
+
+/** 「今いるよ」でうまくいかなかったわけ（お店に来ていない日は、知らせの言い方で） */
+export const signProblemText = (p: FriendProblem) => (p === 'not_today' ? '「今いるよ」は、お店に来た日に出せるよ。スタンプをもらってから、もう一度ためしてね。' : friendProblemText(p))
+/** こちらの「今いるよ」「行くよ」を、この友だちに見せる・見せない。うまくいったら null */
+export async function showFriend(id: string, on: boolean): Promise<FriendProblem | null> {
+  const r = await ask({ action: 'friend_show', id, on })
+  return r.ok ? null : r.problem
+}
+/** 「今いるよ」「行くよ」を出す・取り消す。kid: スマホのない子の分なら、その子の id。day: 行く日（「行くよ」を出すときだけ）。うまくいったら null */
+export async function setSign(kind: SignKind, on: boolean, kid: string | null, day?: string): Promise<FriendProblem | null> {
+  const r = await ask({ action: 'friend_sign', kind, on, ...(on && kind === 'coming' ? { day } : {}), ...(kid ? { kid } : {}) })
+  return r.ok ? null : r.problem
+}
+/** 行く日を、言葉に（今日・あした・〇月〇日（曜））。today: 日本の今日 */
+export function comingText(day: string, today: string): string {
+  const t = Date.parse(`${day}T00:00:00Z`)
+  const diff = Math.round((t - Date.parse(`${today}T00:00:00Z`)) / 86_400_000)
+  if (diff === 0) return '今日'
+  if (diff === 1) return 'あした'
+  const d = new Date(t)
+  return `${d.getUTCMonth() + 1}月${d.getUTCDate()}日（${'日月火水木金土'[d.getUTCDay()]}）`
 }
 
 /** 友だちが変わったら、読み直す */

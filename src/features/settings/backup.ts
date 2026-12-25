@@ -22,7 +22,7 @@ export const NOT_IN_BACKUP: Record<string, string> = {
   club_visits: 'お客さんの情報（スマホに書き出さない）', club_play: 'お客さんの情報（スマホに書き出さない）', club_trees: 'スタンプの合計だけの表（LaRa の木。お客さんの来店とひとまとまり）',
   club_rewards: 'お客さんの情報（スマホに書き出さない）', club_families: 'お客さんの情報（スマホに書き出さない）', club_family_play: 'お客さんの遊びの記録（スマホに書き出さない）', club_kids: 'お客さんの情報（スマホに書き出さない）', club_family_codes: '家族の合言葉（10 分で消える）', club_family_tries: '合言葉をまちがえた回数',
   club_talk_usage: 'お客さんが話した分の費用の記録（スマホに書き出さない）', club_reply_heard: 'お客さんが、もう聞いた返事の印（スマホに書き出さない）', club_talk_alerts: '上限の知らせを、もう送ったかの印（スマホに書き出さない）', club_taste_share: 'お客さんが「お店の人に教える」を選んだ印（スマホに書き出さない）',
-  club_friends: 'お客さんどうしの友だちのつながり（お店の人にも見せない。スマホに書き出さない）', club_friend_codes: '友だちの合言葉（10 分で消える）', club_friend_tries: '合言葉をまちがえた回数', club_friend_notes: '友だちにあずけた伝言（言葉の番号だけ。お店の人にも見せない）',
+  club_friends: 'お客さんどうしの友だちのつながり（お店の人にも見せない。スマホに書き出さない）', club_friend_codes: '友だちの合言葉（10 分で消える）', club_friend_tries: '合言葉をまちがえた回数', club_friend_notes: '友だちにあずけた伝言（言葉の番号だけ。お店の人にも見せない）', club_friend_shows: '「今いるよ」「行くよ」を見せる友だちの印', club_friend_signs: '出している「今いるよ」「行くよ」（時間がたつと消える）',
   luru_replies: 'LuRu のためた返事（もとは migrations にある。スマホに書き出さない）', club_luru_heard: 'お客さんが、もう聞いた LuRu の返事の印（スマホに書き出さない）',
 }
 

@@ -231,7 +231,7 @@ export type Database = {
       club_checkin_undo: { Args: { p_member_no: number }; Returns: ClubUndoResult }
       club_reward_give: { Args: { p_member_no: number; p_card_no: number }; Returns: ClubRewardResult }
       club_reward_undo: { Args: { p_member_no: number; p_card_no: number }; Returns: ClubRewardResult }
-      club_friends: { Args: Record<string, never>; Returns: { ok: true; friends: { id: string; mine: string | null; name: string; sent?: { w: string[]; m?: boolean }; got?: { w: string[]; m?: boolean } }[] } }
+      club_friends: { Args: Record<string, never>; Returns: { ok: true; friends: { id: string; mine: string | null; name: string; sent?: { w: string[]; m?: boolean }; got?: { w: string[]; m?: boolean }; show?: true; here?: true; coming?: string }[]; signs?: { mine: string | null; here?: string; coming?: string }[] } }
       club_stats: { Args: Record<string, never>; Returns: { min: number; days: { recent: number; week: number; again: number; ate: number }; families: number; joined: number; recent: { visits: number; families: number }; before: { visits: number; families: number }; weekday: number[]; hours: number[]; again: { families: number; twice: number }; ate_families: number; sections: { section: string; families: number }[] } }
       club_menu_popular: { Args: Record<string, never>; Returns: { families: number; min: number; days: number; items: { id: string; name: string; section: string; families: number }[]; pairs: { a: string; b: string; families: number }[] } }
       club_taste: { Args: { p_member_no: number }; Returns: { ok: true; me: string[] | null; kids: { name: string; top: string[] }[] } | { ok: false; reason: 'no_member' | 'not_today' } }

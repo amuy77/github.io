@@ -134,6 +134,10 @@ Dashboard で確認したい場合: <https://supabase.com/dashboard/project/bzww
   表 `club_friend_notes`（友だち 1 人につき、向きごとに 1 通。中身は言葉の番号だけ）。**お客さんにも、お店のメンバーにも読めない**。
   関数 `club_friend_note`（伝言を残す・取り消す。サーバーだけ）と、形を確かめる `club_friend_note_ok`。`club_friend_list` を、伝言も返す形に作り直す（`club_friends()` は、そのまま）。
   入れる順番: `club_friends` のすぐあと（**いっしょに当てる**）。**入れたら、受け口 `club-auth` も入れ直す**。お客さんに出す前に、届出のこと（`docs/lara-village.md` の「作る前に確かめること」）を、もう一度考える
+  お店でできた友だち ③・「今いるよ」「行くよ」（`20270111000000_club_friend_signs.sql`。**本番にはまだ入れていない**）:
+  表 `club_friend_shows`（見せる友だちの印）・`club_friend_signs`（いま出している知らせ。1 人につき「今いるよ」「行くよ」を 1 つずつ）。**お客さんにも、お店のメンバーにも読めない**。
+  関数 `club_friend_show`（見せる・見せない）・`club_friend_sign`（出す・取り消す）。`club_friend_list` は、知らせも返す形に作り直す。**読むたびに、時間のすぎた知らせを消す**（記録を残さない）ので、`club_friends()` は「読むだけ」の印をはずしてある。
+  入れる順番: `club_friend_notes` のすぐあと（**友だちの 3 つは、いっしょに当てる**）。**入れたら、受け口 `club-auth` も入れ直す**
   お客さんのようす（`20270108000000_club_stats.sql`。**本番にはまだ入れていない**）:
   関数 `club_stats()`（お店のメンバーだけが呼べる）。来店（`club_visits`）と「食べたよ」を、名前なしの数にまとめて返す（表は足さない・新しく集めるものも無い）。
   入れる順番: `club_play`・`club_family`・`club_kids`・公開メニューのあとなら、いつでもよい。入れると、設定の LaRa Club に「お客さんのようす」が出る

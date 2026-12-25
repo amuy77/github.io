@@ -7,13 +7,14 @@ import { PageHeader, Skeleton } from '@/components/ui/Page'
 import { SettingsGroup } from '@/components/ui/Settings'
 import { Confirm } from '@/components/ui/Sheet'
 import { useToast } from '@/components/ui/Toast'
+import { Toggle } from '@/components/ui/Toggle'
 import { MascotSays } from '@/components/mascot/Mascot'
 import { celebrate } from '@/features/game/celebrate'
 import { useClubMember, useClubVisits } from './api'
 import { nameOf } from './family'
 import { FriendNoteSheet } from './FriendNoteSheet'
 import { linesOf, type FriendNote } from './friendWords'
-import { clearNote, FRIEND_MAX, friendName, friendProblemText, joinFriend, makeFriendCode, noteProblemText, removeFriend, useFriends, useFriendsChanged, type Friend, type FriendCode } from './friends'
+import { clearNote, COMING_DAYS, comingText, FRIEND_MAX, friendName, friendProblemText, joinFriend, makeFriendCode, noteProblemText, removeFriend, setSign, showFriend, signProblemText, useFriends, useFriendsChanged, useMySigns, type Friend, type FriendCode, type SignKind } from './friends'
 import { usePlayer } from './kids'
 import { useClubPreview } from './preview'
 import { jstDay } from './stamps'
@@ -25,6 +26,7 @@ const PREVIEW_SAYS = '見本の会員証なので、ここは変えられない�
 /**
  * お店の友だち: お店でなかよくなった人と、合言葉で友だちになる（おとなどうし・子どもどうし。見えるのは呼び名だけ）。
  * 伝言: お店に来た日に、選ぶ言葉を 1 通あずけられる。受け取るのは、次にお店に来たとき（club/friendWords.ts・FriendNoteSheet.tsx）
+ * 「今いるよ」「行くよ」: 自分で押したときだけ出る。見えるのは、「見せる」をオンにした友だちにだけ。時間がたつと、ひとりでに消える
  */
 export function FriendsPage() {
   const toast = useToast()
@@ -46,6 +48,12 @@ export function FriendsPage() {
   const [taking, setTaking] = useState<Friend | null>(null)
   const visits = useClubVisits(!preview)
   const { names } = useNoteThings(!!friends?.some((f) => f.sent || f.got))
+  // 「今いるよ」「行くよ」: signing = 頼んでいるところ。showing = 見せる・見せないを頼んでいるところ（答えが来るまで、スイッチは押したほうに）
+  const signs = useMySigns()
+  const [signing, setSigning] = useState<SignKind | null>(null)
+  const [showing, setShowing] = useState<{ id: string; on: boolean } | null>(null)
+  const [day, setDay] = useState('')
+  const [signProblem, setSignProblem] = useState<string | null>(null)
 
   // 合言葉の残り時間（古くなったら、しまう）
   const [now, setNow] = useState(() => Date.now())
@@ -56,6 +64,14 @@ export function FriendsPage() {
     const t = window.setInterval(() => { setNow(Date.now()); if (Date.now() >= code.until) setCode(null) }, 1000)
     return () => window.clearInterval(t)
   }, [code])
+
+  // 「今いるよ」が消える時刻になったら、読み直す（サーバーからも、そのとき消える）
+  const hereUntil = signs.find((s) => s.mine === who)?.here ?? null
+  useEffect(() => {
+    if (hereUntil === null) return
+    const t = window.setTimeout(() => { setNow(Date.now()); void changed() }, Math.max(0, hereUntil - Date.now()) + 500)
+    return () => window.clearTimeout(t)
+  }, [hereUntil, changed])
 
   // 合言葉を出している間に友だちが増えたら、名前を呼んで、合言葉をしまう
   const known = useRef<Set<string> | null>(null)
@@ -74,7 +90,12 @@ export function FriendsPage() {
 
   const whoName = who ? kids.find((k) => k.id === who)?.name ?? '' : nameOf(me)
   const list = friends.filter((f) => f.mine === who)
-  const pick = (id: string | null) => { setPicked(id); setCode(null); setProblem(null) }
+  const pick = (id: string | null) => { setPicked(id); setCode(null); setProblem(null); setSignProblem(null); setDay('') }
+  const today = jstDay(now)
+  const mySign = signs.find((s) => s.mine === who)
+  const hereOn = mySign?.here != null && mySign.here > now
+  const comingOn = mySign?.coming && mySign.coming >= today ? mySign.coming : null
+  const shown = list.filter((f) => f.show).length
 
   const make = async () => {
     if (preview) { toast(PREVIEW_SAYS); return }
@@ -117,6 +138,29 @@ export function FriendsPage() {
     await changed()
     toast(`${friendName(f)}への伝言を、取り消したよ`, 'info')
   }
+  const show = async (f: Friend, on: boolean) => {
+    if (preview) { toast(PREVIEW_SAYS); return }
+    setShowing({ id: f.id, on })
+    const p = await showFriend(f.id, on)
+    if (p) toast(friendProblemText(p), 'error')
+    await changed()
+    setShowing(null)
+  }
+  const sign = async (kind: SignKind, on: boolean, e?: FormEvent) => {
+    e?.preventDefault()
+    if (preview) { toast(PREVIEW_SAYS); return }
+    setSignProblem(null)
+    if (on && kind === 'here' && !here) { setSignProblem(signProblemText('not_today')); return }
+    if (on && kind === 'coming' && !day) { setSignProblem('行く日を、えらんでね。'); return }
+    setSigning(kind)
+    const p = await setSign(kind, on, who, day)
+    if (p) { setSigning(null); setSignProblem(signProblemText(p)); return }
+    await changed()
+    setSigning(null)
+    if (kind === 'coming') setDay('')
+    const what = kind === 'here' ? '「今いるよ」' : '「行くよ」'
+    toast(on ? (shown > 0 ? `${what}を、出したよ` : `${what}を、出したよ。見せる友だちを、えらんでね`) : `${what}を、取り消したよ`, on ? 'success' : 'info')
+  }
   const lines = (n: FriendNote) => (
     <ul className="mt-1 flex flex-col gap-0.5">
       {linesOf(n, names).map((l, i) => (
@@ -137,7 +181,7 @@ export function FriendsPage() {
   return (
     <div className="flex flex-col gap-5">
       <PageHeader title="お店の友だち" back="/settings" />
-      <MascotSays mood="happy" size={56}><span data-testid="friends-says">{friends.some((f) => f.got) ? '友だちから、伝言をあずかってるよ。' : friends.length > 0 ? 'お店でできた友だちだよ。また会えるといいね。' : 'お店でなかよくなった人と、友だちになれるよ。となりにいるときに、合言葉を見せっこしてね。'}</span></MascotSays>
+      <MascotSays mood="happy" size={56}><span data-testid="friends-says">{friends.some((f) => f.got) ? '友だちから、伝言をあずかってるよ。' : friends.some((f) => f.here) ? '友だちが、いまお店にいるよ。' : friends.length > 0 ? 'お店でできた友だちだよ。また会えるといいね。' : 'お店でなかよくなった人と、友だちになれるよ。となりにいるときに、合言葉を見せっこしてね。'}</span></MascotSays>
 
       {kids.length > 0 && (
         <section aria-label="だれの友だち？" data-testid="friends-who" className="flex flex-col gap-2">
@@ -159,6 +203,12 @@ export function FriendsPage() {
                 <span className="min-w-0 flex-1 truncate text-[16px] font-bold leading-snug">{friendName(f)}</span>
                 <Button variant="ghost" size="sm" aria-label={`${friendName(f)}をはずす`} onClick={() => (preview ? toast(PREVIEW_SAYS) : setAsking(f))}>はずす</Button>
               </div>
+              {(f.here || (f.coming !== null && f.coming >= today)) && (
+                <ul className="flex flex-col gap-0.5 rounded-[14px] bg-green-600/10 px-3 py-2.5 text-[16px] font-bold text-green-600" data-testid="friend-sign">
+                  {f.here && <li>いま、お店にいるよ</li>}
+                  {f.coming !== null && f.coming >= today && <li>{comingText(f.coming, today)}、来るよ</li>}
+                </ul>
+              )}
               {f.got && (
                 <div className="rounded-[14px] bg-mustard-300/25 px-3 py-2.5" data-testid="friend-got">
                   <p className="text-[14px] font-bold text-espresso-700">{friendName(f)}から、あずかってるよ</p>
@@ -175,11 +225,42 @@ export function FriendsPage() {
                 </div>
               )}
               <Button variant="secondary" size="sm" full aria-label={`${friendName(f)}に${f.sent ? '伝言をかえる' : '伝言をのこす'}`} onClick={() => note(f)}>{f.sent ? '伝言をかえる' : '伝言をのこす'}</Button>
+              <div className="flex items-center justify-between gap-3">
+                <span className="min-w-0 text-[14px] leading-snug text-espresso-700">「今いるよ」「行くよ」を見せる</span>
+                <Toggle checked={showing?.id === f.id ? showing.on : f.show} disabled={showing !== null} label={`${friendName(f)}に「今いるよ」「行くよ」を見せる`} onChange={(on) => void show(f, on)} />
+              </div>
             </div>
           ))}
         </SettingsGroup>
       ) : (
         <p className="rounded-card border border-dashed border-line px-4 py-4 text-center text-[14px] text-muted" data-testid="friends-empty">{kids.length > 0 ? `${whoName}の友だちは、まだいないよ` : '友だちは、まだいないよ'}</p>
+      )}
+
+      {list.length > 0 && (
+        <section aria-label="来ることを知らせる" data-testid="friend-signs" className="flex flex-col gap-3 rounded-card border border-line bg-paper px-4 py-4 shadow-card">
+          <h2 className="text-[16px] font-bold">{who ? `${whoName}が来ることを、知らせる` : '来ることを、知らせる'}</h2>
+          <p className="text-[14px] leading-relaxed text-muted" data-testid="friend-signs-who">{shown > 0 ? `「見せる」をオンにした友だち（${shown} 人）にだけ、見えるよ。` : '「見せる」をオンにした友だちにだけ、見えるよ。まだ、だれにも見せていないよ。'}{who ? 'おうちの人が、きめてね。' : ''}</p>
+          {hereOn ? (
+            <div className="flex items-center justify-between gap-3 rounded-[14px] bg-mustard-300/25 px-3 py-2.5" data-testid="sign-here">
+              <p className="min-w-0 text-[16px] font-bold leading-snug">「今いるよ」を出しているよ</p>
+              <button type="button" className="-my-2 min-h-11 shrink-0 px-1 text-[14px] font-bold text-espresso-700 underline underline-offset-4" aria-label="「今いるよ」を取り消す" disabled={signing !== null} onClick={() => void sign('here', false)}>取り消す</button>
+            </div>
+          ) : (
+            <Button variant="secondary" full loading={signing === 'here'} disabled={signing !== null} onClick={() => void sign('here', true)}>「今いるよ」を出す</Button>
+          )}
+          {comingOn ? (
+            <div className="flex items-center justify-between gap-3 rounded-[14px] bg-mustard-300/25 px-3 py-2.5" data-testid="sign-coming">
+              <p className="min-w-0 text-[16px] font-bold leading-snug">「{comingText(comingOn, today)}、行くよ」を出しているよ</p>
+              <button type="button" className="-my-2 min-h-11 shrink-0 px-1 text-[14px] font-bold text-espresso-700 underline underline-offset-4" aria-label="「行くよ」を取り消す" disabled={signing !== null} onClick={() => void sign('coming', false)}>取り消す</button>
+            </div>
+          ) : (
+            <form onSubmit={(e) => void sign('coming', true, e)} aria-label="行く日を知らせる" className="flex flex-col gap-3">
+              <Input label={`行く日（今日から ${COMING_DAYS} 日先まで）`} type="date" min={today} max={jstDay(now + COMING_DAYS * 86_400_000)} value={day} onChange={(e) => { setDay(e.target.value); setSignProblem(null) }} />
+              <Button type="submit" variant="secondary" full loading={signing === 'coming'} disabled={signing !== null}>「行くよ」を出す</Button>
+            </form>
+          )}
+          {signProblem && <p role="alert" className="text-[14px] font-bold text-brick-500">{signProblem}</p>}
+        </section>
       )}
 
       {list.length < FRIEND_MAX && (
@@ -205,6 +286,8 @@ export function FriendsPage() {
         <li>友だちに見えるのは、呼び名だけ。会員番号も、来た日も、食べたものも、見えないよ。</li>
         <li>メッセージは、送れないよ。お店に来た日に、えらんだ言葉の伝言を 1 つ、あずけられるよ。</li>
         <li>伝言は、友だちがつぎにお店に来たときに、わたすよ。読んだかどうかは、分からないよ。</li>
+        <li>「今いるよ」「行くよ」は、自分で出したときだけ。「見せる」をオンにした友だちにだけ、見えるよ。</li>
+        <li>「今いるよ」は 2 時間、「行くよ」はその日がおわると、消えるよ。あとには、のこらないよ。</li>
         <li>いつでもはずせるよ。相手には、知らせないよ。</li>
       </ul>
 
