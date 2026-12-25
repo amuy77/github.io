@@ -1988,6 +1988,34 @@ test('club: the name can be changed, and logging out takes the card off this pho
 /** この端末に覚えている、会員 1001 の遊びの記録 */
 const kept = (page: Page, part: string) => page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? 'null') as Record<string, unknown> | null, `lara.club.${part}:1001`)
 
+test('club: what you met on the island is on the card page too — how many so far, and each book opens right there', async ({ page }, info) => {
+  const first = '2027-04-01', got = (ids: string[]) => Object.fromEntries(ids.map((id) => [id, { n: 2, first }]))
+  const old = {
+    v: 1, fish: { caught: { iseebi: { n: 1, best: 24.5, first }, wakame: { n: 3, best: null, first } }, day: null, used: 0, more: 0, taught: true },
+    farm: { beds: {}, got: got(['ninjin', 'piman', 'kyuri', 'tomato', 'ichigo', 'corn', 'imo', 'daikon']), odd: {} }, by: { old: 4 },
+  }
+  const db = await stubClub(page, { play: { data: old, rev: 4 } })
+  await page.goto(CLUB)
+  // 前のスマホで会えたものも、数に入る。まだのものには、どこでできるか。ぜんぶ会えたら、そう言う
+  const section = page.getByRole('region', { name: 'あつめたもの' }), row = (name: string) => section.getByRole('button', { name: new RegExp(`^${name}`) })
+  await expect(row('つり図鑑')).toContainText(/2 \/ \d+/)
+  await expect(row('やさい図かん')).toContainText('ぜんぶそろったよ')
+  await expect(row('ぼうえんきょう')).toContainText('おかの上から、のぞけるよ')
+  for (const name of ['つり図鑑', 'やさい図かん', 'ぼうえんきょう']) expect((await row(name).boundingBox())!.height, name).toBeGreaterThanOrEqual(44)
+  await section.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-books.png` })
+  // 押すと、その図かん。3D のお店へ行かなくても見られる
+  for (const [name, title, id] of [['つり図鑑', 'つり図鑑', 'fish-book'], ['やさい図かん', 'やさい図かん', 'farm-book'], ['ぼうえんきょう', '見つけたもの', 'scope-book']] as const) {
+    await row(name).click()
+    const sheet = page.getByRole('dialog', { name: title })
+    await expect(sheet.getByTestId(id)).toBeVisible()
+    if (id === 'fish-book') await expect(sheet.locator('button[data-fish="iseebi"]')).toContainText('イセエビ')
+    await sheet.getByRole('button', { name: '閉じる' }).click()
+    await expect(page.getByTestId(id)).toHaveCount(0)
+  }
+  expect(db.strays).toEqual([])
+})
+
 test('club: a new phone picks up the play records where the old one left off, and what is played here goes back to the server', async ({ page }, info) => {
   const old = { v: 1, finds: { treasures: { acorn: 2, clover: 1 }, pickedOn: jstDay(3) }, shells: { n: 48, owned: { ring: '2026-12-01' } }, ball: 7, by: { old: 4 } }
   const db = await stubClub(page, { play: { data: old, rev: 4 }, freshFinds: true, freshShells: true })

@@ -36,6 +36,8 @@ export const IconChart = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><p
 export const IconTurnBack = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M4 12a8 8 0 1 0 2.6-5.9" /><path d="M4 4.5V9h4.5" /></svg>)
 /** つり（魚。頭が左） */
 export const IconFish = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M2.5 12C5 7.6 8.6 6 12 6c2.8 0 5 1.5 6.5 4l3-2.5v9l-3-2.5c-1.5 2.5-3.7 4-6.5 4-3.4 0-7-1.6-9.5-6z" /><path d="M7.5 11.2v.1" /></svg>)
+/** ぼうえんきょう（三脚つき） */
+export const IconScope = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="m3.5 12.6 13.6-6.8 2.4 4.8-13.6 6.8z" /><path d="m15.2 6.8 2.4 4.8" /><path d="M11.5 14.6 8.5 21M12.5 14.1 15.5 21" /></svg>)
 /** 貝がら（ゲームの中のお金。扇の形） */
 export const IconShell = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M12 20 4.4 13.5a8 8 0 1 1 15.2 0z" /><path d="M12 20V3.4M12 20 7.9 5M12 20l4.1-15" /></svg>)
 /** 模様替え（ソファ） */

@@ -17,6 +17,7 @@ import { foundList, playKeys, readFinds } from './finds'
 import { FriendHereAsk } from './FriendHereAsk'
 import { GACHA_NAME, readGacha, turnsLeft } from '@/features/home/gacha'
 import { readEvents } from '@/features/home/events'
+import { Books } from '@/features/home/Books'
 import { EventStamps } from '@/features/home/SeasonUI'
 import { REWARD_WHAT, rewardsWaiting } from './reward'
 import { CARD_HALF, CARD_SIZE, cardLine, jstDay, stampCard } from './stamps'
@@ -248,6 +249,14 @@ export function CardPage() {
           )}
         </section>
       )}
+
+      {/* 島であつめたもの（つり・はたけ・ぼうえんきょう）。いくつ会えたかと、図かん */}
+      <Books keys={playKeys(shop)} guest frame={(rows) => (
+        <section aria-label="あつめたもの" className="flex flex-col gap-3 rounded-card border border-line bg-paper px-4 py-5 shadow-card">
+          <h2 className="font-display text-[20px] font-extrabold">あつめたもの</h2>
+          {rows}
+        </section>
+      )} />
 
       {/* 行事と夜空のスタンプ（LaRa のお店で、行事の日や特別な夜に押される）。3D を出せない端末では集められないので、何も無ければ出さない */}
       {(eventsSeen || webglAvailable()) && (

@@ -12,6 +12,7 @@ import { OUTFITS } from './shop3d/outfit'
 import { SegmentedTabs } from '@/components/ui/Page'
 import { readEvents, type EventBook } from './events'
 import { EventStamps } from './SeasonUI'
+import { Books, type BookKeys } from './Books'
 
 /** 週のはじめに LaRa が手紙を書く（その週の分がまだなら、先週の記録がそろったところで書いて端末に取っておく） */
 function useWeeklyLetter() {
@@ -29,6 +30,9 @@ function useWeeklyLetter() {
   const markRead = () => { const next = all.map((l) => ({ ...l, read: true })); saveLetters(next); setLetters(next) }
   return { letters: all, unread: all.some((l) => !l.read), markRead }
 }
+
+/** 図かんを覚えてある場所（3D のホームと同じ） */
+const BOOK_KEYS: BookKeys = { fish: 'lara.fish', farm: 'lara.farm', scope: 'lara.scope' }
 
 type Tab = 'letters' | 'outfits' | 'sayings' | 'treasures' | 'events'
 
@@ -149,6 +153,13 @@ export function AlbumChip({ className, where = 'ホーム' }: { className?: stri
                   )
                 })}
               </div>
+              {/* 島であつめたもの（3D のホームの、つり・はたけ・ぼうえんきょう） */}
+              <Books keys={BOOK_KEYS} guest={false} frame={(rows) => (
+                <div className="mt-3 flex flex-col gap-1.5">
+                  <h3 className="font-display text-[16px] font-extrabold">島であつめたもの</h3>
+                  {rows}
+                </div>
+              )} />
             </section>
           )}
         </div>
