@@ -82,7 +82,7 @@ export interface LaraFigure {
 const COL = {
   cream: 0xffe7c2, moon: 0xffd95a,
   // LuRu: 深緑のキャップ（ひもは一段濃く）、ヤシの葉、ココナッツ
-  cap: 0x2f6e3e, capD: 0x245a31, palmLeaf: 0x3f8a45, palmLeafD: 0x2c6b35, coconut: 0xe6bf55, coconutDot: 0x8a6a2c, ink: 0x3b2a20, pink: 0xf6b8a8, tongue: 0xf08a8a, tongueD: 0xc4605f, sun: 0xf5a54a,
+  cap: 0x2f6e3e, capD: 0x245a31, palmLeaf: 0x3f8a45, palmLeafD: 0x2c6b35, coconut: 0xe6bf55, coconutDot: 0x8a6a2c, ink: 0x3b2a20, pink: 0xf6b8a8, tongue: 0xf08a8a, sun: 0xf5a54a,
   // 黒猫パーカー: 真っ黒だと陰影が消えるので少し明るい黒。耳の内側とひもはもう一段明るく、輪郭線は濃く
   cloth: 0x37322f, clothInner: 0x57504b, string: 0x776d66, clothInk: 0x15100d,
   // 小物
@@ -539,10 +539,20 @@ export function buildLaraFigure(kind: FigureKind = 'lara'): LaraFigure {
   // LuRu はにやっと片側が上がった小さな口
   const mouthSmile = luru ? faceLine([[-0.07, -0.14], [-0.02, -0.148], [0.03, -0.146], [0.07, -0.13], [0.085, -0.117]], 0.012, face) : faceLine(smile, 0.012, face)
   const mouthFlat = faceLine([[-0.1, -0.175], [-0.035, -0.185], [0.035, -0.165], [0.1, -0.178]], 0.012, face); mouthFlat.visible = false
-  // 舌: ふだんは出さない（標準のロゴは、舌なしのにっこり口）。うれしくてはねるときと、なでられたときだけ、口の右端から、ぺろっ。まん中にすじ 1 本
-  const tongue = new THREE.Mesh(G(new THREE.SphereGeometry(0.04, 16, 12)), toonMat(COL.tongue))
-  tongue.position.copy(onFace(0.128, -0.212, 0.004)); tongue.rotation.z = 0.12; tongue.scale.set(1, 1.42, 0.45); face.add(tongue); hull(tongue, 0.01)
-  if (!luru) { const crease = faceLine([[0.12, -0.182], [0.126, -0.2], [0.13, -0.218]], 0.0036, face, 0.0225); crease.material = inkMat(COL.tongueD); tongue.attach(crease) }
+  // 舌: ふだんは出さない（キャラクターの絵は、舌なしのにっこり口）。うれしくてはねるときと、なでられたときだけ、ロゴのとおり、口の右端で、ぺろっと上へ
+  // 顔の面に沿わせた、平たいだ円 + ふちの線。口の線の右のはしは、舌のうしろにかくれる
+  const tongue = new THREE.Group()
+  {
+    const at = onFace(0.112, -0.158, 0.008), rim: THREE.Vector3[] = []
+    tongue.position.copy(at)
+    tongue.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(at.x / HEAD.rx ** 2, at.y / HEAD.ry ** 2, at.z / HEAD.rz ** 2).normalize())
+    tongue.rotateZ(-0.62)
+    const lick = new THREE.Mesh(G(new THREE.SphereGeometry(1, 18, 12)), toonMat(COL.tongue)); lick.scale.set(0.036, 0.05, 0.016)
+    for (let i = 0; i < 20; i++) { const t = (i / 20) * Math.PI * 2; rim.push(new THREE.Vector3(Math.cos(t) * 0.037, Math.sin(t) * 0.051, 0.004)) }
+    const ring = new THREE.Mesh(G(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rim, true), 36, 0.0105, 6, true)), inkMat())
+    lick.raycast = ring.raycast = () => {}
+    tongue.add(lick, ring); face.add(tongue)
+  }
   // LuRu の八重歯（口の右に 1 本、下向きの白い三角）
   const fang = new THREE.Mesh(G(new THREE.ConeGeometry(0.02, 0.045, 8)), toonMat(0xffffff))
   fang.position.copy(onFace(0.07, -0.145, 0.004)); fang.rotation.x = Math.PI; fang.scale.z = 0.5; face.add(fang); hull(fang, 0.007, true)

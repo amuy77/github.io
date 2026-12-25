@@ -4,7 +4,7 @@ import { cx } from '@/lib/cx'
 
 export type Mood = 'idle' | 'happy' | 'thinking' | 'sleepy' | 'party' | 'worried'
 
-/** ロゴから切り出した LaRa（public/brand/*.png）。表情差分は気分で切り替える */
+/** キャラクターの LaRa（public/brand/lara*.png。舌なしのにっこり）。表情は気分で切り替える */
 export const BRAND_IMAGE = `${import.meta.env.BASE_URL}brand/lara.png`
 export const BRAND_IMAGES = {
   idle: BRAND_IMAGE,
@@ -12,6 +12,8 @@ export const BRAND_IMAGES = {
   sleep: `${import.meta.env.BASE_URL}brand/lara-sleep.png`,
   worried: `${import.meta.env.BASE_URL}brand/lara-worried.png`,
 }
+/** ロゴの LaRa（舌をぺろっと出している）。店の顔として出すところ（ログイン画面・アイコン）だけ */
+export const LOGO_LARA = `${import.meta.env.BASE_URL}brand/logo-lara.png`
 export const LOGO_FULL = `${import.meta.env.BASE_URL}brand/logo-full.png`
 export const WORDMARK = `${import.meta.env.BASE_URL}brand/wordmark.png`
 
