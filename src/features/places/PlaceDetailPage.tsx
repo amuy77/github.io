@@ -8,6 +8,7 @@ import { ImageThumb } from '@/components/ui/ImageThumb'
 import { RatingStars } from '@/components/ui/Rating'
 import { Confirm } from '@/components/ui/Sheet'
 import { IconEdit, IconTrash } from '@/components/ui/icons'
+import { Soft } from '@/components/ui/Soft'
 import type { PlaceRow } from '@/lib/supabase/database.types'
 import { useUndoableDelete } from '@/lib/useUndoableDelete'
 import { photoUrl } from '@/lib/images/upload'
@@ -78,7 +79,7 @@ export function PlaceDetailPage() {
         </Card>
         {p.lat !== null && p.lng !== null
           ? <MapBox places={[p]} className="h-52 w-full overflow-hidden rounded-card border border-line" />
-          : <p className="rounded-card border border-dashed border-line px-4 py-3 text-center text-[13px] text-muted">場所がまだ入っていないよ。「編集」で地図にピンを置けるよ</p>}
+          : <Soft as="p" className="rounded-card border border-dashed border-line px-4 py-3 text-center text-[13px] text-muted">場所がまだ入っていないよ。「編集」で地図にピンを置けるよ</Soft>}
         <Button full variant="secondary" onClick={() => window.open(mapsLink(p), '_blank', 'noopener')}>📍 Google マップで開く</Button>
 
         {related.length > 0 && (

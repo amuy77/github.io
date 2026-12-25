@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Sheet } from '@/components/ui/Sheet'
 import { Button } from '@/components/ui/Button'
 import { useToast } from '@/components/ui/Toast'
+import { Soft } from '@/components/ui/Soft'
 import type { RecipeRow } from '@/lib/supabase/database.types'
 import { cx } from '@/lib/cx'
 import { prepLines, prepText, type PrepItem } from './prep'
@@ -33,7 +34,7 @@ function PrepBody({ date, initial, menu }: { date: string; initial: PrepItem[]; 
     <div className="flex flex-col gap-5">
       <section className="flex flex-col gap-2" aria-label="作る数">
         <p className="text-[13px] font-bold text-espresso-700">作る数</p>
-        {items.length === 0 && <p className="text-sm text-muted">下の「品を足す」から選んでね</p>}
+        {items.length === 0 && <Soft as="p" className="text-sm text-muted">下の「品を足す」から選んでね</Soft>}
         {items.map(({ recipe, count }) => (
           <div key={recipe.id} className="flex items-center gap-2 rounded-[12px] border border-line bg-paper py-1 pl-3 pr-1">
             <span className="min-w-0 flex-1 truncate text-[15px] font-bold">{recipe.title}</span>
@@ -52,8 +53,8 @@ function PrepBody({ date, initial, menu }: { date: string; initial: PrepItem[]; 
       </section>
 
       <section className="flex flex-col gap-2" aria-label="材料">
-        <p className="text-[13px] font-bold text-espresso-700">材料（買ったらチェック）</p>
-        {lines.length === 0 ? <p className="text-sm text-muted">材料が書かれたレシピを選ぶと、ここに合計が出るよ</p> : (
+        <Soft as="p" className="text-[13px] font-bold text-espresso-700">材料（買ったらチェック）</Soft>
+        {lines.length === 0 ? <Soft as="p" className="text-sm text-muted">材料が書かれたレシピを選ぶと、ここに合計が出るよ</Soft> : (
           <ul className="flex flex-col gap-1.5">
             {lines.map((l) => {
               const on = checked.has(l.name)

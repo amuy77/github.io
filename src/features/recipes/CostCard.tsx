@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Card } from '@/components/ui/Card'
 import { SectionTitle } from '@/components/ui/Page'
+import { Soft } from '@/components/ui/Soft'
 import type { IngredientPriceRow, RecipeRow } from '@/lib/supabase/database.types'
 import { cx } from '@/lib/cx'
 import { recipeCost } from './cost'
@@ -31,7 +32,7 @@ export function CostCard({ recipe }: { recipe: RecipeRow }) {
           </>
         )}
       </div>
-      {c.unknown > 0 && <p className="text-xs text-muted">わからない材料があるので、本当の原価はもう少し上かも</p>}
+      {c.unknown > 0 && <Soft as="p" className="text-xs text-muted">わからない材料があるので、本当の原価はもう少し上かも</Soft>}
       <ul className="flex flex-col">
         {c.lines.map((l, i) => (
           <li key={i} className="flex items-center gap-2 border-b border-dashed border-line py-2 text-[14px] last:border-b-0">

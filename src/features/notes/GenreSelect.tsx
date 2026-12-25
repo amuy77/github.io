@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Sheet } from '@/components/ui/Sheet'
 import { Button } from '@/components/ui/Button'
 import { IconCheck, IconEdit } from '@/components/ui/icons'
+import { Soft } from '@/components/ui/Soft'
 import { useGenres } from '@/features/genres/hooks'
 import { genreEmoji } from '@/features/genres/api'
 import { cx } from '@/lib/cx'
@@ -82,7 +83,7 @@ export function GenreTargetSheet({ open, onClose, onPick, count }: { open: boole
   const genres = useGenres()
   return (
     <Sheet open={open} onClose={onClose} title="どのジャンルに入れる？">
-      <p className="mb-3 text-[14px] text-muted">えらんだ {count} 件を、このジャンルに入れるよ</p>
+      <Soft as="p" className="mb-3 text-[14px] text-muted">えらんだ {count} 件を、このジャンルに入れるよ</Soft>
       <div role="radiogroup" aria-label="入れるジャンル" className="flex flex-col gap-0.5">
         {(genres.data ?? []).map((g) => <OptionRow key={g.id} opt={{ id: g.id, label: `${genreEmoji(g)} ${g.name}` }} checked={false} onPick={() => onPick(g.id)} />)}
         <OptionRow opt={{ id: 'none', label: '🏷️ ジャンルなし（外す）' }} checked={false} onPick={() => onPick(null)} />

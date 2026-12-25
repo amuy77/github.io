@@ -3,6 +3,7 @@ import { Navigate, useLocation } from 'react-router'
 import { useAuth } from './AuthProvider'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Field'
+import { Soft } from '@/components/ui/Soft'
 import { LOGO_LARA, WORDMARK } from '@/components/mascot/Mascot'
 import { paths } from '@/app/routes'
 
@@ -39,7 +40,7 @@ export function LoginPage() {
           <img src={LOGO_LARA} alt="" width={150} height={173} className="h-auto w-[150px]" />
           <h1><img src={WORDMARK} alt="LaRa" width={150} height={53} className="h-auto w-[150px]" /></h1>
           <p className="text-[11px] font-bold tracking-[0.2em] text-muted">CAFE &amp; SWEETS LAB</p>
-          <p className="text-sm text-muted">店主ノート。ネタ帳・レシピ・メニュー記録。</p>
+          <Soft as="p" className="text-sm text-muted">店主ノート。ネタ帳・レシピ・メニュー記録。</Soft>
         </div>
         <form onSubmit={onSubmit} className="flex flex-col gap-4 rounded-card border border-line bg-paper p-5 shadow-card">
           <Input label="メールアドレス" type="email" autoComplete="email" inputMode="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -51,7 +52,7 @@ export function LoginPage() {
             {mode === 'login' ? 'はじめての登録はこちら' : 'ログインに戻る'}
           </button>
         </form>
-        <p className="mt-4 text-center text-xs text-muted">ログイン状態はこの端末に保存されます。</p>
+        <Soft as="p" className="mt-4 text-center text-xs text-muted">ログイン状態はこの端末に保存されます。</Soft>
       </div>
     </div>
   )

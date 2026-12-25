@@ -41,7 +41,7 @@ export function SettingsRow({ icon, title, sub, value, to, onClick, trailing, da
     <>
       {icon && <span className={cx('grid size-8 shrink-0 place-items-center rounded-[10px] text-[17px]', danger ? 'bg-brick-500/10 text-brick-500' : 'bg-oat-100')} aria-hidden>{icon}</span>}
       <span className="min-w-0 flex-1">
-        <span className={cx('block text-[16px] font-bold leading-snug', danger && 'text-center text-brick-500')}>{title}</span>
+        <Soft className={cx('block text-[16px] font-bold leading-snug', danger && 'text-center text-brick-500')}>{title}</Soft>
         {sub && <Soft className="block text-[13px] leading-snug text-muted">{sub}</Soft>}
       </span>
       {value !== undefined && <span className="max-w-[45%] shrink-0 truncate text-right text-[14px] text-muted">{value}</span>}

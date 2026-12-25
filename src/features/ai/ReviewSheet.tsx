@@ -13,6 +13,7 @@ import { useToast } from '@/components/ui/Toast'
 import { IconCheck, IconChevronRight, IconX } from '@/components/ui/icons'
 import type { ClipPurpose, ClipRow, RecipePurpose, RecipeRow } from '@/lib/supabase/database.types'
 import { FavoriteToggle } from '@/components/ui/FavoriteToggle'
+import { Soft } from '@/components/ui/Soft'
 import { ClipPurposePicker } from '@/features/clips/purpose'
 import { photoUrl } from '@/lib/images/upload'
 import { paths } from '@/app/routes'
@@ -208,7 +209,7 @@ function RecipeReviewForm({ recipe, onClose, register }: { recipe: RecipeRow; on
         <GenrePicker value={genreId} onChange={setGenreId} />
         <div className="flex flex-col gap-2 rounded-card border border-line bg-oat-50 p-3">
           <span className="text-[14px] font-bold text-espresso-700">同じ料理のレシピはもうある？</span>
-          <p className="text-xs text-muted">選ぶと「別バージョン・試作」としてまとまって、あとで比べられるよ。</p>
+          <Soft as="p" className="text-xs text-muted">選ぶと「別バージョン・試作」としてまとまって、あとで比べられるよ。</Soft>
           <div className="flex flex-wrap gap-2">
             <Chip active={familyId === null} onClick={() => pickFamily(null)}>🆕 新しい料理</Chip>
             {families.map((r) => <Chip key={r.id} active={familyId === familyKey(r)} onClick={() => pickFamily(r)}>{r.title}</Chip>)}

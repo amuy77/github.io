@@ -1,3 +1,4 @@
+import { Soft } from '@/components/ui/Soft'
 import { useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { PageHeader, Skeleton, SectionTitle, EmptyState, LoadError } from '@/components/ui/Page'
@@ -162,7 +163,7 @@ function DayEditor({ date, initial }: { date: string; initial: ReturnType<typeof
           <input type="checkbox" checked={showSold} onChange={(e) => setShowSold(e.target.checked)} className="size-5 accent-green-600" /> 売れた数も記録する
         </label>
         <Textarea label="メモ（任意）" placeholder="雨で客足少なめ。BLT が早めに売り切れ" value={note} onChange={(e) => setNote(e.target.value)} />
-        <Card className="flex items-center gap-3 text-xs text-muted">📝 続けると、週・月の構成比や人気ランキング、LaRa のコメントが見られるようになるよ。</Card>
+        <Card className="flex items-center gap-3 text-xs text-muted"><Soft>📝 続けると、週・月の構成比や人気ランキング、LaRa のコメントが見られるようになるよ。</Soft></Card>
         <div className="sticky bottom-[calc(var(--tabbar-h)+var(--safe-bottom))] -mx-4 flex gap-2 border-t border-line bg-oat-50/95 px-4 py-3 backdrop-blur md:bottom-0">
           {initial && <IconButton label="この日の記録を消す" className="text-brick-500" onClick={() => setConfirm(true)}><IconTrash /></IconButton>}
           {/* 変えていないときは灰色のボタンを出さず、もう記録ずみだと分かる形で戻れるようにする */}

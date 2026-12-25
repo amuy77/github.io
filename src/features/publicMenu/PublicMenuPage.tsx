@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/Button'
 import { Tag } from '@/components/ui/Chip'
 import { ImageThumb } from '@/components/ui/ImageThumb'
 import { ReorderRow } from '@/components/ui/ReorderRow'
+import { Soft } from '@/components/ui/Soft'
 import { MascotSays } from '@/components/mascot/Mascot'
 import { paths } from '@/app/routes'
 import { photoUrl } from '@/lib/images/upload'
@@ -97,7 +98,7 @@ export function PublicMenuPage() {
             )}
             {popular.pairs.length > 0 && (
               <div className="flex flex-col gap-1 px-1">
-                <p className="text-[14px] font-bold">いっしょに食べる家族が多いよ</p>
+                <Soft as="p" className="text-[14px] font-bold">いっしょに食べる家族が多いよ</Soft>
                 <ul className="flex flex-col gap-1 text-[14px] leading-relaxed">
                   {popular.pairs.slice(0, 5).map((p) => <li key={`${p.a}/${p.b}`} className="[overflow-wrap:anywhere]">{p.a} と {p.b}<span className="whitespace-nowrap text-muted">（{p.families}家族）</span></li>)}
                 </ul>

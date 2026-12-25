@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Field'
 import { useToast } from '@/components/ui/Toast'
 import { IconEdit, IconTrash } from '@/components/ui/icons'
+import { Soft } from '@/components/ui/Soft'
 import { relativeDay } from '@/lib/dates'
 import { cx } from '@/lib/cx'
 import type { LaraMemoryRow } from '@/lib/supabase/database.types'
@@ -35,11 +36,11 @@ export function LaraMemories() {
   return (
     <Card className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
-        <h2 className="text-[16px] font-bold">話しておぼえたこと</h2>
-        <p className="text-[13px] leading-relaxed text-muted">LaRa と話すほど、ここが増えていくよ。お店のみんなで、同じ LaRa。だれと話しても、ここを思い出しながら答えるね。ちがっていたら、書き直すか忘れさせてね。</p>
-        {together && <p className="text-[13px] leading-relaxed text-muted">レシピとネタも、みんなの分を見て答えるよ。ほかの人に見せたくないものは、メモに「ないしょ」って書いておいてね。</p>}
+        <Soft as="h2" className="text-[16px] font-bold">話しておぼえたこと</Soft>
+        <Soft as="p" className="text-[13px] leading-relaxed text-muted">LaRa と話すほど、ここが増えていくよ。お店のみんなで、同じ LaRa。だれと話しても、ここを思い出しながら答えるね。ちがっていたら、書き直すか忘れさせてね。</Soft>
+        {together && <Soft as="p" className="text-[13px] leading-relaxed text-muted">レシピとネタも、みんなの分を見て答えるよ。ほかの人に見せたくないものは、メモに「ないしょ」って書いておいてね。</Soft>}
       </div>
-      {data.rows.length === 0 && <p className="rounded-[10px] bg-oat-50 px-3 py-3 text-center text-sm text-muted">まだ何もおぼえてないよ。「〜って覚えて」って話しかけてもいいよ</p>}
+      {data.rows.length === 0 && <Soft as="p" className="rounded-[10px] bg-oat-50 px-3 py-3 text-center text-sm text-muted">まだ何もおぼえてないよ。「〜って覚えて」って話しかけてもいいよ</Soft>}
       {ORDER.map((k) => {
         const rows = data.rows.filter((m) => m.kind === k)
         return rows.length > 0 && (
@@ -49,7 +50,7 @@ export function LaraMemories() {
           </section>
         )
       })}
-      {full ? <p className="text-[13px] text-muted">{MEMORY_MAX} 個でいっぱいだよ。要らないものを忘れさせると、また足せるよ。</p> : canWrite && (
+      {full ? <Soft as="p" className="text-[13px] text-muted">{MEMORY_MAX} 個でいっぱいだよ。要らないものを忘れさせると、また足せるよ。</Soft> : canWrite && (
         <form className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); void save() }}>
           <div role="radiogroup" aria-label="どんなこと" className="flex flex-wrap gap-2">
             {ORDER.map((k) => (
@@ -106,7 +107,7 @@ export function LaraNewWords() {
     <Card className="flex flex-col gap-3">
       <div className="flex flex-col gap-1">
         <h2 className="flex items-baseline gap-2 text-[16px] font-bold">新しいことば<span className="text-[13px] font-normal text-muted">{data.length} 個</span></h2>
-        <p className="text-[13px] leading-relaxed text-muted">話したことや毎日のできごとから、LaRa が自分で思いついたことば。お店でひとりのときに、つぶやくよ。</p>
+        <Soft as="p" className="text-[13px] leading-relaxed text-muted">話したことや毎日のできごとから、LaRa が自分で思いついたことば。お店でひとりのときに、つぶやくよ。</Soft>
       </div>
       <ul aria-label="新しいことば" className="divide-y divide-line rounded-[12px] border border-line">
         {shown.map((l) => (

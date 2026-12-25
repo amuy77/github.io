@@ -4,6 +4,7 @@ import { SegmentedTabs } from '@/components/ui/Page'
 import { Button } from '@/components/ui/Button'
 import { cx } from '@/lib/cx'
 import { IconCalendar } from '@/components/ui/icons'
+import { Soft } from '@/components/ui/Soft'
 import { PLANNER_URL, openExternal, usePlannerAgenda } from './api'
 import type { Agenda } from './agendaLine'
 
@@ -67,7 +68,7 @@ export function AgendaChip({ className }: { className?: string }) {
           <SegmentedTabs value={day} onChange={setDay} options={[{ value: 'today', label: '今日' }, { value: 'tomorrow', label: '明日' }]} className="self-start" />
           {shown ? <DayAgenda agenda={shown} label={day === 'today' ? '今日' : '明日'} /> : <p className="text-sm text-muted">読み込み中…</p>}
           <Button variant="secondary" full onClick={() => openExternal(PLANNER_URL)}>Planner で開く ↗</Button>
-          <p className="text-center text-xs text-muted">予定や ToDo の追加・チェックは Planner で。ここには自動で反映されるよ</p>
+          <Soft as="p" className="text-center text-xs text-muted">予定や ToDo の追加・チェックは Planner で。ここには自動で反映されるよ</Soft>
         </div>
       </Sheet>
     </>

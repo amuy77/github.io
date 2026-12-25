@@ -5,6 +5,7 @@ import { PageHeader, SectionTitle } from '@/components/ui/Page'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Field'
 import { IconCamera, IconCheck, IconGift, IconMoon, IconX } from '@/components/ui/icons'
+import { Soft } from '@/components/ui/Soft'
 import { MascotSays } from '@/components/mascot/Mascot'
 import { celebrate } from '@/features/game/celebrate'
 import { paths } from '@/app/routes'
@@ -146,13 +147,13 @@ export function ClubScanPage() {
 
           {camera !== 'on' && !outcome && !busy && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-oat-100 p-6 text-center">
-              {camera === 'starting' ? <p className="text-[16px] font-bold text-espresso-700">カメラをつけているよ…</p> : (
+              {camera === 'starting' ? <Soft as="p" className="text-[16px] font-bold text-espresso-700">カメラをつけているよ…</Soft> : (
                 <>
-                  <p className="text-[16px] leading-relaxed text-espresso-700" data-testid="scan-camera-note">
+                  <Soft as="p" className="text-[16px] leading-relaxed text-espresso-700" data-testid="scan-camera-note">
                     {camera === 'denied' ? 'iPhone の「設定」でカメラを許可してから、もう一度ためしてね。'
                       : camera === 'none' ? 'この端末では、カメラが見つからなかったよ。'
                       : 'カメラは止めてあるよ。'}
-                  </p>
+                  </Soft>
                   <Button icon={<IconCamera size={18} />} onClick={() => void start()}>{camera === 'off' ? 'カメラで読む' : 'もう一度カメラをつける'}</Button>
                 </>
               )}
@@ -171,7 +172,7 @@ export function ClubScanPage() {
               <p className="text-balance text-[16px] leading-relaxed text-espresso-700">{text.body}</p>
               {gift && (
                 <div className="flex w-full flex-col items-center gap-2 rounded-card bg-mustard-300/25 px-3 py-3" data-testid="scan-reward">
-                  <p className="text-[16px] font-bold">ごほうびが {gift.n} つあるよ{REWARD_WHAT ? `（${REWARD_WHAT}）` : ''}</p>
+                  <Soft as="p" className="text-[16px] font-bold">ごほうびが {gift.n} つあるよ{REWARD_WHAT ? `（${REWARD_WHAT}）` : ''}</Soft>
                   <Button variant="mustard" icon={<IconGift size={18} />} onClick={() => void give(gift.memberNo, gift.card)}>ごほうびを渡した</Button>
                 </div>
               )}
@@ -190,13 +191,13 @@ export function ClubScanPage() {
               {taste.me.length > 0 && <div><dt className="text-[14px] text-muted">{tasteOwner ? `${tasteOwner} さん` : '会員さん'}</dt><dd className="[overflow-wrap:anywhere]">{tasteLine(taste.me)}</dd></div>}
               {taste.kids.map((k) => <div key={k.name}><dt className="text-[14px] text-muted">{k.name}</dt><dd className="[overflow-wrap:anywhere]">{tasteLine(k.top)}</dd></div>)}
             </dl>
-            <p className="text-[14px] leading-relaxed text-muted">「お店の人に教える」をオンにしてくれた人の分だけ、出ているよ。</p>
+            <Soft as="p" className="text-[14px] leading-relaxed text-muted">「お店の人に教える」をオンにしてくれた人の分だけ、出ているよ。</Soft>
           </section>
         )}
 
         <form onSubmit={submit} className="flex flex-col gap-3" aria-label="数字で押す">
           <SectionTitle>数字で押す</SectionTitle>
-          <p className="-mt-1 text-[14px] leading-relaxed text-muted">QR が読めないときは、会員証の QR の下の数字を入れてね（例: 1001-123 456）。</p>
+          <Soft as="p" className="-mt-1 text-[14px] leading-relaxed text-muted">QR が読めないときは、会員証の QR の下の数字を入れてね（例: 1001-123 456）。</Soft>
           <div className="grid grid-cols-2 gap-3">
             <Input label="会員番号" inputMode="numeric" autoComplete="off" placeholder="1001" maxLength={9} value={no} onChange={(e) => setNo(e.target.value)} />
             <Input label="6 けたの数字" inputMode="numeric" autoComplete="off" placeholder="123 456" maxLength={8} value={code} onChange={(e) => setCode(e.target.value)} />
@@ -204,7 +205,7 @@ export function ClubScanPage() {
           <Button type="submit" variant="secondary" full loading={busy} icon={<IconMoon size={18} />}>スタンプを押す</Button>
         </form>
 
-        {typeof today.data === 'number' && <p className="text-center text-[14px] text-muted" data-testid="scan-today">今日押したスタンプ: {today.data} 個</p>}
+        {typeof today.data === 'number' && <Soft as="p" className="text-center text-[14px] text-muted" data-testid="scan-today">今日押したスタンプ: {today.data} 個</Soft>}
       </div>
     </div>
   )

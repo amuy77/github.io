@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Card } from '@/components/ui/Card'
 import { Toggle } from '@/components/ui/Toggle'
 import { IconChevronRight, IconTrash } from '@/components/ui/icons'
+import { Soft } from '@/components/ui/Soft'
 import { cx } from '@/lib/cx'
 import { today } from '@/lib/dates'
 import { useForgetReply, useLaraReplies, useTalkedToday, type ReplyRow } from '@/features/memory/replies'
@@ -19,7 +20,7 @@ export function LaraTalkCard() {
     <Card className="flex flex-col gap-3">
       <div className="flex flex-col gap-1">
         <h2 className="flex items-baseline justify-between gap-2 text-[16px] font-bold">今日、話した回数<span data-testid="talked-today">{Math.min(talked, limit)} / {limit} 回</span></h2>
-        <p className="text-[13px] leading-relaxed text-muted">お客さんの LaRa と同じ決まりだよ。1 日 {TALK_A_DAY.usual} 回、お店に来た日は {TALK_A_DAY.visit} 回まで。あいさつなどのためてある返事、気になる話、お店の相談は、数えないよ。使いきっても、短い返事はするからね。</p>
+        <Soft as="p" className="text-[13px] leading-relaxed text-muted">お客さんの LaRa と同じ決まりだよ。1 日 {TALK_A_DAY.usual} 回、お店に来た日は {TALK_A_DAY.visit} 回まで。あいさつなどのためてある返事、気になる話、お店の相談は、数えないよ。使いきっても、短い返事はするからね。</Soft>
       </div>
       <div className="flex flex-col divide-y divide-line rounded-[12px] border border-line px-3">
         <Row title="今日はお店に来た日にする" sub={`${TALK_A_DAY.visit} 回まで話せるよ。今日だけ`} checked={visiting} onChange={(v) => updateSettings({ visitDay: v ? today() : null })} />
@@ -32,7 +33,7 @@ export function LaraTalkCard() {
 function Row({ title, sub, checked, onChange }: { title: string; sub: string; checked: boolean; onChange: (v: boolean) => void }) {
   return (
     <div className="flex items-center gap-3 py-2">
-      <div className="min-w-0 flex-1"><p className="text-[15px] font-bold leading-snug">{title}</p><p className="text-[13px] leading-snug text-muted">{sub}</p></div>
+      <div className="min-w-0 flex-1"><Soft as="p" className="text-[15px] font-bold leading-snug">{title}</Soft><Soft as="p" className="text-[13px] leading-snug text-muted">{sub}</Soft></div>
       <Toggle checked={checked} onChange={onChange} label={title} />
     </div>
   )
@@ -58,7 +59,7 @@ export function LaraReplies() {
     <Card className="flex flex-col gap-3">
       <div className="flex flex-col gap-1">
         <h2 className="flex items-baseline gap-2 text-[16px] font-bold">ためてある返事<span className="text-[13px] font-normal text-muted">{data.length} 個</span></h2>
-        <p className="text-[13px] leading-relaxed text-muted">あいさつや、よくある話しかけには、この中から返事をするよ。まだ言っていないものから使うね。</p>
+        <Soft as="p" className="text-[13px] leading-relaxed text-muted">あいさつや、よくある話しかけには、この中から返事をするよ。まだ言っていないものから使うね。</Soft>
       </div>
       <ul aria-label="ためてある返事" className="divide-y divide-line rounded-[12px] border border-line">
         {shown.map(([topic, rows]) => (

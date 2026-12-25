@@ -1,3 +1,4 @@
+import { Soft } from '@/components/ui/Soft'
 import { useRef, type ReactNode } from 'react'
 import { IconCamera, IconImage } from './icons'
 import { cx } from '@/lib/cx'
@@ -30,7 +31,7 @@ function PickButton({ icon, children, onClick, compact, disabled }: { icon: Reac
   return (
     <button type="button" disabled={disabled} onClick={onClick}
       className={cx('flex items-center justify-center gap-2 rounded-card border border-dashed border-line bg-oat-50 font-bold text-espresso-700 hover:bg-oat-100 active:scale-[0.98] disabled:opacity-50', compact ? 'h-11 text-[13px]' : 'h-20 flex-col text-[13px]')}>
-      {icon}{children}
+      {icon}<Soft>{children}</Soft>
     </button>
   )
 }

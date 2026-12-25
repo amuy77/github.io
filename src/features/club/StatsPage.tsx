@@ -1,4 +1,5 @@
 import { PageHeader, SectionTitle } from '@/components/ui/Page'
+import { Soft } from '@/components/ui/Soft'
 import { MascotSays } from '@/components/mascot/Mascot'
 import { paths } from '@/app/routes'
 import { bandCounts, HOUR_BANDS, statsFindings, statsSay, useClubStats, WEEKDAYS } from './stats'
@@ -76,7 +77,7 @@ export function ClubStatsPage() {
                 <section aria-label="時間ごとの来店" className="flex flex-col gap-2">
                   <SectionTitle count={`さいきん ${s.days.week / 7} 週`}>🕒 時間ごとの来店</SectionTitle>
                   <Bars label="時間ごとの来店の数" unit="回" rows={bandCounts(s.hours).map((n, i) => ({ name: HOUR_BANDS[i].label, sub: HOUR_BANDS[i].sub, n }))} />
-                  <p className="px-1 text-[13px] leading-relaxed text-muted">スタンプを押した時刻で数えているよ。</p>
+                  <Soft as="p" className="px-1 text-[13px] leading-relaxed text-muted">スタンプを押した時刻で数えているよ。</Soft>
                 </section>
               </>
             )}
@@ -85,8 +86,8 @@ export function ClubStatsPage() {
               <SectionTitle count={s.ateFamilies > 0 ? `${s.ateFamilies}家族` : undefined}>🍰 「食べたよ」の分け方</SectionTitle>
               {s.sections.length > 0
                 ? <Bars label="分け方ごとの家族の数" unit="家族" rows={s.sections.map((x) => ({ name: x.label, n: x.families }))} />
-                : <p className="rounded-card border border-line bg-paper px-4 py-3 text-[14px] leading-relaxed text-muted" data-testid="stats-ate-empty">同じ分け方に {s.min} 家族あつまったら、ここに出るよ。</p>}
-              <p className="px-1 text-[13px] leading-relaxed text-muted">さいきん {s.days.ate} 日に「食べたよ」を押してくれた家族の数だよ。{s.min} 家族より少ない分け方は、出さないよ。</p>
+                : <Soft as="p" className="rounded-card border border-line bg-paper px-4 py-3 text-[14px] leading-relaxed text-muted" data-testid="stats-ate-empty">同じ分け方に {s.min} 家族あつまったら、ここに出るよ。</Soft>}
+              <Soft as="p" className="px-1 text-[13px] leading-relaxed text-muted">さいきん {s.days.ate} 日に「食べたよ」を押してくれた家族の数だよ。{s.min} 家族より少ない分け方は、出さないよ。</Soft>
             </section>
           </>
         )}

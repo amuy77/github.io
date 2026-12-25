@@ -21,7 +21,7 @@ export function PageHeader({ title, sub, back, onBack, actions, className }: { t
       {(back || onBack) && <IconButton label="戻る" className="-ml-2" onClick={goBack}><IconArrowLeft /></IconButton>}
       <div className="min-w-0 flex-1">
         <h1 className="font-display line-clamp-3 text-[22px] font-extrabold leading-tight">{title}</h1>
-        {sub && <p className="text-xs text-muted">{sub}</p>}
+        {sub && <Soft as="p" className="text-xs text-muted">{sub}</Soft>}
       </div>
       {actions}
     </header>

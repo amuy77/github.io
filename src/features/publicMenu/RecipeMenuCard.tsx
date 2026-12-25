@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { Card } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { SectionTitle } from '@/components/ui/Page'
+import { Soft } from '@/components/ui/Soft'
 import { paths } from '@/app/routes'
 import { useEditGate } from '@/lib/query'
 import type { RecipeRow } from '@/lib/supabase/database.types'
@@ -45,23 +46,23 @@ export function RecipeMenuCard({ recipe }: { recipe: RecipeRow }) {
       <SectionTitle className="mt-0" right={<Link to={paths.publicMenu} className="-mx-2 -my-3 inline-block px-2 py-3 text-[14px] font-bold text-green-700">一覧 →</Link>}>お客さんのメニュー</SectionTitle>
       {item ? (
         <>
-          <p className="text-[14px] text-muted" data-testid="recipe-menu-state">{item.visible ? 'LaRa Club のメニューに出しているよ' : 'いまは休み（お客さんには見えないよ）'}</p>
+          <Soft as="p" className="text-[14px] text-muted" data-testid="recipe-menu-state">{item.visible ? 'LaRa Club のメニューに出しているよ' : 'いまは休み（お客さんには見えないよ）'}</Soft>
           <MenuItemCard item={item} className={item.visible ? '' : 'opacity-60'} />
           {needsRecheck(item) && (
-            <p className="rounded-card border border-mustard-300 bg-mustard-300/30 px-3.5 py-2.5 text-[14px] font-bold leading-relaxed" data-testid="recipe-menu-recheck">
+            <Soft as="p" className="rounded-card border border-mustard-300 bg-mustard-300/30 px-3.5 py-2.5 text-[14px] font-bold leading-relaxed" data-testid="recipe-menu-recheck">
               レシピに新しい材料が入ったから、アレルギーをもう一度確かめてね。それまで、お客さんには「お店の人に聞いてね」と出しておくよ。
-            </p>
+            </Soft>
           )}
           <Button variant={needsRecheck(item) ? 'primary' : 'secondary'} full onClick={() => setOpen(true)}>{needsRecheck(item) ? 'アレルギーを確かめる' : '直す'}</Button>
         </>
       ) : shown && old ? (
         <>
-          <p className="text-[14px] leading-relaxed text-muted" data-testid="recipe-menu-state">お客さんのメニューに出しているのは「{versionName(fam, shown)}」のほうだよ。この版で作るようになったら、替えてね。</p>
+          <Soft as="p" className="text-[14px] leading-relaxed text-muted" data-testid="recipe-menu-state">お客さんのメニューに出しているのは「{versionName(fam, shown)}」のほうだよ。この版で作るようになったら、替えてね。</Soft>
           <Button variant={recipe.is_main ? 'primary' : 'secondary'} full onClick={() => setOpen(true)}>この版に替える</Button>
         </>
       ) : (
         <>
-          <p className="text-[14px] text-muted" data-testid="recipe-menu-state">LaRa Club のメニューには、まだ出していないよ</p>
+          <Soft as="p" className="text-[14px] text-muted" data-testid="recipe-menu-state">LaRa Club のメニューには、まだ出していないよ</Soft>
           <Button full onClick={() => setOpen(true)}>お客さんのメニューに出す</Button>
         </>
       )}

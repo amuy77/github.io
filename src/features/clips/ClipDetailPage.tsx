@@ -19,6 +19,7 @@ import { SharedClip } from './SharedClip'
 import { clipTitle } from './ClipCard'
 import { ClipEditorSheet } from './ClipEditorSheet'
 import { RatingInput } from '@/components/ui/Rating'
+import { Soft } from '@/components/ui/Soft'
 import { ClipReviewSheet } from '@/features/ai/ReviewSheet'
 import { AskLaraButton } from '@/features/ask/AskLaraButton'
 import { AiFixButton } from '@/features/ai/AiFixPanel'
@@ -63,7 +64,7 @@ export function ClipDetailPage() {
         {c.needs_review && (
           <div className="flex items-center gap-3 rounded-card border border-mustard-300 bg-mustard-300/20 p-3 text-sm">
             <span className="text-xl" aria-hidden>📬</span>
-            <p className="flex-1 font-bold">LaRa が入れたネタだよ。中身を確認してね。</p>
+            <Soft as="p" className="flex-1 font-bold">LaRa が入れたネタだよ。中身を確認してね。</Soft>
             <Button size="sm" onClick={() => void openFresh(setReview)}>確認する</Button>
           </div>
         )}

@@ -3,6 +3,7 @@ import { SectionTitle } from '@/components/ui/Page'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { ImageThumb } from '@/components/ui/ImageThumb'
+import { Soft } from '@/components/ui/Soft'
 import { photoUrl } from '@/lib/images/upload'
 import type { RecipeRow } from '@/lib/supabase/database.types'
 import { CookMode } from './CookMode'
@@ -22,7 +23,7 @@ export function RecipeBody({ recipe: r }: { recipe: RecipeRow }) {
       )}
       <Card className="flex flex-col gap-3">
         <SectionTitle className="mt-0">材料</SectionTitle>
-        {r.ingredients.length === 0 ? <p className="text-sm text-muted">材料はまだ書いてないよ</p> : (
+        {r.ingredients.length === 0 ? <Soft as="p" className="text-sm text-muted">材料はまだ書いてないよ</Soft> : (
           <ul className="flex flex-col">
             {r.ingredients.map((ing, i) => (
               <li key={i} className="flex items-baseline gap-2 border-b border-dashed border-line py-2 text-[15px] last:border-b-0">
@@ -35,7 +36,7 @@ export function RecipeBody({ recipe: r }: { recipe: RecipeRow }) {
       </Card>
       <Card className="flex flex-col gap-3">
         <SectionTitle className="mt-0">作り方</SectionTitle>
-        {r.steps.length === 0 ? <p className="text-sm text-muted">手順はまだ書いてないよ</p> : (
+        {r.steps.length === 0 ? <Soft as="p" className="text-sm text-muted">手順はまだ書いてないよ</Soft> : (
           <ol className="flex flex-col gap-3">
             {r.steps.map((s, i) => (
               <li key={i} className="flex gap-3 text-[15px] leading-relaxed">

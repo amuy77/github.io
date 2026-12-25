@@ -101,7 +101,7 @@ function GachaCard({ got, left }: { got: NonNullable<Gacha['got']>; left: number
         </motion.div>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
-            <p><span className={BADGE}>{dup ? 'かぶったよ' : 'はじめて！'}</span></p>
+            <Soft as="p"><span className={BADGE}>{dup ? 'かぶったよ' : 'はじめて！'}</span></Soft>
             {left > 0 && <Left n={left} />}
           </div>
           <p className="font-display mt-1 text-[20px] font-bold leading-tight">{item.name}</p>
