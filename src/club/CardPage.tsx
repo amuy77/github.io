@@ -14,6 +14,7 @@ import { useClubMember, useClubRewards, useClubSecret, useClubVisits } from './a
 import { CLUB_STEP_SEC, clubCode, clubQrText, clubSecondsLeft, clubStep, memberNoLabel } from './code'
 import { cardOf, useFamily } from './family'
 import { foundList, playKeys, readFinds } from './finds'
+import { FriendHereAsk } from './FriendHereAsk'
 import { GACHA_NAME, readGacha, turnsLeft } from '@/features/home/gacha'
 import { readEvents } from '@/features/home/events'
 import { EventStamps } from '@/features/home/SeasonUI'
@@ -130,6 +131,9 @@ export function CardPage() {
       </header>
 
       <MascotSays mood={stampedToday ? 'happy' : 'idle'} size={56}><span data-testid="club-line">{phrases(cardLine({ total, stampedToday }))}</span></MascotSays>
+
+      {/* お店に来た日だけ: 友だちに「今いるよ」を見せるか、LaRa が聞く（見せる友だちを選んでいる人にだけ） */}
+      {stampedToday && <FriendHereAsk today={today} />}
 
       <section aria-label="会員証" className="flex flex-col items-center gap-3 rounded-card border border-line bg-paper px-4 py-5 shadow-card">
         <div className="flex w-full items-baseline justify-between gap-3">

@@ -1463,6 +1463,62 @@ test('club friend signs: not from home — 「今いるよ」 needs today\'s sta
   expect(errors).toEqual([])
 })
 
+test('club friend signs: on a stamped day the card asks once whether to show 「今いるよ」 — only to those who chose a friend, and only when pressed', async ({ page }, info) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const db = await stubClub(page, { days: [jstDay(1)] })
+  const F1 = '99999999-9999-4999-8999-000000000001', F2 = '99999999-9999-4999-8999-000000000002'
+  db.friends = [{ id: F1, mine: null, name: 'けん', show: true }]
+  // 今日はまだ来ていない → 聞かない
+  await page.goto(CLUB)
+  await expect(page.getByTestId('club-line')).toBeVisible()
+  await expect(page.getByTestId('here-ask')).toHaveCount(0)
+  // スタンプをもらった日 → 聞く。押すまでは、何も出さない
+  db.days.push(jstDay())
+  await page.reload()
+  const ask = page.getByTestId('here-ask')
+  await expect(ask.getByRole('heading', { name: '友だちに「今いるよ」を見せる？' })).toBeVisible()
+  await expect(ask).toContainText('「見せる」をオンにした友だちにだけ、2 時間見えるよ。')
+  await expect(ask.getByRole('button')).toHaveText(['今日は、見せない', '見せる'])
+  for (const b of await ask.getByRole('button').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  expect(db.friendFn).toEqual([])
+  expect(await mismatchedLabels(page)).toEqual([])
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-here-ask.png` })
+  await ask.getByRole('button', { name: '見せる', exact: true }).click()
+  await expect(page.getByText('「今いるよ」を、出したよ')).toBeVisible()
+  await expect(ask).toHaveCount(0)
+  expect(db.friendFn).toEqual([{ body: { action: 'friend_sign', kind: 'here', on: true }, auth: `Bearer ${db.token}` }])
+  // もう出しているので、開き直しても聞かない
+  await page.reload()
+  await expect(page.getByTestId('club-line')).toBeVisible()
+  await expect(ask).toHaveCount(0)
+  // 子どもにも、見せる友だちがいる → ひとりずつ聞く。「今日は、見せない」で、その日はもう聞かない
+  db.signs = []
+  db.kids = [{ id: KID_ID, user_id: USER_ID, name: 'ぽぽ', data: {}, rev: 1 }]
+  db.friends.push({ id: F2, mine: KID_ID, name: 'るる', show: true })
+  await page.reload()
+  await expect(ask.getByRole('button')).toHaveText(['はな さんの分を見せる', 'ぽぽの分を見せる', '今日は、見せない'])
+  await expect(ask).toContainText('子どもの分は、おうちの人がきめてね。')
+  await ask.getByRole('button', { name: 'ぽぽの分を見せる' }).click()
+  await expect(ask.getByRole('button')).toHaveText(['今日は、見せない', '見せる'])
+  expect(db.friendFn.at(-1)!.body).toEqual({ action: 'friend_sign', kind: 'here', on: true, kid: KID_ID })
+  await ask.getByRole('button', { name: '今日は、見せない' }).click()
+  await expect(ask).toHaveCount(0)
+  await page.reload()
+  await expect(page.getByTestId('club-line')).toBeVisible()
+  await expect(ask).toHaveCount(0)
+  expect(db.friendFn).toHaveLength(2)
+  // 見せる友だちを選んでいない人には、聞かない
+  await page.evaluate(() => localStorage.removeItem('lara-club-here-asked'))
+  db.signs = []
+  db.friends = [{ id: F1, mine: null, name: 'けん' }]
+  await page.reload()
+  await expect(page.getByTestId('club-line')).toBeVisible()
+  await expect(ask).toHaveCount(0)
+  expect(db.strays).toEqual([])
+  expect(errors).toEqual([])
+})
+
 test('club friends: before the database knows about friends, the settings say nothing about it and the page sends you back', async ({ page }) => {
   const db = await stubClub(page, { days: [jstDay()] })
   await page.goto(`${CLUB}#/settings`)
