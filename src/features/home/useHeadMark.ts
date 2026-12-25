@@ -17,7 +17,7 @@ export function placeMark(x: number, y: number, box: { width: number; height: nu
 }
 
 /**
- * だれか（LaRa・島のお客さん）の頭の上に出すしるしの場所（3D の画面の中の座標）。歩くのについていくよう、ときどき見直す。
+ * だれか（LaRa など）の頭の上に出すしるしの場所（3D の画面の中の座標）。歩くのについていくよう、ときどき見直す。
  * 場所の決め方は placeMark（null のときは、しるしを出さない）
  */
 export function useHeadMark(on: boolean, boxRef: RefObject<HTMLElement | null>, at: () => Point | null | undefined, half: number, every = 250): Point | null {

@@ -20,6 +20,7 @@ export interface PlayData {
   fish?: Obj
   shells?: Obj
   room?: Obj
+  /** 前にいた「島のお客さん」との仲よし度。いまはどこにも出ないけれど、記録は消さずに持っておく */
   guests?: Obj
   events?: Obj
   gacha?: Obj

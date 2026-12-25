@@ -82,7 +82,7 @@ export interface LaraFigure {
 const COL = {
   cream: 0xffe7c2, moon: 0xffd95a,
   // LuRu: 深緑のキャップ（ひもは一段濃く）、ヤシの葉、ココナッツ
-  cap: 0x2f6e3e, capD: 0x245a31, palmLeaf: 0x3f8a45, palmLeafD: 0x2c6b35, coconut: 0xe6bf55, coconutDot: 0x8a6a2c, ink: 0x3b2a20, pink: 0xf6b8a8, tongue: 0xf08a8a, sun: 0xf5a54a,
+  cap: 0x2f6e3e, capD: 0x245a31, palmLeaf: 0x3f8a45, palmLeafD: 0x2c6b35, coconut: 0xe6bf55, coconutDot: 0x8a6a2c, ink: 0x3b2a20, pink: 0xf6b8a8, tongue: 0xf08a8a, tongueD: 0xc4605f, sun: 0xf5a54a,
   // 黒猫パーカー: 真っ黒だと陰影が消えるので少し明るい黒。耳の内側とひもはもう一段明るく、輪郭線は濃く
   cloth: 0x37322f, clothInner: 0x57504b, string: 0x776d66, clothInk: 0x15100d,
   // 小物
@@ -91,7 +91,7 @@ const COL = {
   pumpkin: 0xf7922f, pumpkinD: 0xd96a1c, stem: 0x7f9a3f, stemD: 0x5c7a2c,
   // ウクレレ（お店のベンチに立てかけてあるのと同じ色）
   uke: 0xd39a5c,
-  // しろくてふわふわ（くも）: 少し青みの白、かげになる所のうすい空色、くもの線（黒だと重いので、青みの灰色）
+  // しろくてふわふわ（くも）と まんまるお月さま: 少し青みの白、かげになる所と月のもようのうすい空色、線（黒だと重いので、青みの灰色）
   snow: 0xfdfdff, snowShade: 0xe4eef9, snowInk: 0x5b6b80,
   // プリンセスのドレス（バラ・マーメイド・お花と三つ編み・りんごとリボン・ガラスのくつ）
   roseHood: 0xf6cf5a, roseRim: 0xf9dc7c, roseDress: 0xf7d465, roseSwag: 0xeebc3f, rose: 0xe0505a, leaf: 0x6f9a4a, brownHair: 0x6b4128,
@@ -539,9 +539,10 @@ export function buildLaraFigure(kind: FigureKind = 'lara'): LaraFigure {
   // LuRu はにやっと片側が上がった小さな口
   const mouthSmile = luru ? faceLine([[-0.07, -0.14], [-0.02, -0.148], [0.03, -0.146], [0.07, -0.13], [0.085, -0.117]], 0.012, face) : faceLine(smile, 0.012, face)
   const mouthFlat = faceLine([[-0.1, -0.175], [-0.035, -0.185], [0.035, -0.165], [0.1, -0.178]], 0.012, face); mouthFlat.visible = false
-  // 舌（口の右端）
-  const tongue = new THREE.Mesh(G(new THREE.SphereGeometry(0.036, 14, 10)), toonMat(COL.tongue))
-  tongue.position.copy(onFace(0.12, -0.2, 0.004)); tongue.scale.set(0.9, 1.15, 0.45); face.add(tongue); hull(tongue, 0.01)
+  // 舌: ロゴのとおり、口の右端から、ぺろっと下へ出ている。まん中にすじ 1 本
+  const tongue = new THREE.Mesh(G(new THREE.SphereGeometry(0.04, 16, 12)), toonMat(COL.tongue))
+  tongue.position.copy(onFace(0.128, -0.212, 0.004)); tongue.rotation.z = 0.12; tongue.scale.set(1, 1.42, 0.45); face.add(tongue); hull(tongue, 0.01)
+  if (!luru) { const crease = faceLine([[0.12, -0.182], [0.126, -0.2], [0.13, -0.218]], 0.0036, face, 0.0225); crease.material = inkMat(COL.tongueD); tongue.attach(crease) }
   // LuRu の八重歯（口の右に 1 本、下向きの白い三角）
   const fang = new THREE.Mesh(G(new THREE.ConeGeometry(0.02, 0.045, 8)), toonMat(0xffffff))
   fang.position.copy(onFace(0.07, -0.145, 0.004)); fang.rotation.x = Math.PI; fang.scale.z = 0.5; face.add(fang); hull(fang, 0.007, true)
@@ -696,6 +697,23 @@ export function buildLaraFigure(kind: FigureKind = 'lara'): LaraFigure {
     return { p: new THREE.Vector3(x, y, z).addScaledVector(n, lift), n }
   }
 
+  /** 小さな三日月の飾り（いつもの LaRa の色）。手前を向いた平たい形なので、置く側で向きを付ける */
+  const crescentMark = (parent: THREE.Object3D, size = 1) => {
+    const c = new THREE.Shape()
+    c.absarc(0, 0, 0.12 * size, -Math.PI * 0.62, Math.PI * 0.62, false)
+    c.absarc(-0.075 * size, 0, 0.1155 * size, Math.PI * 0.52, -Math.PI * 0.52, true)
+    return solid(new THREE.ExtrudeGeometry(c, { depth: 0.03 * size, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.01, bevelSegments: 2, curveSegments: 20 }), COL.moon, parent, { line: size < 1 ? 0.006 : 0.01 })
+  }
+  /** 月のもよう: まるい体（半径 r の楕円体）の表面にぴったり沿った、うすい丸。[向き x, y, z, 広がり] の並びを 1 つの形にまとめる */
+  const moonSpots = (parent: THREE.Object3D, r: { x: number; y: number; z: number }, list: [x: number, y: number, z: number, spread: number][]) => {
+    const m = new THREE.Mesh(G(mergeGeometries(list.map(([x, y, z, spread]) => {
+      const cap = new THREE.SphereGeometry(1, 20, 4, 0, Math.PI * 2, 0, spread)
+      cap.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(x, y, z).normalize()))
+      return cap.scale(r.x * 1.008, r.y * 1.008, r.z * 1.008)
+    }))), toonMat(COL.snowShade))
+    m.raycast = () => {}; parent.add(m)
+  }
+
   const moonHood = makeHood(); moonHood.visible = false
   {
     solid(hoodShell(R.x, R.y, R.z, W), COL.moon, moonHood, { double: true, line: 0 })
@@ -789,12 +807,22 @@ export function buildLaraFigure(kind: FigureKind = 'lara'): LaraFigure {
     // 後ろの下のほうは、かげの色
     puffs(cloudHood, both([[0.17, 0.2, 0.2, -0.33], [0.16, 0.27, -0.08, -0.32]]), COL.snowShade)
     // くもからのぞく三日月（いつもの LaRa の色）
-    const c = new THREE.Shape()
-    c.absarc(0, 0, 0.12, -Math.PI * 0.62, Math.PI * 0.62, false)
-    c.absarc(-0.075, 0, 0.1155, Math.PI * 0.52, -Math.PI * 0.52, true)
-    const cg = new THREE.ExtrudeGeometry(c, { depth: 0.03, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.01, bevelSegments: 2, curveSegments: 20 })
-    const crescent = solid(cg, COL.moon, cloudHood, { line: 0.01 })
+    const crescent = crescentMark(cloudHood)
     crescent.position.set(0.1, 0.475, 0.212); crescent.rotation.set(-0.66, 0.16, -0.35)
+  }
+
+  // ---------- まんまるお月さまの猫フード ----------
+  // いつもの三日月が、まんまるになった日。つるんと大きな白いフードに猫耳、おでこに三日月、うすい月のもよう
+  const fullHood = makeHood(); fullHood.visible = false
+  {
+    solid(hoodShell(PR.x, PR.y, PR.z, PW), COL.snow, fullHood, { double: true, line: 0 })
+    shellOutline(fullHood, COL.snowInk, PR, PW)
+    rimRoll(fullHood, PR, PW, 0.034, COL.snow)
+    catEars(fullHood, 0.31, 0.34, COL.snow, COL.pink, COL.snowInk)
+    moonSpots(fullHood, PR, [[-0.75, 0.62, 0.35, 0.2], [0.86, 0.35, 0.1, 0.15], [0.3, 0.85, -0.45, 0.24], [-0.6, 0.15, -0.8, 0.27], [0.45, 0.25, -0.9, 0.17], [-0.15, -0.35, -0.95, 0.2]])
+    const { p, n } = shellPoint(PR, 0, 0.42, 0.002)
+    const mark = crescentMark(fullHood, 0.62)
+    mark.position.copy(p); mark.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n); mark.rotateZ(-0.35)
   }
 
   // ---------- 状態 ----------
@@ -869,6 +897,27 @@ export function buildLaraFigure(kind: FigureKind = 'lara'): LaraFigure {
     const cuff = (parent: THREE.Object3D, list: Puff[]) => { const g = new THREE.Group(); g.visible = false; parent.add(g); cloudCuffs.push(g); puffs(g, list) }
     for (const a of arms) cuff(a.tilt, puffRing(6, 0.036, 0.056, -0.205))
     for (const l of legs) cuff(l.leg, puffRing(7, 0.036, 0.07, -0.045))
+  }
+
+  // ---------- まんまるお月さまの体 ----------
+  // ぷくっとまるいおなか・うで・足。胸に三日月のボタン、おなかにも月のもよう
+  const fullBody = new THREE.Group(); fullBody.visible = false; root.add(fullBody)
+  const fullPuffs: THREE.Object3D[] = []
+  {
+    const B = { x: 0.245, y: 0.2, z: 0.225 }, belly = new THREE.Group(); belly.position.y = 0.268; fullBody.add(belly)
+    const ball = new THREE.SphereGeometry(1, 28, 20); ball.scale(B.x, B.y, B.z); ball.computeVertexNormals()
+    solid(ball, COL.snow, belly, { ink: COL.snowInk })
+    moonSpots(belly, B, [[-0.62, -0.25, 0.75, 0.24], [0.8, -0.3, 0.45, 0.16], [-0.7, 0.1, -0.7, 0.3], [0.5, -0.35, -0.8, 0.22]])
+    const { p, n } = shellPoint(B, 0.0, 0.055, 0.002)
+    const badge = new THREE.Group(); badge.position.copy(p); badge.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n); belly.add(badge)
+    const mark = crescentMark(badge, 0.36); mark.rotation.z = -0.35
+    // うでと足のふくらみ（一緒に動くように、それぞれの中へ）
+    // もとの腕・足（線の太さも入れて）が、すっぽり中に入る大きさ
+    const puff = (parent: THREE.Object3D, y: number, r: number, len: number) => {
+      const m = solid(new THREE.CapsuleGeometry(r, len, 8, 18), COL.snow, parent, { line: 0.014, ink: COL.snowInk }); m.position.y = y; m.visible = false; m.raycast = () => {}; fullPuffs.push(m)
+    }
+    for (const a of arms) puff(a.tilt, -0.156, 0.092, 0.142)
+    for (const l of legs) puff(l.leg, -0.012, 0.11, 0.05)
   }
 
   // ---------- プリンセスのドレス（5 着） ----------
@@ -1139,6 +1188,8 @@ export function buildLaraFigure(kind: FigureKind = 'lara'): LaraFigure {
     pumpkin: { head: pumpkinHood, extras: [pumpkinBody, ...bootLaces], cloth: { body: COL.pumpkin, arms: COL.cloth, legs: COL.cloth }, hands: true, tipY: 0.68 },
     // しろくてふわふわ: まっ白なくもの服。手首と足首ももこもこ、手は LaRa の色
     fuwafuwa: { head: cloudHood, extras: [cloudBody, ...cloudCuffs], cloth: { body: COL.snow, arms: COL.snow, legs: COL.snow }, hands: true, tipY: 0.72 },
+    // まんまるお月さま: 三日月の LaRa が、まんまるになった日。どこもかしこも、ぷくっとまるい
+    marumaru: { head: fullHood, extras: [fullBody, ...fullPuffs], cloth: { body: COL.snow, arms: COL.snow, legs: COL.snow }, hands: false, tipY: 0.7 },
     // バラのドレス: 黄色いドレスに黄色い長い手ぶくろ
     rose: { head: roseHood, extras: [roseBody], cloth: { body: COL.roseDress, arms: COL.roseDress, legs: COL.roseDress }, hands: false, tipY: EAR_TIP_Y },
     // マーメイド: 上はクリーム、脚はミント（尾びれっぽく）

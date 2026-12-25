@@ -7,7 +7,6 @@ import type { Weather } from '@/features/weather/jma'
 import type { GardenLook, GardenNews } from '@/features/home/garden'
 import type { TerraceItem } from '@/features/home/terrace'
 import type { TreeStage } from '@/features/home/tree'
-import type { GuestId } from '@/features/home/guests'
 import type { DayEventId, SkyKind } from '@/features/home/events'
 
 /**
@@ -378,14 +377,6 @@ export function roomHintLine(): Say {
 /** はじめて原っぱの物を手に入れた人に: 立て札から置けることを教える（はじめの 1 回だけ） */
 export function yardHintLine(): Say {
   return pickFrom(lines('yard.hint')) ?? ['原っぱの立て札を押すと、物が置けるよ']
-}
-/** 島のお客さん（features/home/guests.ts）が来ているのに、まだ話しかけていないとき（1 日 1 回。お店側もお客さん側も同じ） */
-export function visitorHintLine(id: GuestId): Say {
-  return pickFrom(lines(`visitor.hint.${id}`)) ?? ['外に、お客さんが来てるよ']
-}
-/** 島のお客さんのお願いをかなえたあと（シートを閉じたとき） */
-export function visitorThanksLine(id: GuestId): Say {
-  return pickFrom(lines(`visitor.thanks.${id}`)) ?? ['よろこんでたね']
 }
 /** テラスに家具が届いているのに、テラスが画面に見えていないとき（1 日 1 回。お店側もお客さん側も同じ） */
 export function terraceHintLine(): Say {

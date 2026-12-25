@@ -176,13 +176,6 @@ export function yardCell(x: number, z: number): [number, number] | null {
 }
 /** デッキチェアの大きさ（幅・奥行き）と、寝ころぶ高さ */
 export const DECKCHAIR = { w: 0.62, d: 1.2, seat: 0.3 }
-/**
- * 島のお客さん（features/home/guests.ts）が立つ場所の候補（お店の前の草地。x, z）。スマホの縦長では飛び石の右、パソコンの横長では花壇の左が
- * 見えているので、両方に用意して、画面に見えていてボタンの下にならない候補の最初のものを使う（useGuest）。LaRa は、ここをいつもよけて歩く
- */
-export const GUEST_SPOTS: [number, number][] = [[3.95, 7.45], [-2.75, 7.3], [-3.3, 8.1]]
-/** LaRa があいさつに行くときに立つ場所（お客さんの手前の、島の真ん中寄り） */
-export function guestStand(at: [number, number]): [number, number] { return [at[0] + (at[0] < 0 ? 1 : -1), at[1] + 0.45] }
 /** 桟橋の上で歩ける範囲（ふちから落ちないよう、体の太さぶん内側） */
 const PIER_WALK = { x0: PIER.x0 + 0.24, x1: PIER.x1 - 0.24, z1: PIER.z1 - 0.28 }
 
@@ -220,8 +213,6 @@ export const OBSTACLES: Obstacle[] = [
   { kind: 'circle', x: TREE.at[0], z: TREE.at[1], r: 0.46 },
   ...([[...TREE.swing, 0.34], [TREE.bench[0] - 0.3, TREE.bench[1], 0.26], [TREE.bench[0] + 0.3, TREE.bench[1], 0.26], [TREE.sign[0], TREE.sign[2], 0.16], [TREE.basket[0], TREE.basket[2], 0.2]] as const)
     .map(([x, z, r]) => { const [wx, wz] = treeAt(x, z); return { kind: 'circle' as const, x: wx, z: wz, r } }),
-  // 島のお客さんが立つ場所（来ていない日も、よけて歩く）
-  ...GUEST_SPOTS.map(([x, z]) => ({ kind: 'circle' as const, x, z, r: 0.45 })),
   // 公園: ブランコの柱の足（4 本）と座る板・すべり台・砂場のおもちゃ・ベンチ・あかり・丸い木・入口の柱・さく
   ...[-1, 1].flatMap((sx) => [-1, 1].map((sz) => ({ kind: 'circle' as const, x: PARK_SWING.x + (sx * PARK_SWING.w) / 2, z: PARK_SWING.z + sz * 0.55, r: 0.1 }))),
   ...PARK_SWING.seats.map((dx) => ({ kind: 'circle' as const, x: PARK_SWING.x + dx, z: PARK_SWING.z, r: 0.34 })),

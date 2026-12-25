@@ -9,7 +9,7 @@ describe('outfitFor', () => {
     expect(outfitFor('hoodie', '2026-10-04')).toBe('hoodie')
   })
   it('前の id は、今の id に読みかえる。ほかはそのまま', () => {
-    expect(outfitId('baymax')).toBe('fuwafuwa')
+    expect(outfitId('baymax')).toBe('marumaru')
     for (const o of [...OUTFITS.map((x) => x.id), 'auto', 'nope', 'constructor']) expect(outfitId(o)).toBe(o)
   })
   it('ほかの作品のキャラクターの名前を、服の名前とひとことに使わない', () => {

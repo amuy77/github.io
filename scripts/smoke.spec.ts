@@ -13,7 +13,6 @@ import { TREASURES } from '../src/features/home/album'
 import { FISH } from '../src/features/home/fishing'
 import { ITEMS, catchShells, dailyCatalog, dailyRoomCatalog, dailyYardCatalog } from '../src/features/home/shells'
 import { FURN_USE } from '../src/features/home/room'
-import { GIFT_AT, GUEST_THANKS, askText, easyFish, guestOfDay } from '../src/features/home/guests'
 import { tapOutside } from './tapOutside'
 
 /** カタログとお礼の品の数（来店ガチャのものは、数えない） */
@@ -173,12 +172,7 @@ type StubWeather = keyof typeof JMA_NOW
 const CHARACTER_IDS = [...(readFileSync(new URL('../src/characters/types.ts', import.meta.url), 'utf8').match(/export type CharacterId = ([^\n]+)/)?.[1] ?? '').matchAll(/'([\w-]+)'/g)].map((m) => m[1])
 if (!CHARACTER_IDS.includes('luru')) throw new Error('smoke: could not read the character ids from src/characters/types.ts')
 
-/** 前後 1 日の「その日の島のお客さん」（テストが日付をまたいでも合うように） */
-function guestDays(): Record<string, string> {
-  return Object.fromEntries([-1, 0, 1].map((n) => { const d = iso(daysAgo(-n)); return [d, guestOfDay(d).id] }))
-}
-
-async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean; agenda?: (date: string) => object; weather?: StubWeather; rpc?: Record<string, (args: unknown) => unknown>; freshGarden?: boolean; freshTerrace?: boolean; freshLook?: boolean; freshTaps?: boolean; freshQuiz?: boolean; freshAsk?: boolean; freshFish?: boolean; freshGacha?: boolean; freshShells?: boolean; freshGuest?: boolean; freshSeasons?: boolean } = {}) {
+async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean; agenda?: (date: string) => object; weather?: StubWeather; rpc?: Record<string, (args: unknown) => unknown>; freshGarden?: boolean; freshTerrace?: boolean; freshLook?: boolean; freshTaps?: boolean; freshQuiz?: boolean; freshAsk?: boolean; freshFish?: boolean; freshGacha?: boolean; freshShells?: boolean; freshSeasons?: boolean } = {}) {
   const s = session()
   // お客さんのメニューは、直した分（並べ替えなど）を覚えておく（読み直したときに、もとに戻らないように）。テストごとに別の写し
   const menuItems = structuredClone(fixtures.menu_items) as { id: string }[]
@@ -235,14 +229,6 @@ async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean
   if (!opts.freshGacha) await page.addInitScript(() => localStorage.setItem('lara.home.gachaHint', '1'))
   // 貝がらのカタログのことも、もう知っていることにしておく（釣れると貝がらがたまって、LaRa が 1 回教えてくれる）。そのテスト（freshShells）では、まだ知らないところから
   if (!opts.freshShells) await page.addInitScript(() => localStorage.setItem('lara.home.shellHint', '1'))
-  // 島のお客さんとは、今日はもう話したことにしておく（話していないと「!」の吹き出しが芝生の上に出て、LaRa が 1 回教えてくれる。
-  // 関係のないテストのタップやセリフとぶつからないように）。お客さんのテスト（freshGuest）では、まだ話していないところから
-  if (!opts.freshGuest) await page.addInitScript((guest: Record<string, string>) => {
-    if (localStorage.getItem('lara.guests')) return
-    const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-    localStorage.setItem('lara.home.guestHint', day)
-    localStorage.setItem('lara.guests', JSON.stringify({ hearts: {}, met: { [guest[day]]: day }, gifts: {}, today: { day, guest: guest[day], ask: { kind: 'chat' }, heard: true, done: true } }))
-  }, guestDays())
   // 季節と行事は、今日（今夜）の分はもう教わったことにしておく（行事の日・特別な夜だと、LaRa が手のあいたときに 1 回教えてくれて、
   // おくりものの知らせも出る。関係のないテストが、走る日しだいでたまに落ちないように）。季節のテスト（freshSeasons）では、覚えていないところから
   if (!opts.freshSeasons) await page.addInitScript(() => {
@@ -1637,125 +1623,6 @@ test('room: bought furniture lands in the shop, 模様替え moves it between ma
   expect(errors, errors.join('\n')).toEqual([])
 })
 
-test('island guest: one of three islanders stands on the lawn each day — LaRa tells you once, its wish sends you fishing, granting it pays shells and a heart, and the third heart brings a gift you can place in the shop', async ({ page }, info) => {
-  test.setTimeout(360_000)
-  type W = { __lara?: { debugState(): { figure: boolean; area: string; guest: { id: string; at: [number, number]; visible: boolean } | null; room: { spots: Record<string, string> } }; debugSetHour(h: number | null): void; debugGoto(a: string | null): void; guestScreenPos(): { x: number; y: number } | null; debugOutsideScreenPos(x: number, z: number): { x: number; y: number } } }
-  const errors: string[] = []
-  page.on('pageerror', (e) => errors.push(e.message))
-  await stubSupabase(page, { freshGuest: true })
-  await page.goto('#/')
-  await page.waitForFunction(() => !!(window as unknown as W).__lara, null, { timeout: 20_000 })
-  // 今日のお客さんは日付で決まる。前に 2 回お願いをかなえていて（あと 1 回でお礼の品）、今日のお願いは「この魚を見せて」。まだ話しかけていない
-  const day = await page.evaluate(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` })
-  const g = guestOfDay(day), fish = FISH.find((f) => f.id === easyFish(Number(day.slice(5, 7)))[0])!
-  const gift = ITEMS.find((i) => i.id === g.gift)!
-  const ask = { kind: 'fish' as const, fish: fish.id }
-  await page.evaluate(({ id, day, ask, hearts }) => {
-    localStorage.setItem('lara.guests', JSON.stringify({ hearts: { [id]: hearts }, met: { [id]: '2026-11-01' }, gifts: {}, today: { day, guest: id, ask, heard: false, done: false } }))
-    localStorage.setItem('lara.shells', JSON.stringify({ n: 40, owned: {}, off: [], float: null, day: null, find: false, visit: false, bait: false, seen: true }))
-    localStorage.setItem('lara.home.roomHint', '1')
-    localStorage.removeItem('lara.home.guestHint')
-  }, { id: g.id, day, ask, hearts: GIFT_AT - 1 })
-  const boot = async () => {
-    await page.reload()
-    await page.waitForFunction(() => !!(window as unknown as W).__lara, null, { timeout: 20_000 })
-    await page.evaluate(() => (window as unknown as W).__lara!.debugSetHour(12))
-    await page.waitForFunction(() => (window as unknown as W).__lara?.debugState().figure, null, { timeout: 20_000 })
-    // LaRa は起きていて、カウンターにいる（気ままに昼寝を始めると、ひとことが言えるまで待つことになる）
-    await page.evaluate(() => (window as unknown as W).__lara!.debugGoto('counter'))
-    await page.waitForFunction(() => (window as unknown as W).__lara?.debugState().guest?.visible, null, { timeout: 20_000 })
-  }
-  await boot()
-  const state = () => page.evaluate(() => (window as unknown as W).__lara!.debugState())
-  const book = () => page.evaluate(() => JSON.parse(localStorage.getItem('lara.guests') ?? '{}') as { hearts: Record<string, number>; gifts: Record<string, string>; today: { heard: boolean; done: boolean } })
-  const pill = page.getByTestId('guest-talk'), sheet = page.getByTestId('guest-sheet'), askBox = page.getByTestId('guest-ask')
-  const chip = page.getByTestId('shell-chip')
-  const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const lines = (k: string) => new RegExp(`^(${(VOICE_LINES[k as keyof typeof VOICE_LINES] as readonly (string | readonly string[])[]).flat().map(esc).join('|')})$`)
-
-  // 草地にお客さん。まだ話しかけていないので、頭の上に「!」つきの「○○と話す」。LaRa も 1 回だけ教えてくれる
-  expect((await state()).guest).toMatchObject({ id: g.id, visible: true })
-  await expect(pill).toBeVisible({ timeout: 20_000 })
-  await expect(pill).toHaveAttribute('data-mark', 'new')
-  await expect(pill).toHaveAccessibleName(`${g.name}と話す`)
-  expect((await pill.boundingBox())!.height, 'the button is big enough to press').toBeGreaterThanOrEqual(44)
-  await expect(page.getByRole('status', { name: 'LaRa のひとこと' }).last()).toHaveText(lines(`visitor.hint.${g.id}`), { timeout: 60_000 })
-  expect(await page.evaluate(() => localStorage.getItem('lara.home.guestHint'))).toBe(day)
-  await page.screenshot({ path: `screenshots/${info.project.name}-guest-lawn.png` })
-
-  // 話しかける: その子の紹介と、ことば（あいさつ + 今日のお願い）。なかよしのハートと、お礼の品まであと何回か。LaRa はあいさつに出ていく
-  await pill.click()
-  await expect(sheet).toBeVisible()
-  await expect(sheet).toHaveAttribute('data-guest', g.id)
-  await expect(sheet).toContainText(g.animal)
-  await expect(page.getByTestId('guest-says')).toContainText(askText(g, ask))
-  await expect(page.getByTestId('guest-hearts')).toHaveAttribute('data-hearts', String(GIFT_AT - 1))
-  await expect(sheet).toContainText('お願いを、あと 1 回かなえると、何かくれるみたい')
-  await expect(askBox).toHaveAttribute('data-kind', 'fish')
-  await expect(askBox).not.toHaveAttribute('data-ready', /.*/)
-  expect((await book()).today.heard).toBe(true)
-  await page.waitForTimeout(700)
-  await page.screenshot({ path: `screenshots/${info.project.name}-guest-sheet.png` })
-
-  // 「つりに行く」: シートが閉じて、そのまま釣りのパネルへ
-  await askBox.getByRole('button', { name: 'つりに行く' }).click()
-  await expect(sheet).toHaveCount(0, { timeout: 20_000 })
-  const panel = page.getByTestId('fishing-panel')
-  await expect(panel).toHaveAttribute('data-stage', 'ready')
-  await panel.getByRole('button', { name: 'やめる' }).click()
-  await expect(panel).toHaveCount(0, { timeout: 20_000 })
-  // お願いを聞いたあとは、まだかなえられないあいだ、頭の上のボタンは出さない（お客さんそのものを押せば話せる）
-  await expect(pill).toHaveCount(0)
-
-  // その魚が釣れた（図鑑に入った）: ボタンが「♪」つきで、また出る
-  await page.evaluate(({ id, day }) => {
-    localStorage.setItem('lara.fish', JSON.stringify({ caught: { [id]: { n: 1, best: null, first: day } }, day, used: 1, more: 0, taught: true }))
-    window.dispatchEvent(new Event('lara-fish'))
-  }, { id: fish.id, day })
-  await expect(pill).toHaveAttribute('data-mark', 'ready', { timeout: 20_000 })
-  const before = Number(await chip.getAttribute('data-shells'))
-  await pill.click()
-  await expect(sheet).toBeVisible()
-  await expect(askBox).toHaveAttribute('data-ready', '')
-  await askBox.getByRole('button', { name: `${fish.name}を見せる` }).click()
-  // お礼: 貝がら 15 こ・ハートがひとつふえる。3 つめのハートで、お礼の品（1 回だけ）
-  const thanks = page.getByTestId('guest-thanks')
-  await expect(thanks).toContainText(`お礼に、貝がらを ${GUEST_THANKS} こ もらったよ`)
-  await expect(chip).toHaveAttribute('data-shells', String(before + GUEST_THANKS))
-  await expect(page.getByTestId('guest-hearts')).toHaveAttribute('data-hearts', String(GIFT_AT))
-  const giftCard = page.getByTestId('guest-gift')
-  await expect(giftCard).toHaveAttribute('data-item', gift.id)
-  await expect(giftCard).toContainText(`${g.call}から、${gift.name}をもらったよ`)
-  await expect(page.getByTestId('guest-says')).toContainText(g.say.gift)
-  expect(await book()).toMatchObject({ hearts: { [g.id]: GIFT_AT }, gifts: { [g.id]: day }, today: { done: true } })
-  await page.waitForTimeout(700)
-  await page.screenshot({ path: `screenshots/${info.project.name}-guest-gift.png` })
-  // 「お店に置く」: 買ったものと同じように、空いている場所に置かれる
-  await recordSays(page)
-  await giftCard.getByRole('button', { name: 'お店に置く' }).click()
-  await expectSaid(page, new RegExp(`^${esc(gift.name)}を、.+に置いたよ$`))
-  await expect(sheet).toHaveCount(0, { timeout: 20_000 })
-  await expect.poll(async () => Object.values((await state()).room.spots)).toContain(gift.id)
-  expect(await page.evaluate(() => (JSON.parse(localStorage.getItem('lara.shells')!) as { owned: Record<string, string> }).owned)).toHaveProperty(gift.id)
-  await page.waitForTimeout(1500)
-  await page.screenshot({ path: `screenshots/${info.project.name}-guest-placed.png` })
-
-  // 開き直しても覚えている。今日はもうかなえたので、ボタンは出ない。お客さんそのものを押すと話せて、「また明日ね」
-  await boot()
-  await expect.poll(async () => Object.values((await state()).room.spots)).toContain(gift.id)
-  await page.waitForTimeout(1500)
-  await expect(pill).toHaveCount(0)
-  const at = await page.evaluate(() => { const l = (window as unknown as W).__lara!, s = l.debugState().guest!, head = l.guestScreenPos()!, foot = l.debugOutsideScreenPos(s.at[0], s.at[1]); return { x: (head.x + foot.x) / 2, y: (head.y + foot.y) / 2 } })
-  expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName, [at.x, at.y]), `the guest is in view: ${JSON.stringify(at)}`).toBe('CANVAS')
-  await page.mouse.click(at.x, at.y)
-  await expect(sheet).toBeVisible({ timeout: 20_000 })
-  await expect(askBox).toContainText('今日のお願いは、かなえたよ。また明日ね')
-  await expect(sheet).toContainText(`${g.call}から、${gift.name}をもらったよ`)
-  await page.getByRole('dialog', { name: g.name }).getByRole('button', { name: '閉じる' }).click()
-  await expect(sheet).toHaveCount(0, { timeout: 20_000 })
-  expect(errors).toEqual([])
-})
-
 test('fishing: the rod on the pier can be tapped; at night LaRa sleeps on and it still works; when the bait is gone there is nothing to cast until tomorrow', async ({ page }, info) => {
   test.setTimeout(300_000)
   type F = { on: boolean; phase: string; landed: boolean; watching: boolean; screen: { x: number; y: number } }
@@ -2209,9 +2076,9 @@ test('outfit: the white one picked before it was renamed is still worn, under it
     localStorage.setItem('lara.album', JSON.stringify({ outfits: { baymax: '2026-10-02' } }))
   })
   await page.goto('#/')
-  await page.waitForFunction(() => { const s = (window as unknown as { __lara?: { debugState(): { figure: boolean; outfit: string } } }).__lara?.debugState(); return !!s?.figure && s.outfit === 'fuwafuwa' }, null, { timeout: 20_000 })
+  await page.waitForFunction(() => { const s = (window as unknown as { __lara?: { debugState(): { figure: boolean; outfit: string } } }).__lara?.debugState(); return !!s?.figure && s.outfit === 'marumaru' }, null, { timeout: 20_000 })
   await page.goto('#/settings/outfit')
-  await expect(page.getByRole('radio', { name: /しろくてふわふわ/ })).toHaveAttribute('aria-checked', 'true')
+  await expect(page.getByRole('radio', { name: /まんまるお月さま/ })).toHaveAttribute('aria-checked', 'true')
   await expect(page.getByText(/ベイマックス/)).toHaveCount(0)
   await page.screenshot({ path: `screenshots/${info.project.name}-outfit-renamed.png`, fullPage: true })
   expect(errors, errors.join('\n')).toEqual([])
@@ -5750,15 +5617,6 @@ type SeasonsW = { __lara?: {
   debugLook(to: { yaw?: number; pitch?: number; zoom?: number }): void
 } }
 const seasonState = (page: Page) => page.evaluate(() => (window as unknown as SeasonsW).__lara!.debugState())
-/** 時計を止めた日の島のお客さんとは、もう話したことにしておく（ふだんのスタブは、本当の今日の分だけ） */
-async function quietGuestOn(page: Page, day: string) {
-  await page.addInitScript(([day, g]) => {
-    if (localStorage.getItem('lara.guests')) return
-    localStorage.setItem('lara.home.guestHint', day)
-    localStorage.setItem('lara.guests', JSON.stringify({ hearts: {}, met: { [g]: day }, gifts: {}, today: { day, guest: g, ask: { kind: 'chat' }, heard: true, done: true } }))
-  }, [day, guestOfDay(day).id])
-}
-
 /** LaRa のひとことと、知らせ（トースト）と、夜空のパネルの「ねがいごと」の結果を、出た順に覚えておく（ページの中で動く）。
  *  3D が重い機械では、家具や飾りを出す間に画面が止まって、すぐ消えるもの（4 秒のトースト・つづけて言うひとこと・7 秒の札）を見のがすので */
 function sayRecorder() {
@@ -5812,7 +5670,6 @@ test('seasons: on a clear full-moon night, you look up at the sky with LaRa, and
   page.on('pageerror', (e) => errors.push(e.message))
   // 2026-12-24 21 時（満月のころ）。時計の針は進めない（LaRa の案内は出ない）
   await page.clock.setFixedTime(new Date(2026, 11, 24, 21, 0))
-  await quietGuestOn(page, '2026-12-24')
   await stubSupabase(page, { freshSeasons: true })
   await watchSays(page)
   await page.goto('#/')
@@ -5864,7 +5721,6 @@ test('seasons: on a clear full-moon night, you look up at the sky with LaRa, and
 test('seasons: the light follows the real sunset in Miyazaki — 6 pm is night in December and still day in June', async ({ page }, info) => {
   const light = () => page.waitForFunction(() => (window as unknown as { __lara?: { debugState(): { figure: boolean; mode: string } } }).__lara?.debugState().figure, null, { timeout: 20_000 })
     .then(() => page.evaluate(() => (window as unknown as { __lara: { debugState(): { mode: string } } }).__lara.debugState().mode))
-  await quietGuestOn(page, '2026-12-24')
   await stubSupabase(page, { freshSeasons: true })
   await page.clock.setFixedTime(new Date(2026, 11, 24, 18, 0))
   await page.goto('#/')
@@ -5877,7 +5733,6 @@ test('seasons: the light follows the real sunset in Miyazaki — 6 pm is night i
 
 test('seasons: daytime and cloudy nights have no sky button', async ({ page }) => {
   await page.clock.setFixedTime(new Date(2026, 11, 24, 14, 0))
-  await quietGuestOn(page, '2026-12-24')
   await stubSupabase(page, { freshSeasons: true })
   await page.goto('#/')
   await page.waitForFunction(() => (window as unknown as SeasonsW).__lara?.debugState().figure, null, { timeout: 20_000 })
@@ -5892,7 +5747,6 @@ test('seasons: on Christmas there are presents in the corner, and LaRa hands ove
   page.on('pageerror', (e) => errors.push(e.message))
   const t0 = new Date(2026, 11, 25, 11, 0).getTime()
   await page.clock.setFixedTime(t0)
-  await quietGuestOn(page, '2026-12-25')
   await stubSupabase(page, { freshSeasons: true })
   await watchSays(page)
   await page.goto('#/')
@@ -5917,7 +5771,6 @@ test('seasons: after a stormy day, three things wash up on the beach and can eac
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   await page.clock.setFixedTime(new Date(2026, 11, 21, 11, 0))
-  await quietGuestOn(page, '2026-12-21')
   // きのうは大雨と強い風
   await page.addInitScript(() => { if (!localStorage.getItem('lara.stormlog')) localStorage.setItem('lara.stormlog', JSON.stringify({ '2026-12-20': { rain: 64, wind: 12 } })) })
   await stubSupabase(page, { freshSeasons: true })

@@ -9,7 +9,7 @@
  *   お店の中のもの（家具 furn・かべ飾り art・かべ紙 wall・ゆか floor・ラグ rug）は、模様替え（room.ts）で自分で置く。
  *   原っぱのもの（yard）は、原っぱの好きなマスに自分で置く（yard.ts。1 回買えば、いくつも置ける）
  * - えさのおかわり（BAIT_PACK）は 1 日 1 回
- * - 島のお客さんのお礼（gift）と、来店ガチャのもの（gacha）は買えない。もらったら、同じ owned に入る（receive）
+ * - 前に配ったお礼の品（gift。いまは手に入らない）と、来店ガチャのもの（gacha）は買えない。もらったら、同じ owned に入る（receive）
  * この端末に覚える（サーバーには送らない）。絵は ShopArt.tsx、3D は shop3d/shopScene.ts（setDecor / setFloat / setYard）、画面は ShellsUI.tsx
  */
 import { isBig, type Fish, type FishRarity } from './fishing'
@@ -31,8 +31,8 @@ export interface ShopItem {
   /** 買ったときの LaRa のひとこと（吹き出し 1 つ。22 文字まで） */
   line: string
   note: string
-  /** 島のお客さんからのお礼の品（guests.ts の id）。カタログには並ばず、買えない */
-  gift?: string
+  /** 前に、お礼として配った品。いまは手に入らないけれど、もらった人の手もとには残す。カタログには並ばず、買えない */
+  gift?: true
   /** 来店ガチャ（gacha.ts）から出てくるもの。カタログには並ばず、買えない */
   gacha?: true
   /** はじめから、みんな持っているもの（yard.ts の STARTER）。カタログには並ばず、買えない */
@@ -98,10 +98,10 @@ export const ITEMS: readonly ShopItem[] = [
   { id: 'yard-picnic', name: 'ピクニックテーブル', kind: 'yard', price: 50, where: '原っぱ', line: 'おやつ、のせていい？', note: '木のテーブルと、長いいす。原っぱに 2 つまで。' },
   { id: 'yard-tent', name: 'しましまのテント', kind: 'yard', price: 80, where: '原っぱ', line: 'ここ、ララのへやにする', note: 'ミントと白の、三角のテント。原っぱに 1 つ。' },
   { id: 'yard-windmill', name: '風車', kind: 'yard', price: 100, where: '原っぱ', line: '目がまわるまで見てた', note: 'はねが、ゆっくり回る。原っぱに 1 つ。' },
-  // ---------- 島のお客さんからのお礼（なかよくなると、もらえる。カタログには並ばない） ----------
-  { id: 'turtle-stool', name: 'ウミガメのいす', kind: 'furn', price: 0, where: 'お店の中', line: 'ナギさんのいす。大事にするね', note: 'ナギがくれた、甲羅のかたちの小さないす。', gift: 'nagi' },
-  { id: 'imo-basket', name: 'おいものかご', kind: 'furn', price: 0, where: 'お店の中', line: 'おいも、いいにおいがする', note: 'コウがくれた、海で洗ったおいものかご。', gift: 'kou' },
-  { id: 'cape-art', name: '岬の夕やけの絵', kind: 'art', price: 0, where: 'かべ', line: 'ミサキちゃんの好きな夕やけ', note: 'ミサキがくれた、都井岬の夕やけと馬の絵。', gift: 'misaki' },
+  // ---------- 前に、お礼として配った品（いまは手に入らない。持っている人は、そのまま使える） ----------
+  { id: 'turtle-stool', name: 'ウミガメのいす', kind: 'furn', price: 0, where: 'お店の中', line: 'こうらのいす。大事にするね', note: '甲羅のかたちの、小さないす。', gift: true },
+  { id: 'imo-basket', name: 'おいものかご', kind: 'furn', price: 0, where: 'お店の中', line: 'おいも、いいにおいがする', note: '海で洗ったおいもの、かご。', gift: true },
+  { id: 'cape-art', name: '岬の夕やけの絵', kind: 'art', price: 0, where: 'かべ', line: '岬の夕やけ。ずっと見てられる', note: '都井岬の夕やけと、馬の絵。', gift: true },
   // ---------- 来店ガチャ（お店に来た日に 1 回まわせる。カタログには並ばない） ----------
   { id: 'wear-ribbon', name: 'しっぽのリボン', kind: 'wear', price: 0, where: 'LaRa のしっぽ', line: 'しっぽがおしゃれになった', note: 'LaRa のしっぽにむすぶ、赤いリボン。', gacha: true },
   { id: 'wear-pochette', name: '日向夏のポシェット', kind: 'wear', price: 0, where: 'LaRa のかた', line: 'なに入れよう。おやつかな', note: 'まるい日向夏のかたちの、ななめがけ。', gacha: true },

@@ -244,7 +244,7 @@ export function buildRoomPieces(k: RoomKit): { pieces: Map<string, THREE.Group>;
   cyl(ne, 0.006, 0.006, 0.5, P.ink, 0.3, -0.52, 0.01, { seg: 4 })
 
   // ---------- 島のお客さんからのお礼 ----------
-  // ウミガメのいす（ナギから）: 甲羅のかたちの座面に、もようと、短い 4 本足と、小さな頭
+  // ウミガメのいす: 甲羅のかたちの座面に、もようと、短い 4 本足と、小さな頭
   const ts = piece('turtle-stool')
   sph(ts, 0.3, 0xb8693d, 0, 0.3, 0, { seg: 16, sy: 0.42, sz: 1.1, rough: 0.7 })
   sph(ts, 0.1, 0x96512c, 0, 0.42, 0, { seg: 8, sy: 0.3, sz: 1.2 })
@@ -254,7 +254,7 @@ export function buildRoomPieces(k: RoomKit): { pieces: Map<string, THREE.Group>;
   sph(ts, 0.08, 0xd9a24f, 0, 0.3, 0.36, { seg: 10, sz: 1.2 })
   for (const sx of [-1, 1]) sph(ts, 0.014, P.ink, sx * 0.035, 0.33, 0.44, { seg: 5 })
 
-  // おいものかご（コウから）: 編んだかごに、赤むらさきのおいもが山もり
+  // おいものかご: 編んだかごに、赤むらさきのおいもが山もり
   const ib = piece('imo-basket')
   cyl(ib, 0.3, 0.24, 0.3, P.rattan, 0, 0.15, 0, { seg: 16, rough: 1 })
   for (const y of [0.06, 0.15, 0.24]) noShadow(place(ib, new THREE.Mesh(new THREE.TorusGeometry(0.27 - (0.24 - y) * 0.2, 0.012, 4, 20), M(P.rattanD)), 0, y, 0, { rx: Math.PI / 2 }))
@@ -265,7 +265,7 @@ export function buildRoomPieces(k: RoomKit): { pieces: Map<string, THREE.Group>;
   const handle = place(ib, new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.02, 5, 18, Math.PI), M(P.rattanD)), 0, 0.3, 0, {})
   handle.castShadow = false
 
-  // 岬の夕やけの絵（ミサキから）: 木の枠に、夕やけの空・海・緑の岬・草を食べる馬
+  // 岬の夕やけの絵: 木の枠に、夕やけの空・海・緑の岬・草を食べる馬
   const ca = piece('cape-art')
   box(ca, 0.74, 0.54, 0.04, P.oakD, 0, 0, 0.02)
   for (const [y, h, c] of [[0.17, 0.12, 0xf6c27a], [0.07, 0.1, 0xf29a6b], [-0.03, 0.1, 0xd9766b]] as [number, number, number][]) noShadow(box(ca, 0.66, h, 0.01, c, 0, y, 0.042))

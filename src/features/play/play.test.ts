@@ -4,7 +4,6 @@ import { mergePlay, samePlay, settle, stampBy, type PlayData } from './playBook'
 import { onlyParts, playLocal, sharedLocal, syncPlay, type PlayKeys, type PlayStore } from './playSync'
 import { buy, earn, readShells, writeShells } from '@/features/home/shells'
 import { baitLeft, readFishBook, recordCatch, writeFishBook, FISH } from '@/features/home/fishing'
-import { emptyGuests, readGuests, writeGuests } from '@/features/home/guests'
 import { emptyEvents, readEvents, stamp, writeEvents } from '@/features/home/events'
 import { readRoom, writeRoom } from '@/features/home/room'
 import { forgetClubPlay, playKeys, shopIdOf } from '@/club/finds'
@@ -37,7 +36,8 @@ describe('2 台のスマホの記録を合わせる', () => {
     give(a, 120)
     writeShells(a.shells, buy(readShells(a.shells), 'ring', D) ?? readShells(a.shells))
     writeFishBook(a.fish, recordCatch(readFishBook(a.fish), FISH[0], 20, D).book)
-    writeGuests(a.guests, { ...emptyGuests(), hearts: { ...emptyGuests().hearts }, met: {} })
+    // 前にいた「島のお客さん」の記録（いまはどこにも出ないけれど、消さない）
+    localStorage.setItem(a.guests, JSON.stringify({ hearts: { nagi: 3 }, met: { nagi: '2026-12-20' }, gifts: {}, today: null }))
     writeEvents(a.events, stamp(emptyEvents(), 'christmas', D).book)
     writeRoom(a.room, { ...readRoom(a.room), wall: 'wall-mint' })
     localStorage.setItem(a.ball, '7')
@@ -45,7 +45,7 @@ describe('2 台のスマホの記録を合わせる', () => {
     await syncPlay(playLocal(b), store)
     expect(readShells(b.shells)).toEqual(readShells(a.shells))
     expect(readFishBook(b.fish)).toEqual(readFishBook(a.fish))
-    expect(readGuests(b.guests)).toEqual(readGuests(a.guests))
+    expect(JSON.parse(localStorage.getItem(b.guests)!)).toMatchObject({ hearts: { nagi: 3 }, met: { nagi: '2026-12-20' } })
     expect(readEvents(b.events)).toEqual(readEvents(a.events))
     expect(readRoom(b.room).wall).toBe('wall-mint')
     expect(localStorage.getItem(b.ball)).toBe('7')

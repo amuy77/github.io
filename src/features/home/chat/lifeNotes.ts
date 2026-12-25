@@ -3,7 +3,6 @@ import { getSettings } from '@/features/settings/useSettings'
 import { readAlbum, treasureOf } from '@/features/home/album'
 import { fishById, readFishBook, sizeText } from '@/features/home/fishing'
 import { GARDEN_FULL, GARDEN_PLOTS, readGardenSeen } from '@/features/home/garden'
-import { guestById, guestOfDay, readGuests } from '@/features/home/guests'
 import { readShells } from '@/features/home/shells'
 import { FRIENDS, visitedOn } from '@/characters'
 import { outfitFor, outfitInfo, type LaraOutfit } from '@/features/home/shop3d/outfit'
@@ -11,7 +10,7 @@ import { outfitFor, outfitInfo, type LaraOutfit } from '@/features/home/shop3d/o
 const wear = (id: LaraOutfit) => outfitInfo(id).label
 
 /**
- * この端末の LaRa の島であったこと（釣り・浜辺・花壇・お客さん・服）を、短い文にする。
+ * この端末の LaRa の島であったこと（釣り・浜辺・花壇・遊びに来た友だち・服）を、短い文にする。
  * 会話のときに Claude へ渡して、「昨日は何してたの？」に、本当にあったことで答えられるようにする（_shared/laraLife.ts）
  */
 export function lifeNotes(day = today()): string[] {
@@ -21,11 +20,6 @@ export function lifeNotes(day = today()): string[] {
 
   const pref = getSettings().outfit
   out.push(pref === 'auto' ? `服: 昨日は「${wear(outfitFor('auto', yesterday))}」、今日は「${wear(outfitFor('auto', day))}」` : `服: 「${wear(outfitFor(pref, day))}」`)
-
-  const guests = readGuests('lara.guests')
-  const friend = (d: string) => { const g = guestOfDay(d); return `${g.call}（${g.animal}）` }
-  out.push(`遊びに来た友だち: 昨日は${friend(yesterday)}、今日は${friend(day)}`)
-  if (guests.today?.done && when(guests.today.day)) out.push(`${when(guests.today.day)}、${guestById(guests.today.guest)?.call ?? '友だち'}のお願いを、いっしょにかなえた`)
 
   // 幼なじみの LuRu など（毎日は来ない）
   for (const f of FRIENDS) for (const d of [day, yesterday]) if (visitedOn(f.id, d)) out.push(`${when(d)}、${f.name}（${f.kana}）が遊びに来て、お店と浜辺で遊んだ`)

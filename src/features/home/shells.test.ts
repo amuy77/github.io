@@ -11,7 +11,7 @@ describe('shells: the catalog', () => {
     expect(new Set(ITEMS.map((i) => i.id)).size).toBe(ITEMS.length)
     for (const i of ITEMS) {
       expect(i.name.length, i.id).toBeGreaterThan(0)
-      // 島のお客さんのお礼の品（gift）と、来店ガチャのもの（gacha）は、買えない（値段 0）
+      // 前に配ったお礼の品（gift）と、来店ガチャのもの（gacha）は、買えない（値段 0）
       if (!isForSale(i)) expect(i.price, i.id).toBe(0)
       else expect(i.price, i.id).toBeGreaterThan(0)
       expect(i.where.length, i.id).toBeGreaterThan(0)
@@ -160,7 +160,7 @@ describe('shells: buying', () => {
   })
 })
 
-describe('shells: gifts from island guests', () => {
+describe('shells: thank-you gifts handed out before', () => {
   it('a gift cannot be bought, only received once, and lands in your things (not on the shelves)', () => {
     const gifts = ITEMS.filter((i) => i.gift)
     expect(gifts.map((i) => i.id).sort()).toEqual(['cape-art', 'imo-basket', 'turtle-stool'])

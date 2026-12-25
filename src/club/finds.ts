@@ -54,7 +54,7 @@ export const playKeys = (shop: PlayOwner) => ({
   room: `lara.club.room:${shop}`,
   /** 原っぱに置いた物（features/home/yard.ts） */
   yard: `lara.club.yard:${shop}`,
-  /** 島のお客さんとのなかよし（features/home/guests.ts） */
+  /** 前にいた「島のお客さん」との仲よし度（いまは出ない。記録だけ残す） */
   guests: `lara.club.guests:${shop}`,
   /** 見た行事と夜空のスタンプ・ねがいごと・流れついたもの（features/home/events.ts） */
   events: `lara.club.events:${shop}`,

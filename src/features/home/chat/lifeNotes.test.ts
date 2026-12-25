@@ -2,7 +2,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { updateSettings } from '@/features/settings/useSettings'
 import { treasureOf } from '@/features/home/album'
-import { guestOfDay } from '@/features/home/guests'
 import { outfitFor, outfitInfo } from '@/features/home/shop3d/outfit'
 import { markVisited } from '@/characters'
 import { lifeNotes } from './lifeNotes'
@@ -11,10 +10,10 @@ const D = '2026-12-23', Y = '2026-12-22'
 beforeEach(() => { localStorage.clear(); updateSettings({ outfit: 'auto' }) })
 
 describe('lifeNotes: 島であったこと', () => {
-  it('はじめて開いた端末でも、服と友だちは言える。無いことは言わない', () => {
+  it('はじめて開いた端末でも、服のことは言える。無いことは言わない', () => {
     const n = lifeNotes(D).join('\n')
-    expect(n).toContain(guestOfDay(Y).call); expect(n).toContain(guestOfDay(D).call)
-    expect(n).not.toMatch(/釣った|拾った|花壇|貝がら/)
+    expect(n).toMatch(/^服: /)
+    expect(n).not.toMatch(/釣った|拾った|花壇|貝がら|遊びに来た/)
   })
   it('昨日釣った魚・拾ったもの・花壇・貝がらを、あったとおりに', () => {
     localStorage.setItem('lara.album', JSON.stringify({ pickedOn: Y }))
@@ -47,7 +46,7 @@ describe('lifeNotes: 島であったこと', () => {
     expect(lifeNotes(D)[0]).toContain(outfitInfo(outfitFor('auto', D)).label)
   })
   it('こわれた記録があっても落ちない', () => {
-    for (const k of ['lara.album', 'lara.fish', 'lara.home.gardenSeen', 'lara.shells', 'lara.guests']) localStorage.setItem(k, '{broken')
+    for (const k of ['lara.album', 'lara.fish', 'lara.home.gardenSeen', 'lara.shells']) localStorage.setItem(k, '{broken')
     expect(lifeNotes(D).length).toBeGreaterThan(0)
   })
 })

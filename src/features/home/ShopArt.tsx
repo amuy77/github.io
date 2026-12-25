@@ -581,52 +581,6 @@ const ART: Record<string, () => ReactNode> = {
 }
 
 /** カタログの品の絵。知らない id は、からっぽの枠 */
-/**
- * 島のお客さん（features/home/guests.ts）の顔の絵。枠は 120 × 96。3D の姿は shop3d/guestFigures.ts
- */
-const GUEST_ART: Record<string, () => ReactNode> = {
-  // ナギ: アカウミガメのおばあちゃん。うしろに甲羅、まるいめがね
-  nagi: () => (<>
-    <ellipse cx="60" cy="74" rx="50" ry="18" fill="#b8693d" />
-    {[[30, 72], [60, 66], [90, 72], [45, 82], [75, 82]].map(([x, y]) => <ellipse key={`${x}${y}`} cx={x} cy={y} rx="11" ry="6" fill="#96512c" />)}
-    <path d="M44 74c0-8 7-12 16-12s16 4 16 12z" fill="#d9a24f" />
-    <ellipse cx="60" cy="44" rx="27" ry="24" fill="#d9a24f" />
-    <ellipse cx="44" cy="52" rx="5" ry="3" fill="#f2a08c" /><ellipse cx="76" cy="52" rx="5" ry="3" fill="#f2a08c" />
-    <circle cx="50" cy="42" r="3" fill={K.ink} /><circle cx="70" cy="42" r="3" fill={K.ink} />
-    <circle cx="50" cy="42" r="8" fill="none" stroke="#5a4636" strokeWidth="2.200" /><circle cx="70" cy="42" r="8" fill="none" stroke="#5a4636" strokeWidth="2.200" />
-    <path d="M58 42h4" stroke="#5a4636" strokeWidth="2.200" {...line} />
-    <path d="M54 56q6 4 12 0" stroke={K.ink} strokeWidth="2" {...line} />
-  </>),
-  // コウ: 幸島のおサル。赤い顔、ミントのはちまき、手におイモ
-  kou: () => (<>
-    <circle cx="31" cy="46" r="9" fill="#ee9a84" /><circle cx="89" cy="46" r="9" fill="#ee9a84" />
-    <circle cx="60" cy="44" r="30" fill="#a38466" />
-    <path d="M30 34q30-14 60 0" stroke="#8fcdb8" strokeWidth="7" {...line} />
-    <path d="M84 30l10-6M86 34l11 1" stroke="#8fcdb8" strokeWidth="4" {...line} />
-    <path d="M60 36c-10-8-24-4-24 10 0 12 10 22 24 22s24-10 24-22c0-14-14-18-24-10z" fill="#ee9a84" />
-    <circle cx="51" cy="47" r="3" fill={K.ink} /><circle cx="69" cy="47" r="3" fill={K.ink} />
-    <path d="M57 55h6M54 61q6 3 12 0" stroke={K.ink} strokeWidth="2" {...line} />
-    <g transform="rotate(-18 60 84)"><ellipse cx="60" cy="84" rx="20" ry="8" fill="#9b3b5e" /><ellipse cx="78" cy="84" rx="3.500" ry="6" fill="#f3d27a" /></g>
-    <circle cx="44" cy="84" r="6" fill="#ee9a84" /><circle cx="76" cy="80" r="6" fill="#ee9a84" />
-  </>),
-  // ミサキ: 都井岬の子馬。たてがみ、前髪、耳もとの花
-  misaki: () => (<>
-    <path d="M44 22l-4-14 10 9zM76 22l4-14-10 9z" fill="#9c6a43" />
-    <path d="M40 30c0-14 9-20 20-20s20 6 20 20v26c0 16-9 30-20 30s-20-14-20-30z" fill="#9c6a43" />
-    <path d="M48 16c4 6 12 8 20 4-2 8-14 12-24 6z" fill="#3f2b1f" />
-    <ellipse cx="60" cy="72" rx="15" ry="13" fill="#d8bc9c" />
-    <circle cx="54" cy="72" r="2" fill={K.ink} /><circle cx="66" cy="72" r="2" fill={K.ink} />
-    <circle cx="48" cy="42" r="3.200" fill={K.ink} /><circle cx="72" cy="42" r="3.200" fill={K.ink} />
-    <path d="M55 80q5 3 10 0" stroke={K.ink} strokeWidth="1.800" {...line} />
-    {[0, 1, 2, 3, 4].map((i) => <circle key={i} cx={82 + Math.cos((i / 5) * Math.PI * 2) * 5} cy={20 + Math.sin((i / 5) * Math.PI * 2) * 5} r="4" fill="#f5754f" />)}
-    <circle cx="82" cy="20" r="3" fill={K.mustard} />
-  </>),
-}
-/** お客さんの顔の絵 */
-export function GuestArt({ id, className, style }: { id: string; className?: string; style?: CSSProperties }) {
-  return <svg viewBox="0 0 120 96" aria-hidden className={className} style={style} data-guest={id}>{GUEST_ART[id]?.()}</svg>
-}
-
 export function ItemArt({ id, className, style }: { id: string; className?: string; style?: CSSProperties }) {
   return <svg viewBox="0 0 120 96" aria-hidden className={className} style={style} data-item={id}>{ART[id]?.()}</svg>
 }
