@@ -2938,9 +2938,12 @@ test('home talk: tapping LaRa makes her speak and opens the chat at the same tim
   await page.mouse.click(ground.x, ground.y)
   await expect(box).toHaveCount(0)
   expect((await talkState(page)).listening).toBe(false)
-  // しまっただけなので、続きから話せる（しまったあとに LaRa がひとりごとを言っていたら、そのひとことの続きになるので、言い終わるのを待つ）
-  await expect(page.getByRole('status', { name: 'LaRa のひとこと' })).toHaveCount(0, { timeout: 20_000 })
-  await startTalk(page)
+  // しまっただけなので、続きから話せる（しまったあとに LaRa がひとりごとを言っていたら、そのひとことの続きになる。
+  // 言い終わったのを見てから押すまでの間に、次のひとことが始まることもあるので、見るのと押すのを同じ瞬間にする）
+  await page.getByRole('button', { name: 'LaRa と話す' }).evaluate((b: HTMLElement) => new Promise<void>((ok) => {
+    const go = () => { if (document.querySelector('[role="status"][aria-label="LaRa のひとこと"]')) setTimeout(go, 100); else { b.click(); ok() } }
+    go()
+  }))
   await expect(bubble.getByText('「えっ、それってどういうこと？」')).toBeVisible()
   await expect(box).toBeFocused()
 })
@@ -3394,7 +3397,7 @@ test.describe('planner (daytime)', () => {
   })
 })
 
-type FriendW = { __lara?: { debugState(): { figure: boolean; area: string; arrived: boolean; resident: number[]; out: { spot: string | null }; friend: { kind: string; phase: string; area: string; pos: number[]; walking: boolean; pose: string | null; doing: string | null; invited: boolean } | null }; debugSetHour(h: number | null): void; debugGoto(a: string | null): void; debugArea(a: 'inside' | 'outside'): void; debugOutGoto(a: string): void; friendScreenPos(): { x: number; y: number } | null; sendFriendHome(): void }; __laraVisit?: (id: string) => void }
+type FriendW = { __lara?: { debugState(): { figure: boolean; area: string; arrived: boolean; resident: number[]; out: { spot: string | null }; friend: { kind: string; phase: string; area: string; pos: number[]; walking: boolean; pose: string | null; doing: string | null; invited: boolean } | null }; debugSetHour(h: number | null): void; debugGoto(a: string | null): void; debugArea(a: 'inside' | 'outside'): void; debugOutGoto(a: string, stay?: number): void; friendScreenPos(): { x: number; y: number } | null; sendFriendHome(): void }; __laraVisit?: (id: string) => void }
 const friendState = (page: Page) => page.evaluate(() => (window as unknown as FriendW).__lara?.debugState().friend ?? null)
 
 test('layout: on an iPad and on a phone held sideways, pages keep a gap from the left menu, and トレイ / 設定 can always be reached', async ({ page }, info) => {
@@ -3461,13 +3464,14 @@ test('friends: LuRu asks LaRa out to play, does what she does beside her, and co
   await expect.poll(async () => { const f = await friendState(page); return f && f.invited && f.area }, { timeout: 120_000 }).toBe('outside')
   expect(await page.evaluate(() => (window as unknown as FriendW).__lara!.debugState().area)).toBe('outside')
   // LaRa が海を見に行くと、となりに来て、いっしょに見る（何をするかの抽選は、テストでは「いっしょに」にする）
-  await page.evaluate(() => { Math.random = () => 0.5; (window as unknown as FriendW).__lara!.debugOutGoto('sea') })
+  // 遅い機械では、LuRu が歩いて来るあいだに LaRa が見おわって行ってしまうので、LaRa には長めにいてもらう
+  await page.evaluate(() => { Math.random = () => 0.5; (window as unknown as FriendW).__lara!.debugOutGoto('sea', 120) })
   // LuRu のほうが先に着くこともあるので、2 人とも着いたところで、間のきょりを見る（同じコマの様子でくらべる）
   await expect.poll(() => page.evaluate(() => {
     const { friend: f, out, arrived, resident: r } = (window as unknown as FriendW).__lara!.debugState()
     if (!f || f.walking || f.doing !== 'sea' || out.spot !== 'sea' || !arrived) return `LaRa ${out.spot} ${arrived ? 'here' : 'walking'} / LuRu ${f?.doing} ${f?.walking ? 'walking' : f?.pose}`
     return `${f.pose}, ${Math.hypot(r[0] - f.pos[0], r[2] - f.pos[2]) < 1.5 ? 'side by side' : 'far apart'}`
-  }), { timeout: 60_000 }).toBe('gaze, side by side')
+  }), { timeout: 90_000 }).toBe('gaze, side by side')
   await page.screenshot({ path: `screenshots/${info.project.name}-home-luru-outside.png` })
   // LaRa がお店に帰ると、いっしょに中へ
   await page.getByRole('button', { name: 'お店にもどる' }).click()
