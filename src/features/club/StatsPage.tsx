@@ -37,7 +37,7 @@ function Tile({ title, value, unit, sub }: { title: string; value: number | stri
  * 出るのは数だけ（だれが来たか・だれが食べたかは、データベースの関数が返さない）。「食べたよ」からの数は、5 家族から
  */
 export function ClubStatsPage() {
-  const q = useClubStats()
+  const q = useClubStats(true, true)
   const s = q.data
   const findings = s ? statsFindings(s) : []
   const quiet = !!s && s.recent.visits === 0 && s.before.visits === 0 && s.again.families === 0

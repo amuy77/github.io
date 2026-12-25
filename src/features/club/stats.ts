@@ -108,10 +108,14 @@ export function statsSay(s: ClubStats): string {
   return 'ここに出るのは、数だけだよ。だれが来たか・だれが食べたかは、出ないよ。'
 }
 
-/** お客さんのようす。データベースの関数がまだ無ければ null（設定に行を出さない） */
-export function useClubStats(on = true) {
+/**
+ * お客さんのようす。データベースの関数がまだ無ければ null（設定に行を出さない）。
+ * fresh = 開くたびに数え直す（数を見る画面）。設定の行は、あるかどうかを見るだけなので、5 分は読み直さない。
+ * 端末には残さない（main.tsx）: 古い数を、いまの数のように出さないため
+ */
+export function useClubStats(on = true, fresh = false) {
   return useQuery({
-    queryKey: qk.clubStats, enabled: isSupabaseConfigured && on, staleTime: 5 * 60_000,
+    queryKey: qk.clubStats, enabled: isSupabaseConfigured && on, staleTime: 5 * 60_000, refetchOnMount: fresh ? 'always' : true,
     queryFn: async (): Promise<ClubStats | null> => {
       const { data, error } = await getSupabase().rpc('club_stats')
       if (error) { if (error.code === NOT_FOUND) return null; throw error }

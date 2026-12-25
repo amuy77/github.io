@@ -5889,6 +5889,14 @@ test('club stats: the shop sees how customers come and what they mark, as number
   await page.reload()
   await expect(page.getByTestId('stats-findings').getByRole('listitem')).toHaveText(['さいきん 30 日の来店は、2 回だよ。'])
   await expect(page.getByTestId('stats-ate-empty')).toHaveText('同じ分け方に 5 家族あつまったら、ここに出るよ。')
+  // 設定へ行って戻っても、開くたびに数え直す（前の数を、いまの数のように出さない）
+  stats = { ...stats, recent: { visits: 3, families: 2 } }
+  await page.getByRole('button', { name: '戻る' }).click()
+  await page.getByRole('link', { name: /お客さんのようす/ }).click()
+  await expect(page.getByTestId('stats-findings').getByRole('listitem')).toHaveText(['さいきん 30 日の来店は、3 回だよ。'])
+  // 数は、端末に残さない
+  await page.waitForTimeout(2500)
+  expect(await page.evaluate(() => Object.values({ ...localStorage }).some((v) => v.includes('club-stats')))).toBe(false)
   // 戻ると、設定
   await page.getByRole('button', { name: '戻る' }).click()
   await expect(page).toHaveURL(/#\/settings$/)

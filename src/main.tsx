@@ -31,8 +31,8 @@ const persistOptions = {
   persister,
   maxAge: CACHE_DAYS * 86_400_000,
   buster: 'v1',
-  // 読み終えたものだけ。AI ジョブと予定は毎回読み直すので残さない
-  dehydrateOptions: { shouldDehydrateQuery: (q: { state: { status: string }; queryKey: readonly unknown[] }) => q.state.status === 'success' && !['ai-jobs', 'planner-agenda'].includes(String(q.queryKey[0])) },
+  // 読み終えたものだけ。AI ジョブと予定、お客さんのようす（数）は毎回読み直すので残さない
+  dehydrateOptions: { shouldDehydrateQuery: (q: { state: { status: string }; queryKey: readonly unknown[] }) => q.state.status === 'success' && !['ai-jobs', 'planner-agenda', 'club-stats'].includes(String(q.queryKey[0])) },
 }
 
 createRoot(document.getElementById('root')!).render(
