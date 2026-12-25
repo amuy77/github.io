@@ -5963,6 +5963,9 @@ test("settings: once customers can talk with LaRa, the shop sees this month's to
   await expect(row).toContainText('もうすぐ今月の上限（5,000 円）だよ。こえると、ふだんの会話は、ためた返事だけになるよ')
   await row.scrollIntoViewIfNeeded()
   await page.screenshot({ path: `screenshots/${info.project.name}-settings-club-talk-month.png` })
+  // 合計は、端末に残さない（残すと、開き直したときに、前の金額をいまの金額のように出してしまう）
+  await page.waitForTimeout(2500)
+  expect(await page.evaluate(() => Object.values({ ...localStorage }).some((v) => v.includes('club-talk-month')))).toBe(false)
   // こえた: 止めていないものも言う
   month = { usd: 34, replies: 3400, people: 70 }
   await page.reload()
