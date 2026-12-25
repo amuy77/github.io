@@ -82,7 +82,7 @@ export interface LaraFigure {
 const COL = {
   cream: 0xffe7c2, moon: 0xffd95a,
   // LuRu: 深緑のキャップ（ひもは一段濃く）、ヤシの葉、ココナッツ
-  cap: 0x2f6e3e, capD: 0x245a31, palmLeaf: 0x3f8a45, palmLeafD: 0x2c6b35, coconut: 0xe6bf55, coconutDot: 0x8a6a2c, ink: 0x3b2a20, pink: 0xf6b8a8, tongue: 0xf08a8a, tongueD: 0xc4605f, sun: 0xf5a54a,
+  cap: 0x2f6e3e, capD: 0x245a31, palmLeaf: 0x3f8a45, palmLeafD: 0x2c6b35, coconut: 0xe6bf55, coconutDot: 0x8a6a2c, ink: 0x3b2a20, pink: 0xf6b8a8, cheek: 0xffb87c, tongue: 0xf08a8a, tongueD: 0xc4605f, sun: 0xf5a54a,
   // 黒猫パーカー: 真っ黒だと陰影が消えるので少し明るい黒。耳の内側とひもはもう一段明るく、輪郭線は濃く
   cloth: 0x37322f, clothInner: 0x57504b, string: 0x776d66, clothInk: 0x15100d,
   // 小物
@@ -547,12 +547,10 @@ export function buildLaraFigure(kind: FigureKind = 'lara'): LaraFigure {
   const fang = new THREE.Mesh(G(new THREE.ConeGeometry(0.02, 0.045, 8)), toonMat(0xffffff))
   fang.position.copy(onFace(0.07, -0.145, 0.004)); fang.rotation.x = Math.PI; fang.scale.z = 0.5; face.add(fang); hull(fang, 0.007, true)
   fang.visible = luru
-  // ほっぺ
+  // ほっぺ（2 人とも、絵のとおり目の斜め下）。LaRa は丸いだいだい色、LuRu はピンク
   for (const s of [-1, 1]) {
-    const c = new THREE.Mesh(G(new THREE.SphereGeometry(0.052, 14, 10)), toonMat(COL.pink))
-    // LuRu のほっぺは絵のとおり、目の斜め下（顔の前寄り）
-    if (luru) c.scale.setScalar(1.3)
-    c.position.copy(luru ? onFace(s * 0.27, -0.1, -0.02) : onFace(s * 0.285, -0.14, -0.036)); face.add(c)
+    const c = new THREE.Mesh(G(new THREE.SphereGeometry(luru ? 0.0676 : 0.066, 18, 12)), toonMat(luru ? COL.pink : COL.cheek))
+    c.position.copy(luru ? onFace(s * 0.27, -0.1, -0.02) : onFace(s * 0.245, -0.125, -0.03)); face.add(c)
   }
   // 前髪のくるん
   const curl: [number, number][] = []
@@ -571,14 +569,11 @@ export function buildLaraFigure(kind: FigureKind = 'lara'): LaraFigure {
     const strand = new THREE.Mesh(G(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'centripetal', 0.5), 64, 0.0115, 6, false)), inkMat())
     strand.raycast = () => {}; face.add(strand)
   }
-  // ヒゲ（頬から扇状に。三日月の手前に出る）。LuRu には無い
-  if (!luru) for (const s of [-1, 1]) for (let i = 0; i < 3; i++) {
-    const y0 = 0.0 - i * 0.05, y1 = 0.09 - i * 0.1
-    const a = new THREE.Vector3(s * 0.3, y0, 0.24), b = new THREE.Vector3(s * 0.74, y1, 0.17)
-    const len = a.distanceTo(b)
-    const w = new THREE.Mesh(G(new THREE.CylinderGeometry(0.0075, 0.006, len, 6)), inkMat())
-    w.position.copy(a).lerp(b, 0.5)
-    w.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize())
+  // ヒゲ: 左右 2 本ずつ。絵のとおり、ほっぺから横へ、ゆるい弓なりに（三日月の手前に出る）。LuRu には無い
+  if (!luru) for (const s of [-1, 1]) for (const [y0, y1, x1] of [[-0.03, -0.02, 0.72], [-0.095, -0.15, 0.68]]) {
+    const from = onFace(s * 0.262, y0, 0.03), to = new THREE.Vector3(s * x1, y1, 0.16)
+    const bow = from.clone().lerp(to, 0.5); bow.y += 0.07
+    const w = new THREE.Mesh(G(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(from, bow, to), 14, 0.0072, 6, false)), inkMat())
     w.raycast = () => {}
     face.add(w)
   }

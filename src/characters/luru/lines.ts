@@ -1,7 +1,7 @@
 import type { FriendLines } from '../types'
 
 /**
- * LuRu のセリフ（宮崎弁）。いたずら大好きでヤンチャ、でも最後は自分がひどい目にあって憎めない。LaRa とは幼なじみで仲良し。
+ * LuRu のセリフ（宮崎弁）。性格は公式設定（docs/characters.md）: いたずら好きで生意気、でも詰めが甘くて、よく自分がひっかかる。根はやさしい。
  * 宮崎弁（決まりは docs/miyazaki-ben.md。宮崎市の言い方に合わせる）
  * *Reply は LaRa の返し（標準語、のんびり冷静）
  */
