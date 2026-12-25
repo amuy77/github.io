@@ -36,7 +36,7 @@ describe('club finds — what a customer picked up on the beach', () => {
     localStorage.setItem('lara.club.gardenSeen', '[3,1]')
     localStorage.setItem('lara.club.terraceSeen', '2')
     localStorage.setItem('lara.club.terraceHint', '2027-03-01')
-    for (const k of ['lara.club.fish:7', 'lara.club.shells:7', 'lara.club.room:7', 'lara.club.yard:7', 'lara.club.guests:7', 'lara.club.events:7', 'lara.club.fishHint', 'lara.club.shellHint', 'lara.club.roomHint', 'lara.club.yardHint', 'lara.club.guestHint', 'lara.club.fish:8', 'lara.club.shells:8', 'lara.club.room:8', 'lara.club.yard:8', 'lara.club.guests:8', 'lara.club.events:8']) localStorage.setItem(k, '1')
+    for (const k of ['lara.club.fish:7', 'lara.club.shells:7', 'lara.club.room:7', 'lara.club.yard:7', 'lara.club.farm:7', 'lara.club.guests:7', 'lara.club.events:7', 'lara.club.fishHint', 'lara.club.shellHint', 'lara.club.roomHint', 'lara.club.yardHint', 'lara.club.farmHint', 'lara.club.farmReady', 'lara.club.guestHint', 'lara.club.fish:8', 'lara.club.shells:8', 'lara.club.room:8', 'lara.club.yard:8', 'lara.club.farm:8', 'lara.club.guests:8', 'lara.club.events:8']) localStorage.setItem(k, '1')
     forgetClubPlay(7)
     expect(readFinds(7)).toEqual({ treasures: {}, pickedOn: null })
     expect(localStorage.getItem('lara.club.gardenSeen')).toBeNull()
@@ -44,7 +44,7 @@ describe('club finds — what a customer picked up on the beach', () => {
     expect(localStorage.getItem('lara.club.terraceSeen')).toBeNull()
     expect(localStorage.getItem('lara.club.terraceHint')).toBeNull()
     // つり図鑑と、貝がら・持ちもの・模様替えの置き方・島のお客さんとのなかよしも消す（ほかの会員のものは、そのまま）
-    for (const k of ['lara.club.fish:7', 'lara.club.shells:7', 'lara.club.room:7', 'lara.club.yard:7', 'lara.club.guests:7', 'lara.club.events:7', 'lara.club.fishHint', 'lara.club.shellHint', 'lara.club.roomHint', 'lara.club.yardHint', 'lara.club.guestHint']) expect(localStorage.getItem(k), k).toBeNull()
-    for (const k of ['lara.club.fish:8', 'lara.club.shells:8', 'lara.club.room:8', 'lara.club.yard:8', 'lara.club.guests:8', 'lara.club.events:8']) expect(localStorage.getItem(k), k).toBe('1')
+    for (const k of ['lara.club.fish:7', 'lara.club.shells:7', 'lara.club.room:7', 'lara.club.yard:7', 'lara.club.farm:7', 'lara.club.guests:7', 'lara.club.events:7', 'lara.club.fishHint', 'lara.club.shellHint', 'lara.club.roomHint', 'lara.club.yardHint', 'lara.club.farmHint', 'lara.club.farmReady', 'lara.club.guestHint']) expect(localStorage.getItem(k), k).toBeNull()
+    for (const k of ['lara.club.fish:8', 'lara.club.shells:8', 'lara.club.room:8', 'lara.club.yard:8', 'lara.club.farm:8', 'lara.club.guests:8', 'lara.club.events:8']) expect(localStorage.getItem(k), k).toBe('1')
   })
 })

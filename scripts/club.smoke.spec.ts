@@ -10,6 +10,7 @@ import { CLUB_TERRACE_AT } from '../src/features/home/terrace'
 import { TERRACE_LOOK } from '../src/features/home/shop3d/outside'
 import { TREE_AT } from '../src/features/home/tree'
 import { dailyCatalog } from '../src/features/home/shells'
+import { cropById, cropShells, isOdd } from '../src/features/home/farm'
 import { tapOutside } from './tapOutside'
 
 // LaRa Club（お客さん用アプリ・/github.io/club/）のスモーク。
@@ -162,7 +163,7 @@ async function untilReopened(page: Page, act: () => Promise<unknown>) {
   await expect.poll(() => page.evaluate(() => !(window as unknown as { smokeOld?: boolean }).smokeOld).catch(() => false), { timeout: 30_000 }).toBe(true)
 }
 
-async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[]; name?: string; menu?: object[] | 'missing'; play?: ClubDb['play']; freshGarden?: boolean; freshFinds?: boolean; freshTerrace?: boolean; freshLook?: boolean; freshTaps?: boolean; freshFish?: boolean; freshGacha?: boolean; freshShells?: boolean; freshSeasons?: boolean; freshFriend?: boolean; freshBuddy?: boolean } = {}): Promise<ClubDb> {
+async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[]; name?: string; menu?: object[] | 'missing'; play?: ClubDb['play']; freshGarden?: boolean; freshFinds?: boolean; freshTerrace?: boolean; freshLook?: boolean; freshTaps?: boolean; freshFish?: boolean; freshGacha?: boolean; freshShells?: boolean; freshFarm?: boolean; freshSeasons?: boolean; freshFriend?: boolean; freshBuddy?: boolean } = {}): Promise<ClubDb> {
   const s = session()
   const now = new Date().toISOString()
   const db: ClubDb = {
@@ -184,6 +185,8 @@ async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[];
   if (!opts.freshGacha) await page.addInitScript(() => localStorage.setItem('lara.club.gachaHint', '1'))
   // 貝がらのカタログのことも、もう知っていることにしておく（貝がらがたまると、LaRa が 1 回教えてくれる）。そのテスト（freshShells）では、まだ知らないところから
   if (!opts.freshShells) await page.addInitScript(() => localStorage.setItem('lara.club.shellHint', '1'))
+  // はたけでやさいを育てられることも（同じ理由）
+  if (!opts.freshFarm) await page.addInitScript(() => localStorage.setItem('lara.club.farmHint', '1'))
   // 季節と行事は、今日（今夜）の分はもう教わったことにしておく（行事の日・特別な夜だと、LaRa が 1 回教えてくれて、おくりものの知らせも出る）。
   // そのテスト（freshSeasons）では、覚えていないところから
   if (!opts.freshSeasons) await page.addInitScript(() => {
@@ -2800,6 +2803,68 @@ test("club world: fishing at the pier — LaRa says there is a rod, the catch go
   await page.getByRole('button', { name: 'やめる' }).click()
   // お店の中身は読みに行かない
   expect(db.strays).toEqual([])
+})
+
+test('club world: the farm — a vegetable grown on another phone is ready, LaRa says so once a day, and the keyboard alone can pick it, sow again and read the book; what was picked goes to the server', async ({ page }, info) => {
+  test.setTimeout(300_000)
+  type F = { on: boolean; size: number; beds: (string | null)[]; watching: boolean }
+  const farm = () => page.evaluate(() => (window as unknown as { __lara: { debugState(): { farm: F } } }).__lara.debugState().farm)
+  // ほかのスマホでまいた、4 日前のトマト（とれる）と、きのうのにんじん
+  const db = await stubClub(page, { days: [jstDay(9)], play: { data: { v: 1, farm: { beds: { 1: ['tomato', jstDay(4)], 2: ['ninjin', jstDay(1)] }, got: {}, odd: {} } }, rev: 1 } })
+  await page.addInitScript(sayRecorder)
+  await page.goto(`${CLUB}#/world`)
+  await worldReady(page)
+  await expect.poll(farm, { timeout: 20_000 }).toMatchObject({ on: false, size: 4, beds: [null, 'tomato:3', 'ninjin:2', null] })
+  // LaRa が、できたよと教えてくれる（1 日 1 回）
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('lara.club.farmReady')), { timeout: 90_000 }).toBe(jstDay(0))
+  await expect.poll(async () => (await saidSoFar(page)).some((t) => VOICE_LINES['farm.ready'].some((l) => t === l[0])), { timeout: 15_000 }).toBe(true)
+
+  // キーボードだけで: はじめる → とる → まく → 図かん → おわる
+  const open = page.getByRole('button', { name: 'はたけ', exact: true })
+  await open.focus()
+  await page.keyboard.press('Enter')
+  const panel = page.getByTestId('farm-panel'), got = page.getByTestId('farm-got')
+  await expect(panel).toBeVisible()
+  await expect(page.getByRole('button', { name: /お店の外へ|お店にもどる|つりをする/ })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: '会員証にもどる' })).toBeVisible()
+  await expect.poll(async () => (await farm()).on).toBe(true)
+  const ripe = page.getByTestId('farm-bed-1')
+  await expect(ripe).toHaveAttribute('data-stage', '3')
+  await ripe.focus()
+  await page.keyboard.press('Enter')
+  const odd = isOdd('club/1001', 1, 'tomato', jstDay(4)), shells = cropShells(cropById('tomato')!, true, odd)
+  await expect(got).toHaveAttribute('data-crop', 'tomato')
+  await expect(got).toContainText('はじめて！')
+  await expect(page.getByTestId('farm-shells')).toHaveText(`貝がら +${shells}`)
+  await expect.poll(async () => (await farm()).watching, { timeout: 90_000, message: 'LaRa comes to the field' }).toBe(true)
+  await page.waitForTimeout(600)
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-farm-got.png` })
+  await page.getByTestId('farm-again').press('Enter')
+  const soil = page.getByTestId('farm-bed-0')
+  await soil.focus()
+  await page.keyboard.press('Enter')
+  await expect(panel).toHaveAttribute('data-note', 'sown')
+  await expect.poll(async () => (await farm()).beds).toEqual(['ninjin:1', null, 'ninjin:2', null])
+  await page.waitForTimeout(600)
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-farm.png` })
+  await page.getByTestId('farm-book-open').press('Enter')
+  await expect(page.getByTestId('farm-book').locator('button[data-got]')).toHaveCount(1)
+  await page.waitForTimeout(600)
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-farm-book.png` })
+  await page.keyboard.press('Escape')
+  await panel.getByRole('button', { name: 'おわる' }).click()
+  await expect(panel).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'つりをする' })).toBeVisible()
+
+  // サーバーの記録にも入る（ほかのスマホで、とったトマトがもどってこない）
+  type Row = { data: { farm?: { beds: Record<string, string[]>; got: Record<string, { n: number }> }; shells?: { n: number } } }
+  await expect.poll(() => (db.play as unknown as Row).data.farm?.got.tomato?.n, { timeout: 20_000 }).toBe(1)
+  const saved = (db.play as unknown as Row).data
+  expect(saved.shells?.n).toBe(shells)
+  expect(saved.farm!.beds[0]).toEqual(['ninjin', jstDay(0)])
+  await page.reload()
+  await worldReady(page)
+  await expect.poll(farm, { timeout: 20_000 }).toMatchObject({ beds: ['ninjin:1', null, 'ninjin:2', null] })
 })
 
 test('club world: the visit gacha — one turn per stamp from the card, the machine itself can be tapped, what comes out is kept per member, and a repeat turns into shells', async ({ page }, info) => {

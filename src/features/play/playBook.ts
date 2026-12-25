@@ -1,11 +1,11 @@
 /**
- * 遊んだ記録（つり図鑑・貝がらと持ちもの・模様替え・原っぱ・島のお客さん・行事と夜空・浜辺のたからもの・来店ガチャ・メニュー図鑑・ボール）を 1 つにまとめて、
+ * 遊んだ記録（つり図鑑・貝がらと持ちもの・模様替え・原っぱ・はたけ・島のお客さん・行事と夜空・浜辺のたからもの・来店ガチャ・メニュー図鑑・ボール）を 1 つにまとめて、
  * スマホとサーバーの分を**何も減らさずに**合わせる。通信も端末の読み書きもしない（playSync.ts がする）。
  *
  * 合わせ方は「前に合わせたときの姿（base）から、それぞれがどう変わったか」を見る:
  *  - 数（貝がら・拾った数・釣った回数…）: 両方でふえた分を足す。貝がらは、使った分も引く
  *  - 図鑑・持ちもの・なかよし: どちらかにあれば、ある。日付は早いほう、大きさやハートは大きいほう
- *  - 選んだもの（かべ紙・家具の場所・うき・原っぱの 1 マスごと）: このスマホで変えていれば、このスマホの。変えていなければ、サーバーの
+ *  - 選んだもの（かべ紙・家具の場所・うき・原っぱの 1 マスごと・畑のうねごと）: このスマホで変えていれば、このスマホの。変えていなければ、サーバーの
  *  - 「食べたよ」の日: 両方の日を合わせる。どちらかで消した日は、消えたまま（自分で押し、自分で消せる記録なので）
  *  - 「今日のぶん」: 新しい日のほう。同じ日なら、どちらかで済んでいれば済み
  * base が無い（このスマホでははじめて合わせる）ときは、空っぽからここまで遊んだものとして足す。
@@ -29,10 +29,12 @@ export interface PlayData {
   buddy?: Obj
   /** 原っぱに置いた物（features/home/yard.ts） */
   yard?: Obj
+  /** はたけ: うねごとの、まいた野菜と日・とれた数（features/home/farm.ts） */
+  farm?: Obj
   /** ボールがいちばん続いた回数 */
   ball?: number
 }
-export const PARTS = ['finds', 'fish', 'shells', 'room', 'guests', 'events', 'gacha', 'menu', 'buddy', 'yard'] as const
+export const PARTS = ['finds', 'fish', 'shells', 'room', 'guests', 'events', 'gacha', 'menu', 'buddy', 'yard', 'farm'] as const
 export type PlayPart = (typeof PARTS)[number]
 
 // ---------- 小さな道具（こわれた中身が来ても、数は 0・一覧は空として読む） ----------
@@ -123,6 +125,15 @@ const MERGE: Record<PlayPart, (t: Three) => Obj> = {
   yard: (t) => {
     const [l, b, r] = at(t, 'put')
     return { put: Object.fromEntries(keysOf(l, b, r).map((k) => [k, chosen(l[k] ?? null, b[k] ?? null, r[k] ?? null)] as const).filter(([, p]) => p !== null)) }
+  },
+  // はたけ: うねは、このスマホでまいた・とったうねなら、このスマホの。とれた数は両方でふえた分を足して、日付は早いほう
+  farm: (t) => {
+    const [l, b, r] = at(t, 'beds'), [gl, gb, gr] = at(t, 'got')
+    return {
+      beds: Object.fromEntries(keysOf(l, b, r).map((k) => [k, chosen(l[k] ?? null, b[k] ?? null, r[k] ?? null)] as const).filter(([, p]) => p !== null)),
+      got: Object.fromEntries(keysOf(gl, gr).map((id) => { const [x, y, z] = [obj(gl[id]), obj(gb[id]), obj(gr[id])]; return [id, { n: Math.max(1, grown(x.n, y.n, z.n)), first: early(x.first, z.first) ?? '' }] })),
+      odd: dates(obj(t[0].odd), obj(t[2].odd), early),
+    }
   },
 }
 

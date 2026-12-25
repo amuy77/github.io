@@ -5,7 +5,7 @@ import type { SoundEvent, Surface } from '@/features/home/sound/engine'
 import { isSheetMoving } from '@/lib/sheetMotion'
 import { BALL_R, buildBalanceBall, buildLaraFigure, type FigureKind, type LaraFigure, type LaraOutfit, type LaraPose, type LaraProp } from './laraFigure'
 
-export type Hotspot = 'clips' | 'recipes' | 'menu' | 'inbox' | 'add' | 'resident' | 'friend' | 'door' | 'garden' | 'treasure' | 'pier' | 'drift' | 'ball' | 'gacha' | 'tree' | 'yard'
+export type Hotspot = 'clips' | 'recipes' | 'menu' | 'inbox' | 'add' | 'resident' | 'friend' | 'door' | 'garden' | 'treasure' | 'pier' | 'drift' | 'ball' | 'gacha' | 'tree' | 'yard' | 'farm'
 /**
  * 桟橋のうきのようす（つりの進み具合。決めるのは画面の側 = features/home/useFishing.ts で、ここは絵を動かすだけ）:
  * rest: 竿を立てて、うきは竿の先にぶら下がっている / cast: うきが海へ飛んでいく / wait: ぷかぷか（魚の影が近くを泳ぐ）/
@@ -51,6 +51,8 @@ export interface ShopSceneOptions {
   onLook?: (turned: boolean) => void
   /** あらしのあとに流れついたもの（setDrift）を押した: 拾う（貝がら・アルバム）のは呼び出し側 */
   onDrift?: (id: string) => void
+  /** 畑の画面（setFarmOn）の間に、うねを押した。何をするか（まく・水をやる・とる）を決めるのは features/home/useFarm.ts */
+  onFarm?: (bed: number) => void
 }
 export type ResidentMood = 'idle' | 'worried'
 /**
@@ -98,6 +100,8 @@ const ROD_HANG = 0.9
 const FLOAT_Y = -0.012
 /** 裏へ回りきったときに、カメラの側から足す光の強さ（shopScene.updateCamera） */
 const LOOK_FILL = 0.5
+/** 夜の畑の画面で足す光（ちょうちんで照らすくらい。何が植わっているか、色が分かるように） */
+const FARM_NIGHT = 1.5
 
 type MatOpts = { rough?: number; metal?: number; flat?: boolean; alpha?: number; emissive?: number; ei?: number; double?: boolean }
 type PlaceOpts = MatOpts & { ry?: number; rx?: number; rz?: number; seg?: number; sx?: number; sy?: number; sz?: number }
@@ -154,6 +158,10 @@ const FALL_BOX = { w: 22, d: 20, h: 8.5, back: 11 }
 const GROW_FROM = 0.45
 /** 原っぱに物を置く画面: 見る向き（まっすぐ奥へ）と、いつもの見下ろす角（少し上から） */
 const YARD_YAW = 0, YARD_PITCH = 0.62
+/** 畑の画面の、いつもの見下ろす角（うねが 2 列とも見えて、奥の LaRa の顔も見えるくらい） */
+const FARM_PITCH = 0.86
+/** 畑の画面の間の LaRa: 水やりはせずに、畑を見ている（まいた・とれたで動く。farmAct） */
+const FARM_WATCH: OutSpot = { ...OUT_SPOTS.farm, pose: 'gaze', prop: undefined }
 /** 外で次にすることを決めるとき、原っぱに置いた物のところへ行く割合 */
 const YARD_VISIT = 0.3
 const inYard = (x: number, z: number) => x > YARD.x0 - 1 && x < YARD.x0 + YARD.cols + 1 && z > YARD.z0 - 1 && z < YARD.z0 + YARD.rows + 1
@@ -165,9 +173,10 @@ function makeRand(seed: number) {
   return () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646 }
 }
 
-import { ROOM, GRASS, SAND, SAND_Z, SHORE_Z, DOOR_X, DOOR_SPOT, DOOR_POTS, MAILBOX, SIGNBOARD, DECK, TABLE, CHAIR, CHAIR2, SEAT_TOP, BED, PALMS, UMBRELLA, TOWEL, ROCKS, LANTERNS, TERRACE_PLANT, BENCH, TABLE2, STOOLS, HAMMOCK, OUT_SPOTS, OUT_PLAN, OUT_PLAN_RAIN, OUT_PLAN_SNOW, OUT_NEEDS, OUT_DECOR, STROLL_POINTS, PIER, PIER_POSTS, DECOR_AT, DECKCHAIR, ROD_BASE, FLOAT_AT, PIER_WATCH, findOutsidePath, groundY, inRoom, nearestFree, onPier, GACHA, FURIN_Y, TREE, treeAt, OUT_TREE, FOLLOW, PARK_SWING, SLIDE_AT, SANDBOX, BUSHES, YARD, canStand, setYardBlocks, yardAt, yardCell, yardStand, type OutActivity, type OutSpot } from './outside'
+import { ROOM, GRASS, SAND, SAND_Z, SHORE_Z, DOOR_X, DOOR_SPOT, DOOR_POTS, MAILBOX, SIGNBOARD, DECK, TABLE, CHAIR, CHAIR2, SEAT_TOP, BED, PALMS, UMBRELLA, TOWEL, ROCKS, LANTERNS, TERRACE_PLANT, BENCH, TABLE2, STOOLS, HAMMOCK, OUT_SPOTS, OUT_PLAN, OUT_PLAN_RAIN, OUT_PLAN_SNOW, OUT_NEEDS, OUT_DECOR, STROLL_POINTS, PIER, PIER_POSTS, DECOR_AT, DECKCHAIR, ROD_BASE, FLOAT_AT, PIER_WATCH, findOutsidePath, groundY, inRoom, nearestFree, onPier, GACHA, FURIN_Y, TREE, treeAt, OUT_TREE, FOLLOW, PARK_SWING, SLIDE_AT, SANDBOX, BUSHES, YARD, canStand, setYardBlocks, yardAt, yardCell, yardStand, FARM, bedAt, bedNear, type OutActivity, type OutSpot } from './outside'
 import { YardField, turnAngle } from './yardPieces'
 import { YARD_SPECS, type YardPiece } from '../yard'
+import { FarmField, type FarmLook } from './farmPieces'
 import { DOOR_WAIT, FRIEND_DOOR, FRIEND_PLAY, friendPath, palmSpot, pickOutPlay, spotNear, type FriendArea, type FriendFace, type FriendPlay } from './friendPlay'
 import { isSoftwareRenderer, MAX_FRAME_DT, renderPixelRatio } from './renderBudget'
 import { LOOK, LOOK_HOME, ROOM_PIVOT, WALLS_ALL, WALLS_HOME, WALL_NAMES, clampPitch, clampTarget, clampZoom, lookTurned, pitchPerPx, shopHides, turnAbout, wallsCrossed, wallsFor, wrapAngle, yawPerPx, type Look, type WallName, type Walls } from './lookAround'
@@ -501,6 +510,15 @@ export class ShopScene {
   /** 段が上がって、木がぽんとのびているところ */
   private treeGrow: { g: THREE.Group; t: number; size: number } | null = null
   private gachaOn = false
+  /** はたけ（farmPieces.ts）・いまの並び（null = 土だけ）・畑の画面の間か（カメラが寄って、LaRa は動けるなら見に来る）・水やりのじょうろを、いつまで持っているか */
+  private farm: FarmField | null = null
+  private farmList: readonly (FarmLook | null)[] = []
+  private farmSet = false
+  private farmOn = false
+  private farmCan = 0
+  private farmCam = { target: new THREE.Vector3(), radius: 12 }
+  /** ガチャか畑の間（カメラが寄っていて、地面のタップや、ほかのものを見せる動きはしない） */
+  private get closeUp() { return this.gachaOn || this.farmOn }
   private gachaReady = false
   private gachaDecor: GachaDecor | null = null
   /** LaRa と LuRu が身につけているもの（gacha.ts の WEARS の id） */
@@ -752,7 +770,7 @@ export class ShopScene {
   askBall() {
     const m = this.ballMove, asleep = lifePart(this.hourNow()) === 'sleep'
     this.opts.onSound?.({ kind: 'boing' })
-    const can = !!this.resident && !asleep && !this.listening && this.area === 'inside' && this.residentState !== 'outside' && !this.fishOn && !this.skyWatch && !this.gachaOn
+    const can = !!this.resident && !asleep && !this.listening && this.area === 'inside' && this.residentState !== 'outside' && !this.fishOn && !this.skyWatch && !this.closeUp
     if (this.opts.reducedMotion) { if (can) this.showEmote('♪'); return }   // 動きを減らす設定では、ころがさない
     if (m && m.phase !== 'you' && !(m.phase === 'back' && can)) return   // ころがっている間は、音だけ（ひとりでに戻る途中なら、そこからまた始まる）
     if (can) {
@@ -890,7 +908,7 @@ export class ShopScene {
   }
 
   /** デバッグ用の状態 */
-  debugState() { return { yard: { n: this.yardList.length, put: this.yardList.map((p) => `${p.id}@${p.c},${p.r},${p.turn}`), edit: !!this.yardEdit, visiting: this.yardVisiting }, tree: this.tree && { level: this.tree.level, size: this.tree.size, gifts: this.tree.gifts.filter((g) => g.visible).length, riding: this.onSwing() }, park: this.park && { swing: this.onParkSwing(), slide: this.onSlide(), high: this.park.high, sway: this.park.a.map((a) => +a.toFixed(3)) }, lively: this.lively, gacha: this.gachaState(), softwareGl: this.softwareGl, pixels: this.el.width * this.el.height, resident: this.resident ? this.resident.position.toArray() : null, state: this.residentState, arrived: this.arrivedAt >= 0, ball: { phase: this.ballMove?.phase ?? 'rest', at: this.ballDecor?.position.toArray() ?? null, shown: !!this.ballDecor?.visible, rally: this.rally }, path: this.residentNodes, target: this.residentTarget.toArray(), counts: this.counts, mode: this.mode, figure: !!this.figure, residentKind: this.residentKind, outfit: this.residentOutfit, life: lifePart(this.hourNow()), mailSeen: this.mailSeen, forced: this.forcedActivity(), gesture: this.gesture?.pose ?? null, listening: this.listening, radius: this.radius, look: { yaw: this.yaw, home: this.yawBase, pitch: this.pitch, zoom: this.look.zoom, pan: [this.look.panX, this.look.panZ], turned: this.lookWasTurned, back: this.lookBack, face: this.faceYaw, target: this.target.toArray(), cam: this.camera.position.toArray() }, walls: { ...this.wallK }, roomBox: [this.roomBox.min.toArray(), this.roomBox.max.toArray()], friend: this.friend ? { kind: this.friend.kind, phase: this.friend.phase, at: this.friend.at, area: this.friend.area, pos: this.friend.group.position.toArray(), walking: this.friend.path.length > 0, pose: this.friend.pose, doing: this.friend.last, invited: this.friend.invited, prop: this.friend.fig.prop() } : null, ballDecor: this.ballDecor?.visible ?? null, season: this.season, decor: this.decorTiers.filter((o) => o.visible).length, garden: this.gardenPlots.map((p) => p.stage), gardenGrew: this.gardenGrew, gardenInView: this.gardenInView(), terrace: this.terraceShown, dayEvent: this.dayEventOn, drift: [...this.driftItems].filter(([, d]) => d.g.visible && d.goneAt < 0).map(([id]) => id), sky: { watch: this.skyWatch, show: this.skyShow ? { moon: this.skyShow.moon ? +this.skyShow.moon.lit.toFixed(3) : null, meteors: this.skyShow.meteors, fireworks: this.skyShow.fireworks, milkyWay: this.skyShow.milkyWay, stars: this.skyShow.stars } : null, meteors: this.skyFx?.activeMeteors() ?? 0, bursts: this.skyFx?.activeBursts() ?? 0, mode: this.camMode() }, treasure: this.treasure?.at ? { at: this.treasure.at, going: this.findGoing, gone: this.treasure.goneAt >= 0 } : null, fishing: this.fishingState(), decorOn: [...this.decorOn], decorSeen: [...this.decorPieces].filter(([, g]) => g.visible).map(([id]) => id), focus: !!this.focus, decorShows: this.decorShows, float: this.floatId, room: { ...this.roomLook, seen: [...this.furnPieces].filter(([, g]) => g.visible).map(([id]) => id), edit: this.roomEdit, peek: this.roomView(), skins: { wall: this.roomSkins.wall[0]?.visible ?? false, floor: this.roomSkins.floor[0]?.visible ?? false, rug: this.roomSkins.rug[0]?.visible ?? false }, use: this.furnUse?.slot.id ?? null }, area: this.currentArea(), shell: this.shellK, out: { spot: this.out.spot?.id ?? null, dest: this.out.dest, left: this.out.left, home: this.out.home, then: this.out.then }, weather: { ...this.wx, lamp: this.lampNow, drops: this.fall && (this.fall.rain.visible || this.fall.snow.visible) ? this.fall.n : 0 }, prop: this.figure?.prop() ?? null } }
+  debugState() { return { farm: { on: this.farmOn, size: this.farm?.size ?? 0, beds: this.farmList.map((b) => b && `${b.crop}:${b.stage}`), watching: this.out.spot?.id === 'farm' && this.arrivedAt >= 0 }, yard: { n: this.yardList.length, put: this.yardList.map((p) => `${p.id}@${p.c},${p.r},${p.turn}`), edit: !!this.yardEdit, visiting: this.yardVisiting }, tree: this.tree && { level: this.tree.level, size: this.tree.size, gifts: this.tree.gifts.filter((g) => g.visible).length, riding: this.onSwing() }, park: this.park && { swing: this.onParkSwing(), slide: this.onSlide(), high: this.park.high, sway: this.park.a.map((a) => +a.toFixed(3)) }, lively: this.lively, gacha: this.gachaState(), softwareGl: this.softwareGl, pixels: this.el.width * this.el.height, resident: this.resident ? this.resident.position.toArray() : null, state: this.residentState, arrived: this.arrivedAt >= 0, ball: { phase: this.ballMove?.phase ?? 'rest', at: this.ballDecor?.position.toArray() ?? null, shown: !!this.ballDecor?.visible, rally: this.rally }, path: this.residentNodes, target: this.residentTarget.toArray(), counts: this.counts, mode: this.mode, figure: !!this.figure, residentKind: this.residentKind, outfit: this.residentOutfit, life: lifePart(this.hourNow()), mailSeen: this.mailSeen, forced: this.forcedActivity(), gesture: this.gesture?.pose ?? null, listening: this.listening, radius: this.radius, look: { yaw: this.yaw, home: this.yawBase, pitch: this.pitch, zoom: this.look.zoom, pan: [this.look.panX, this.look.panZ], turned: this.lookWasTurned, back: this.lookBack, face: this.faceYaw, target: this.target.toArray(), cam: this.camera.position.toArray() }, walls: { ...this.wallK }, roomBox: [this.roomBox.min.toArray(), this.roomBox.max.toArray()], friend: this.friend ? { kind: this.friend.kind, phase: this.friend.phase, at: this.friend.at, area: this.friend.area, pos: this.friend.group.position.toArray(), walking: this.friend.path.length > 0, pose: this.friend.pose, doing: this.friend.last, invited: this.friend.invited, prop: this.friend.fig.prop() } : null, ballDecor: this.ballDecor?.visible ?? null, season: this.season, decor: this.decorTiers.filter((o) => o.visible).length, garden: this.gardenPlots.map((p) => p.stage), gardenGrew: this.gardenGrew, gardenInView: this.gardenInView(), terrace: this.terraceShown, dayEvent: this.dayEventOn, drift: [...this.driftItems].filter(([, d]) => d.g.visible && d.goneAt < 0).map(([id]) => id), sky: { watch: this.skyWatch, show: this.skyShow ? { moon: this.skyShow.moon ? +this.skyShow.moon.lit.toFixed(3) : null, meteors: this.skyShow.meteors, fireworks: this.skyShow.fireworks, milkyWay: this.skyShow.milkyWay, stars: this.skyShow.stars } : null, meteors: this.skyFx?.activeMeteors() ?? 0, bursts: this.skyFx?.activeBursts() ?? 0, mode: this.camMode() }, treasure: this.treasure?.at ? { at: this.treasure.at, going: this.findGoing, gone: this.treasure.goneAt >= 0 } : null, fishing: this.fishingState(), decorOn: [...this.decorOn], decorSeen: [...this.decorPieces].filter(([, g]) => g.visible).map(([id]) => id), focus: !!this.focus, decorShows: this.decorShows, float: this.floatId, room: { ...this.roomLook, seen: [...this.furnPieces].filter(([, g]) => g.visible).map(([id]) => id), edit: this.roomEdit, peek: this.roomView(), skins: { wall: this.roomSkins.wall[0]?.visible ?? false, floor: this.roomSkins.floor[0]?.visible ?? false, rug: this.roomSkins.rug[0]?.visible ?? false }, use: this.furnUse?.slot.id ?? null }, area: this.currentArea(), shell: this.shellK, out: { spot: this.out.spot?.id ?? null, dest: this.out.dest, left: this.out.left, home: this.out.home, then: this.out.then }, weather: { ...this.wx, lamp: this.lampNow, drops: this.fall && (this.fall.rain.visible || this.fall.snow.visible) ? this.fall.n : 0 }, prop: this.figure?.prop() ?? null } }
   /** 確認用（見せる画像を撮るとき）: CPU で描いている環境でも、画面のままの細かさで描く */
   debugSharp(on = true) { this.sharp = on; this.fit() }
   /** デバッグ用: 時刻を固定する（null で今の時刻に戻す） */
@@ -1045,7 +1063,7 @@ export class ShopScene {
   }
   /** 友達にさそわれて、LaRa が外へ遊びに行けるか（雨や雪の日・寝る時間・郵便があるとき・何かしている途中は行かない） */
   private canGoPlay(): boolean {
-    return !!this.resident && !this.opts.reducedMotion && this.area === 'inside' && this.residentState !== 'outside' && !this.listening && !this.focus && !this.fishOn && !this.skyWatch && !this.gachaOn
+    return !!this.resident && !this.opts.reducedMotion && this.area === 'inside' && this.residentState !== 'outside' && !this.listening && !this.focus && !this.fishOn && !this.skyWatch && !this.closeUp
       && !this.roomEdit && !this.yardEdit && !this.roomView() && this.wx.fall === 0 && !this.forcedActivity() && lifePart(this.hourNow()) !== 'sleep'
   }
   private friendLeave() {
@@ -1389,7 +1407,7 @@ export class ShopScene {
    */
   showDecor(id: string): number {
     if (!this.decorPieces.has(id)) return 0
-    const move = !this.opts.reducedMotion && !this.fishOn && !this.gachaOn
+    const move = !this.opts.reducedMotion && !this.fishOn && !this.closeUp
     if (!this.decorOn.has(id)) this.setDecor([...this.decorOn, id], move ? DECOR_SHOW.wait : 0)
     if (!move) return 0
     const [x, z] = id === 'lights' ? [(PIER.x0 + PIER.x1) / 2, (PIER.z0 + PIER.z1) / 2] : DECOR_AT[id as keyof typeof DECOR_AT]
@@ -1946,7 +1964,7 @@ export class ShopScene {
    * 釣りの間は、カメラは動かさない。お店の中を見せている時間（ms。動かさなかったら 0）を返す
    */
   showRoom(): number {
-    if (this.opts.reducedMotion || this.fishOn || this.gachaOn || this.area !== 'outside') return 0
+    if (this.opts.reducedMotion || this.fishOn || this.closeUp || this.area !== 'outside') return 0
     this.roomPeekUntil = this.clock.elapsedTime + DECOR_SHOW.stay
     this.invalidate()
     return DECOR_SHOW.stay * 1000
@@ -2016,7 +2034,7 @@ export class ShopScene {
   }
   /** 買ったばかりの物を見せる: カメラが原っぱへ寄って、ぽんと現れる。いつもの眺めに戻るまでの時間（ms。動かさなかったら 0）を返す */
   showYard(p: YardPiece): number {
-    if (this.opts.reducedMotion || this.fishOn || this.gachaOn) return 0
+    if (this.opts.reducedMotion || this.fishOn || this.closeUp) return 0
     const w = YARD_SPECS[p.id].w, [x, z] = yardAt(p.c, p.r, w)
     this.focus = { target: new THREE.Vector3(x, w > 1 ? 0.8 : 0.5, z), radius: THREE.MathUtils.clamp(this.roomCam.radius * 0.5, 7, 13), until: this.clock.elapsedTime + DECOR_SHOW.stay, slow: true }
     this.invalidate()
@@ -2030,6 +2048,7 @@ export class ShopScene {
     const was = !!this.yardEdit
     this.yardEdit = onCell
     if (was === !!onCell) return
+    if (onCell) this.setFarmOn(false)
     this.yard?.showGrid(!!onCell)
     this.hovered = null; this.el.style.cursor = 'grab'
     this.focus = null
@@ -2046,16 +2065,22 @@ export class ShopScene {
   setYardMark(p: YardPiece | null) { this.yard?.setMark(p); this.invalidate() }
   /** 原っぱ全体が、上の見出しと下のパネルを避けて収まる、カメラの距離と注視点 */
   private fitYard() {
+    const pts = [0, 1].flatMap((sx) => [0, 1].map((sz) => new THREE.Vector3(YARD.x0 + sx * YARD.cols, 0, YARD.z0 + sz * YARD.rows)))
+    this.yardCam.target.set(YARD.x0 + YARD.cols / 2, 0, YARD.z0 + YARD.rows / 2)
+    this.fitPoints(this.yardCam, pts, YARD_PITCH, 232, 8)
+  }
+  /** まっすぐ奥を見るカメラで、点がぜんぶ、上の見出しと下のパネル（bottom px）を避けて収まる距離と注視点（c.target から始めて、直していく） */
+  private fitPoints(c: { target: THREE.Vector3; radius: number }, pts: readonly THREE.Vector3[], pitch: number, bottomPx: number, min: number) {
     const w = this.container.clientWidth || 1, h = this.container.clientHeight || 1, aspect = w / h, tall = aspect < 0.8
-    const top = tall ? 92 : 60, bottom = Math.min(h * 0.5, 232), yMax = 1 - (2 * top) / h, yMin = -1 + (2 * bottom) / h, xLim = tall ? 0.95 : 0.9
+    const top = tall ? 92 : 60, bottom = Math.min(h * 0.5, bottomPx), yMax = 1 - (2 * top) / h, yMin = -1 + (2 * bottom) / h, xLim = tall ? 0.95 : 0.9
     const cam = new THREE.PerspectiveCamera(this.fovBase, aspect), tan = Math.tan(THREE.MathUtils.degToRad(this.fovBase) / 2), p = new THREE.Vector3()
-    const c = this.yardCam; c.target.set(YARD.x0 + YARD.cols / 2, 0, YARD.z0 + YARD.rows / 2); c.radius = 20
+    c.radius = 20
     for (let k = 0; k < 8; k++) {
-      cam.position.set(c.target.x, c.target.y + c.radius * Math.cos(YARD_PITCH), c.target.z + c.radius * Math.sin(YARD_PITCH)); cam.lookAt(c.target); cam.updateMatrixWorld()
+      cam.position.set(c.target.x, c.target.y + c.radius * Math.cos(pitch), c.target.z + c.radius * Math.sin(pitch)); cam.lookAt(c.target); cam.updateMatrixWorld()
       let x = 0, lo = Infinity, hi = -Infinity
-      for (const sx of [0, 1]) for (const sz of [0, 1]) { p.set(YARD.x0 + sx * YARD.cols, 0, YARD.z0 + sz * YARD.rows).project(cam); x = Math.max(x, Math.abs(p.x)); lo = Math.min(lo, p.y); hi = Math.max(hi, p.y) }
-      c.radius = THREE.MathUtils.clamp(c.radius * Math.max(x / xLim, (hi - lo) / (yMax - yMin)), 8, 46)
-      c.target.z += (((yMax + yMin) / 2 - (hi + lo) / 2) * c.radius * tan) / Math.cos(YARD_PITCH)
+      for (const q of pts) { p.copy(q).project(cam); x = Math.max(x, Math.abs(p.x)); lo = Math.min(lo, p.y); hi = Math.max(hi, p.y) }
+      c.radius = THREE.MathUtils.clamp(c.radius * Math.max(x / xLim, (hi - lo) / (yMax - yMin)), min, 46)
+      c.target.z += (((yMax + yMin) / 2 - (hi + lo) / 2) * c.radius * tan) / Math.cos(pitch)
     }
   }
   /** 物を置く画面でのタップ: 置いてある物なら、その物のマス。何も無ければ、押したところのマス */
@@ -2106,6 +2131,98 @@ export class ShopScene {
   debugVisitYard(): boolean { this.out.left = Math.max(this.out.left, 1); return this.area === 'outside' && !this.out.home && this.visitYard() }
   /** テスト用: 原っぱのマスの真ん中が、画面のどこに見えるか */
   debugYardScreenPos(c: number, r: number): { x: number; y: number } { return this.groundScreenPos(...yardAt(c, r)) }
+
+  // ---------- はたけ（決まりは features/home/farm.ts、形は farmPieces.ts） ----------
+  private buildFarm(out: THREE.Group) {
+    const f = new FarmField(this.kit()), h = this.hot('farm'), sign = new THREE.Group()
+    // 立て札も、畑の一部（どこを押しても畑の画面へ）。畑のまん中を軸に、はずむ
+    h.position.copy(f.root.position); f.root.position.set(0, 0, 0); h.add(f.root)
+    sign.position.copy(h.position).negate(); sign.add(f.sign); h.add(sign); out.add(h)
+    this.finishHot(h)
+    this.farm = f
+  }
+  /** 畑の並びを映す（farm.ts の farmView。null = 土だけ、長さ = ひらいているうねの数）。あとから植わったものは、ぽんと出る */
+  setFarm(view: readonly (FarmLook | null)[]) {
+    if (!this.farm) return
+    this.farmList = [...view]
+    if (this.farm.set(view, this.farmSet && !this.opts.reducedMotion, this.clock.elapsedTime)) { this.shadowDirty = true; this.invalidate() }
+    this.farmSet = true
+  }
+  /**
+   * 畑の画面を始める（true）/ 終える: カメラが畑へ寄る。LaRa は動けるなら、畑の奥へ見に来る
+   * （寝ている・話を聞いている・動きを減らす設定 などのときは来ない。それでも、まいたり、とったりできる）
+   */
+  setFarmOn(on: boolean) {
+    if (this.farmOn === on) return
+    if (on) { this.setFishing(false); this.setSkyWatch(false); this.setGacha(false) }
+    this.farmOn = on
+    this.focus = null; this.farmCan = 0
+    if (on) {
+      this.fitFarm()
+      const o = this.out
+      const cannot = !this.resident || !!this.opts.reducedMotion || this.listening || this.findGoing || lifePart(this.hourNow()) === 'sleep' || (this.area === 'outside' && (o.home === 'open' || o.home === 'enter'))
+      if (!cannot) {
+        if (this.area === 'inside') this.goOutside(FARM.watch)
+        else {
+          if (o.home === 'walk') { o.home = false; o.left = Math.max(o.left, 1); this.notifyArea() }
+          this.outWalk(FARM.watch, FARM_WATCH)
+        }
+      }
+    } else {
+      this.camBackUntil = this.clock.elapsedTime + 1.8
+      if (this.out.spot?.id === 'farm') { this.nextSwitch = this.lastT + 2; if (!this.umbrellaUp()) this.setResidentProp('none') }
+    }
+    // 裏や遠くから見ていたら、まっすぐの向きへ（終わったら、いつもの向きへ）
+    this.resetLook()
+    this.invalidate()
+  }
+  /** 畑の全体と、奥に立つ LaRa が、上の見出しと下のパネルを避けて収まるカメラ */
+  private fitFarm() {
+    const x1 = FARM.x0 + FARM.cols * FARM.w, z1 = FARM.z0 + FARM.rows * FARM.d, pts: THREE.Vector3[] = []
+    for (const x of [FARM.x0 - 0.12, x1 + 0.12]) pts.push(new THREE.Vector3(x, 0, z1 + 0.1), new THREE.Vector3(x, 0.4, FARM.z0))
+    pts.push(new THREE.Vector3(FARM.watch[0], 1.25, FARM.watch[1]))
+    this.farmCam.target.set((FARM.x0 + x1) / 2, 0.2, (FARM.z0 + z1) / 2)
+    this.fitPoints(this.farmCam, pts, FARM_PITCH, 268, 5.5)
+  }
+  /** 畑の画面で、うねを押した（押したところに、いちばん近いうね） */
+  private tapFarm(g: THREE.Group, e: PointerEvent) {
+    const r = this.el.getBoundingClientRect()
+    this.ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1)
+    this.ray.setFromCamera(this.ndc, this.camera)
+    const at = this.ray.intersectObject(g, true)[0]?.point, bed = at && this.farm ? bedNear(at.x, at.z, this.farm.size) : -1
+    if (bed < 0) return
+    try { navigator.vibrate?.(10) } catch { /* noop */ }
+    this.opts.onFarm?.(bed)
+  }
+  /** 畑でしたことに合わせて、絵と LaRa が動く: sow たねをまいた / water 水をやる / pick とれた（野菜がはねて消える） */
+  farmAct(act: 'sow' | 'water' | 'pick', bed: number) {
+    const still = !!this.opts.reducedMotion, p = this.resident?.position
+    if (act === 'pick') this.farm?.pick(bed, this.clock.elapsedTime, still)
+    this.shadowDirty = true
+    if (p && !still && this.farmOn && this.out.spot?.id === 'farm' && this.arrivedAt >= 0) {
+      const [x, z] = bedAt(bed), sec = act === 'water' ? 2.2 : 1.2
+      this.faceYaw = Math.atan2(x - p.x, z - p.z); this.turnedUntil = this.lastT + sec
+      this.gesture = { pose: act === 'water' ? 'water' : act === 'sow' ? 'crouch' : 'hop', until: this.lastT + sec }
+      if (!this.umbrellaUp()) this.setResidentProp(act === 'water' ? 'watering' : 'none')
+      this.farmCan = act === 'water' ? this.lastT + sec : 0
+      this.showEmote(act === 'pick' ? '☆' : '♪')
+    }
+    // いっしょにいる友達も、とれたらよろこぶ
+    if (act === 'pick' && !still && this.friend?.area === 'outside' && !this.friend.path.length) this.friend.react = { pose: 'hop', until: this.lastT + 1.2 }
+    this.invalidate()
+  }
+  private stepFarm(t: number) {
+    const f = this.farm
+    if (!f) return
+    if (f.step(t, this.farmOn, !!this.opts.reducedMotion)) this.needsRender = true
+    if (this.farmCan && t > this.farmCan) { this.farmCan = 0; if (this.out.spot?.id === 'farm' && !this.umbrellaUp()) this.setResidentProp('none') }
+  }
+  /** テスト用: うねの真ん中が、画面のどこに見えるか */
+  debugFarmScreenPos(bed: number): { x: number; y: number } {
+    this.farm?.at(bed, this.tmp); this.tmp.project(this.camera)
+    const r = this.el.getBoundingClientRect()
+    return { x: r.left + ((this.tmp.x + 1) / 2) * r.width, y: r.top + ((1 - this.tmp.y) / 2) * r.height }
+  }
 
   /** まきストーブに火が入っているか: 夕方から夜と、寒い季節（11〜3 月） */
   private stoveLit(): boolean { const m = new Date().getMonth() + 1; return this.mode === 'evening' || this.mode === 'night' || m >= 11 || m <= 3 }
@@ -2458,7 +2575,7 @@ export class ShopScene {
    */
   setGacha(on: boolean) {
     if (this.gachaOn === on) return
-    if (on) { this.setFishing(false); this.setSkyWatch(false) }
+    if (on) { this.setFishing(false); this.setSkyWatch(false); this.setFarmOn(false) }
     this.gachaOn = on
     if (on) {
       // 裏や遠くから見ていたら、いつもの向きへ戻しながら寄る
@@ -2523,7 +2640,7 @@ export class ShopScene {
   }
   /** LaRa を見せる: カメラがそばへ寄る（身につけたとき）。見せている時間（ms。動かさなかったら 0）を返す */
   showResident(): number {
-    if (this.opts.reducedMotion || this.fishOn || this.gachaOn || !this.resident) return 0
+    if (this.opts.reducedMotion || this.fishOn || this.closeUp || !this.resident) return 0
     const p = this.resident.position
     this.focus = { target: new THREE.Vector3(p.x, p.y + 0.6, p.z), radius: THREE.MathUtils.clamp(this.roomCam.radius * 0.34, 4.6, 7), until: this.clock.elapsedTime + DECOR_SHOW.stay, slow: true }
     this.holdResident(DECOR_SHOW.stay)
@@ -2773,6 +2890,7 @@ export class ShopScene {
     const built = (x: number, z: number, d = 0.5) => (x > ROOM.x0 - d && x < ROOM.x1 + 0.14 + d && z > ROOM.z0 - d && z < ROOM.z1 + 0.14 + d) || (x > DECK.x0 - d && x < DECK.x1 + d && z > DECK.z0 - d && z < DECK.z1 + d)
       || (x > SANDBOX.x0 - d && x < SANDBOX.x1 + d && z > SANDBOX.z0 - d && z < SANDBOX.z1 + d)
       || (x > YARD.x0 - d && x < YARD.x0 + YARD.cols + d && z > YARD.z0 - d && z < YARD.z0 + YARD.rows + d)
+      || (x > FARM.x0 - 0.15 - d && x < FARM.x0 + FARM.cols * FARM.w + 0.15 + d && z > FARM.z0 - 0.15 - d && z < FARM.z0 + FARM.rows * FARM.d + 0.15 + d)
     for (let i = 0; i < 66; i++) flat(cyl(S, 0.3 + rand() * 0.5, 0.3 + rand() * 0.5, 0.01, C.sand, GRASS.x0 + 2 + rand() * (GRASS.x1 - GRASS.x0 - 4), 0.004, SAND_Z - 0.25 + rand() * 0.5, { seg: 12 }))
     for (let i = 0; i < 106; i++) {
       const x = GRASS.x0 + 1.5 + rand() * (GRASS.x1 - GRASS.x0 - 3), z = GRASS.z0 + 1.2 + rand() * (SAND_Z - GRASS.z0 - 2), r = 0.4 + rand() * 0.7
@@ -2823,6 +2941,7 @@ export class ShopScene {
     this.buildGacha(out)
     this.buildTree(out)
     this.buildYard(out)
+    this.buildFarm(out)
 
     // ---------- 花壇: 木の枠・土・小さな札。タップすると、LaRa が花壇のことを話す ----------
     // 育つ 12 マス（右の列から左へ、列ごとに 手前の花 → 奥の野菜）。マスごとに 芽 → つぼみ / 若い葉 → 花 / 実 の絵を作っておいて、今の段階だけ見せる（showGarden）
@@ -3323,12 +3442,12 @@ export class ShopScene {
     if (!force && this.findGoing && (this.area === 'outside' || s === 'outside')) return
     // 外にいる間: 寝る時間や新しい郵便が来たら、お店へ帰る（中に戻ってから、そっちへ行く）。
     // いっしょに釣り・夜空を見ている間は、郵便はあとで（終わってから帰る）
-    if (!force && this.area === 'outside') { if (want && !this.out.home && !(want === 'mailbox' && (this.fishOn || this.skyWatch || this.gachaOn))) this.goInside(); return }
+    if (!force && this.area === 'outside') { if (want && !this.out.home && !(want === 'mailbox' && (this.fishOn || this.skyWatch || this.closeUp))) this.goInside(); return }
     if (force) { this.goTo(want ?? this.baseActivity(), true); return }
     // 郵便受けの前にいるうちにまた届いたら、その場で知らせる
     if (want === 'mailbox' && s === 'mailbox' && this.arrivedAt >= 0) { this.mailSeen = this.counts.inbox; this.showEmote('!'); this.holdResident(8); return }
     // 釣り・夜空を見に、外へ出かけるところ（ドアへ歩いている）なら、郵便はあとで
-    if (want === 'mailbox' && s === 'outside' && (this.fishOn || this.skyWatch || this.gachaOn)) return
+    if (want === 'mailbox' && s === 'outside' && (this.fishOn || this.skyWatch || this.closeUp)) return
     if (want && want !== s) this.goTo(want)
     else if (!want && s === 'sleep') this.goTo(this.baseActivity())
     else if (!want && this.opts.reducedMotion && s !== this.baseActivity()) this.goTo(this.baseActivity())
@@ -3540,6 +3659,7 @@ export class ShopScene {
     this.roomCam.target.copy(this.target); this.roomCam.radius = this.radius; this.roomCam.pitch = this.pitch
     this.yaw = yawNow
     if (this.yardEdit) this.fitYard()
+    if (this.farmOn) this.fitFarm()
     this.stepCamera(1)
     this.updateCamera()
     this.invalidate()
@@ -3556,6 +3676,8 @@ export class ShopScene {
    */
   private applyLookFill() {
     this.lookFill.intensity = LOOK_FILL * (this.mode === 'night' ? 0.7 : 1) * (1 - Math.cos(this.yaw - this.yawBase)) / 2
+    // 畑へ寄るほど明るく・はなれるほど、もとの夜に
+    if (this.mode === 'night' && (this.farmOn || this.clock.elapsedTime < this.camBackUntil)) this.lookFill.intensity += FARM_NIGHT * THREE.MathUtils.clamp(1 - this.target.distanceTo(this.farmCam.target) / 5, 0, 1)
     this.lookFill.position.set(Math.sin(this.yaw) * 8, 5, Math.cos(this.yaw) * 8)
   }
 
@@ -3678,11 +3800,11 @@ export class ShopScene {
     return { dist: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
   }
   /** カメラが追いかけているもの: 家具へ寄っている（focus）・話している LaRa（talk）・釣りの桟橋の先（fish）・外の LaRa（follow）・お店の中の部屋全体（room）・原っぱに物を置く画面（yard） */
-  private camMode(): 'focus' | 'yard' | 'sky' | 'fish' | 'gacha' | 'talk' | 'follow' | 'room' {
-    return this.focus ? 'focus' : this.yardEdit ? 'yard' : this.skyWatch ? 'sky' : this.fishOn ? 'fish' : this.gachaOn ? 'gacha' : this.listening && this.resident && !this.opts.reducedMotion && !this.roomView() ? 'talk' : this.area === 'outside' && this.resident && this.out.home !== 'enter' && !this.roomView() ? 'follow' : 'room'
+  private camMode(): 'focus' | 'yard' | 'sky' | 'fish' | 'gacha' | 'farm' | 'talk' | 'follow' | 'room' {
+    return this.focus ? 'focus' : this.yardEdit ? 'yard' : this.skyWatch ? 'sky' : this.fishOn ? 'fish' : this.gachaOn ? 'gacha' : this.farmOn ? 'farm' : this.listening && this.resident && !this.opts.reducedMotion && !this.roomView() ? 'talk' : this.area === 'outside' && this.resident && this.out.home !== 'enter' && !this.roomView() ? 'follow' : 'room'
   }
   /** いつもの見下ろす角（指で動かす前）: お店の中は fit が決めた角、外では少し高めから */
-  private basePitch() { const m = this.camMode(); if (m === 'yard') return YARD_PITCH; return this.roomCam.pitch - (m === 'gacha' ? 0.2 : m === 'follow' || m === 'fish' ? 0.08 : 0) }
+  private basePitch() { const m = this.camMode(); if (m === 'yard') return YARD_PITCH; if (m === 'farm') return FARM_PITCH; return this.roomCam.pitch - (m === 'gacha' ? 0.2 : m === 'follow' || m === 'fish' ? 0.08 : 0) }
   /**
    * お店の中を見るカメラの注視点を、向き yaw のときの場所にずらす量（x, z）: いつもの注視点（fit が決めた、部屋が画面に収まる点）を、
    * 部屋の真ん中を軸に、回した分だけ回す。こうすると、どの向きから見ても部屋が画面の同じ所に残る
@@ -3739,8 +3861,8 @@ export class ShopScene {
     const right = -dx * perPx, fwd = (dy * perPx) / Math.max(0.35, Math.cos(this.pitch))
     this.lookBy({ panX: right * cy - fwd * sy, panZ: -right * sy - fwd * cy })
   }
-  /** いつもの向き（原っぱに物を置く画面では、まっすぐ奥へ） */
-  private homeYaw() { return this.yardEdit ? YARD_YAW : this.yawBase }
+  /** いつもの向き（原っぱに物を置く画面と、畑の画面では、まっすぐ奥へ） */
+  private homeYaw() { return this.yardEdit || this.farmOn ? YARD_YAW : this.yawBase }
   /** いつもの向きから動いたか・戻ったかを、変わったときだけ知らせる */
   private noteLook() {
     const turned = lookTurned(this.yaw - this.homeYaw(), this.look)
@@ -3771,6 +3893,8 @@ export class ShopScene {
     if (!g) { this.tapGround(e); return }
     if (this.roomEdit) return   // 模様替えの間は、家具をさわっても何も開かない
     if (this.gachaOn && g.userData.hot !== 'gacha' && g !== this.resident) return   // ガチャの間は、機械と LaRa だけ
+    if (this.farmOn && g.userData.hot === 'farm') { this.tapFarm(g, e); return }
+    if (this.farmOn && g !== this.resident) return   // 畑の間は、畑と LaRa だけ
     if (this.listening && g !== this.resident) this.opts.onAway?.()   // 先に会話をしまう（拾いに行く・LuRu に話しかけるなどが、すぐできるように）
     if (g.userData.hot === 'treasure') { this.tapTreasure(); return }
     if (g.userData.hot === 'drift') { this.tapDrift(g); return }
@@ -3874,6 +3998,7 @@ export class ShopScene {
     this.stepPark(t, dt)
     this.stepRoom(t)
     this.stepYard(t, dt)
+    this.stepFarm(t)
     // 住人: 通り道に沿って歩く（曲がり角でときどき立ち止まる）→ 着いたら場所ごとの仕草と、合間の小さな仕草 → しばらくしたら次の行動へ
     if (this.resident && this.figure) {
       this.lastT = t
@@ -3992,7 +4117,7 @@ export class ShopScene {
       if (!this.bounces.some((b) => b.g === g) && Math.abs(g.scale.x - want) > 0.001) { g.scale.setScalar(want); this.needsRender = true }
     }
     // 次のフレームの速さを決める「動きがあるか」: 歩いている・友達がいる・ドラッグ中・はねている小物・仕草や反応の最中・吹き出しの絵文字・話しかけ中
-    this.lively = (!!this.resident && this.arrivedAt < 0) || (!!this.ballMove && this.ballMove.phase !== 'you') || this.fishOn || this.gachaOn || !!this.yardEdit || (this.skyWatch && !!this.skyFx?.busy()) || (!!this.fish && this.fish.phase !== 'rest') || (!!this.treasure && this.treasure.goneAt >= 0 && this.treasure.g.visible) || (this.shellK > 0 && this.shellK < 1) || this.wallsMoving || this.lookBack || this.panBack || !!this.focus || this.lastT < this.camBackUntil || (this.roomPeekUntil > 0 && this.clock.elapsedTime < this.roomPeekUntil + 1.8) || this.tapMarkerT < 1.2 || !!this.friend || this.dragging || this.bounces.length > 0 || !!this.react || !!this.gesture || this.emoteT < 3 || this.listening
+    this.lively = (!!this.resident && this.arrivedAt < 0) || (!!this.ballMove && this.ballMove.phase !== 'you') || this.fishOn || this.closeUp || !!this.yardEdit || (this.skyWatch && !!this.skyFx?.busy()) || (!!this.fish && this.fish.phase !== 'rest') || (!!this.treasure && this.treasure.goneAt >= 0 && this.treasure.g.visible) || (this.shellK > 0 && this.shellK < 1) || this.wallsMoving || this.lookBack || this.panBack || !!this.focus || this.lastT < this.camBackUntil || (this.roomPeekUntil > 0 && this.clock.elapsedTime < this.roomPeekUntil + 1.8) || this.tapMarkerT < 1.2 || !!this.friend || this.dragging || this.bounces.length > 0 || !!this.react || !!this.gesture || this.emoteT < 3 || this.listening
     if (this.needsRender) {
       if (this.shadowDirty || this.lively || t - this.lastShadowAt > 0.5) { this.renderer.shadowMap.needsUpdate = true; this.shadowDirty = false; this.lastShadowAt = t }
       this.renderer.render(this.scene, this.camera); this.placeBadge(); this.needsRender = false
@@ -4302,6 +4427,7 @@ export class ShopScene {
     }
     else {
       if (mode === 'yard') { goal.copy(this.yardCam.target); rad = this.yardCam.radius * l.zoom }
+      else if (mode === 'farm') { goal.copy(this.farmCam.target); rad = this.farmCam.radius * l.zoom }
       else if (mode === 'fish') {
         // 釣り: 桟橋の先と、うきの間を見る（LaRa が見に来ていても、いなくても同じ）
         goal.set((PIER.x0 + PIER.x1) / 2 + 0.3, 0.45, PIER.z1 + 0.9)
@@ -4402,7 +4528,7 @@ export class ShopScene {
           else if (r < 0.7) this.showEmote('♪')
         }
         // 釣りを見ている間は、桟橋から動かない
-        if (!this.opts.reducedMotion && t > this.nextSwitch && !((this.fishOn || this.skyWatch) && spot?.id === 'pier') && !(this.gachaOn && spot?.id === 'gacha') && !(sliding && this.park?.high)) this.nextOutside()
+        if (!this.opts.reducedMotion && t > this.nextSwitch && !((this.fishOn || this.skyWatch) && spot?.id === 'pier') && !(this.gachaOn && spot?.id === 'gacha') && !(this.farmOn && spot?.id === 'farm') && !(sliding && this.park?.high)) this.nextOutside()
       }
     }
     if (this.react && t > this.react.until) this.react = null
@@ -4439,6 +4565,7 @@ export class ShopScene {
         // 釣りを見に出てきたときは、桟橋の先で見ている
         else if ((this.fishOn || this.skyWatch) && x === PIER_WATCH[0] && z === PIER_WATCH[1]) this.outWalk(PIER_WATCH, OUT_SPOTS.pier)
         else if (this.gachaOn && x === GACHA.watch[0] && z === GACHA.watch[1]) this.outWalk(GACHA.watch, OUT_SPOTS.gacha)
+        else if (this.farmOn && x === FARM.watch[0] && z === FARM.watch[1]) this.outWalk(FARM.watch, FARM_WATCH)
         else this.outWalk([x, z], { id: 'stroll', at: [x, z], face: this.yaw, pose: 'lookaround', emote: '♪', stay: [6, 9] })
       }
       else this.nextSwitch = t + 0.6
@@ -4465,7 +4592,7 @@ export class ShopScene {
   }
   /** 外で次にすること: 天気と時間帯の予定から選ぶ。テラスの家具を使うこと（ベンチ・ハンモック）は、その家具が届いてから */
   private pickOutside(skipHere = true): OutActivity {
-    const plan = (this.umbrellaUp() ? OUT_PLAN_RAIN : this.wx.fall > 0 ? OUT_PLAN_SNOW : OUT_PLAN[lifePart(this.hourNow())]).filter(([a]) => this.terraceShown >= (OUT_NEEDS[a] ?? 0) && (this.tree?.level ?? -1) >= (OUT_TREE[a] ?? -1) && (!OUT_DECOR[a] || this.decorOn.has(OUT_DECOR[a])))
+    const plan = (this.umbrellaUp() ? OUT_PLAN_RAIN : this.wx.fall > 0 ? OUT_PLAN_SNOW : OUT_PLAN[lifePart(this.hourNow())]).filter(([a]) => this.terraceShown >= (OUT_NEEDS[a] ?? 0) && (this.tree?.level ?? -1) >= (OUT_TREE[a] ?? -1) && (!OUT_DECOR[a] || this.decorOn.has(OUT_DECOR[a])) && (a !== 'farm' || this.farmList.some(Boolean)))
     const w = plan.filter(([a]) => !skipHere || a !== this.out.spot?.id || plan.length < 2)
     let r = Math.random() * w.reduce((sum, [, n]) => sum + n, 0), pick = w[w.length - 1][0]
     for (const [a, n] of w) { r -= n; if (r <= 0) { pick = a; break } }
@@ -4523,7 +4650,7 @@ export class ShopScene {
    * いまは行けない（お店の中・帰る途中・拾いものの途中・話を聞いている・釣りや夜空やガチャを見ている）ときは false
    */
   leadTo(dest: [number, number]): boolean {
-    if (!this.resident || this.area !== 'outside' || this.out.home || this.findGoing || this.listening || this.fishOn || this.skyWatch || this.gachaOn) return false
+    if (!this.resident || this.area !== 'outside' || this.out.home || this.findGoing || this.listening || this.fishOn || this.skyWatch || this.closeUp) return false
     if (!this.out.spot && this.out.path.length) { this.out.then = dest; return true }
     const [x, z] = nearestFree(dest[0], dest[1])
     this.outWalk([x, z], { id: 'stroll', at: [x, z], face: this.yaw, pose: 'lookaround', emote: '♪', stay: [6, 9] })
@@ -4588,7 +4715,7 @@ export class ShopScene {
   setSkyWatch(on: boolean) {
     if (this.skyWatch === on) return
     if (on && this.fishOn) this.setFishing(false)
-    if (on) this.setGacha(false)
+    if (on) { this.setGacha(false); this.setFarmOn(false) }
     this.skyWatch = on
     this.skyFx?.set(this.skyShow, on, this.skyTsukimi)
     // 置き竿は、夜空を見る間だけ片づける（空を見上げる画面のまん中に、竿とうきが立ってしまうので）
@@ -4704,7 +4831,7 @@ export class ShopScene {
   setFishing(on: boolean) {
     if (this.fishOn === on) return
     if (on && this.skyWatch) this.setSkyWatch(false)
-    if (on) this.setGacha(false)
+    if (on) { this.setGacha(false); this.setFarmOn(false) }
     this.fishOn = on
     if (this.look.panX || this.look.panZ) this.panBack = true
     if (on) {
@@ -4876,7 +5003,7 @@ export class ShopScene {
     // 話している間に、ほかの所をタップ: 会話をしまうだけ（LaRa は、自分のしていたことに戻る）
     if (this.listening) { this.opts.onAway?.(); return }
     // 釣りの間は、海や地面に触れても LaRa を呼ばない（うきを見ている LaRa が、歩いていってしまわないように）
-    if (!this.resident || this.focus || this.fishOn || this.gachaOn) return
+    if (!this.resident || this.focus || this.fishOn || this.closeUp) return
     const r = this.el.getBoundingClientRect()
     this.ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1)
     this.ray.setFromCamera(this.ndc, this.camera)

@@ -1,10 +1,27 @@
 /**
  * LuRu が主役のときの、ひとつずつのひとこと（釣れた魚・買ったもの・拾ったもの・流れついたもの・夜空）。
  * LaRa の分は、それぞれの持ち主（fishing.ts・shells.ts・album.ts・events.ts）の line。ここは、同じ id に LuRu の言い方を当てる。
- * 名前の付け方: fish.<id> / shop.<id> / find.<id> / drift.<id> / sky.<見もの>（.sub は下の小さい字）/ wish.<結果>
+ * 名前の付け方: fish.<id> / farm.<id>（.odd はおもしろい形）/ shop.<id> / find.<id> / drift.<id> / sky.<見もの>（.sub は下の小さい字）/ wish.<結果>
  * 吹き出し 1 つ 22 文字まで（sky.*.sub はパネルの小さい字なので、少し長くてよい）。{x} には、流星群の名前が入る
  */
 export const LURU_ITEM_LINES: Record<string, string> = {
+  // ---------- はたけでとれたとき ----------
+  'farm.ninjin': 'すぽーん！ぬけたじ！',
+  'farm.ninjin.odd': 'ふたごや！なかよしやね',
+  'farm.piman': 'ピーマンや。オレ、食べれるじ',
+  'farm.piman.odd': 'まんまるや。けってもいい？',
+  'farm.kyuri': 'とげが、ちくちくするじ',
+  'farm.kyuri.odd': '月の形や。ララのかと思った',
+  'farm.tomato': 'まっかっかや！うまそう',
+  'farm.tomato.odd': 'ハートや。だれにあげると？',
+  'farm.ichigo': 'いちごや！1つ食べていい？',
+  'farm.ichigo.odd': '白いいちご！？はじめて見た',
+  'farm.corn': 'でっかいのが、とれたじ！',
+  'farm.corn.odd': 'にじ色や！てげすげー！',
+  'farm.imo': 'いもや！やきいもにしよ！',
+  'farm.imo.odd': 'ひょうたんや。おもしろいじ',
+  'farm.daikon': 'ふんぬー！…ぬけたじ！',
+  'farm.daikon.odd': '足があるじ！にげるっちゃない？',
   // ---------- 釣れたとき ----------
   'fish.aji': 'アジや！フライが食べたいじ',
   'fish.kusafugu': 'ぷくーっ。おこっちょると？',

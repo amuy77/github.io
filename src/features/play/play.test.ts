@@ -23,7 +23,7 @@ function server(row: { data: unknown; rev: number } | null = null) {
   }
   return { s, store }
 }
-const phone = (name: string): PlayKeys => Object.fromEntries(['finds', 'fish', 'shells', 'room', 'guests', 'events', 'gacha', 'menu', 'buddy', 'yard', 'ball', 'mark'].map((p) => [p, `${name}.${p}`])) as PlayKeys
+const phone = (name: string): PlayKeys => Object.fromEntries(['finds', 'fish', 'shells', 'room', 'guests', 'events', 'gacha', 'menu', 'buddy', 'yard', 'farm', 'ball', 'mark'].map((p) => [p, `${name}.${p}`])) as PlayKeys
 const give = (k: PlayKeys, n: number) => writeShells(k.shells, earn(readShells(k.shells), n))
 const shells = (k: PlayKeys) => readShells(k.shells).n
 const D = '2026-12-24'
@@ -194,6 +194,18 @@ describe('合わせ方の決まり', () => {
     expect(m(room('mint'), room('mint'), room('sunset', { mid: 'lamp' })).room).toMatchObject({ wall: 'sunset', spots: { mid: 'lamp' } })
     expect(m(room('wave'), room('mint'), room('sunset', { mid: 'lamp' })).room).toMatchObject({ wall: 'wave', spots: { mid: 'lamp' } })
   })
+  it('はたけ: うねごとに、まいた・とったほうを。とれた数は足して、はじめての日は早いほう', () => {
+    const f = (beds: object, got: object = {}, odd: object = {}) => ({ farm: { beds, got, odd } })
+    const nin = ['ninjin', D], pi = ['piman', D], g = (n: number, first = D) => ({ n, first })
+    // 別々のうねにまいた → 両方のこる。片方がとったうねは、空く
+    expect(m(f({ 0: nin, 1: pi }), f({ 0: nin }), f({ 2: pi }, { ninjin: g(1) })).farm).toEqual({ beds: { 1: pi, 2: pi }, got: { ninjin: g(1) }, odd: {} })
+    // 2 台とも同じうねを変えていたら、このスマホの
+    expect(m(f({ 0: nin }), f({}), f({ 0: pi })).farm).toEqual({ beds: { 0: nin }, got: {}, odd: {} })
+    // とれた数: 2 から、こっちで +1・あっちで +3 → 6。はじめての日は早いほう
+    expect(m(f({}, { imo: g(3, '2026-12-20') }, { imo: '2026-12-22' }), f({}, { imo: g(2, '2026-12-20') }), f({}, { imo: g(5, '2026-12-18') }, { imo: '2026-12-21' })).farm)
+      .toEqual({ beds: {}, got: { imo: g(6, '2026-12-18') }, odd: { imo: '2026-12-21' } })
+  })
+
   it('原っぱ: 1 マスずつ見る。2 台で別々のところに置いた物は、両方残る。しまった物は、もどってこない', () => {
     const y = (put: object) => ({ yard: { put } })
     const bench = ['yard-bench', 0], fence = ['yard-fence', 1]

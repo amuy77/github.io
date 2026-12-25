@@ -167,6 +167,22 @@ export const BUSHES: [number, number, number][] = [[6.4, -6.9, 0.7], [10.9, -6.9
  */
 export const YARD = { x0: 26, z0: -7, cols: 10, rows: 14 }
 export const YARD_SIGN: [number, number] = [26.6, 7.75]
+/**
+ * はたけ（決まりは features/home/farm.ts、絵は farmPieces.ts）: テラスと公園の間、公園へ行く飛び石の手前。横 4 × 奥行き 2 のうね。
+ * w・d: うね 1 つ分の幅と奥行き。watch: LaRa が水をやる・見ている所（畑の奥。海の方を向くと、顔が見える）。sign: 立て札
+ */
+export const FARM = { x0: 11.7, z0: 6.35, cols: 4, rows: 2, w: 0.74, d: 0.84, watch: [13.18, 5.85] as [number, number], sign: [11.92, 6.12] as [number, number] }
+/** うねの番号の順（ふえる順）→ [列, 行]。はじめの 4 つは手前の 1 列、次は奥のまん中 2 つ、さいごに奥の両はし */
+const FARM_ORDER: readonly [number, number][] = [[0, 1], [1, 1], [2, 1], [3, 1], [1, 0], [2, 0], [0, 0], [3, 0]]
+/** うねの真ん中 */
+export const bedAt = (bed: number): [number, number] => [FARM.x0 + (FARM_ORDER[bed][0] + 0.5) * FARM.w, FARM.z0 + (FARM_ORDER[bed][1] + 0.5) * FARM.d]
+/** その点に、いちばん近いうね（畑の外なら -1） */
+export function bedNear(x: number, z: number, open: number): number {
+  const c = Math.floor((x - FARM.x0) / FARM.w), r = Math.floor((z - FARM.z0) / FARM.d)
+  const i = FARM_ORDER.findIndex(([a, b]) => a === c && b === r)
+  return i < open ? i : -1
+}
+
 /** マスの真ん中（w: 物の大きさ。2 なら 2 × 2 マスの真ん中） */
 export const yardAt = (c: number, r: number, w = 1): [number, number] => [YARD.x0 + c + w / 2, YARD.z0 + r + w / 2]
 /** その点のマス。原っぱの外なら null */
@@ -227,6 +243,9 @@ export const OBSTACLES: Obstacle[] = [
   ...BUSHES.map(([x, z, r]) => ({ kind: 'circle' as const, x, z, r: r * 0.8 })),
   // 原っぱの立て札
   { kind: 'circle', x: YARD_SIGN[0], z: YARD_SIGN[1], r: 0.14 },
+  // はたけ（うねがふえる前から、全体をよけて歩く）と、その立て札
+  { kind: 'rect', x0: FARM.x0, x1: FARM.x0 + FARM.cols * FARM.w, z0: FARM.z0, z1: FARM.z0 + FARM.rows * FARM.d },
+  { kind: 'circle', x: FARM.sign[0], z: FARM.sign[1], r: 0.14 },
 ]
 /** 原っぱに置いてある、よけて歩く物（setYardBlocks） */
 let yardBlocks: { x: number; z: number; h: number }[] = []
@@ -385,7 +404,7 @@ export function findOutsidePath(from: [number, number], to: [number, number]): [
 
 // ---------- 外ですること ----------
 export type OutActivity = 'garden' | 'flowers' | 'shells' | 'sea' | 'terrace' | 'sunbathe' | 'dance' | 'stretch' | 'stroll' | 'bench' | 'hammock' | 'pier' | 'deckchair' | 'campfire' | 'gacha' | 'swing' | 'treebench'
-  | 'parkswing' | 'slide' | 'sandbox'
+  | 'parkswing' | 'slide' | 'sandbox' | 'farm'
 export interface OutSpot {
   id: OutActivity
   /** 立つ場所（座るときは座る前に立つ場所） */
@@ -429,6 +448,8 @@ export const OUT_SPOTS: Record<OutActivity, OutSpot> = {
   parkswing: { id: 'parkswing', at: [PARK_SWING.x + PARK_SWING.seats[0], PARK_SWING.z + 0.74], face: 0, pose: 'swing', emote: '♪', stay: [14, 22], seat: [PARK_SWING.x + PARK_SWING.seats[0], PARK_SWING.seat - 0.14, PARK_SWING.z] },
   slide: { id: 'slide', at: [SLIDE_AT.foot[0], SLIDE_AT.foot[2]], face: 0, pose: 'swing', emote: '♪', stay: [15, 21], seat: SLIDE_AT.top },
   sandbox: { id: 'sandbox', at: [SAND_MOUND[0] - 0.7, SAND_MOUND[1] - 0.6], face: Math.atan2(0.7, 0.6), pose: 'crouch', emote: '♡', stay: [9, 13] },
+  // はたけに水をやる（何か植わっているときだけ。shopScene の pickOutside）。畑の画面の間は、ここで見ている
+  farm: { id: 'farm', at: FARM.watch, face: 0, pose: 'water', prop: 'watering', emote: '♪', stay: [8, 12] },
 }
 /** テラスの家具がいくつ届いていると、できるようになるか（features/home/terrace.ts の数。書いていない行動は、はじめからできる） */
 export const OUT_NEEDS: Partial<Record<OutActivity, number>> = { bench: 3, hammock: 5 }
@@ -438,8 +459,8 @@ export const OUT_TREE: Partial<Record<OutActivity, number>> = { treebench: 2, sw
 export const OUT_DECOR: Partial<Record<OutActivity, keyof typeof DECOR_AT>> = { deckchair: 'deckchair', campfire: 'campfire' }
 /** 外にいるときの、時間帯ごとの選ばれやすさ（朝は花壇、夕方は海） */
 export const OUT_PLAN: Record<LifePart, [OutActivity, number][]> = {
-  morning: [['garden', 3], ['flowers', 2], ['stretch', 2], ['sea', 1], ['stroll', 1], ['swing', 1], ['parkswing', 1], ['slide', 1]],
-  day: [['sea', 2], ['shells', 2], ['terrace', 2], ['sunbathe', 1], ['dance', 1], ['garden', 1], ['flowers', 1], ['stroll', 2], ['hammock', 2], ['bench', 1], ['pier', 2], ['deckchair', 2], ['swing', 3], ['treebench', 2], ['parkswing', 2], ['slide', 3], ['sandbox', 2]],
+  morning: [['garden', 3], ['farm', 3], ['flowers', 2], ['stretch', 2], ['sea', 1], ['stroll', 1], ['swing', 1], ['parkswing', 1], ['slide', 1]],
+  day: [['sea', 2], ['shells', 2], ['terrace', 2], ['sunbathe', 1], ['dance', 1], ['garden', 1], ['farm', 2], ['flowers', 1], ['stroll', 2], ['hammock', 2], ['bench', 1], ['pier', 2], ['deckchair', 2], ['swing', 3], ['treebench', 2], ['parkswing', 2], ['slide', 3], ['sandbox', 2]],
   evening: [['sea', 3], ['terrace', 2], ['shells', 1], ['stroll', 1], ['bench', 2], ['hammock', 1], ['pier', 2], ['deckchair', 1], ['campfire', 3], ['swing', 2], ['parkswing', 2], ['slide', 1]],
   late: [['sea', 2], ['terrace', 1], ['stroll', 1], ['bench', 1], ['pier', 1], ['campfire', 2], ['parkswing', 1]],
   sleep: [['stroll', 1]],

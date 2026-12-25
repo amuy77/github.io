@@ -13,6 +13,7 @@ import { TREASURES } from '../src/features/home/album'
 import { FISH } from '../src/features/home/fishing'
 import { ITEMS, catchShells, dailyCatalog, dailyRoomCatalog, dailyYardCatalog } from '../src/features/home/shells'
 import { FURN_USE } from '../src/features/home/room'
+import { CROPS, cropById, cropShells, isOdd } from '../src/features/home/farm'
 import { tapOutside } from './tapOutside'
 
 /** カタログとお礼の品の数（来店ガチャのものは、数えない） */
@@ -172,7 +173,7 @@ type StubWeather = keyof typeof JMA_NOW
 const CHARACTER_IDS = [...(readFileSync(new URL('../src/characters/types.ts', import.meta.url), 'utf8').match(/export type CharacterId = ([^\n]+)/)?.[1] ?? '').matchAll(/'([\w-]+)'/g)].map((m) => m[1])
 if (!CHARACTER_IDS.includes('luru')) throw new Error('smoke: could not read the character ids from src/characters/types.ts')
 
-async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean; agenda?: (date: string) => object; weather?: StubWeather; rpc?: Record<string, (args: unknown) => unknown>; freshGarden?: boolean; freshTerrace?: boolean; freshLook?: boolean; freshTaps?: boolean; freshQuiz?: boolean; freshAsk?: boolean; freshFish?: boolean; freshGacha?: boolean; freshShells?: boolean; freshSeasons?: boolean } = {}) {
+async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean; agenda?: (date: string) => object; weather?: StubWeather; rpc?: Record<string, (args: unknown) => unknown>; freshGarden?: boolean; freshTerrace?: boolean; freshLook?: boolean; freshTaps?: boolean; freshQuiz?: boolean; freshAsk?: boolean; freshFish?: boolean; freshGacha?: boolean; freshShells?: boolean; freshFarm?: boolean; freshSeasons?: boolean } = {}) {
   const s = session()
   // お客さんのメニューは、直した分（並べ替えなど）を覚えておく（読み直したときに、もとに戻らないように）。テストごとに別の写し
   const menuItems = structuredClone(fixtures.menu_items) as { id: string }[]
@@ -229,6 +230,8 @@ async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean
   if (!opts.freshGacha) await page.addInitScript(() => localStorage.setItem('lara.home.gachaHint', '1'))
   // 貝がらのカタログのことも、もう知っていることにしておく（釣れると貝がらがたまって、LaRa が 1 回教えてくれる）。そのテスト（freshShells）では、まだ知らないところから
   if (!opts.freshShells) await page.addInitScript(() => localStorage.setItem('lara.home.shellHint', '1'))
+  // はたけでやさいを育てられることも（同じ理由）
+  if (!opts.freshFarm) await page.addInitScript(() => { if (!sessionStorage.getItem('smoke.farm')) { sessionStorage.setItem('smoke.farm', '1'); localStorage.setItem('lara.home.farmHint', '1') } })
   // 季節と行事は、今日（今夜）の分はもう教わったことにしておく（行事の日・特別な夜だと、LaRa が手のあいたときに 1 回教えてくれて、
   // おくりものの知らせも出る。関係のないテストが、走る日しだいでたまに落ちないように）。季節のテスト（freshSeasons）では、覚えていないところから
   if (!opts.freshSeasons) await page.addInitScript(() => {
@@ -877,6 +880,113 @@ test('yard: things bought from the catalog go on the meadow, tapped cells place,
   await page.reload()
   await ready()
   await expect.poll(async () => (await yard()).put).toEqual(kept)
+  expect(errors).toEqual([])
+})
+
+test('farm: the field between the terrace and the park — tapping it brings the camera, tapping soil sows the chosen seed, a growing bed waits, a ready one is picked for shells and the book, more beds open, and it all stays after a reload', async ({ page }, info) => {
+  test.setTimeout(300_000)
+  type F = { on: boolean; size: number; beds: (string | null)[]; watching: boolean }
+  type W = { __lara: { debugState(): { figure: boolean; area: string; farm: F }; debugSetHour(h: number | null): void; debugGoto(a: string | null): void; debugArea(a: 'inside' | 'outside'): void; debugOutGoto(a: string, stay?: number): void; debugHotspotScreenPos(id: string): { x: number; y: number } | null; debugFarmScreenPos(bed: number): { x: number; y: number } } }
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await stubSupabase(page)
+  await page.goto('#/')
+  const ready = async () => {
+    await page.waitForFunction(() => (window as unknown as Partial<W>).__lara?.debugState().figure, null, { timeout: 20_000 })
+    await page.evaluate(() => { const l = (window as unknown as W).__lara; l.debugSetHour(14); l.debugGoto('mailbox') })
+  }
+  await ready()
+  // にんじんは 3 日前（とれる）、ピーマンは昨日（あと 1 日）。にんじんは、もう 7 本とれている（次の 1 本で、うねがふえる）。知らない野菜がまじっていても、こわれない
+  const ago = (n: number) => page.evaluate((k) => { const d = new Date(); d.setDate(d.getDate() - k); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }, n)
+  const today = await ago(0), old = await ago(3), yesterday = await ago(1)
+  await page.evaluate((book) => { localStorage.setItem('lara.farm', JSON.stringify(book)); localStorage.removeItem('lara.home.farmHint') },
+    { beds: { 0: ['ninjin', old], 1: ['piman', yesterday], 2: ['mango', old] }, got: { ninjin: { n: 7, first: '2026-05-01' } }, odd: { ninjin: '2026-05-01' } })
+  await page.reload()
+  await ready()
+  const farm = () => page.evaluate(() => (window as unknown as W).__lara.debugState().farm)
+  const kept = () => page.evaluate(() => ({ farm: JSON.parse(localStorage.getItem('lara.farm') ?? '{}') as { beds: Record<string, string[]>; got: Record<string, { n: number }> }, shells: (JSON.parse(localStorage.getItem('lara.shells') ?? '{}') as { n?: number }).n ?? 0 }))
+  await expect.poll(farm).toMatchObject({ on: false, size: 4, beds: ['ninjin:3', 'piman:2', null, null] })
+
+  // 外へ出て、畑をタップすると、畑の画面へ
+  await page.evaluate(() => (window as unknown as W).__lara.debugArea('outside'))
+  await expect.poll(() => page.evaluate(() => (window as unknown as W).__lara.debugState().area)).toBe('outside')
+  await page.evaluate(() => (window as unknown as W).__lara.debugOutGoto('farm', 60))
+  let at: { x: number; y: number } | null = null
+  await expect.poll(async () => {
+    at = await page.evaluate(() => (window as unknown as W).__lara.debugHotspotScreenPos('farm'))
+    return !!at && await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName === 'CANVAS', [at.x, at.y] as const)
+  }, { timeout: 60_000, message: 'the field comes into view' }).toBe(true)
+  await page.mouse.click(at!.x, at!.y)
+  const panel = page.getByTestId('farm-panel'), got = page.getByTestId('farm-got')
+  await expect(panel).toBeVisible()
+  await expect(panel).toContainText('できたやさいが、あるよ')
+  await expect.poll(farm).toMatchObject({ on: true })
+  expect(await page.evaluate(() => localStorage.getItem('lara.home.farmHint')), 'no need to be told any more').toBe('1')
+  // カメラが着くまで待つ: 四すみのうねが、どれもパネルより上に見えていて、何コマか描いても動かない
+  const box = (await panel.boundingBox())!, view = page.viewportSize()!
+  const bed = (i: number) => page.evaluate((n) => (window as unknown as W).__lara.debugFarmScreenPos(n), i)
+  const frames = () => page.evaluate(() => new Promise<void>((done) => { let n = 4; const next = () => { if (--n) requestAnimationFrame(next); else done() }; requestAnimationFrame(next) }))
+  const arrived = async () => {
+    const a = await Promise.all([0, 3, 4, 7].map(bed))
+    await frames(); await page.waitForTimeout(300)
+    const b = await Promise.all([0, 3, 4, 7].map(bed))
+    const out = b.filter((p) => !(p.x > 0 && p.x < view.width && p.y > 40 && p.y < box.y))
+    return out.length ? `out of view: ${JSON.stringify(out)}` : b.some((p, i) => Math.hypot(p.x - a[i].x, p.y - a[i].y) > 1.5) ? 'still moving' : 'arrived'
+  }
+  await expect.poll(arrived, { timeout: 60_000 }).toBe('arrived')
+  const tap = async (i: number) => { const p = await bed(i); await page.mouse.click(p.x, p.y) }
+
+  // 土: えらんだたねをまく。そだっているところ: あと何日か言うだけ（早くはならない）
+  await page.getByTestId('farm-seeds').locator('button[data-crop="kyuri"]').click()
+  await expect(panel).toHaveAttribute('data-seed', 'kyuri')
+  await tap(3)
+  await expect(panel).toHaveAttribute('data-note', 'sown')
+  await expect(panel).toContainText('きゅうりのたねを、まいたよ')
+  await expect.poll(async () => (await farm()).beds).toEqual(['ninjin:3', 'piman:2', null, 'kyuri:1'])
+  await tap(1)
+  await expect(panel).toHaveAttribute('data-note', 'wait')
+  await expect.poll(async () => (await farm()).beds[1]).toBe('piman:2')
+  expect((await kept()).farm.beds).toMatchObject({ 1: ['piman', yesterday], 3: ['kyuri', today] })
+  await expect.poll(async () => (await farm()).watching, { timeout: 90_000, message: 'LaRa comes to the field' }).toBe(true)
+  await page.waitForTimeout(600)
+  await page.screenshot({ path: `screenshots/${info.project.name}-farm.png` })
+
+  // できたのをとる: 貝がら・図鑑・ふえたうね。とったあとの土には、また何かまける
+  const was = await kept(), odd = isOdd('shop', 0, 'ninjin', old), shells = cropShells(cropById('ninjin')!, false, odd)
+  await tap(0)
+  await expect(got).toHaveAttribute('data-crop', 'ninjin')
+  await expect(got).toContainText(odd ? 'ふたごのにんじん' : 'にんじん')
+  await expect(got).not.toContainText('はじめて！')
+  await expect(page.getByTestId('farm-shells')).toHaveText(`貝がら +${shells}`)
+  await expect(page.getByTestId('farm-more')).toHaveText('土が 2 つふえたよ。もっとまけるね')
+  await expect.poll(async () => await farm()).toMatchObject({ size: 6, beds: [null, 'piman:2', null, 'kyuri:1', null, null] })
+  expect(await kept()).toMatchObject({ farm: { got: { ninjin: { n: 8 } } }, shells: was.shells + shells })
+  await page.waitForTimeout(600)
+  await page.screenshot({ path: `screenshots/${info.project.name}-farm-got.png` })
+  await page.getByTestId('farm-again').click()
+  await expect(got).toHaveCount(0)
+
+  // 図かん: まだのものは、名前を出さない
+  await page.getByTestId('farm-book-open').click()
+  const book = page.getByTestId('farm-book')
+  await expect(book).toContainText(`${CROPS.length} しゅるいのうち、1 しゅるい とれたよ`)
+  await expect(page.getByTestId('farm-next')).toHaveText('あと 16 ことれると、土が 2 つふえるよ。')
+  await expect(book.locator('button[data-crop]')).toHaveCount(CROPS.length)
+  await expect(book.locator('button[data-crop="tomato"]')).toContainText('？？？')
+  await book.locator('button[data-crop="ninjin"]').click()
+  await expect(page.getByTestId('farm-detail')).toHaveAttribute('data-crop', 'ninjin')
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('farm-detail')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(book).toHaveCount(0)
+
+  // おわると、いつもの画面へ。開き直しても、そのまま
+  await panel.getByRole('button', { name: 'おわる' }).click()
+  await expect(panel).toHaveCount(0)
+  await expect.poll(async () => (await farm()).on).toBe(false)
+  await page.reload()
+  await ready()
+  await expect.poll(farm).toMatchObject({ on: false, size: 6, beds: [null, 'piman:2', null, 'kyuri:1', null, null] })
   expect(errors).toEqual([])
 })
 

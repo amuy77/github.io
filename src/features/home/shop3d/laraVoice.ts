@@ -378,6 +378,14 @@ export function roomHintLine(): Say {
 export function yardHintLine(): Say {
   return pickFrom(lines('yard.hint')) ?? ['原っぱの立て札を押すと、物が置けるよ']
 }
+/** はたけ（features/home/farm.ts）で野菜を育てられることを、まださわったことがない人に教える（はじめの 1 回だけ。お店側もお客さん側も同じ） */
+export function farmHintLine(): Say {
+  return pickFrom(lines('farm.hint')) ?? ['外に、はたけがあるよ']
+}
+/** はたけに、とれる野菜があるとき（1 日 1 回） */
+export function farmReadyLine(): Say {
+  return pickFrom(lines('farm.ready')) ?? ['はたけのやさい、できたみたい']
+}
 /** テラスに家具が届いているのに、テラスが画面に見えていないとき（1 日 1 回。お店側もお客さん側も同じ） */
 export function terraceHintLine(): Say {
   return pickFrom(lines('terrace.hint')) ?? ['テラスに、何か届いたみたい']

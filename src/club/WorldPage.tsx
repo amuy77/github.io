@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { ShopScene, skyColor, type ShopArea, type ShopWeather } from '@/features/home/shop3d/shopScene'
 import { noteRally } from '@/features/home/shop3d/ballPlay'
-import { ballLine, eventLine, findHintLine, fishHintLine, gachaHintLine, shellHintLine, roomHintLine, yardHintLine, lookHintLine, outHintLine, petLine, terraceHintLine, terraceNewLine, treeHintLine, treeNewLine, treeTapLine, gardenGrewLine, gardenTapLine, greetLine, itemLine, monologue, placeLine, setTasteLines, setVoiceGuest, setVoiceSpeaker, tapLine, voicePitch, weatherReport, type Say, type Speaker, type VoiceCtx } from '@/features/home/shop3d/laraVoice'
+import { ballLine, eventLine, findHintLine, fishHintLine, gachaHintLine, farmHintLine, farmReadyLine, shellHintLine, roomHintLine, yardHintLine, lookHintLine, outHintLine, petLine, terraceHintLine, terraceNewLine, treeHintLine, treeNewLine, treeTapLine, gardenGrewLine, gardenTapLine, greetLine, itemLine, monologue, placeLine, setTasteLines, setVoiceGuest, setVoiceSpeaker, tapLine, voicePitch, weatherReport, type Say, type Speaker, type VoiceCtx } from '@/features/home/shop3d/laraVoice'
 import { bubbleLines, bubbleMs } from '@/features/home/shop3d/bubbleLines'
 import { outfitFor } from '@/features/home/shop3d/outfit'
 import { sound } from '@/features/home/sound'
@@ -33,6 +33,8 @@ import { FishingPanel } from '@/features/home/FishingUI'
 import { useGacha } from '@/features/home/useGacha'
 import { GachaPanel } from '@/features/home/GachaUI'
 import { GACHA_NAME } from '@/features/home/gacha'
+import { useFarm } from '@/features/home/useFarm'
+import { FARM_NAME, FarmPanel } from '@/features/home/FarmUI'
 import { useShells } from '@/features/home/useShells'
 import { CatalogSheet, ShellChip } from '@/features/home/ShellsUI'
 import { isRoomKind, takeFindShells, type ShopItem } from '@/features/home/shells'
@@ -82,6 +84,7 @@ const skyHaze = (part: ReturnType<typeof dayPart>, sky: ShopWeather['sky']) => {
  * - スタンプがたまるほど、鉢植えの葉と飾りがふえる（world.ts）。花壇は、来てくれた日にひとつ咲く（features/home/garden.ts）
  * - 昼間は、友達の LuRu が遊びに来ることがある（来店のスタンプを押した日は、かならず）。features/home/useFriend.ts
  * - お店の前の機械で、来店ガチャがまわせる（features/home/gacha.ts。スタンプ 1 個で 1 回。会員証の「ガチャ」から /world?gacha で来ると、すぐ始まる）
+ * - はたけでやさいを育てる（features/home/farm.ts。まいた日から 2〜4 日でとれる。かれない・水やりの当番は無い）
  * - 桟橋で釣りができる（features/home/fishing.ts）。図鑑はお店ごとにこの端末に覚える。スタンプを押した日は、えさがふえて、ふしぎな生きものがまじる
  */
 export function WorldPage() {
@@ -163,6 +166,8 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
   const roomEditRef = useRef(false)
   const startFishRef = useRef<() => void>(() => {})
   const tapGachaRef = useRef<() => void>(() => {})
+  const startFarmRef = useRef<() => void>(() => {})
+  const tapBedRef = useRef<(bed: number) => void>(() => {})
   const { sound: soundOn } = useSettings()
 
   // 話す相手はお客さん。呼び名で呼ぶ（画面を離れたら戻す）
@@ -301,6 +306,8 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
         if (h === 'pier') { startFishRef.current(); return }
         // お店の前のガチャ: 始める・始まっていたら、まわす
         if (h === 'gacha') { tapGachaRef.current(); return }
+        // はたけ: 畑の画面へ（始まったら、うねのタップは onFarm）
+        if (h === 'farm') { startFarmRef.current(); return }
         // 原っぱの立て札: 物を置く画面へ
         if (h === 'yard') { startYardRef.current(); return }
         greetedRef.current = true
@@ -341,6 +348,7 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
       onFriend: (e) => friendRef.current.onEvent(scene, e),
       onContextLost: () => onLostRef.current(),
       onDrift: (id) => driftRef.current(id),
+      onFarm: (bed) => tapBedRef.current(bed),
       // くしゃみ・つまずく・本を見つけた・カモメ・流れ星 などの直後に、ときどきひとこと
       onSay: (e) => {
         // 開いてすぐは、あいさつが先（つまずいた「てへ。」が、来たばかりの人へのひとことめにならないように）
@@ -393,6 +401,13 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
     book: shells.book, day, total: visits ? total : null, seed: `club/${shop ?? 0}`, still: !!reduced, remake: reduced, hintKey: 'lara.club.gachaHint',
     busy: busyOrAsleep,
     onHint: (scene) => say(scene, gachaHintLine()),
+  })
+  // はたけ: たねをまいて、何日かしたらとれる。家族でいっしょのお店なら、畑もいっしょ
+  const farm = useFarm(sceneRef, {
+    storeKey: keys?.farm ?? null, shellKey: keys?.shells ?? null, day, seed: `club/${shop ?? 0}`, remake: reduced, hintKey: 'lara.club.farmHint', readyKey: 'lara.club.farmReady',
+    busy: busyOrAsleep,
+    onHint: (scene) => say(scene, farmHintLine()),
+    onReady: (scene) => say(scene, farmReadyLine()),
   })
   // 模様替え: カタログで買った家具やかべ紙を、お店の中に自分で置く（置き方は、お店ごとにこの端末に覚える）
   const room = useRoom(sceneRef, {
@@ -471,7 +486,7 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
     if (!fishing.ready) return
     talkRef.current.leave()
     if (skyOnRef.current) stopSky()
-    gacha.stop()
+    gacha.stop(); farm.stop()
     greetedRef.current = true
     // 見に出かける LaRa の「いってきます」が、桟橋を向いた画面に出ないように、先に「釣りの間」にしておく
     fishOnRef.current = true
@@ -483,14 +498,31 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
     talkRef.current.leave()
     if (skyOnRef.current) stopSky()
     if (fishing.on) fishing.stop()
+    farm.stop()
     greetedRef.current = true
     fishOnRef.current = true
-    // 出ている吹き出しは、しまう（カメラが機械へ寄るので）
-    for (const id of seqRef.current) window.clearTimeout(id)
-    seqRef.current = []; window.clearTimeout(hideRef.current); bubbleRef.current = null; setBubble(null)
+    hushNow()
     gacha.start()
   }
-  useEffect(() => { fishOnRef.current = fishing.on || gacha.on; startFishRef.current = startFishing; tapGachaRef.current = () => { if (gacha.on) gacha.turn(); else startGacha() } })
+  /** 出ている吹き出しを、しまう（カメラが機械や畑へ寄るので） */
+  function hushNow() {
+    for (const id of seqRef.current) window.clearTimeout(id)
+    seqRef.current = []; window.clearTimeout(hideRef.current); bubbleRef.current = null; setBubble(null)
+  }
+  /** 畑の画面を始める（畑のタップ）: ほかのことをしている途中なら、それを閉じてから */
+  function startFarm() {
+    if (!farm.ready || farm.on) return
+    talkRef.current.leave()
+    if (skyOnRef.current) stopSky()
+    if (fishing.on) fishing.stop()
+    gacha.stop()
+    greetedRef.current = true
+    fishOnRef.current = true
+    hushNow()
+    farm.start()
+  }
+  useEffect(() => { startFarmRef.current = startFarm; tapBedRef.current = farm.tap })
+  useEffect(() => { fishOnRef.current = fishing.on || gacha.on || farm.on; startFishRef.current = startFishing; tapGachaRef.current = () => { if (gacha.on) gacha.turn(); else startGacha() } })
   // 会員証の「ガチャ」から来たとき: 会員とスタンプが読めたら、すぐ始める（1 回だけ）
   const [params, setParams] = useSearchParams()
   const wantGacha = params.has('gacha')
@@ -502,7 +534,7 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
   /** 模様替えを始める（釣りの途中なら、釣りは終える） */
   function startRoomEdit() {
     talkRef.current.leave()
-    if (fishOnRef.current) { fishing.stop(); gacha.stop() }
+    if (fishOnRef.current) { fishing.stop(); gacha.stop(); farm.stop() }
     if (skyOnRef.current) stopSky()
     room.start()
   }
@@ -510,7 +542,7 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
   function startYardEdit() {
     if (!yard.ready) return
     talkRef.current.leave()
-    if (fishOnRef.current) { fishing.stop(); gacha.stop() }
+    if (fishOnRef.current) { fishing.stop(); gacha.stop(); farm.stop() }
     if (skyOnRef.current) stopSky()
     yard.start()
   }
@@ -519,7 +551,7 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
   /** 夜空を見る（釣りの途中なら、釣りは終える） */
   function startSky() {
     talkRef.current.leave()
-    if (fishOnRef.current) { fishing.stop(); gacha.stop() }
+    if (fishOnRef.current) { fishing.stop(); gacha.stop(); farm.stop() }
     greetedRef.current = true
     skyOnRef.current = true
     seasons.sky.start()
@@ -721,11 +753,12 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
       {/* 下: することのボタン（多いときは上へ折り返す）。おでかけは、庭や浜辺をタップ（ボタンは置かない。はじめの 1 回だけ LaRa が教える） */}
       {!room.edit && !yard.edit && <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col gap-2 pb-[calc(12px+var(--safe-bottom))] pl-[max(16px,var(--safe-left))] pr-[max(16px,var(--safe-right))]">
         {/* LaRa をタップしただけの間は、ボタンを残す。入力欄にさわったら、すぐ送れる言葉に替わる */}
-        {!seasons.sky.watching && !gacha.on && (!talkUi.talking || talkUi.casual) && <div className="flex flex-wrap-reverse items-end gap-2">
+        {!seasons.sky.watching && !gacha.on && !farm.on && (!talkUi.talking || talkUi.casual) && <div className="flex flex-wrap-reverse items-end gap-2">
           {/* 見えないけれど、キーボードと読み上げでは押せる（3D の絵の中は、指でしかさわれないので） */}
           {talkOn && !talkUi.talking && !fishing.on && <button type="button" aria-label={`${getCharacter(talker).name} と話す`} className={cx(FLOAT_BTN, 'key-only')} onClick={() => { sound.play({ kind: 'click' }); talkUi.open() }}><IconChat size={20} /> 話す</button>}
           {!fishing.on && toOutside && <button type="button" aria-label="そと（お店の外へ）" className={cx(FLOAT_BTN, 'key-only')} onClick={() => { sound.play({ kind: 'click' }); talkUi.leave(); sceneRef.current?.goOutside() }}><IconPalm size={20} /> そと</button>}
           {!fishing.on && gacha.ready && <button type="button" className={cx(FLOAT_BTN, 'key-only')} onClick={() => { sound.play({ kind: 'click' }); startGacha() }}>{GACHA_NAME}</button>}
+          {!fishing.on && farm.ready && <button type="button" className={cx(FLOAT_BTN, 'key-only')} onClick={() => { sound.play({ kind: 'click' }); startFarm() }}>{FARM_NAME}</button>}
           {/* 桟橋で釣りをする（カメラが桟橋へ。LaRa は来られるときは見に来る）。会員が分かるまでは出さない */}
           {!fishing.on && fishing.ready && (
             <button type="button" aria-label="つりをする" className={FLOAT_BTN} onClick={() => { sound.play({ kind: 'click' }); startFishing() }}><IconFish size={20} /> つり</button>
@@ -746,11 +779,14 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
           )}
         </div>}
         {/* 話している間: 入力欄・AI だという知らせ・こまったとき */}
-        {talkUi.talking && !fishing.on && !gacha.on && !seasons.sky.watching && <ClubTalkBar ui={talkUi} talk={talk} can={canDo()} name={getCharacter(talker).name} />}
+        {talkUi.talking && !fishing.on && !gacha.on && !farm.on && !seasons.sky.watching && <ClubTalkBar ui={talkUi} talk={talk} can={canDo()} name={getCharacter(talker).name} />}
         {/* 釣りをしている間: 投げる・ひく・釣れたもの・図鑑 */}
         <FishingPanel fishing={fishing} guest visited={stampedToday} />
         {/* ガチャの間: まわす・出たもの・あつめたもの */}
         <GachaPanel gacha={gacha} shells={shells} room={room} guest onShow={(item) => { gacha.stop(); onBought(item) }} onRoomEdit={startRoomEdit} onYardEdit={startYardEdit} />
+        {/* 畑の画面の間: たねをえらぶ・とれたもの・図かん（見まわしていたら、向きを戻すボタンも） */}
+        {farm.on && look.turned && <div className="flex"><button type="button" className={FLOAT_BTN} onClick={() => { sound.play({ kind: 'click' }); look.reset() }}><IconTurnBack size={20} /> 向きを戻す</button></div>}
+        <FarmPanel farm={farm} />
         {/* 夜空を見ている間: LaRa のことば・ねがいごと・もどる */}
         <SkyPanel sky={seasons.sky} onStop={() => { sound.play({ kind: 'click' }); stopSky() }} />
       </div>}
