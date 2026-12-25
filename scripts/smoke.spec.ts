@@ -2705,7 +2705,7 @@ test('home talk: small talk is answered by Claude with what happened on her isla
     sent.push(route.request().postDataJSON() as Sent)
     // 本物と同じように、少し考えてから答える
     await new Promise((ok) => setTimeout(ok, 500))
-    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ text: '昨日はね、桟橋で釣りしてたの。ヒラメ、ぺったんこだった…。ナギさんも見てたよ。侑磨は、なにしてたの？', refs: {}, memory: [] }) })
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ text: '昨日はね、桟橋で釣りしてたの。ヒラメ、ぺったんこだった…。ルルも見てたよ。侑磨は、なにしてたの？', refs: {}, memory: [] }) })
   })
   await page.goto('#/')
   await page.waitForFunction(() => (window as unknown as LaraW).__lara?.debugState().figure, null, { timeout: 20_000 })
@@ -2722,7 +2722,9 @@ test('home talk: small talk is answered by Claude with what happened on her isla
   // どんな話かは、サーバーの見張り番が見て決める（light）。島であったことを添えて聞いている
   expect(sent).toHaveLength(1)
   expect(sent[0]).toMatchObject({ light: true, visit: false })
-  expect(sent[0].life?.join()).toContain('遊びに来た友だち')
+  // （どの日でも必ずあるのは、着ている服と、花壇の育ちぐあい）
+  expect(sent[0].life?.join('\n')).toMatch(/^服: /m)
+  expect(sent[0].life?.join('\n')).toMatch(/^花壇: /m)
   await page.screenshot({ path: `screenshots/${info.project.name}-home-smalltalk.png` })
   // つづきは、前の話もいっしょに渡す。あいさつも、お客さんの LaRa と同じように、サーバーの LaRa が答える
   await say('いいなあ、つれた？')

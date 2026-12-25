@@ -10,7 +10,7 @@ import { outfitFor, outfitInfo, type LaraOutfit } from '@/features/home/shop3d/o
 const wear = (id: LaraOutfit) => outfitInfo(id).label
 
 /**
- * この端末の LaRa の島であったこと（釣り・浜辺・花壇・遊びに来た友だち・服）を、短い文にする。
+ * この端末の LaRa の島であったこと（釣り・浜辺・花壇・LuRu が来たこと・服）を、短い文にする。
  * 会話のときに Claude へ渡して、「昨日は何してたの？」に、本当にあったことで答えられるようにする（_shared/laraLife.ts）
  */
 export function lifeNotes(day = today()): string[] {
