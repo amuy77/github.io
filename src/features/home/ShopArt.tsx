@@ -2,7 +2,7 @@ import type { CSSProperties, ReactNode } from 'react'
 
 /**
  * カタログの品の絵（features/home/shells.ts の ITEMS と同じ id）。枠は 120 × 96。
- * 品を足すとき: shells.ts の ITEMS と、並ぶ順（島とつりは CATALOG_ORDER、お店の中は ROOM_ORDER）に足して、ここに同じ id で絵を足す（無いと shopArt.test.ts が教えてくれる）。
+ * 品を足すとき: shells.ts の ITEMS と、並ぶ順（島とつりは CATALOG_ORDER、お店の中は ROOM_ORDER、原っぱは YARD_ORDER）に足して、ここに同じ id で絵を足す（無いと shopArt.test.ts が教えてくれる）。
  * 3D の姿は shop3d/shopScene.ts の buildDecor / FLOAT_LOOKS、お店の中のものは shop3d/roomPieces.ts
  */
 const K = { mint: '#8fcdb8', mintD: '#5fa892', cream: '#f8f1e3', mustard: '#e8b548', coral: '#e2664f', tomato: '#d94a38', wood: '#b0844f', woodD: '#6a4630', sea: '#5a9d9a', seaL: '#a9d3d0', sand: '#e6cc9e', sandD: '#cfae78', white: '#ffffff', ink: '#3b2f2a', yellow: '#f3d24e', orange: '#ee8a3a', rock: '#8d8a84', night: '#2f4a5c', woodL: '#c99a62', leaf: '#2f7d5b', terra: '#c9714d', terraL: '#d98560', coralD: '#b94e3a', whale: '#6fa9d6', whaleD: '#5a93c2' }
@@ -36,6 +36,15 @@ const rugArt = (body: ReactNode) => (<>
   <ellipse cx="60" cy="54" rx="48" ry="37" fill={K.sandD} opacity="0.4" />
   {body}
 </>)
+
+/** 原っぱの草の色と、足元の草 */
+const LEAF = { d: '#458a57', m: '#5aa469', l: '#86c07a', g: '#b5d79a' } as const
+const grass = () => <ellipse cx="60" cy="86" rx="50" ry="7" fill={LEAF.g} />
+/** ハイビスカスの花 */
+const hibi = (x: number, y: number, r: number, color: string) => (<g key={`${x}-${y}`}>
+  {[0, 72, 144, 216, 288].map((a) => <ellipse key={a} cx={x} cy={y - r * 0.6} rx={r * 0.44} ry={r * 0.62} fill={color} transform={`rotate(${a} ${x} ${y})`} />)}
+  <circle cx={x} cy={y} r={r * 0.22} fill={K.yellow} />
+</g>)
 
 const ART: Record<string, () => ReactNode> = {
   'float-hyuganatsu': () => floatArt(<>
@@ -462,6 +471,112 @@ const ART: Record<string, () => ReactNode> = {
     <circle cx="60" cy="38" r="6" fill={K.tomato} /><path d="M61 33c1-5 4-7 7-8" stroke={K.mintD} strokeWidth="2.500" {...line} />
     <ellipse cx="22" cy="40" rx="5.500" ry="4.200" fill={K.ink} transform="rotate(-18 22 40)" /><path d="M27 39V18l9 5" stroke={K.ink} strokeWidth="3" {...line} />
     <ellipse cx="90" cy="32" rx="5.500" ry="4.200" fill={K.ink} transform="rotate(-18 90 32)" /><path d="M95 31V10l9 5" stroke={K.ink} strokeWidth="3" {...line} />
+  </>),
+  // ---------- 原っぱに置くもの（3D は shop3d/yardPieces.ts） ----------
+  'yard-hibiscus': () => (<>
+    {grass()}
+    <circle cx="60" cy="56" r="28" fill={LEAF.d} /><circle cx="38" cy="64" r="18" fill={LEAF.m} /><circle cx="83" cy="63" r="19" fill={LEAF.m} />
+    {hibi(60, 42, 13, K.tomato)}{hibi(36, 62, 10, K.coral)}{hibi(84, 62, 11, K.tomato)}
+  </>),
+  'yard-himawari': () => (<>
+    {grass()}
+    {[[60, 32, 15], [30, 50, 11], [90, 54, 11]].map(([x, y, r]) => <g key={x}>
+      <path d={`M${x} 86V${y}`} stroke={LEAF.d} strokeWidth="4" {...line} /><path d={`M${x} ${y + 30}q12 -9 17 0q-9 6 -17 0`} fill={LEAF.m} />
+      {Array.from({ length: 12 }, (_, i) => <ellipse key={i} cx={x} cy={y - r} rx={r * 0.26} ry={r * 0.5} fill={K.yellow} stroke="#e0b92e" strokeWidth="0.8" transform={`rotate(${i * 30} ${x} ${y})`} />)}
+      <circle cx={x} cy={y} r={r * 0.66} fill={K.woodD} />
+    </g>)}
+  </>),
+  'yard-fence': () => (<>
+    {grass()}
+    <path d="M8 44h104M8 66h104" stroke="#d8cfbd" strokeWidth="9" {...line} strokeLinecap="butt" /><path d="M8 43h104M8 65h104" stroke={K.white} strokeWidth="7" fill="none" />
+    {[16, 38, 60, 82, 104].map((x) => <path key={x} d={`M${x - 7} 86V34l7-9 7 9v52z`} fill={K.white} stroke="#cfc5b1" strokeWidth="1.8" strokeLinejoin="round" />)}
+    <circle cx="28" cy="83" r="3.5" fill={K.coral} /><circle cx="93" cy="84" r="3.5" fill={K.yellow} />
+  </>),
+  'yard-stone': () => (<>
+    <rect x="6" y="20" width="108" height="68" rx="12" fill={LEAF.g} />
+    {[[30, 72, 19], [58, 53, 17], [88, 37, 15]].map(([x, y, r]) => <g key={x}><ellipse cx={x} cy={y + 3} rx={r} ry={r * 0.62} fill="#a89f8e" /><ellipse cx={x} cy={y} rx={r} ry={r * 0.62} fill="#d9d2c4" /><ellipse cx={x - 3} cy={y - 2} rx={r * 0.55} ry={r * 0.28} fill="#ece7dc" /></g>)}
+    <path d="M18 40l3-7 3 7M100 76l3-7 3 7M74 78l2-5 3 5" stroke={LEAF.d} strokeWidth="2" {...line} />
+  </>),
+  'yard-brick': () => (<>
+    <rect x="6" y="14" width="108" height="74" rx="12" fill={LEAF.g} />
+    <path d="M36 88L48 14h24l12 74z" fill={K.sand} />
+    {[[49, 17, 21], [47, 28, 25], [44, 40, 31], [42, 53, 36], [39, 68, 42]].map(([x, y, w], i) => <g key={y}>
+      <rect x={x} y={y} width={w * (i % 2 ? 0.3 : 0.48)} height={8 + i * 1.3} rx="1.5" fill="#c9775a" /><rect x={x + w * (i % 2 ? 0.34 : 0.52)} y={y} width={w * (i % 2 ? 0.66 : 0.48)} height={8 + i * 1.3} rx="1.5" fill="#d98f70" />
+    </g>)}
+  </>),
+  'yard-hyuganatsu': () => (<>
+    {grass()}
+    <path d="M60 86V56" stroke={K.wood} strokeWidth="7" {...line} />
+    <circle cx="60" cy="40" r="27" fill={LEAF.d} /><circle cx="42" cy="48" r="16" fill={LEAF.m} /><circle cx="80" cy="34" r="16" fill={LEAF.m} />
+    {[[50, 32], [70, 46], [84, 34], [40, 52], [60, 56], [66, 22]].map(([x, y]) => <g key={`${x}${y}`}><circle cx={x} cy={y} r="6.5" fill={K.yellow} stroke="#d9b632" strokeWidth="1.3" /><circle cx={x - 2} cy={y - 2} r="1.5" fill={K.white} /></g>)}
+  </>),
+  'yard-palm': () => (<>
+    {grass()}
+    <path d="M56 87c0-22 2-34 8-48" stroke={K.wood} strokeWidth="8" {...line} /><path d="M53 76h8M54 66h8M56 56h8M59 47h8" stroke={K.woodD} strokeWidth="1.8" {...line} />
+    {[-160, -115, -65, -20, 20, 200].map((a, i) => <path key={a} d="M64 38q18 -14 38 3q-20 -4 -38 -3" fill={i % 2 ? LEAF.m : LEAF.d} transform={`rotate(${a} 64 38)`} />)}
+    <circle cx="61" cy="42" r="3.8" fill={K.woodD} /><circle cx="68" cy="42" r="3.8" fill={K.woodD} />
+  </>),
+  'yard-bench': () => (<>
+    {grass()}
+    <path d="M26 84V34M94 84V34M20 84V60M100 84V60" stroke="#cfc5b1" strokeWidth="6" {...line} />
+    {[30, 42].map((y) => <rect key={y} x="16" y={y} width="88" height="9" rx="3" fill={K.sand} stroke={K.wood} strokeWidth="1.8" />)}
+    {[57, 65].map((y) => <rect key={y} x="12" y={y} width="96" height="7" rx="3" fill={K.sand} stroke={K.wood} strokeWidth="1.8" />)}
+  </>),
+  'yard-lantern': () => (<>
+    {grass()}
+    <circle cx="60" cy="50" r="34" fill={K.yellow} opacity="0.3" />
+    <path d="M60 14l22 15H38z" fill={K.woodD} strokeLinejoin="round" /><rect x="44" y="29" width="32" height="38" fill="#ffe9a8" stroke={K.woodD} strokeWidth="4" /><path d="M60 29v38" stroke={K.woodD} strokeWidth="2.5" />
+    <path d="M60 58c-6-4-4-10 0-15 4 5 6 11 0 15z" fill={K.orange} /><rect x="38" y="66" width="44" height="7" rx="2" fill={K.woodD} /><path d="M40 86l4-13h32l4 13z" fill="#b9b0a0" /><circle cx="60" cy="13" r="3.5" fill={K.mustard} />
+  </>),
+  'yard-pond': () => (<>
+    <rect x="6" y="18" width="108" height="70" rx="14" fill={LEAF.g} />
+    <ellipse cx="60" cy="55" rx="42" ry="25" fill="#8fd0dc" /><ellipse cx="64" cy="51" rx="26" ry="13" fill={K.sea} opacity="0.55" />
+    {Array.from({ length: 14 }, (_, i) => { const a = (i / 14) * Math.PI * 2; return <ellipse key={i} cx={Math.round(60 + Math.cos(a) * 44)} cy={Math.round(55 + Math.sin(a) * 26)} rx="9" ry="6.5" fill={i % 2 ? '#d9d2c4' : '#b9b0a0'} /> })}
+    <ellipse cx="44" cy="61" rx="10" ry="5.5" fill={LEAF.l} /><ellipse cx="78" cy="48" rx="8" ry="4.5" fill={LEAF.l} />
+    {[0, 1, 2, 3, 4].map((i) => <ellipse key={i} cx="44" cy="54" rx="2.8" ry="5.5" fill="#f6b9c4" transform={`rotate(${-60 + i * 30} 44 59)`} />)}
+  </>),
+  'yard-picnic': () => (<>
+    {grass()}
+    <path d="M42 84l10-40M78 84L68 44M20 64h80" stroke="#cfc5b1" strokeWidth="6" {...line} />
+    <rect x="8" y="58" width="30" height="7" rx="3" fill={K.sand} stroke={K.wood} strokeWidth="1.8" /><rect x="82" y="58" width="30" height="7" rx="3" fill={K.sand} stroke={K.wood} strokeWidth="1.8" />
+    <rect x="24" y="37" width="72" height="8" rx="3" fill={K.sand} stroke={K.wood} strokeWidth="1.8" /><path d="M42 37h36v13l-6-4-6 4-6-4-6 4-6-4-6 4z" fill={K.coral} />
+    <ellipse cx="60" cy="35" rx="13" ry="3.5" fill={K.white} stroke="#cfc5b1" strokeWidth="1.2" /><circle cx="55" cy="30" r="5" fill={K.mustard} /><circle cx="65" cy="30" r="5" fill={K.mustard} /><circle cx="60" cy="24" r="5" fill={K.mustard} />
+  </>),
+  'yard-tent': () => (<>
+    {grass()}
+    <path d="M60 14v-8" stroke={K.wood} strokeWidth="3" {...line} /><path d="M61 6l15 4-15 5z" fill={K.coral} />
+    <path d="M60 14L16 86h88z" fill={K.mint} /><path d="M60 14L30 86h13zM60 14l17 72h13z" fill={K.white} /><path d="M60 26L46 86h28z" fill="#6fa395" />
+    <path d="M60 26L46 86l-6 0q10-28 20-60z" fill={K.cream} /><path d="M60 14L16 86h88z" fill="none" stroke={K.mintD} strokeWidth="2" strokeLinejoin="round" /><ellipse cx="60" cy="86" rx="16" ry="4" fill={K.mustard} />
+  </>),
+  'yard-windmill': () => (<>
+    {grass()}
+    <path d="M44 86l6-46h20l6 46z" fill={K.cream} stroke="#d8cfbd" strokeWidth="1.8" /><path d="M46 41q14-22 28 0z" fill={K.coral} /><path d="M54 86V72q6-8 12 0v14z" fill={K.wood} /><rect x="56" y="54" width="8" height="8" rx="1" fill="#ffe9a8" stroke={K.wood} strokeWidth="1.5" />
+    {[18, 108, 198, 288].map((a, i) => <g key={a} transform={`rotate(${a} 60 38)`}><path d="M60 38V4" stroke={K.woodD} strokeWidth="2.5" {...line} /><rect x="60" y="5" width="10" height="24" rx="1.5" fill={i % 2 ? K.white : K.mint} stroke={K.mintD} strokeWidth="1.2" /></g>)}
+    <circle cx="60" cy="38" r="4.5" fill={K.mustard} />
+  </>),
+  'yard-fountain': () => (<>
+    {grass()}
+    <path d="M60 40C58 22 46 18 38 34M60 40c2-18 14-22 22-6M60 40V16" stroke="#8fd0dc" strokeWidth="4" {...line} />
+    <path d="M36 42h48q-4 11-18 12h-12q-14-1-18-12z" fill="#ece7dc" stroke="#cfc5b1" strokeWidth="1.8" /><ellipse cx="60" cy="42" rx="24" ry="4.5" fill="#8fd0dc" /><path d="M55 53h10l3 17H52z" fill="#d9d2c4" />
+    <path d="M42 48v18M78 48v18" stroke="#8fd0dc" strokeWidth="3" {...line} /><path d="M18 68h84l-6 18H24z" fill="#ece7dc" stroke="#cfc5b1" strokeWidth="1.8" /><ellipse cx="60" cy="68" rx="42" ry="7" fill="#8fd0dc" stroke="#cfc5b1" strokeWidth="1.8" />
+  </>),
+  'yard-moonlamp': () => (<>
+    {grass()}
+    <circle cx="60" cy="34" r="31" fill={K.yellow} opacity="0.3" /><path d="M60 86V54" stroke={K.woodD} strokeWidth="4.5" {...line} /><ellipse cx="60" cy="86" rx="13" ry="4" fill={K.woodD} />
+    <path d="M70 12a23 23 0 1 0 10 37 19 19 0 0 1-10-37z" fill="#ffe08a" stroke={K.mustard} strokeWidth="2.5" strokeLinejoin="round" /><path d="M44 26c-3 5-3 11-1 16" stroke={K.white} strokeWidth="3.5" {...line} /><circle cx="80" cy="30" r="3.5" fill={K.mustard} />
+  </>),
+  'yard-kinoko': () => (<>
+    {grass()}
+    <path d="M46 52h28l5 34H41z" fill={K.cream} stroke="#d8cfbd" strokeWidth="1.8" strokeLinejoin="round" /><path d="M18 56C18 32 40 22 60 22s42 10 42 34q-42 9-84 0z" fill={K.tomato} /><path d="M18 56q42 9 84 0-42 14-84 0z" fill="#b83a2b" />
+    {[[40, 40, 7], [62, 31, 6], [82, 42, 7], [58, 49, 4.5], [28, 51, 4]].map(([x, y, r]) => <ellipse key={x} cx={x} cy={y} rx={r} ry={r * 0.82} fill={K.white} />)}
+  </>),
+  'yard-kakashi': () => (<>
+    {grass()}
+    <path d="M60 88V50M22 56h76" stroke={K.wood} strokeWidth="5" {...line} /><path d="M46 52h28l4 26H42z" fill={K.sea} /><path d="M28 50h20v12H28zM72 50h20v12H72z" fill={K.white} stroke="#d8cfbd" strokeWidth="1.5" /><path d="M52 60V48M68 60V48" stroke={K.sea} strokeWidth="5" />
+    <path d="M26 51l-10-5M26 56H13M26 60l-10 5M94 51l10-5M94 56h13M94 60l10 5M46 78l-3 7M54 78v8M66 78v8M74 78l3 7" stroke="#d6b25c" strokeWidth="3" {...line} />
+    <path d="M42 28l2-15 12 9zM78 28l-2-15-12 9z" fill="#e3c67e" /><ellipse cx="60" cy="34" rx="20" ry="17" fill="#e3c67e" />
+    {[-70, -35, 0, 35, 70].map((a, i) => <path key={a} d="M60 20q-5-8 0-15 5 7 0 15z" fill={i % 2 ? LEAF.m : LEAF.d} transform={`rotate(${a} 60 21)`} />)}
+    <circle cx="53" cy="34" r="2.5" fill={K.ink} /><circle cx="67" cy="34" r="2.5" fill={K.ink} /><path d="M57 40q3 3 6 0" stroke={K.ink} strokeWidth="2" {...line} /><circle cx="47" cy="39" r="2.8" fill={K.coral} opacity="0.7" /><circle cx="73" cy="39" r="2.8" fill={K.coral} opacity="0.7" />
   </>),
 }
 

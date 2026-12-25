@@ -40,6 +40,12 @@ export const IconFish = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><pa
 export const IconShell = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M12 20 4.4 13.5a8 8 0 1 1 15.2 0z" /><path d="M12 20V3.4M12 20 7.9 5M12 20l4.1-15" /></svg>)
 /** 模様替え（ソファ） */
 export const IconSofa = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M6 11V8a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v3" /><path d="M3 13a2 2 0 0 1 4 0v2h10v-2a2 2 0 0 1 4 0v5H3z" /><path d="M6 18v2M18 18v2" /></svg>)
+/** 右への矢印（向きは style の rotate で変える） */
+export const IconArrow = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M5 12h14M13 6l6 6-6 6" /></svg>)
+/** まわす */
+export const IconTurn = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M20 12a8 8 0 1 1-2.6-5.9" /><path d="M20 4.5V9h-4.5" /></svg>)
+/** 原っぱ（芽） */
+export const IconSprout = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M12 20v-8" /><path d="M12 12c0-3.5-2.500-6-7-6 0 4 2.500 6 7 6zM12 10c0-3 2.200-5 6.500-5 0 3.500-2.200 5.500-6.500 5.500" /><path d="M4 20h16" /></svg>)
 export const IconArrowLeft = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M19 12H5M11 6l-6 6 6 6" /></svg>)
 export const IconLogout = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9" /></svg>)
 export const IconSun = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>)

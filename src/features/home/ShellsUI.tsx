@@ -3,13 +3,15 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { Button } from '@/components/ui/Button'
 import { Sheet } from '@/components/ui/Sheet'
 import { Toggle } from '@/components/ui/Toggle'
-import { IconShell, IconSofa } from '@/components/ui/icons'
+import { IconShell, IconSofa, IconSprout } from '@/components/ui/icons'
 import { cx } from '@/lib/cx'
 import { ItemArt } from './ShopArt'
 import { BAIT_PACK, isRoomKind, ownedCount, ownedItems, shortBy, type ShopItem } from './shells'
 import { slotOf } from './room'
+import { YARD_SPECS, leftOf, ownedYardItems } from './yard'
 import type { Shells } from './useShells'
 import type { Room } from './useRoom'
+import type { Yard } from './useYard'
 import { sound } from './sound'
 
 /** 貝がらの数え方（アイコン + 数） */
@@ -46,15 +48,16 @@ export function ShellChip({ shells, onOpen, large, className }: { shells: Shells
 const ART_BG = { background: 'linear-gradient(#fbf6ea, #f1e7d2)' }
 
 /**
- * カタログ: 今日の品（島とつり 4 つ・お店の中 4 つ）・えさのおかわり・持ちもの（飾りを置く / しまう、うきを替える、お店の中のものは模様替えへ）。
+ * カタログ: 今日の品（島とつり 4 つ・お店の中 4 つ・原っぱ 4 つ）・えさのおかわり・持ちもの（飾りを置く / しまう、うきを替える、お店の中のものは模様替えへ）。
  * guest: お客さん版（LaRa Club）。来た日のおまけの言い方が変わる。onBought: 買ったあと（LaRa にひとこと言ってもらう）。
- * room: 模様替えの置き方（お店の中のものが、どこにあるか）。onRoomEdit: 「模様替えをする」を押した
+ * room: 模様替えの置き方（お店の中のものが、どこにあるか）。onRoomEdit: 「模様替えをする」を押した。
+ * yard: 原っぱに置いた物。onYardEdit: 「原っぱに物を置く」を押した
  */
-export function CatalogSheet({ shells, room, open, onClose, guest, onBought, onRoomEdit }: { shells: Shells; room: Room; open: boolean; onClose: () => void; guest: boolean; onBought: (item: ShopItem) => void; onRoomEdit: () => void }) {
+export function CatalogSheet({ shells, room, yard, open, onClose, guest, onBought, onRoomEdit, onYardEdit }: { shells: Shells; room: Room; yard: Yard; open: boolean; onClose: () => void; guest: boolean; onBought: (item: ShopItem) => void; onRoomEdit: () => void; onYardEdit: () => void }) {
   const [picked, setPicked] = useState<ShopItem | null>(null)
   const { book, n } = shells
   const mine = ownedItems(book), count = ownedCount(book)
-  const floats = mine.filter((i) => i.kind === 'float'), decor = mine.filter((i) => i.kind === 'decor'), inRoom = mine.filter((i) => isRoomKind(i.kind))
+  const floats = mine.filter((i) => i.kind === 'float'), decor = mine.filter((i) => i.kind === 'decor'), inRoom = mine.filter((i) => isRoomKind(i.kind)), onYard = ownedYardItems(book.owned)
   /** お店の中のものが、いまどうなっているか */
   const roomState = (i: ShopItem) => {
     if (i.kind === 'wall' || i.kind === 'floor' || i.kind === 'rug') return room.room[i.kind] === i.id ? 'つかっているよ' : 'しまってあるよ'
@@ -94,6 +97,8 @@ export function CatalogSheet({ shells, room, open, onClose, guest, onBought, onR
             {shelf(shells.catalog, 'catalog-island')}
             <h4 className="mt-4 text-[14px] font-bold text-muted">お店の中のもの（模様替え）</h4>
             {shelf(shells.roomCatalog, 'catalog-room')}
+            <h4 className="mt-4 text-[14px] font-bold text-muted">原っぱに置くもの（1 回買えば、いくつも置けるよ）</h4>
+            {shelf(shells.yardCatalog, 'catalog-yard')}
           </section>
 
           <section className="mt-5">
@@ -142,6 +147,26 @@ export function CatalogSheet({ shells, room, open, onClose, guest, onBought, onR
                 <Button className="mt-2" variant="secondary" icon={<IconSofa size={18} />} onClick={() => { sound.play({ kind: 'click' }); onRoomEdit() }}>模様替えをする</Button>
               </div>
             )}
+            {onYard.length > 0 && (
+              <div data-testid="catalog-yard-mine">
+                <h4 className="mt-4 text-[14px] font-bold text-muted">原っぱのもの</h4>
+                <ul className="mt-1 flex flex-col gap-2">
+                  {onYard.map((i) => {
+                    const many = YARD_SPECS[i.id].many, put = many - leftOf(yard.list, i.id)
+                    return (
+                      <li key={i.id} className="flex items-center gap-3 rounded-card border border-line bg-paper py-1.5 pl-2 pr-3" data-item={i.id}>
+                        <span className="block w-16 shrink-0 rounded-card" style={ART_BG}><ItemArt id={i.id} className="block h-auto w-full" /></span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[16px] font-bold leading-tight">{i.name}</span>
+                          <span className="block text-[14px] text-muted">{put > 0 ? `${put} こ置いてあるよ` : 'しまってあるよ'}（{many} こまで）</span>
+                        </span>
+                      </li>
+                    )
+                  })}
+                </ul>
+                <Button className="mt-2" variant="secondary" icon={<IconSprout size={18} />} onClick={() => { sound.play({ kind: 'click' }); onYardEdit() }}>原っぱに物を置く</Button>
+              </div>
+            )}
             {floats.length > 0 && (
               <>
                 <h4 className="mt-4 text-[14px] font-bold text-muted">釣りのうき</h4>
@@ -183,7 +208,7 @@ export function CatalogSheet({ shells, room, open, onClose, guest, onBought, onR
                       const item = picked
                       if (!shells.buy(item)) return
                       // 飾りと家具は、現れるときに音がする（3D の世界が鳴らす）。うきと、かべ紙・ゆか・ラグは、ここで
-                      if (item.kind !== 'decor' && item.kind !== 'furn' && item.kind !== 'art') sound.play({ kind: 'emote', ch: '☆' })
+                      if (item.kind !== 'decor' && item.kind !== 'yard' && item.kind !== 'furn' && item.kind !== 'art') sound.play({ kind: 'emote', ch: '☆' })
                       setPicked(null)
                       onBought(item)
                     }}>{picked.price} こで、これにする</Button>

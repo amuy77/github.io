@@ -18,14 +18,14 @@ export const DOOR_SPOT: [number, number] = [DOOR_X, ROOM.z1 + 0.75]
 
 /**
  * 島: 草地の端・砂浜の端（角の丸い長方形）。草地と砂浜の境目（正面）/ 波打ちぎわ（正面。ここから先は海）。
- * お店は島の左寄りにあって、右（東）へ公園と原っぱが広がる。奥（北）は森。原っぱは、これから物を置いていくための空き地
+ * お店は島の左寄りにあって、右（東）へ公園と原っぱが広がる。奥（北）は森。原っぱには、自分で物を置ける（下の YARD）
  */
 export const SAND_Z = 8.7
 export const SHORE_Z = 11.4
-export const GRASS = { x0: -12.5, x1: 31.5, z0: -10.8, z1: SAND_Z }
-export const SAND = { x0: -14.4, x1: 33.4, z0: -12.6, z1: SHORE_Z + 0.4 }
+export const GRASS = { x0: -12.5, x1: 39.5, z0: -10.8, z1: SAND_Z }
+export const SAND = { x0: -14.4, x1: 41.4, z0: -12.6, z1: SHORE_Z + 0.4 }
 /** 歩ける範囲（この外は波打ちぎわと海） */
-export const FIELD = { x0: -11.4, x1: 30.4, z0: -9.4, z1: SHORE_Z - 0.4 }
+export const FIELD = { x0: -11.4, x1: 38.4, z0: -9.4, z1: SHORE_Z - 0.4 }
 /** 外を歩く LaRa を、カメラが追いかける範囲（島のふちまで行っても、画面が海ばかりにならないように） */
 export const FOLLOW = { x0: -7.5, x1: FIELD.x1 - 2.9, z0: FIELD.z0 + 3.9, z1: 9.2 }
 
@@ -65,13 +65,13 @@ export const BED = { x0: -1.3, x1: 1.5, z0: 6.8, z1: 8.1, h: 0.28 }
 /** ヤシの木（x, z, 高さ）。お店の裏のものは、壁の上から葉がのぞく */
 export const PALMS: [number, number, number][] = [
   [-7.2, 9.6, 3.2], [10.8, 8.9, 3.4], [11.8, 1.6, 3.0], [-8.4, 6.4, 2.8], [-1.4, -5.2, 3.3], [3.4, -6.0, 3.8], [-6.2, -4.2, 3.4], [8.6, -5.9, 3.6],
-  // 東の浜辺と原っぱ・奥の森
-  [19.4, 9.3, 3.1], [28.8, 8.2, 3.4], [29.3, -1.8, 3.0], [27.6, -8.0, 3.5], [15.2, -8.6, 3.3], [-9.6, -8.4, 3.2], [1.0, -9.2, 3.6],
+  // 東の浜辺と原っぱ・奥の森（物を置く原っぱの手前には立てない: 置く画面で、マスが葉っぱに隠れる）
+  [19.4, 9.3, 3.1], [24.0, 9.6, 3.4], [37.7, -2.4, 3.0], [27.6, -8.5, 3.5], [38.0, 8.7, 3.2], [15.2, -8.6, 3.3], [-9.6, -8.4, 3.2], [1.0, -9.2, 3.6],
 ]
 /** ビーチパラソル / タオル / 岩（x, z, 半径） */
 export const UMBRELLA: [number, number] = [6.6, 9.7]
 export const TOWEL: [number, number] = [5.7, 10.15]
-export const ROCKS: [number, number, number][] = [[-5.2, 10.7, 0.5], [9.4, 10.8, 0.42], [-0.9, 10.95, 0.3], [17.6, 10.85, 0.44], [26.4, 10.6, 0.5]]
+export const ROCKS: [number, number, number][] = [[-5.2, 10.7, 0.5], [9.4, 10.8, 0.42], [-0.9, 10.95, 0.3], [17.6, 10.85, 0.44], [26.4, 10.6, 0.5], [34.2, 10.8, 0.4]]
 
 /**
  * 桟橋（砂浜のまんなかから海へのびる板の道。高さ h）。先っぽに置き竿があって、ここで釣りをする（features/home/fishing.ts）。
@@ -153,14 +153,27 @@ export const SAND_BUCKET: [number, number] = [19.75, 2.75]
 /** 公園のベンチ（遊び場の方＝西を向く。x・z は真ん中、w は奥行き、d は幅）・あかり・丸い木（x, z, 大きさ）・入口の柱・さく */
 export const PARK_BENCH = { x: 23.75, z: 2.4, w: 0.5, d: 1.6 }
 export const PARK_LAMP: [number, number] = [23.8, 0.9]
-export const PARK_TREES: [number, number, number][] = [[14.9, -4.1, 1.0], [24.4, -4.3, 1.15], [25.5, 4.9, 0.95], [22.4, -7.6, 1.2], [9.9, -8.3, 1.1]]
+export const PARK_TREES: [number, number, number][] = [[14.9, -4.1, 1.0], [24.4, -4.3, 1.15], [24.3, 5.3, 0.95], [22.4, -7.6, 1.2], [9.9, -8.3, 1.1]]
 export const PARK_GATE: [number, number][] = [[14.5, 3.7], [14.5, 5.3]]
 export const PARK_FENCE: { x0: number; x1: number; z0: number; z1: number }[] = [
   { x0: 15.7, x1: 23.6, z0: -4.84, z1: -4.68 },
   { x0: 24.52, x1: 24.68, z0: -3.5, z1: 3.6 },
 ]
 /** 原っぱと森のはずれの、丸い茂み（x, z, 半径）。LaRa はよけて歩く */
-export const BUSHES: [number, number, number][] = [[6.4, -6.9, 0.7], [10.9, -6.9, 0.6], [18.3, -9.0, 0.7], [25.0, -9.1, 0.75], [29.5, 4.7, 0.65], [13.2, 0.2, 0.55], [29.6, -5.2, 0.6], [7.0, -9.2, 0.65]]
+export const BUSHES: [number, number, number][] = [[6.4, -6.9, 0.7], [10.9, -6.9, 0.6], [18.3, -9.0, 0.7], [25.0, -9.1, 0.75], [37.9, 4.4, 0.65], [13.2, 0.2, 0.55], [37.8, -6.4, 0.6], [32.6, -9.2, 0.7], [7.0, -9.2, 0.65]]
+/**
+ * 原っぱの、物を置けるところ（決まりは features/home/yard.ts、絵は yardPieces.ts）。1 マス = 1。x0・z0 は左奥のかど、cols は右へ、rows は手前へ。
+ * まわりは、何を置いても歩けるように空けてある（ヤシの木・茂み・さくは、この外）。sign: 立て札（タップすると、物を置く画面になる）
+ */
+export const YARD = { x0: 26, z0: -7, cols: 10, rows: 14 }
+export const YARD_SIGN: [number, number] = [26.6, 7.75]
+/** マスの真ん中（w: 物の大きさ。2 なら 2 × 2 マスの真ん中） */
+export const yardAt = (c: number, r: number, w = 1): [number, number] => [YARD.x0 + c + w / 2, YARD.z0 + r + w / 2]
+/** その点のマス。原っぱの外なら null */
+export function yardCell(x: number, z: number): [number, number] | null {
+  const c = Math.floor(x - YARD.x0), r = Math.floor(z - YARD.z0)
+  return c >= 0 && r >= 0 && c < YARD.cols && r < YARD.rows ? [c, r] : null
+}
 /** デッキチェアの大きさ（幅・奥行き）と、寝ころぶ高さ */
 export const DECKCHAIR = { w: 0.62, d: 1.2, seat: 0.3 }
 /**
@@ -221,7 +234,20 @@ export const OBSTACLES: Obstacle[] = [
   ...PARK_GATE.map(([x, z]) => ({ kind: 'circle' as const, x, z, r: 0.12 })),
   ...PARK_FENCE.map((f) => ({ kind: 'rect' as const, ...f })),
   ...BUSHES.map(([x, z, r]) => ({ kind: 'circle' as const, x, z, r: r * 0.8 })),
+  // 原っぱの立て札
+  { kind: 'circle', x: YARD_SIGN[0], z: YARD_SIGN[1], r: 0.14 },
 ]
+/** 原っぱに置いてある、よけて歩く物（setYardBlocks） */
+let yardBlocks: { x: number; z: number; h: number }[] = []
+/** 置いた物の足元は、マスのふちからこれだけ内側（となりどうしの間を 1 マス空ければ、LaRa が通れる） */
+const YARD_INSET = 0.14
+/** 物のそばに立つときの、物の真ん中からの距離（w: 物の大きさ） */
+export const yardStand = (w: number) => w / 2 - YARD_INSET + BODY + 0.06
+/** 原っぱに置いてある、よけて歩く物を替える（c・r: 左奥のマス、w: 大きさ）。道のマス目は、次に使うときに作り直す */
+export function setYardBlocks(list: readonly { c: number; r: number; w: number }[]) {
+  yardBlocks = list.map(({ c, r, w }) => { const [x, z] = yardAt(c, r, w); return { x, z, h: w / 2 - YARD_INSET } })
+  blockedGrid = null
+}
 /** LaRa の体の太さ（障害物からこれだけ離れて歩く） */
 const BODY = 0.3
 
@@ -246,6 +272,7 @@ export function outsideBlocked(x: number, z: number): boolean {
     if (o.kind === 'circle') { if (Math.hypot(x - o.x, z - o.z) < o.r + BODY) return true }
     else if (x > o.x0 - BODY && x < o.x1 + BODY && z > o.z0 - BODY && z < o.z1 + BODY) return true
   }
+  for (const b of yardBlocks) if (Math.abs(x - b.x) < b.h + BODY && Math.abs(z - b.z) < b.h + BODY) return true
   return false
 }
 
@@ -259,15 +286,27 @@ const cellOf = (x: number, z: number) => {
   const c = Math.round((x - FIELD.x0) / CELL), r = Math.round((z - FIELD.z0) / CELL)
   return Math.min(ROWS - 1, Math.max(0, r)) * COLS + Math.min(COLS - 1, Math.max(0, c))
 }
+/** マスごとに 0 = 歩ける / 1 = 立てない / 2 = 立てるけれど、ドアから歩いて行けない（原っぱで、さくなどにすっかり囲まれたところ） */
 let blockedGrid: Uint8Array | null = null
 const grid = () => {
-  if (!blockedGrid) { blockedGrid = new Uint8Array(COLS * ROWS); for (let i = 0; i < COLS * ROWS; i++) blockedGrid[i] = outsideBlocked(cx(i), cz(i)) ? 1 : 0 }
-  return blockedGrid
+  if (blockedGrid) return blockedGrid
+  const g = new Uint8Array(COLS * ROWS)
+  for (let i = 0; i < g.length; i++) g[i] = outsideBlocked(cx(i), cz(i)) ? 1 : 2
+  // ドアの前から、となりのマスへ広げていく（斜めは両隣が通れるときだけなので、4 方向でたどれば同じ）
+  const todo = [cellOf(...DOOR_SPOT)]
+  g[todo[0]] = 0
+  while (todo.length) {
+    const u = todo.pop()!, c = u % COLS
+    for (const v of [c > 0 ? u - 1 : -1, c < COLS - 1 ? u + 1 : -1, u - COLS, u + COLS]) if (v >= 0 && v < g.length && g[v] === 2) { g[v] = 0; todo.push(v) }
+  }
+  return (blockedGrid = g)
 }
+/** そこまで歩いて行けて、立てるか */
+export const canStand = (x: number, z: number) => !outsideBlocked(x, z) && grid()[cellOf(x, z)] !== 2
 
-/** 立てない点なら、いちばん近い立てる点へずらす */
+/** 立てない点（囲まれていて行けない点も）なら、いちばん近い立てる点へずらす */
 export function nearestFree(x: number, z: number): [number, number] {
-  if (!outsideBlocked(x, z)) return [x, z]
+  if (canStand(x, z)) return [x, z]
   const g = grid()
   let best = -1, bestD = Infinity
   for (let i = 0; i < g.length; i++) {
@@ -291,8 +330,10 @@ function clear(a: [number, number], b: [number, number]) {
  */
 export function findOutsidePath(from: [number, number], to: [number, number]): [number, number][] {
   const goal = nearestFree(to[0], to[1])
-  const start = outsideBlocked(from[0], from[1]) ? nearestFree(from[0], from[1]) : from
-  if (clear(start, goal)) return [goal]
+  const start = canStand(from[0], from[1]) ? from : nearestFree(from[0], from[1])
+  // 物の上や、囲まれたところにいたら、まず近くの立てる所へ出る
+  const first: [number, number][] = start === from ? [] : [start]
+  if (clear(start, goal)) return [...first, goal]
   const g = grid(), s = cellOf(start[0], start[1]), e = cellOf(goal[0], goal[1])
   const cost = new Float64Array(COLS * ROWS).fill(Infinity), prev = new Int32Array(COLS * ROWS).fill(-1), done = new Uint8Array(COLS * ROWS)
   const h = (i: number) => Math.hypot(cx(i) - cx(e), cz(i) - cz(e))
@@ -341,7 +382,7 @@ export function findOutsidePath(from: [number, number], to: [number, number]): [
   const pts: [number, number][] = cells.map((i) => [cx(i), cz(i)])
   pts[pts.length - 1] = goal
   // 見通せるところは一気に進む（ひもを引っぱるように曲がり角を減らす）
-  const out: [number, number][] = []
+  const out: [number, number][] = first
   let at = start, i = 0
   while (i < pts.length) {
     let j = pts.length - 1
@@ -419,5 +460,5 @@ export const OUT_PLAN_SNOW: [OutActivity, number][] = [['sea', 2], ['stroll', 3]
 /** ふらふら散歩の行き先の候補（庭・浜辺・テラスのまわり・公園・東の原っぱ・奥の森のはずれ） */
 export const STROLL_POINTS: [number, number][] = [
   [-4.9, 8.1], [-4.4, 9.2], [0.6, 9.9], [4.6, 7.9], [7.8, 7.4], [9.8, 4.6], [6.4, 3.8], [10.6, -0.8], [7.4, -4.2], [8.6, 10.0],
-  [15.6, 7.6], [21.5, 7.9], [27.2, 7.2], [16.2, 10.1], [25.5, 10.2], [22.6, 4.9], [17.0, 0.9], [27.4, 1.2], [26.8, -5.6], [19.5, -7.2], [12.8, -6.6],
+  [15.6, 7.6], [21.5, 7.9], [27.8, 8.0], [16.2, 10.1], [25.5, 10.2], [22.6, 4.9], [17.0, 0.9], [25.3, 1.2], [37.1, 1.4], [33.4, 8.6], [31.0, -7.9], [19.5, -7.2], [12.8, -6.6],
 ]

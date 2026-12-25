@@ -375,6 +375,10 @@ export function shellHintLine(): Say {
 export function roomHintLine(): Say {
   return pickFrom(lines('room.hint')) ?? ['「模様替え」で、場所を変えられるよ']
 }
+/** はじめて原っぱの物を手に入れた人に: 立て札から置けることを教える（はじめの 1 回だけ） */
+export function yardHintLine(): Say {
+  return pickFrom(lines('yard.hint')) ?? ['原っぱの立て札を押すと、物が置けるよ']
+}
 /** 島のお客さん（features/home/guests.ts）が来ているのに、まだ話しかけていないとき（1 日 1 回。お店側もお客さん側も同じ） */
 export function visitorHintLine(id: GuestId): Say {
   return pickFrom(lines(`visitor.hint.${id}`)) ?? ['外に、お客さんが来てるよ']

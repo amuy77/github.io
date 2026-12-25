@@ -2816,6 +2816,11 @@ test('club world: the visit gacha — one turn per stamp from the card, the mach
   const kept = () => page.evaluate(() => ({ gacha: JSON.parse(localStorage.getItem('lara.club.gacha:1001') ?? '{}') as { n?: number }, shells: JSON.parse(localStorage.getItem('lara.club.shells:1001') ?? '{}') as { n?: number; owned?: Record<string, string> }, shop: localStorage.getItem('lara.gacha') }))
   const db = await stubClub(page, { days: [jstDay(4), jstDay(3)] })
   await stubWeather(page)
+  // 原っぱのもの 4 つは、もう出ている（何が出るかは、持っているもので決まる。ここでは、つけるもの → うた の順に出る）
+  await page.addInitScript(() => {
+    if (localStorage.getItem('lara.club.shells:1001')) return
+    localStorage.setItem('lara.club.shells:1001', JSON.stringify({ n: 0, owned: Object.fromEntries(['yard-fountain', 'yard-moonlamp', 'yard-kinoko', 'yard-kakashi'].map((id) => [id, '2027-01-05'])), off: [] }))
+  })
   await page.goto(CLUB)
   // 会員証: まわせるときだけ、入口が出る。押すと、すぐ機械の前へ
   const link = page.getByTestId('club-gacha-link')
@@ -2866,9 +2871,9 @@ test('club world: the visit gacha — one turn per stamp from the card, the mach
   await expect(page.getByTestId('gacha-turn')).toHaveCount(0)
   await page.getByRole('button', { name: 'あつめたもの' }).click()
   const list = page.getByTestId('gacha-list')
-  await expect(list).toContainText('12 しゅるいのうち、2 しゅるい あつまったよ')
-  await expect(list.locator('li')).toHaveCount(12)
-  await expect(list.locator('button[data-owned]')).toHaveCount(2)
+  await expect(list).toContainText('16 しゅるいのうち、6 しゅるい あつまったよ')
+  await expect(list.locator('li')).toHaveCount(16)
+  await expect(list.locator('button[data-owned]')).toHaveCount(6)
   await expect(list.locator('button[data-item="haniwa"]')).toHaveText('？？？')
   await page.waitForTimeout(600)
   await page.screenshot({ path: `screenshots/${info.project.name}-club-gacha-list.png` })
@@ -2878,6 +2883,15 @@ test('club world: the visit gacha — one turn per stamp from the card, the mach
   await page.getByTestId('gacha-item').locator('label').click()
   await expect(page.getByRole('switch', { name: 'しっぽのリボンをつける' })).not.toBeChecked()
   await expect.poll(async () => (await state()).wear).toEqual([])
+  // 原っぱのものは、ここから「原っぱに物を置く」へ行ける
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('gacha-item')).toHaveCount(0)
+  await list.locator('button[data-item="yard-fountain"]').click()
+  await page.getByTestId('gacha-item').getByRole('button', { name: '原っぱに物を置く' }).click()
+  await expect(page.getByTestId('yard-panel')).toBeVisible()
+  await expect(page.getByTestId('yard-tray').locator('button')).toHaveCount(5)
+  await expect(panel).toHaveCount(0)
+  await page.getByTestId('yard-panel').getByRole('button', { name: 'おわる' }).click()
 
   // 10 回目はかぶり: 貝がらになる（会員証の入口も、来た日がふえたらまた出る）
   const owned = ['wear-ribbon', 'song-umi', 'furin', 'bubbles', 'haniwa', 'wear-kazaguruma', 'song-oyatsu', 'luru-plush', 'wear-pochette']
@@ -3010,6 +3024,54 @@ test('club world: the island guest is there for members too — its wish is kept
   expect(await page.evaluate(() => [localStorage.getItem('lara.guests'), localStorage.getItem('lara.shells')])).toEqual([null, null])
   await expect(pill).toHaveCount(0)
   expect(db.strays).toEqual([])
+})
+
+test('club world: the meadow is kept per member — the seedling everyone starts with can be planted, turned, moved with the arrows and put away, by keyboard too', async ({ page }, info) => {
+  test.setTimeout(240_000)
+  type Y = { n: number; put: string[]; edit: boolean }
+  type L = { debugState(): { yard: Y; area: string }; debugArea(a: 'inside' | 'outside'): void; debugGoto(a: string | null): void; debugYardScreenPos(c: number, r: number): { x: number; y: number } }
+  const yard = () => page.evaluate(() => (window as unknown as { __lara: L }).__lara.debugState().yard)
+  await stubClub(page, { days: [jstDay(3)] })
+  await stubWeather(page)
+  await page.goto(CLUB)
+  await page.getByTestId('club-world-link').click()
+  await worldReady(page)
+  await page.evaluate(() => (window as unknown as { __lara: L }).__lara.debugGoto('counter'))
+  expect(await yard()).toMatchObject({ n: 0, edit: false })
+  // LaRa が外にいる間は、「模様替え」の代わりに「原っぱ」。中にいる間も、キーボードと読み上げでは押せる
+  const btn = page.getByRole('button', { name: '原っぱに物を置く' })
+  await expect(btn).toHaveCount(1)
+  await page.evaluate(() => (window as unknown as { __lara: L }).__lara.debugArea('outside'))
+  await expect.poll(async () => (await btn.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await btn.click()
+  const panel = page.getByTestId('yard-panel'), hint = page.getByTestId('yard-hint'), tray = page.getByTestId('yard-tray')
+  await expect(panel).toBeVisible()
+  await expect(page.getByRole('button', { name: 'つりをする' })).toHaveCount(0)
+  // はじめから持っているのは、ハイビスカスのなえだけ
+  await expect(tray.locator('button')).toHaveCount(1)
+  await tray.locator('button[data-item="yard-hibiscus"]').click()
+  await expect(hint).toHaveText('原っぱのマスを押すと、置けるよ')
+  // キーボードで: 空いているところに置く → まわす → 矢印で動かす → しまう
+  const auto = panel.getByRole('button', { name: '空いているところに置く' })
+  await auto.focus(); await page.keyboard.press('Enter')
+  await expect.poll(async () => (await yard()).n).toBe(1)
+  await expect(panel).toHaveAttribute('data-piece', 'yard-hibiscus')
+  const [, c, r] = /@(\d+),(\d+),0$/.exec((await yard()).put[0])!.map(Number)
+  await panel.getByRole('button', { name: 'まわす' }).click()
+  await expect.poll(async () => (await yard()).put).toEqual([`yard-hibiscus@${c},${r},1`])
+  for (const n of ['左へ', '奥へ', '手前へ', '右へ']) expect((await panel.getByRole('button', { name: n }).boundingBox())!.width, n).toBeGreaterThanOrEqual(44)
+  await panel.getByRole('button', { name: '右へ' }).click()
+  await panel.getByRole('button', { name: '奥へ' }).click()
+  await expect.poll(async () => (await yard()).put).toEqual([`yard-hibiscus@${c + 1},${r - 1},1`])
+  await page.waitForTimeout(900)
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-yard-edit.png` })
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('lara.club.yard:1001')!) as object)).toEqual({ put: { [`${c + 1},${r - 1}`]: ['yard-hibiscus', 1] } })
+  expect(await page.evaluate(() => localStorage.getItem('lara.yard'))).toBeNull()
+  await panel.getByRole('button', { name: 'しまう' }).click()
+  await expect.poll(async () => (await yard()).n).toBe(0)
+  await panel.getByRole('button', { name: 'おわる' }).click()
+  await expect(panel).toHaveCount(0)
+  expect((await yard()).edit).toBe(false)
 })
 
 test('club world: 模様替え is kept per member — furniture bought with shells can be moved between the marked spots, and the buttons are big enough', async ({ page }, info) => {

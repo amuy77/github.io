@@ -5,19 +5,19 @@ import qrcode from 'qrcode-generator'
 import { GARDEN_PLANTED, shopGarden } from '../src/features/home/garden'
 import { dayPart } from '../src/lib/dates'
 import { SHOP_TERRACE_AT } from '../src/features/home/terrace'
-import { PARK_SWING, SANDBOX, SLIDE, TERRACE_LOOK } from '../src/features/home/shop3d/outside'
+import { PARK_SWING, SANDBOX, SLIDE, TERRACE_LOOK, yardAt } from '../src/features/home/shop3d/outside'
 import { TREE_AT } from '../src/features/home/tree'
 import { LOOK, shopHides, wrapAngle } from '../src/features/home/shop3d/lookAround'
 import { VOICE_LINES } from '../src/features/home/shop3d/voiceLines'
 import { TREASURES } from '../src/features/home/album'
 import { FISH } from '../src/features/home/fishing'
-import { ITEMS, catchShells, dailyCatalog, dailyRoomCatalog } from '../src/features/home/shells'
+import { ITEMS, catchShells, dailyCatalog, dailyRoomCatalog, dailyYardCatalog } from '../src/features/home/shells'
 import { FURN_USE } from '../src/features/home/room'
 import { GIFT_AT, GUEST_THANKS, askText, easyFish, guestOfDay } from '../src/features/home/guests'
 import { tapOutside } from './tapOutside'
 
 /** カタログとお礼の品の数（来店ガチャのものは、数えない） */
-const CATALOG_ALL = ITEMS.filter((i) => !i.gacha).length
+const CATALOG_ALL = ITEMS.filter((i) => !i.gacha && !i.starter).length
 
 // ビルド時に VITE_SUPABASE_URL=https://lara-smoke.supabase.co を渡している前提
 const REF = 'lara-smoke'
@@ -773,6 +773,123 @@ test('look around outside: going behind the shop takes its roof and walls off so
   expect(errors).toEqual([])
 })
 
+test('yard: things bought from the catalog go on the meadow, tapped cells place, turn and move them, LaRa walks round them and comes to sit on the bench, and it all stays after a reload', async ({ page }, info) => {
+  test.setTimeout(360_000)
+  type S = { figure: boolean; area: string; arrived: boolean; resident: [number, number, number] | null; yard: { n: number; put: string[]; edit: boolean; visiting: string | null } }
+  type W = { __lara: { debugState(): S; debugSetHour(h: number | null): void; debugGoto(a: string | null): void; debugArea(a: 'inside' | 'outside'): void; debugOutWalk(x: number, z: number): void; debugVisitYard(): boolean; debugYardScreenPos(c: number, r: number): { x: number; y: number }; debugHotspotScreenPos(h: string): { x: number; y: number } | null } }
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await stubSupabase(page)
+  await page.goto('#/')
+  const ready = async () => {
+    await page.waitForFunction(() => (window as unknown as Partial<W>).__lara?.debugState().figure, null, { timeout: 20_000 })
+    await page.evaluate(() => { const l = (window as unknown as W).__lara; l.debugSetHour(14); l.debugGoto('mailbox') })
+  }
+  await ready()
+  // ベンチとテントは前に手に入れてある。貝がらは 300 こ。覚えた中身に、持っていない品や知らない品がまじっていても、こわれない
+  await page.evaluate(() => {
+    localStorage.setItem('lara.shells', JSON.stringify({ n: 290, owned: { 'yard-bench': '2027-01-05', 'yard-tent': '2027-01-06', 'yard-fence': '2027-01-07' }, off: [], float: null, day: null, find: false, visit: false, bait: false, seen: true }))
+    localStorage.setItem('lara.yard', JSON.stringify({ put: { '2,3': ['yard-bench', 0], '6,3': ['yard-kakashi', 0], '0,0': ['nope', 0] } }))
+    localStorage.removeItem('lara.home.yardHint')
+  })
+  await page.reload()
+  await ready()
+  const yard = () => page.evaluate(() => (window as unknown as W).__lara.debugState().yard)
+  const state = () => page.evaluate(() => (window as unknown as W).__lara.debugState())
+  await expect.poll(yard).toMatchObject({ n: 1, put: ['yard-bench@2,3,0'], edit: false })
+
+  // カタログの 3 つめの棚: 今日の 4 つ。買うと、原っぱの空いているところに 1 つ置かれる
+  const day = await page.evaluate(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` })
+  const shelf = dailyYardCatalog(day), buyIt = shelf.find((i) => !['yard-bench', 'yard-tent', 'yard-fence'].includes(i.id))!
+  await page.getByTestId('shell-chip').click()
+  const catalog = page.getByRole('dialog', { name: 'カタログ' })
+  await expect(page.getByTestId('catalog-yard').locator('button[data-item]')).toHaveCount(4)
+  await expect(page.getByTestId('catalog-yard-mine').locator('li[data-item="yard-bench"]')).toContainText('1 こ置いてあるよ（4 こまで）')
+  await catalog.locator(`[data-testid="catalog-yard"] button[data-item="${buyIt.id}"]`).click()
+  await page.getByRole('button', { name: `${buyIt.price} こで、これにする` }).click()
+  await expect(catalog).toHaveCount(0)
+  await expect(page.getByText(`${buyIt.name}を、原っぱに置いたよ`)).toBeVisible()
+  await expect.poll(async () => (await yard()).n).toBe(2)
+  expect(await page.evaluate(() => localStorage.getItem('lara.home.yardHint')), 'LaRa told about the sign').toBe('1')
+  await page.waitForTimeout(1500)
+  await page.screenshot({ path: `screenshots/${info.project.name}-yard-bought.png` })
+  await expect.poll(async () => (await yard()).put.some((p) => p.startsWith(buyIt.id))).toBe(true)
+
+  // 「もちもの」から、物を置く画面へ。カメラが原っぱへ行って、マス目が出る
+  await page.waitForTimeout(3500)
+  await page.getByTestId('shell-chip').click()
+  await catalog.getByRole('button', { name: '原っぱに物を置く' }).click()
+  const panel = page.getByTestId('yard-panel'), hint = page.getByTestId('yard-hint'), tray = page.getByTestId('yard-tray')
+  await expect(panel).toBeVisible()
+  await expect.poll(async () => (await yard()).edit).toBe(true)
+  const at = (c: number, r: number) => page.evaluate(([x, y]) => (window as unknown as W).__lara.debugYardScreenPos(x, y), [c, r] as const)
+  // カメラが着くまで待つ: 四すみのマスが、どれもパネルより上に見えている
+  const settled = async () => { const a = await at(0, 13); await page.waitForTimeout(400); const b = await at(0, 13); return Math.hypot(a.x - b.x, a.y - b.y) }
+  await expect.poll(settled, { timeout: 30_000 }).toBeLessThan(1.5)
+  const box = (await panel.boundingBox())!, view = page.viewportSize()!
+  for (const [c, r] of [[0, 0], [9, 0], [0, 13], [9, 13]]) {
+    const p = await at(c, r)
+    expect(p.x, `${c},${r}`).toBeGreaterThan(0); expect(p.x, `${c},${r}`).toBeLessThan(view.width); expect(p.y, `${c},${r}`).toBeGreaterThan(40); expect(p.y, `${c},${r}`).toBeLessThan(box.y)
+  }
+  const tap = async (c: number, r: number) => { const p = await at(c, r); await page.mouse.click(p.x, p.y) }
+  // 何もえらんでいないとき・もう物があるとき・入らないとき
+  await tap(8, 12)
+  await expect(hint).toHaveText('下の棚から、置くものをえらんでね')
+  // さくを 3 つ続けて置く
+  await tray.locator('button[data-item="yard-fence"]').click()
+  for (const c of [4, 5, 6]) await tap(c, 11)
+  await expect.poll(async () => (await yard()).put.filter((p) => p.startsWith('yard-fence'))).toEqual(['yard-fence@4,11,0', 'yard-fence@5,11,0', 'yard-fence@6,11,0'])
+  await expect(tray.locator('button[data-item="yard-fence"]')).toHaveAttribute('data-left', '37')
+  // テントは 2 × 2。1 つしか置けないので、置いたら棚で押せなくなる
+  await tray.locator('button[data-item="yard-tent"]').scrollIntoViewIfNeeded()
+  await tray.locator('button[data-item="yard-tent"]').click()
+  await tap(8, 8)
+  await expect.poll(async () => (await yard()).put).toContain('yard-tent@8,8,0')
+  await expect(tray.locator('button[data-item="yard-tent"]')).toBeDisabled()
+  await page.waitForTimeout(900)
+  await page.screenshot({ path: `screenshots/${info.project.name}-yard-edit.png` })
+  // 置いてある物を押す → まわす → ほかのマスへ動かす
+  await tap(2, 3)
+  await expect(panel).toHaveAttribute('data-piece', 'yard-bench')
+  await panel.getByRole('button', { name: 'まわす' }).click()
+  await expect.poll(async () => (await yard()).put).toContain('yard-bench@2,3,1')
+  for (let i = 0; i < 3; i++) await panel.getByRole('button', { name: 'まわす' }).click()
+  await tap(3, 8)
+  await expect.poll(async () => (await yard()).put).toContain('yard-bench@3,8,0')
+  await page.waitForTimeout(500)
+  await page.screenshot({ path: `screenshots/${info.project.name}-yard-piece.png` })
+  await panel.getByRole('button', { name: 'おわる' }).click()
+  await expect(panel).toHaveCount(0)
+
+  // LaRa: 外へ出て、ベンチに座りに来る。座っている間に、ベンチをしまっても、ちゃんと立つ
+  await page.evaluate(() => (window as unknown as W).__lara.debugArea('outside'))
+  await expect.poll(async () => (await state()).area).toBe('outside')
+  await expect(page.getByRole('button', { name: '原っぱに物を置く' })).toBeVisible()
+  await expect.poll(async () => {
+    const s = await state()
+    if (s.yard.visiting !== 'yard-bench@3,8,0') await page.evaluate(() => (window as unknown as W).__lara.debugVisitYard())
+    return s.yard.visiting
+  }, { timeout: 60_000 }).toBe('yard-bench@3,8,0')
+  const [bx, bz] = yardAt(3, 8)
+  await expect.poll(async () => { const p = (await state()).resident!; return Math.hypot(p[0] - bx, p[2] - bz) }, { timeout: 90_000, message: 'LaRa sits on the bench' }).toBeLessThan(0.15)
+  await page.waitForTimeout(800)
+  await page.screenshot({ path: `screenshots/${info.project.name}-yard-bench.png` })
+  await page.getByRole('button', { name: '原っぱに物を置く' }).click()
+  await expect.poll(settled, { timeout: 30_000 }).toBeLessThan(1.5)
+  await tap(3, 8)
+  await panel.getByRole('button', { name: 'しまう' }).click()
+  await expect.poll(async () => (await yard()).put.some((p) => p.startsWith('yard-bench'))).toBe(false)
+  await panel.getByRole('button', { name: 'おわる' }).click()
+  await expect.poll(async () => (await state()).resident![1], { timeout: 20_000, message: 'she stands on the grass again' }).toBeLessThan(0.05)
+
+  // 開き直しても、そのまま
+  const kept = (await yard()).put
+  await page.reload()
+  await ready()
+  await expect.poll(async () => (await yard()).put).toEqual(kept)
+  expect(errors).toEqual([])
+})
+
 test('park: the island reaches east to a playground — LaRa walks there, swings, climbs the slide and slides down again and again, and digs in the sandbox', async ({ page }, info) => {
   test.setTimeout(300_000)
   type S = { figure: boolean; area: string; arrived: boolean; resident: [number, number, number] | null; out: { spot: string | null }; park: { swing: boolean; slide: boolean; high: boolean; sway: number[] } | null }
@@ -1045,6 +1162,13 @@ test('gacha: LaRa says once that the machine can be turned, a recorded day is on
   // テストのデータの「記録をつけた日」は 3 日
   await expect(page.getByTestId('gacha-left')).toHaveText('あと 3 回')
   await expect(panel).toContainText('記録をつけた日に 1 回')
+  // 原っぱのもの 4 つは、もう出ていることにする（何が出るかは、持っているもので決まる。ここでは、つけるものが続けて出る）
+  await page.evaluate(() => {
+    const b = JSON.parse(localStorage.getItem('lara.shells') ?? '{}') as { owned?: object }
+    localStorage.setItem('lara.shells', JSON.stringify({ ...b, owned: { ...b.owned, ...Object.fromEntries(['yard-fountain', 'yard-moonlamp', 'yard-kinoko', 'yard-kakashi'].map((id) => [id, '2027-01-05'])) } }))
+    window.dispatchEvent(new Event('lara-shells'))
+  })
+  await expect(panel).toContainText('16 しゅるいのうち、4 しゅるい')
   await page.getByTestId('gacha-turn').click()
   await expect(got).toHaveAttribute('data-item', 'wear-kazaguruma', { timeout: 15_000 })
   // LuRu がつけるものは、LuRu が来たときに見られる（見にいくボタンは無い）
@@ -1060,7 +1184,7 @@ test('gacha: LaRa says once that the machine can be turned, a recorded day is on
   expect({ on: g.on, wear: [...g.wear].sort() }).toEqual({ on: false, wear: ['wear-kazaguruma', 'wear-pochette'] })
   await page.waitForTimeout(1800)
   await page.screenshot({ path: `screenshots/${info.project.name}-gacha-wear.png` })
-  expect(await page.evaluate(() => ({ n: (JSON.parse(localStorage.getItem('lara.gacha') ?? '{}') as { n?: number }).n, owned: Object.keys((JSON.parse(localStorage.getItem('lara.shells') ?? '{}') as { owned?: object }).owned ?? {}).sort() }))).toEqual({ n: 2, owned: ['wear-kazaguruma', 'wear-pochette'] })
+  expect(await page.evaluate(() => ({ n: (JSON.parse(localStorage.getItem('lara.gacha') ?? '{}') as { n?: number }).n, owned: Object.keys((JSON.parse(localStorage.getItem('lara.shells') ?? '{}') as { owned?: object }).owned ?? {}).filter((id) => !id.startsWith('yard-')).sort() }))).toEqual({ n: 2, owned: ['wear-kazaguruma', 'wear-pochette'] })
   expect(errors).toEqual([])
 })
 

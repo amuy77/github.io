@@ -3,7 +3,7 @@ import { motion, useReducedMotion } from 'motion/react'
 import { Button } from '@/components/ui/Button'
 import { Sheet } from '@/components/ui/Sheet'
 import { Toggle } from '@/components/ui/Toggle'
-import { IconBook, IconShell, IconSofa, IconSound } from '@/components/ui/icons'
+import { IconBook, IconShell, IconSofa, IconSprout, IconSound } from '@/components/ui/icons'
 import { cx } from '@/lib/cx'
 import { ItemArt } from './ShopArt'
 import { GACHA_ITEMS, GACHA_NAME, WEARS, gachaCount } from './gacha'
@@ -20,7 +20,7 @@ const BADGE = 'inline-block whitespace-nowrap rounded-chip bg-mustard-300 px-2.5
 const ART_BG = { background: 'linear-gradient(#fbf6ea, #f1e7d2)' }
 /** 出たものを、すぐたしかめるボタンの言葉（LuRu が身につけるものは、LuRu が来たときに見られるので、無し） */
 const lookLabel = (i: ShopItem): string | null =>
-  i.kind === 'song' ? 'きいてみる' : i.kind === 'wear' ? (WEARS[i.id] === 'lara' ? '見てみる' : null) : i.kind === 'rug' ? 'しいてみる' : isRoomKind(i.kind) ? 'お店に置く' : '見にいく'
+  i.kind === 'song' ? 'きいてみる' : i.kind === 'wear' ? (WEARS[i.id] === 'lara' ? '見てみる' : null) : i.kind === 'rug' ? 'しいてみる' : isRoomKind(i.kind) ? 'お店に置く' : i.kind === 'yard' ? '原っぱに置く' : '見にいく'
 
 export interface GachaPanelProps {
   gacha: Gacha
@@ -32,13 +32,14 @@ export interface GachaPanelProps {
   onShow: (item: ShopItem) => void
   /** 模様替えへ */
   onRoomEdit: () => void
+  onYardEdit: () => void
 }
 
 /**
  * 来店ガチャの間、下のボタンの代わりに出すパネル（お店側のホームと LaRa Club の「LaRa のお店」で同じ）。言葉は LaRa の言葉。
  * まわすのは、「まわす」か、3D の機械をタップ。まわせない日は、押せないボタンは出さずに、言葉で伝える
  */
-export function GachaPanel({ gacha, shells, room, guest, onShow, onRoomEdit }: GachaPanelProps) {
+export function GachaPanel({ gacha, shells, room, guest, onShow, onRoomEdit, onYardEdit }: GachaPanelProps) {
   const [listOpen, setListOpen] = useState(false)
   const { stage, got, left } = gacha
   if (stage === 'off') return null
@@ -78,7 +79,7 @@ export function GachaPanel({ gacha, shells, room, guest, onShow, onRoomEdit }: G
           </div>
         )}
       </div>
-      <GachaListSheet open={listOpen} onClose={() => setListOpen(false)} gacha={gacha} shells={shells} room={room} guest={guest} onRoomEdit={() => { setListOpen(false); onRoomEdit() }} />
+      <GachaListSheet open={listOpen} onClose={() => setListOpen(false)} gacha={gacha} shells={shells} room={room} guest={guest} onRoomEdit={() => { setListOpen(false); onRoomEdit() }} onYardEdit={() => { setListOpen(false); onYardEdit() }} />
     </>
   )
 }
@@ -114,7 +115,7 @@ function GachaCard({ got, left }: { got: NonNullable<Gacha['got']>; left: number
 }
 
 /** あつめたもの: 出たものは絵と名前、まだのものは影。押すと、くわしく（置く・つける・きく） */
-export function GachaListSheet({ open, onClose, gacha, shells, room, guest, onRoomEdit }: { open: boolean; onClose: () => void; gacha: Gacha; shells: Shells; room: Room; guest: boolean; onRoomEdit: () => void }) {
+export function GachaListSheet({ open, onClose, gacha, shells, room, guest, onRoomEdit, onYardEdit }: { open: boolean; onClose: () => void; gacha: Gacha; shells: Shells; room: Room; guest: boolean; onRoomEdit: () => void; onYardEdit: () => void }) {
   const [picked, setPicked] = useState<ShopItem | null>(null)
   const { book } = shells, n = gachaCount(book.owned)
   const own = !!picked && !!book.owned[picked.id]
@@ -160,6 +161,7 @@ export function GachaListSheet({ open, onClose, gacha, shells, room, guest, onRo
                   </div>
                 )}
                 {picked.kind === 'song' && <Button className="mt-4" full size="lg" icon={<IconSound size={20} />} data-testid="gacha-sing" onClick={() => gacha.sing(picked.id)}>きく</Button>}
+                {picked.kind === 'yard' && <Button className="mt-3" variant="secondary" icon={<IconSprout size={18} />} onClick={() => { sound.play({ kind: 'click' }); setPicked(null); onYardEdit() }}>原っぱに物を置く</Button>}
                 {isRoomKind(picked.kind) && (
                   <>
                     <p className="mt-3 text-[16px] font-bold">{roomState(picked)}</p>

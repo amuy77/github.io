@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { FISH, type Fish } from './fishing'
-import { BAIT_PACK, CATALOG_ORDER, CATALOG_SIZE, ROOM_ORDER, dailyRoomCatalog, isForSale, isRoomKind, FIND_SHELLS, ITEMS, NEW_BONUS, VISIT_SHELLS, baitOpen, buy, buyBait, catchShells, dailyCatalog, decorShown, earn, floatShown, gainFind, gainVisit, ownedCount, receive, setDecorOn, setFloat, shortBy, type ShellBook } from './shells'
+import { BAIT_PACK, CATALOG_ORDER, CATALOG_SIZE, ROOM_ORDER, YARD_ORDER, dailyRoomCatalog, dailyYardCatalog, isForSale, isRoomKind, FIND_SHELLS, ITEMS, NEW_BONUS, VISIT_SHELLS, baitOpen, buy, buyBait, catchShells, dailyCatalog, decorShown, earn, floatShown, gainFind, gainVisit, ownedCount, receive, setDecorOn, setFloat, shortBy, type ShellBook } from './shells'
 
 const empty: ShellBook = { n: 0, owned: {}, off: [], float: null, day: null, find: false, visit: false, bait: false, seen: false }
 const fish = (id: string) => FISH.find((f) => f.id === id) as Fish
@@ -18,7 +18,8 @@ describe('shells: the catalog', () => {
       expect(i.line.length, i.id).toBeLessThanOrEqual(22)
     }
     // 島とつりのものと、お店の中のものは、べつの棚に並ぶ（どの品も、どちらかにちょうど 1 回）
-    expect([...CATALOG_ORDER].sort()).toEqual(ITEMS.filter((i) => !isRoomKind(i.kind) && isForSale(i)).map((i) => i.id).sort())
+    expect([...CATALOG_ORDER].sort()).toEqual(ITEMS.filter((i) => !isRoomKind(i.kind) && i.kind !== 'yard' && isForSale(i)).map((i) => i.id).sort())
+    expect([...YARD_ORDER].sort()).toEqual(ITEMS.filter((i) => i.kind === 'yard' && isForSale(i)).map((i) => i.id).sort())
     expect([...ROOM_ORDER].sort()).toEqual(ITEMS.filter((i) => isRoomKind(i.kind) && isForSale(i)).map((i) => i.id).sort())
   })
 
@@ -35,6 +36,17 @@ describe('shells: the catalog', () => {
       const seen = new Set<string>()
       for (let d = 0; d < 4; d++) for (const i of dailyCatalog(addDays('2027-01-01', s + d))) seen.add(i.id)
       expect(seen.size, `from day ${s}`).toBe(CATALOG_ORDER.length)
+    }
+  })
+
+  it('the yard shelf shows 4 things a day for the meadow, and every one comes round within 3 days', () => {
+    const a = dailyYardCatalog('2027-03-01')
+    expect(a).toHaveLength(CATALOG_SIZE)
+    expect(a.every((i) => i.kind === 'yard' && isForSale(i))).toBe(true)
+    for (let s = 0; s < 5; s++) {
+      const seen = new Set<string>()
+      for (let d = 0; d < 3; d++) for (const i of dailyYardCatalog(addDays('2027-01-01', s + d))) seen.add(i.id)
+      expect(seen.size, `from day ${s}`).toBe(YARD_ORDER.length)
     }
   })
 
@@ -120,7 +132,7 @@ describe('shells: buying', () => {
     b = setFloat(b, null)
     expect(floatShown(b)).toBeNull()
     expect(setFloat(b, 'float-moon')).toBe(b)      // 持っていないうきには替えない
-    expect(ownedCount(b)).toEqual({ got: 3, all: ITEMS.filter((i) => !i.gacha).length })
+    expect(ownedCount(b)).toEqual({ got: 3, all: ITEMS.filter((i) => !i.gacha && !i.starter).length })
   })
 
   it('more bait can be had once a day', () => {
@@ -132,12 +144,14 @@ describe('shells: buying', () => {
     expect(buyBait({ ...empty, n: BAIT_PACK.price - 1 }, '2027-03-01')).toBeNull()
   })
 
-  it('all of it can be bought with what a few weeks of play brings in (the island first, then the room)', () => {
-    const sum = (room: boolean) => ITEMS.filter((i) => isRoomKind(i.kind) === room).reduce((s, i) => s + i.price, 0)
+  it('all of it can be bought with what a few weeks of play brings in (the island first, then the room and the meadow)', () => {
+    const sum = (room: boolean) => ITEMS.filter((i) => i.kind !== 'yard' && isRoomKind(i.kind) === room).reduce((s, i) => s + i.price, 0)
     expect(sum(false)).toBeGreaterThan(300)
     expect(sum(false)).toBeLessThan(800)
     expect(sum(true)).toBeGreaterThan(500)
     expect(sum(true)).toBeLessThan(1100)
+    // 原っぱのものは、1 回買えばいくつも置けるので、全部で 500 こ
+    expect(ITEMS.filter((i) => i.kind === 'yard').reduce((s, i) => s + i.price, 0)).toBe(500)
     // お店の中のものを買っても、うきは替わらない
     const b = buy({ ...empty, n: 500, float: null }, 'cushion', '2027-03-01')!
     expect(b.owned.cushion).toBe('2027-03-01')

@@ -24,7 +24,7 @@ function server(row: { data: unknown; rev: number } | null = null) {
   }
   return { s, store }
 }
-const phone = (name: string): PlayKeys => Object.fromEntries(['finds', 'fish', 'shells', 'room', 'guests', 'events', 'gacha', 'menu', 'buddy', 'ball', 'mark'].map((p) => [p, `${name}.${p}`])) as PlayKeys
+const phone = (name: string): PlayKeys => Object.fromEntries(['finds', 'fish', 'shells', 'room', 'guests', 'events', 'gacha', 'menu', 'buddy', 'yard', 'ball', 'mark'].map((p) => [p, `${name}.${p}`])) as PlayKeys
 const give = (k: PlayKeys, n: number) => writeShells(k.shells, earn(readShells(k.shells), n))
 const shells = (k: PlayKeys) => readShells(k.shells).n
 const D = '2026-12-24'
@@ -193,6 +193,17 @@ describe('合わせ方の決まり', () => {
     const room = (wall: string | null, spots = {}) => ({ room: { wall, floor: null, rug: null, spots } })
     expect(m(room('mint'), room('mint'), room('sunset', { mid: 'lamp' })).room).toMatchObject({ wall: 'sunset', spots: { mid: 'lamp' } })
     expect(m(room('wave'), room('mint'), room('sunset', { mid: 'lamp' })).room).toMatchObject({ wall: 'wave', spots: { mid: 'lamp' } })
+  })
+  it('原っぱ: 1 マスずつ見る。2 台で別々のところに置いた物は、両方残る。しまった物は、もどってこない', () => {
+    const y = (put: object) => ({ yard: { put } })
+    const bench = ['yard-bench', 0], fence = ['yard-fence', 1]
+    // 片方で足して、もう片方でべつの場所に足した
+    expect(m(y({ '1,1': bench, '2,2': fence }), y({ '1,1': bench }), y({ '1,1': bench, '3,3': fence })).yard).toEqual({ put: { '1,1': bench, '2,2': fence, '3,3': fence } })
+    // このスマホでしまった / べつのスマホでしまった
+    expect(m(y({}), y({ '1,1': bench }), y({ '1,1': bench, '3,3': fence })).yard).toEqual({ put: { '3,3': fence } })
+    expect(m(y({ '1,1': bench, '2,2': fence }), y({ '1,1': bench, '2,2': fence }), y({ '2,2': fence })).yard).toEqual({ put: { '2,2': fence } })
+    // 同じマスを両方で変えたら、このスマホのもの
+    expect(m(y({ '1,1': fence }), y({}), y({ '1,1': bench })).yard).toEqual({ put: { '1,1': fence } })
   })
   it('今日のぶん: 新しい日のほう。同じ日なら、どちらかで済んでいれば済み', () => {
     const s = (day: string, find: boolean, visit: boolean) => ({ shells: { n: 0, day, find, visit } })

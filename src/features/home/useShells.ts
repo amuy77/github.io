@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import type { ShopScene } from './shop3d/shopScene'
 import { addBait, readFishBook, writeFishBook } from './fishing'
-import { BAIT_PACK, ITEMS, baitOpen, buy, buyBait, dailyCatalog, dailyRoomCatalog, decorShown, floatShown, gainVisit, isForSale, readShells, setDecorOn, setFloat, writeShells, type ShellBook, type ShopItem } from './shells'
+import { BAIT_PACK, ITEMS, baitOpen, buy, buyBait, dailyCatalog, dailyRoomCatalog, dailyYardCatalog, decorShown, floatShown, gainVisit, isForSale, readShells, setDecorOn, setFloat, writeShells, type ShellBook, type ShopItem } from './shells'
 
 export interface ShellsOptions {
   /** 貝がらと持ちものを覚えておく場所（お店側と LaRa Club の会員ごとで別）。まだ分からない間は null */
@@ -120,6 +120,8 @@ export function useShells(sceneRef: RefObject<ShopScene | null>, opts: ShellsOpt
     catalog: dailyCatalog(day),
     /** 今日のカタログ（お店の中のもの 4 つ。模様替えで使う） */
     roomCatalog: dailyRoomCatalog(day),
+    /** 今日のカタログ（原っぱのもの 4 つ） */
+    yardCatalog: dailyYardCatalog(day),
     /** 今日は、えさのおかわりができる */
     baitOpen: baitOpen(book, day),
     /** カタログを開いた（LaRa は、もう教えなくていい） */
