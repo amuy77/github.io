@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useLocation } from 'react-router'
 import { PageHeader, SectionTitle } from '@/components/ui/Page'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Field'
@@ -39,6 +40,8 @@ function useTodayCount(day: string) {
  */
 export function ClubScanPage() {
   const qc = useQueryClient()
+  // ホームの近道から来たら、戻るとホームへ（設定から来たら、設定へ）
+  const fromHome = (useLocation().state as { from?: string } | null)?.from === 'home'
   // 日本時間の今日。開いたまま日付が変わっても、次に押したときに数え直す
   const [day, setDay] = useState(() => jstDay(Date.now()))
   const today = useTodayCount(day)
@@ -130,7 +133,7 @@ export function ClubScanPage() {
 
   return (
     <div className="mx-auto w-full max-w-[640px]">
-      <PageHeader title="会員証を読む" back={paths.settings} />
+      <PageHeader title="会員証を読む" back={fromHome ? paths.home : paths.settings} />
       <div className="flex flex-col gap-5">
         <MascotSays mood={outcome?.kind === 'stamped' || outcome?.kind === 'given' ? 'happy' : 'idle'} size={56}><span data-testid="scan-says">{says}</span></MascotSays>
 

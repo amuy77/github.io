@@ -4276,6 +4276,44 @@ test('tabs: ノート opens the side you saw last, switches between clips and re
   await expect(planner).toHaveAttribute('target', '_blank')
 })
 
+test('home: the card reader is one tap away — above 今日を記録 on the 3D home, and on the 2D home — and going back returns to the home', async ({ page }, info) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await stubSupabase(page)
+  await page.goto('#/')
+  const scan = page.getByRole('button', { name: '会員証を読む' }), rec = page.getByRole('button', { name: '今日を記録' }), fish = page.getByRole('button', { name: 'つりをする' })
+  await expect(scan).toBeVisible({ timeout: 20_000 })
+  // 「今日を記録」のすぐ上・右にそろう。左の遊びのボタンとは重ならない。指で押せる大きさ
+  const s = (await scan.boundingBox())!, r = (await rec.boundingBox())!, f = (await fish.boundingBox())!
+  expect(s.y + s.height).toBeLessThanOrEqual(r.y)
+  expect(Math.abs((s.x + s.width) - (r.x + r.width)), 'right edges line up').toBeLessThan(2)
+  expect(s.height).toBeGreaterThanOrEqual(44)
+  expect(f.x + f.width).toBeLessThanOrEqual(Math.min(s.x, r.x))
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await page.screenshot({ path: `screenshots/${info.project.name}-home-scan.png` })
+  // 1 回で開く。戻ると、ホーム
+  await scan.click()
+  await expect(page).toHaveURL(/#\/settings\/club$/)
+  await expect(page.getByRole('heading', { name: '会員証を読む' })).toBeVisible()
+  await page.getByRole('button', { name: '戻る' }).click()
+  await expect(page).toHaveURL(/#\/$/)
+  // 2D のホームにも、ある
+  await page.getByRole('button', { name: '2D のホームにする' }).click()
+  const link = page.getByRole('link', { name: '会員証を読む' })
+  await expect(link).toBeVisible()
+  await page.screenshot({ path: `screenshots/${info.project.name}-home-scan-2d.png`, fullPage: true })
+  await link.click()
+  await expect(page.getByRole('heading', { name: '会員証を読む' })).toBeVisible()
+  await page.getByRole('button', { name: '戻る' }).click()
+  await expect(page).toHaveURL(/#\/$/)
+  // 設定から開いたときは、戻ると設定
+  await page.goto('#/settings')
+  await page.getByRole('link', { name: '会員証を読む' }).click()
+  await page.getByRole('button', { name: '戻る' }).click()
+  await expect(page).toHaveURL(/#\/settings$/)
+  expect(errors).toEqual([])
+})
+
 test('home: the bottom has only things to do — no 話す or そと button, because you tap LaRa and the ground', async ({ page }, info) => {
   await stubSupabase(page)
   await page.goto('#/')

@@ -11,7 +11,7 @@ import { ShopScene, skyColor, type Hotspot, type ShopArea, type ShopWeather } fr
 import { ballLine, eventLine, findHintLine, fishHintLine, gachaHintLine, roomHintLine, shellHintLine, gardenGrewLine, gardenTapLine, greetLine, lookHintLine, monologue, outHintLine, petLine, talkHintLine, tapLine, terraceHintLine, terraceNewLine, treeHintLine, treeNewLine, treeTapLine, visitorHintLine, visitorThanksLine, weatherReport, type Say, type VoiceCtx } from './laraVoice'
 import { bubbleLines, bubbleMs } from './bubbleLines'
 import { paths } from '@/app/routes'
-import { IconChat, IconFish, IconHome, IconPalm, IconSofa, IconTurnBack, IconX } from '@/components/ui/icons'
+import { IconCard, IconChat, IconFish, IconHome, IconPalm, IconSofa, IconTurnBack, IconX } from '@/components/ui/icons'
 import { dayPart, formatMD, today } from '@/lib/dates'
 import { LOGO_FULL, WORDMARK } from '@/components/mascot/Mascot'
 import { useGardenDays, type HomeCounts } from '../useCounts'
@@ -901,7 +901,11 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
               <SkyButton sky={seasons.sky} className={cx(AREA_BTN, 'pointer-events-auto')} onStart={() => { sound.play({ kind: 'click' }); startSky() }} />
               {turnBack}
             </div>
-            <button type="button" className="pointer-events-auto h-11 shrink-0 rounded-chip bg-green-600 px-4 text-[14px] font-bold text-white shadow-card" onClick={() => nav(paths.menuDay(today()))}>今日を記録</button>
+            <div className="flex shrink-0 flex-col items-end gap-2">
+              {/* お客さんが会員証を見せたら、ここから 1 回で読める（LaRa Club の準備ができているときだけ。設定の中にもある） */}
+              {clubConfigured && <button type="button" className={cx(AREA_BTN, 'pointer-events-auto')} onClick={() => { sound.play({ kind: 'click' }); nav(paths.settingsClub, { state: { from: 'home' } }) }}><IconCard size={20} /> 会員証を読む</button>}
+              <button type="button" className="pointer-events-auto h-11 shrink-0 rounded-chip bg-green-600 px-4 text-[14px] font-bold text-white shadow-card" onClick={() => nav(paths.menuDay(today()))}>今日を記録</button>
+            </div>
           </div>
         )}
       </div>}
