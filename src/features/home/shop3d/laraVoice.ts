@@ -386,6 +386,10 @@ export function farmHintLine(): Say {
 export function farmReadyLine(): Say {
   return pickFrom(lines('farm.ready')) ?? ['はたけのやさい、できたみたい']
 }
+/** 見はらし台のぼうえんきょう（features/home/scope.ts）を、まだのぞいたことがない人に教える（はじめの 1 回だけ。お店側もお客さん側も同じ） */
+export function scopeHintLine(): Say {
+  return pickFrom(lines('scope.hint')) ?? ['公園のおくに、見はらし台があるよ']
+}
 /** テラスに家具が届いているのに、テラスが画面に見えていないとき（1 日 1 回。お店側もお客さん側も同じ） */
 export function terraceHintLine(): Say {
   return pickFrom(lines('terrace.hint')) ?? ['テラスに、何か届いたみたい']

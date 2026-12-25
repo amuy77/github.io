@@ -31,10 +31,12 @@ export interface PlayData {
   yard?: Obj
   /** はたけ: うねごとの、まいた野菜と日・とれた数（features/home/farm.ts） */
   farm?: Obj
+  /** 見はらし台: 見つけたもの・さいごに見つけたとき（features/home/scope.ts） */
+  scope?: Obj
   /** ボールがいちばん続いた回数 */
   ball?: number
 }
-export const PARTS = ['finds', 'fish', 'shells', 'room', 'guests', 'events', 'gacha', 'menu', 'buddy', 'yard', 'farm'] as const
+export const PARTS = ['finds', 'fish', 'shells', 'room', 'guests', 'events', 'gacha', 'menu', 'buddy', 'yard', 'farm', 'scope'] as const
 export type PlayPart = (typeof PARTS)[number]
 
 // ---------- 小さな道具（こわれた中身が来ても、数は 0・一覧は空として読む） ----------
@@ -133,6 +135,14 @@ const MERGE: Record<PlayPart, (t: Three) => Obj> = {
       beds: Object.fromEntries(keysOf(l, b, r).map((k) => [k, chosen(l[k] ?? null, b[k] ?? null, r[k] ?? null)] as const).filter(([, p]) => p !== null)),
       got: Object.fromEntries(keysOf(gl, gr).map((id) => { const [x, y, z] = [obj(gl[id]), obj(gb[id]), obj(gr[id])]; return [id, { n: Math.max(1, grown(x.n, y.n, z.n)), first: early(x.first, z.first) ?? '' }] })),
       odd: dates(obj(t[0].odd), obj(t[2].odd), early),
+    }
+  },
+  // 見はらし台: 見つけた数は両方でふえた分を足して、はじめての日は早いほう。「さいごに見つけたもの」は、あとのほう
+  scope: (t) => {
+    const [gl, gb, gr] = at(t, 'seen'), l = obj(t[0].last), r = obj(t[2].last)
+    return {
+      seen: Object.fromEntries(keysOf(gl, gr).map((id) => { const [x, y, z] = [obj(gl[id]), obj(gb[id]), obj(gr[id])]; return [id, { n: Math.max(1, grown(x.n, y.n, z.n)), first: early(x.first, z.first) ?? '' }] })),
+      last: [l, r].filter((x) => str(x.at)).sort((a, b) => (str(a.at)! < str(b.at)! ? 1 : -1))[0] ?? null,
     }
   },
 }

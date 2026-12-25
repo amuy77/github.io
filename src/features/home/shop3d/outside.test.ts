@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { BENCH, CHAIR, CHAIR2, DECK, DOOR_SPOT, FLOAT_AT, HAMMOCK, LANTERNS, OUT_NEEDS, OUT_PLAN, OUT_PLAN_RAIN, OUT_PLAN_SNOW, OUT_SPOTS, PALMS, PIER, PIER_WATCH, ROD_BASE, ROOM, SHORE_Z, STOOLS, STROLL_POINTS, TABLE, TABLE2, TERRACE_LOOK, TERRACE_PLANT, findOutsidePath, groundY, inRoom, nearestFree, onPier, outsideBlocked, type OutActivity, BUSHES, FIELD, FOLLOW, GRASS, PARK, PARK_BENCH, PARK_FENCE, PARK_GATE, PARK_LAMP, PARK_SWING, PARK_TREES, SAND, SANDBOX, SAND_BUCKET, SAND_MOUND, SLIDE, SLIDE_AT } from './outside'
+import { FRIEND_FLAGS, HILL, LOOKOUT, LOOKOUT_TOP, groundKind, hillY } from './outside'
+import { FRIEND_WITH } from './friendPlay'
 import { TERRACE_ITEMS } from '../terrace'
 import { NODES } from './shopLayout'
 
@@ -90,8 +92,8 @@ describe('outside', () => {
       // 東の原っぱの端・奥の森のはずれまで歩けて、その先は海
       expect(outsideBlocked(FIELD.x1 - 0.5, 2)).toBe(false)
       expect(outsideBlocked(FIELD.x1 + 0.5, 2)).toBe(true)
-      expect(outsideBlocked(20, FIELD.z0 + 0.5)).toBe(false)
-      expect(outsideBlocked(20, FIELD.z0 - 0.5)).toBe(true)
+      expect(outsideBlocked(22.4, FIELD.z0 + 0.5)).toBe(false)
+      expect(outsideBlocked(22.4, FIELD.z0 - 0.5)).toBe(true)
       // 茂みは、よけて歩く
       for (const [x, z] of BUSHES) expect(outsideBlocked(x, z), `bush ${x},${z}`).toBe(true)
     })
@@ -217,6 +219,43 @@ describe('outside', () => {
       expect(OUT_SPOTS.hammock.seat![0]).toBeGreaterThan(HAMMOCK.post[0] + HAMMOCK.span / 2)
       expect(OUT_SPOTS.hammock.seat![0]).toBeLessThan(HAMMOCK.post[0] + HAMMOCK.span - 0.3)
       expect(OUT_SPOTS.hammock.seat![2]).toBe(HAMMOCK.post[1])
+    })
+  })
+
+  describe('見はらし台', () => {
+    it('おかは、なだらか（どこを歩いても、すとんと落ちない）。てっぺんは平らで、台がのる', () => {
+      expect(hillY(HILL.x, HILL.z)).toBe(HILL.h)
+      for (const [x, z] of [[LOOKOUT.x0, LOOKOUT.z0], [LOOKOUT.x1, LOOKOUT.z0], [LOOKOUT.x0, LOOKOUT.z1], [LOOKOUT.x1, LOOKOUT.z1]]) expect(hillY(x, z), `${x},${z}`).toBeGreaterThan(HILL.h - 0.1)
+      let steep = 0
+      for (let x = HILL.x - HILL.rx; x < HILL.x + HILL.rx; x += 0.1) for (let z = HILL.z - HILL.rn; z < HILL.z + HILL.rs; z += 0.1) steep = Math.max(steep, Math.abs(hillY(x + 0.1, z) - hillY(x, z)), Math.abs(hillY(x, z + 0.1) - hillY(x, z)))
+      expect(steep / 0.1, 'slope').toBeLessThan(1.1)
+      // おかの外は、いつもの地面（公園の遊具・友だちの旗の足もとは、上がらない）
+      for (const f of PARK_FENCE.slice(0, 2)) for (const x of [f.x0, f.x1]) expect(hillY(x, f.z1), `fence ${x}`).toBeLessThan(0.01)
+      for (const x of FRIEND_FLAGS.x) expect(hillY(x, FRIEND_FLAGS.z)).toBe(0)
+      for (const z of [-4, 0, 8]) expect(groundY(19.4, z)).toBe(0)
+    })
+    it('公園のまん中から、さくの間を通って、台の上まで歩いて行ける。登るほど高くなる', () => {
+      const from: [number, number] = [19.4, -2.6], path = findOutsidePath(from, LOOKOUT.watch)
+      expect(path[path.length - 1]).toEqual(LOOKOUT.watch); expect(walkable(from, path)).toBe(true)
+      expect(groundY(...LOOKOUT.watch)).toBe(LOOKOUT_TOP)
+      let y = -1
+      for (let z = -4.6; z > LOOKOUT.watch[1]; z -= 0.1) { const h = groundY(19.1, z); expect(h, `z ${z}`).toBeGreaterThanOrEqual(y - 1e-6); y = h }
+      expect(groundKind(...LOOKOUT.watch)).toBe('wood'); expect(groundKind(19.4, -5.6)).toBe('grass'); expect(groundKind(0, 9.5)).toBe('sand')
+    })
+    it('さくと、ぼうえんきょうは通りぬけない。奥の浜へは、まわって行ける', () => {
+      expect(outsideBlocked(...LOOKOUT.scope)).toBe(true)
+      for (const x of [LOOKOUT.x0 + 0.3, 19.4, LOOKOUT.x1 - 0.2]) expect(outsideBlocked(x, LOOKOUT.z0), `back ${x}`).toBe(true)
+      for (const x of [LOOKOUT.x0, LOOKOUT.x1]) expect(outsideBlocked(x, -8.2), `side ${x}`).toBe(true)
+      const beach: [number, number] = [22.6, FIELD.z0 + 0.3], round = findOutsidePath(LOOKOUT.watch, beach)
+      expect(round[round.length - 1]).toEqual(beach); expect(walkable(LOOKOUT.watch, round)).toBe(true)
+    })
+    it('LaRa がながめる所と、LuRu がとなりにいる所は、重ならない。寝る時間・雨や雪の日には、行かない', () => {
+      const f = FRIEND_WITH.lookout!.at
+      expect(outsideBlocked(...f)).toBe(false)
+      expect(Math.hypot(f[0] - LOOKOUT.watch[0], f[1] - LOOKOUT.watch[1])).toBeGreaterThan(0.7)
+      expect(OUT_SPOTS.lookout.at).toEqual(LOOKOUT.watch)
+      for (const plan of [OUT_PLAN_RAIN, OUT_PLAN_SNOW, OUT_PLAN.sleep]) expect(plan.map(([a]) => a)).not.toContain('lookout')
+      expect(OUT_PLAN.day.map(([a]) => a)).toContain('lookout')
     })
   })
 })

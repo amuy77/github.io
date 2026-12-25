@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { CROPS } from '@/features/home/farm'
+import { THINGS } from '@/features/home/scope'
 import { afterEach, describe, expect, it } from 'vitest'
 import { VOICE_LINES } from '@/features/home/shop3d/voiceLines'
 import { greetLine, itemLine, monologue, petLine, setTasteLines, setVoiceGuest, setVoiceSpeaker, tapLine, voicePitch, voiceSpeaker, weatherReport, type VoiceCtx } from '@/features/home/shop3d/laraVoice'
@@ -133,7 +134,7 @@ const NOT_LURU = [/しね/, /おまえ|わり[ゃぁ]|われ|くらす|せから
 describe('LuRu が主役のときの、ひとつずつのひとこと（魚・買ったもの・拾ったもの・夜空）', () => {
   it('LaRa がひとこと言うものは、LuRu も全部言える（知らない id は無い）', () => {
     const need = [
-      ...FISH.map((f) => `fish.${f.id}`), ...CROPS.flatMap((c) => [`farm.${c.id}`, `farm.${c.id}.odd`]), ...ITEMS.map((i) => `shop.${i.id}`), ...TREASURES.map((t) => `find.${t.id}`), ...DRIFT.map((d) => `drift.${d.id}`),
+      ...FISH.map((f) => `fish.${f.id}`), ...CROPS.flatMap((c) => [`farm.${c.id}`, `farm.${c.id}.odd`]), ...THINGS.map((t) => `scope.${t.id}`), ...ITEMS.map((i) => `shop.${i.id}`), ...TREASURES.map((t) => `find.${t.id}`), ...DRIFT.map((d) => `drift.${d.id}`),
       ...Object.keys(SKY_BUTTON).flatMap((k) => (k === 'stars' ? [`sky.${k}`] : [`sky.${k}`, `sky.${k}.sub`])), 'sky.meteors', 'wish.ok', 'wish.again', 'wish.miss', 'wish.miss.sub',
     ]
     expect(need.filter((k) => !LURU_ITEM_LINES[k])).toEqual([])

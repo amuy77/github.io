@@ -1,10 +1,26 @@
 /**
  * LuRu が主役のときの、ひとつずつのひとこと（釣れた魚・買ったもの・拾ったもの・流れついたもの・夜空）。
  * LaRa の分は、それぞれの持ち主（fishing.ts・shells.ts・album.ts・events.ts）の line。ここは、同じ id に LuRu の言い方を当てる。
- * 名前の付け方: fish.<id> / farm.<id>（.odd はおもしろい形）/ shop.<id> / find.<id> / drift.<id> / sky.<見もの>（.sub は下の小さい字）/ wish.<結果>
+ * 名前の付け方: fish.<id> / farm.<id>（.odd はおもしろい形）/ scope.<id>（見はらし台）/ shop.<id> / find.<id> / drift.<id> / sky.<見もの>（.sub は下の小さい字）/ wish.<結果>
  * 吹き出し 1 つ 22 文字まで（sky.*.sub はパネルの小さい字なので、少し長くてよい）。{x} には、流星群の名前が入る
  */
 export const LURU_ITEM_LINES: Record<string, string> = {
+  // ---------- 見はらし台で見つけたとき ----------
+  'scope.kujira': 'でけー！しお、ふいちょるじ！',
+  'scope.iruka': 'ぴょーんって、とんだじ！',
+  'scope.gyosen': 'さかな、わけてくれんかなぁ',
+  'scope.yotto': 'てげ気もちよさそうやね',
+  'scope.surfer': 'かっけー！オレものりたい',
+  'scope.kikyu': 'あれ、のってみてーなぁ',
+  'scope.softkumo': 'てげでっかいソフトクリームや',
+  'scope.niji': 'にじや！ララにも見せたい',
+  'scope.tobiuo': 'さかなが、とんじょる！',
+  'scope.umigame': 'オレより、ずっと年上やじ',
+  'scope.wataridori': 'てげとおくから、来たとよ',
+  'scope.ferry': 'あれで、とおくまで行くとよ',
+  'scope.toudai': '見ちょったら、目が回るじ〜',
+  'scope.ikatsuri': 'イカ、食べてー！',
+  'scope.tsuki': '海に、月がうつっちょるじ',
   // ---------- はたけでとれたとき ----------
   'farm.ninjin': 'すぽーん！ぬけたじ！',
   'farm.ninjin.odd': 'ふたごや！なかよしやね',

@@ -14,6 +14,7 @@ import { FISH } from '../src/features/home/fishing'
 import { ITEMS, catchShells, dailyCatalog, dailyRoomCatalog, dailyYardCatalog } from '../src/features/home/shells'
 import { FURN_USE } from '../src/features/home/room'
 import { CROPS, cropById, cropShells, isOdd } from '../src/features/home/farm'
+import { THINGS, foundShells, thingById } from '../src/features/home/scope'
 import { tapOutside } from './tapOutside'
 
 /** カタログとお礼の品の数（来店ガチャのものは、数えない） */
@@ -173,7 +174,7 @@ type StubWeather = keyof typeof JMA_NOW
 const CHARACTER_IDS = [...(readFileSync(new URL('../src/characters/types.ts', import.meta.url), 'utf8').match(/export type CharacterId = ([^\n]+)/)?.[1] ?? '').matchAll(/'([\w-]+)'/g)].map((m) => m[1])
 if (!CHARACTER_IDS.includes('luru')) throw new Error('smoke: could not read the character ids from src/characters/types.ts')
 
-async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean; agenda?: (date: string) => object; weather?: StubWeather; rpc?: Record<string, (args: unknown) => unknown>; freshGarden?: boolean; freshTerrace?: boolean; freshLook?: boolean; freshTaps?: boolean; freshQuiz?: boolean; freshAsk?: boolean; freshFish?: boolean; freshGacha?: boolean; freshShells?: boolean; freshFarm?: boolean; freshSeasons?: boolean } = {}) {
+async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean; agenda?: (date: string) => object; weather?: StubWeather; rpc?: Record<string, (args: unknown) => unknown>; freshGarden?: boolean; freshTerrace?: boolean; freshLook?: boolean; freshTaps?: boolean; freshQuiz?: boolean; freshAsk?: boolean; freshFish?: boolean; freshGacha?: boolean; freshShells?: boolean; freshFarm?: boolean; freshScope?: boolean; freshSeasons?: boolean } = {}) {
   const s = session()
   // お客さんのメニューは、直した分（並べ替えなど）を覚えておく（読み直したときに、もとに戻らないように）。テストごとに別の写し
   const menuItems = structuredClone(fixtures.menu_items) as { id: string }[]
@@ -232,6 +233,8 @@ async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean
   if (!opts.freshShells) await page.addInitScript(() => localStorage.setItem('lara.home.shellHint', '1'))
   // はたけでやさいを育てられることも（同じ理由）
   if (!opts.freshFarm) await page.addInitScript(() => { if (!sessionStorage.getItem('smoke.farm')) { sessionStorage.setItem('smoke.farm', '1'); localStorage.setItem('lara.home.farmHint', '1') } })
+  // 見はらし台のことも（同じ理由）
+  if (!opts.freshScope) await page.addInitScript(() => localStorage.setItem('lara.home.scopeHint', '1'))
   // 季節と行事は、今日（今夜）の分はもう教わったことにしておく（行事の日・特別な夜だと、LaRa が手のあいたときに 1 回教えてくれて、
   // おくりものの知らせも出る。関係のないテストが、走る日しだいでたまに落ちないように）。季節のテスト（freshSeasons）では、覚えていないところから
   if (!opts.freshSeasons) await page.addInitScript(() => {
@@ -987,6 +990,97 @@ test('farm: the field between the terrace and the park — tapping it brings the
   await page.reload()
   await ready()
   await expect.poll(farm).toMatchObject({ on: false, size: 6, beds: [null, 'piman:2', null, 'kyuri:1', null, null] })
+  expect(errors).toEqual([])
+})
+
+test('lookout: the hill behind the park — tapping the telescope opens the round lens, dragging looks around while LaRa says which way, centring it finds the thing of the day for shells and the book, and it is still there after a reload', async ({ page }, info) => {
+  test.setTimeout(300_000)
+  type S = { on: boolean; in: boolean; got: boolean; sign: string | null; watching: boolean; a: { az: number; up: number }; to: { az: number; up: number } | null }
+  type W = { __lara: { debugState(): { figure: boolean; area: string }; debugScope(): S; debugScopeLook(az: number, up: number): void; debugSetHour(h: number | null): void; debugGoto(a: string | null): void; debugArea(a: 'inside' | 'outside'): void; debugOutGoto(a: string, stay?: number): void; debugHotspotScreenPos(id: string): { x: number; y: number } | null } }
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await stubSupabase(page, { freshScope: true })
+  await page.goto('#/')
+  const ready = async () => {
+    await page.waitForFunction(() => (window as unknown as Partial<W>).__lara?.debugState().figure, null, { timeout: 20_000 })
+    await page.evaluate(() => { const l = (window as unknown as W).__lara; l.debugSetHour(14); l.debugGoto('mailbox') })
+  }
+  await ready()
+  const scope = () => page.evaluate(() => (window as unknown as W).__lara.debugScope())
+  const kept = () => page.evaluate(() => ({ scope: JSON.parse(localStorage.getItem('lara.scope') ?? '{}') as { seen?: Record<string, { n: number }>; last?: { id: string } }, shells: (JSON.parse(localStorage.getItem('lara.shells') ?? '{}') as { n?: number }).n ?? 0 }))
+
+  // 外へ出て、おかの上のぼうえんきょうをタップすると、のぞく画面へ
+  await page.evaluate(() => (window as unknown as W).__lara.debugArea('outside'))
+  await expect.poll(() => page.evaluate(() => (window as unknown as W).__lara.debugState().area)).toBe('outside')
+  await page.evaluate(() => (window as unknown as W).__lara.debugOutGoto('lookout', 60))
+  let at: { x: number; y: number } | null = null
+  await expect.poll(async () => {
+    at = await page.evaluate(() => (window as unknown as W).__lara.debugHotspotScreenPos('scope'))
+    return !!at && await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName === 'CANVAS', [at.x, at.y] as const)
+  }, { timeout: 60_000, message: 'the telescope comes into view' }).toBe(true)
+  await page.mouse.click(at!.x, at!.y)
+  const panel = page.getByTestId('scope-panel'), got = page.getByTestId('scope-got'), lens = page.getByTestId('scope-lens')
+  await expect(panel).toBeVisible()
+  await expect(lens).toHaveAttribute('data-on', '', { timeout: 30_000 })
+  expect(await page.evaluate(() => localStorage.getItem('lara.home.scopeHint')), 'no need to be told any more').toBe('1')
+  await expect(page.getByRole('button', { name: 'つりをする' })).toHaveCount(0)
+
+  // はじめは、まだ見えていない。LaRa が、どっちのほうか教えてくれる
+  const first = await scope()
+  expect(Math.abs(first.to!.az - first.a.az)).toBeGreaterThan(12)
+  await expect(panel).toContainText(first.to!.az > 0 ? '右のほう' : '左のほう', { timeout: 15_000 })
+  // 指で引っぱると、海と空が、指についてくる（左へ引っぱると、右が見える）
+  const view = page.viewportSize()!, box = (await panel.boundingBox())!, y = Math.min(box.y - 40, view.height * 0.4), x = view.width / 2
+  await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x - 60, y, { steps: 6 }); await page.mouse.up()
+  await expect.poll(async () => (await scope()).a.az).toBeGreaterThan(first.a.az + 2)
+  // もうすこしで見つかるところ
+  await page.evaluate(() => { const l = (window as unknown as W).__lara, t = l.debugScope().to!; l.debugScopeLook(t.az - 6.5, t.up) })
+  await expect(panel).toHaveAttribute('data-note', 'near', { timeout: 15_000 })
+  await expect(panel).toContainText('いま何か見えた')
+  await page.waitForTimeout(500)
+  await page.screenshot({ path: `screenshots/${info.project.name}-lookout-near.png` })
+  const was = await kept()
+  await page.evaluate(() => { const l = (window as unknown as W).__lara, t = l.debugScope().to!; l.debugScopeLook(t.az, t.up) })
+  await expect(got).toBeVisible({ timeout: 20_000 })
+  const id = (await got.getAttribute('data-thing'))!, thing = thingById(id)!
+  await expect(got).toContainText(thing.name)
+  await expect(got).toContainText(`「${thing.line}」`)
+  await expect(got).toContainText('はじめて！')
+  await expect(page.getByTestId('scope-shells')).toHaveText(`貝がら +${foundShells(true)}`)
+  expect(await kept()).toMatchObject({ scope: { seen: { [id]: { n: 1 } }, last: { id } }, shells: was.shells + foundShells(true) })
+  await expect.poll(async () => (await scope()).watching, { timeout: 90_000, message: 'LaRa comes up to look' }).toBe(true)
+  await page.screenshot({ path: `screenshots/${info.project.name}-lookout-got.png` })
+
+  // 見つけたもの: まだのものは、名前を出さない。見えるときは分かる
+  await page.getByTestId('scope-book-open').click()
+  const book = page.getByTestId('scope-book')
+  await expect(book).toContainText(`${THINGS.length} このうち、1 こ見つけたよ`)
+  await expect(book.locator('button[data-thing]')).toHaveCount(THINGS.length)
+  const other = THINGS.find((t) => t.id !== id)!
+  await expect(book.locator(`button[data-thing="${other.id}"]`)).toContainText('？？？')
+  await expect(book.locator(`button[data-thing="${other.id}"]`)).toContainText(other.when)
+  await book.locator(`button[data-thing="${id}"]`).click()
+  await expect(page.getByTestId('scope-detail')).toContainText(thing.note)
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('scope-detail')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(book).toHaveCount(0)
+
+  // おわると、いつもの画面へ。開き直しても、同じものが、まだそこにいる（貝がらは、もう増えない）
+  await panel.getByRole('button', { name: 'おわる' }).click()
+  await expect(panel).toHaveCount(0)
+  await expect(lens).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'つりをする' })).toBeVisible()
+  const after = await kept()
+  await page.reload()
+  await ready()
+  await page.getByRole('button', { name: '見はらし台', exact: true }).press('Enter')
+  await expect(lens).toHaveAttribute('data-on', '', { timeout: 30_000 })
+  await expect(panel).toContainText(`さっきの${thing.name}、まだいるよ`)
+  await page.evaluate(() => { const l = (window as unknown as W).__lara, t = l.debugScope().to!; l.debugScopeLook(t.az, t.up) })
+  await expect(got).toContainText('見つけた！', { timeout: 20_000 })
+  await expect(page.getByTestId('scope-shells')).toHaveCount(0)
+  expect(await kept()).toEqual(after)
   expect(errors).toEqual([])
 })
 
@@ -4521,15 +4615,15 @@ test('home: the bottom has only things to do — no 話す or そと button, bec
   expect(r.x).toBeGreaterThan(a.x + a.width)   // 別々のボタンで、つりが左・記録が右
   expect(Math.abs(r.y - a.y), 'one row').toBeLessThan(2)
   // 「話す」「そと」は、見せない（キーボードと読み上げのためにだけ残す）。キーボードで選ぶと見える
-  for (const name of ['LaRa と話す', 'そと（お店の外へ）', 'ガチャ', 'はたけ']) {
+  for (const name of ['LaRa と話す', 'そと（お店の外へ）', 'ガチャ', 'はたけ', '見はらし台']) {
     const b = page.getByRole('button', { name, exact: true })
     expect((await b.boundingBox())!.width, `${name} is not shown`).toBeLessThanOrEqual(1)
   }
   await expect(page.getByRole('button', { name: 'お店にもどる' })).toHaveCount(0)
   await page.screenshot({ path: `screenshots/${info.project.name}-home-bottom.png` })
   await fish.focus()
-  // ひとつ前へもどるたびに、はたけ → ガチャ → お店の外へ の順で見える（はたけも、ガチャも、ふだんは絵をタップする）
-  for (const name of ['はたけ', 'ガチャ', 'そと（お店の外へ）']) {
+  // ひとつ前へもどるたびに、見はらし台 → はたけ → ガチャ → お店の外へ の順で見える（どれも、ふだんは絵をタップする）
+  for (const name of ['見はらし台', 'はたけ', 'ガチャ', 'そと（お店の外へ）']) {
     const b = page.getByRole('button', { name, exact: true })
     await page.keyboard.press('Shift+Tab')
     await expect(b).toBeFocused()

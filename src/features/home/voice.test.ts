@@ -62,7 +62,7 @@ describe('LaRa のセリフ', () => {
       // 桟橋で釣りができることを教えるとき（どちらも同じ言葉）
       'ball.catch', 'ball.rally', 'ball.best', 'fish.hint', 'pet.awake', 'pet.asleep',
       'tree.hint', 'tree.new.many', ...TREE_STAGES.map((s) => `tree.tap.${s}`), ...TREE_STAGES.slice(1).map((s) => `tree.new.${s}`),
-      'gacha.hint', 'shell.hint', 'room.hint', 'yard.hint', 'farm.hint', 'farm.ready', 'family.greet',
+      'gacha.hint', 'shell.hint', 'room.hint', 'yard.hint', 'farm.hint', 'farm.ready', 'scope.hint', 'family.greet',
     ]
     expect(need.filter((k) => !VOICE_LINES[k]?.length), 'scenes without lines').toEqual([])
     const withN = new Set(['ball.rally', 'ball.best', 'data.inbox', 'data.recipes', 'data.clips', 'data.streak', 'guest.stamps', 'guest.left'])

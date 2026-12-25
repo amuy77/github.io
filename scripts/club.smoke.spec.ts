@@ -11,6 +11,7 @@ import { TERRACE_LOOK } from '../src/features/home/shop3d/outside'
 import { TREE_AT } from '../src/features/home/tree'
 import { dailyCatalog } from '../src/features/home/shells'
 import { cropById, cropShells, isOdd } from '../src/features/home/farm'
+import { foundShells } from '../src/features/home/scope'
 import { tapOutside } from './tapOutside'
 
 // LaRa Club（お客さん用アプリ・/github.io/club/）のスモーク。
@@ -163,7 +164,7 @@ async function untilReopened(page: Page, act: () => Promise<unknown>) {
   await expect.poll(() => page.evaluate(() => !(window as unknown as { smokeOld?: boolean }).smokeOld).catch(() => false), { timeout: 30_000 }).toBe(true)
 }
 
-async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[]; name?: string; menu?: object[] | 'missing'; play?: ClubDb['play']; freshGarden?: boolean; freshFinds?: boolean; freshTerrace?: boolean; freshLook?: boolean; freshTaps?: boolean; freshFish?: boolean; freshGacha?: boolean; freshShells?: boolean; freshFarm?: boolean; freshSeasons?: boolean; freshFriend?: boolean; freshBuddy?: boolean } = {}): Promise<ClubDb> {
+async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[]; name?: string; menu?: object[] | 'missing'; play?: ClubDb['play']; freshGarden?: boolean; freshFinds?: boolean; freshTerrace?: boolean; freshLook?: boolean; freshTaps?: boolean; freshFish?: boolean; freshGacha?: boolean; freshShells?: boolean; freshFarm?: boolean; freshScope?: boolean; freshSeasons?: boolean; freshFriend?: boolean; freshBuddy?: boolean } = {}): Promise<ClubDb> {
   const s = session()
   const now = new Date().toISOString()
   const db: ClubDb = {
@@ -187,6 +188,8 @@ async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[];
   if (!opts.freshShells) await page.addInitScript(() => localStorage.setItem('lara.club.shellHint', '1'))
   // はたけでやさいを育てられることも（同じ理由）
   if (!opts.freshFarm) await page.addInitScript(() => localStorage.setItem('lara.club.farmHint', '1'))
+  // 見はらし台のことも（同じ理由）
+  if (!opts.freshScope) await page.addInitScript(() => localStorage.setItem('lara.club.scopeHint', '1'))
   // 季節と行事は、今日（今夜）の分はもう教わったことにしておく（行事の日・特別な夜だと、LaRa が 1 回教えてくれて、おくりものの知らせも出る）。
   // そのテスト（freshSeasons）では、覚えていないところから
   if (!opts.freshSeasons) await page.addInitScript(() => {
@@ -2460,6 +2463,13 @@ test('club talk: an invitation really starts — 「つりしよう」 begins fi
   await box.fill('はたけに行こう'); await box.press('Enter')
   await expect(page.getByTestId('farm-panel')).toBeVisible({ timeout: 30_000 })
   await expect(box).toHaveCount(0)
+  // 見はらし台も
+  await page.getByTestId('farm-panel').getByRole('button', { name: 'おわる' }).click()
+  await expect(page.getByTestId('farm-panel')).toHaveCount(0)
+  await page.getByRole('button', { name: 'LaRa と話す' }).press('Enter')
+  await box.fill('ぼうえんきょう、のぞこう'); await box.press('Enter')
+  await expect(page.getByTestId('scope-panel')).toBeVisible({ timeout: 30_000 })
+  await expect(box).toHaveCount(0)
   // さそいは、その場で始める（サーバーには聞かない・回数も使わない）
   expect(sent).toHaveLength(0)
   expect(db.strays).toEqual([])
@@ -2917,6 +2927,53 @@ test('club world: the farm — a vegetable grown on another phone is ready, LaRa
   await page.reload()
   await worldReady(page)
   await expect.poll(farm, { timeout: 20_000 }).toMatchObject({ beds: ['ninjin:1', null, 'ninjin:2', null] })
+})
+
+test('club world: the lookout with the keyboard alone — the four buttons bring what is out there to the middle of the lens, LaRa\'s guidance is read out, and what was found goes to the server and to the family\'s other phones', async ({ page }, info) => {
+  test.setTimeout(300_000)
+  type S = { on: boolean; in: boolean; got: boolean; a: { az: number; up: number }; to: { az: number; up: number } | null }
+  const scope = () => page.evaluate(() => (window as unknown as { __lara: { debugScope(): S } }).__lara.debugScope())
+  // ほかのスマホで、前に見つけたイルカ
+  const db = await stubClub(page, { days: [jstDay(9)], play: { data: { v: 1, scope: { seen: { iruka: { n: 2, first: jstDay(5) } }, last: { at: `${jstDay(5)}.2`, id: 'iruka' } } }, rev: 1 } })
+  await page.goto(`${CLUB}#/world`)
+  await worldReady(page)
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('lara.club.scope:1001')), { timeout: 20_000 }).toContain('iruka')
+  const open = page.getByRole('button', { name: '見はらし台', exact: true })
+  await open.focus()
+  await page.keyboard.press('Enter')
+  const panel = page.getByTestId('scope-panel'), got = page.getByTestId('scope-got')
+  await expect(panel).toBeVisible()
+  await expect(page.getByTestId('scope-lens')).toHaveAttribute('data-on', '', { timeout: 30_000 })
+  await expect(page.getByRole('link', { name: '会員証にもどる' })).toBeVisible()
+  await page.waitForTimeout(500)
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-lookout.png` })
+  // 向きのボタンを、着くまで押す（1 回ぶんは 5 度と 3 度）
+  const press = async (name: string, n: number) => { const b = page.getByRole('button', { name, exact: true }); for (let i = 0; i < n; i++) await b.press('Enter') }
+  const { a, to } = await scope()
+  const dx = Math.round((to!.az - a.az) / 5), dy = Math.round((to!.up - a.up) / 3)
+  await press(dx > 0 ? '右を見る' : '左を見る', Math.abs(dx))
+  await press(dy > 0 ? '上を見る' : '下を見る', Math.abs(dy))
+  await expect(got).toBeVisible({ timeout: 20_000 })
+  const id = (await got.getAttribute('data-thing'))!, isNew = id !== 'iruka'
+  await expect(page.getByTestId('scope-shells')).toHaveText(`貝がら +${foundShells(isNew)}`)
+  await page.waitForTimeout(500)
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-lookout-got.png` })
+  await page.getByTestId('scope-book-open').press('Enter')
+  await expect(page.getByTestId('scope-book').locator('button[data-got]')).toHaveCount(isNew ? 2 : 1)
+  await page.waitForTimeout(500)
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-lookout-book.png` })
+  await page.keyboard.press('Escape')
+  await panel.getByRole('button', { name: 'おわる' }).click()
+  await expect(panel).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'つりをする' })).toBeVisible()
+
+  // サーバーの記録にも入る（前に見つけたイルカは、そのまま）
+  type Row = { data: { scope?: { seen: Record<string, { n: number; first: string }>; last: { id: string } }; shells?: { n: number } } }
+  await expect.poll(() => (db.play as unknown as Row).data.scope?.last.id, { timeout: 20_000 }).toBe(id)
+  const saved = (db.play as unknown as Row).data
+  expect(saved.scope!.seen.iruka).toEqual({ n: isNew ? 2 : 3, first: jstDay(5) })
+  expect(saved.scope!.seen[id].n).toBe(isNew ? 1 : 3)
+  expect(saved.shells?.n).toBe(foundShells(isNew))
 })
 
 test('club world: the visit gacha — one turn per stamp from the card, the machine itself can be tapped, what comes out is kept per member, and a repeat turns into shells', async ({ page }, info) => {

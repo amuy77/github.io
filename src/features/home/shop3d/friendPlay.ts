@@ -1,5 +1,5 @@
 import type { LaraPose, LaraProp } from './laraFigure'
-import { BENCH, CHAIR2, DECOR_AT, FARM, OUT_SPOTS, PALMS, PARK_SWING, PIER, SAND_MOUND, SEAT_TOP, SLIDE, TOWEL, TREE, findOutsidePath, nearestFree, onPier, outsideBlocked, treeAt, type OutActivity } from './outside'
+import { BENCH, CHAIR2, DECOR_AT, FARM, LOOKOUT, OUT_SPOTS, PALMS, PARK_SWING, PIER, SAND_MOUND, SEAT_TOP, SLIDE, TOWEL, TREE, findOutsidePath, nearestFree, onPier, outsideBlocked, treeAt, type OutActivity } from './outside'
 
 /**
  * 遊びに来た友達（LuRu など）が、お店の中と外でする遊びと、その場所の選び方。
@@ -59,6 +59,8 @@ export const FRIEND_WITH: Partial<Record<OutActivity, FriendOutPlay>> = {
   sandbox: { at: [SAND_MOUND[0] + 0.75, SAND_MOUND[1] + 0.55], face: 'lara', pose: 'crouch', stay: [8, 12] },
   // 畑: 水やりのとなりにしゃがんで、葉っぱをのぞく
   farm: { at: [FARM.watch[0] + 1.05, FARM.watch[1]], face: 0, pose: 'crouch', stay: [8, 12] },
+  // 見はらし台: 入口の手前で、とびはねる（背のびしても見えないので）
+  lookout: { at: [LOOKOUT.x0 - 0.5, LOOKOUT.z1 + 0.35], face: Math.PI, pose: 'hop', stay: [7, 10] },
 }
 /** LaRa のそばで、ひとりでする遊び（場所は、そのつど LaRa のまわりから選ぶ）。run: 着くまで LaRa のまわりを走りまわる */
 export const FRIEND_NEAR: (Omit<FriendOutPlay, 'at'> & { run?: boolean })[] = [

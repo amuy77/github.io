@@ -107,7 +107,7 @@ export function TalkBar({ talk, onClose, hideClose, focus = true, can = [], onTo
         <input value={text} onChange={(e) => write(e.target.value)} placeholder="LaRa に話しかける" aria-label="LaRa に話しかける" enterKeyHint="send" autoFocus={focus}
           className="h-10 min-w-0 flex-1 rounded-chip border border-line bg-paper px-4 text-[16px] focus:border-green-600 focus:outline-none" />
         <button type="submit" disabled={!text.trim() || talk.busy} className="h-10 shrink-0 rounded-chip bg-green-600 px-4 text-[14px] font-bold text-white disabled:opacity-40">送る</button>
-        {!hideClose && <button type="button" onClick={onClose} aria-label="話すのをやめる" className="grid size-10 shrink-0 place-items-center rounded-full text-muted"><IconX /></button>}
+        {!hideClose && <button type="button" onClick={onClose} aria-label="話すのをやめる" className="hit grid size-10 shrink-0 place-items-center rounded-full text-muted"><IconX /></button>}
       </form>
     </div>
   )

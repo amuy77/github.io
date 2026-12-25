@@ -56,6 +56,8 @@ export const playKeys = (shop: PlayOwner) => ({
   yard: `lara.club.yard:${shop}`,
   /** はたけにまいた野菜・とれた数（features/home/farm.ts） */
   farm: `lara.club.farm:${shop}`,
+  /** 見はらし台で見つけたもの（features/home/scope.ts） */
+  scope: `lara.club.scope:${shop}`,
   /** 前にいた「島のお客さん」との仲よし度（いまは出ない。記録だけ残す） */
   guests: `lara.club.guests:${shop}`,
   /** 見た行事と夜空のスタンプ・ねがいごと・流れついたもの（features/home/events.ts） */
@@ -74,7 +76,7 @@ export const playKeys = (shop: PlayOwner) => ({
   mark: `lara.club.play:${shop}`,
 }) as const
 /** お店ごとではないもの（一度だけ教えることを、もう教えたか・花壇とテラスの「前に見た姿」・さいごに開いた時刻・友達が来た日） */
-const SHARED_KEYS = ['fishHint', 'shellHint', 'roomHint', 'yardHint', 'farmHint', 'farmReady', 'guestHint', 'gachaHint', 'gardenSeen', 'findHint', 'terraceSeen', 'terraceHint', 'lookHint', 'outHint', 'lastSeen', 'visits'].map((k) => `lara.club.${k}`)
+const SHARED_KEYS = ['fishHint', 'shellHint', 'roomHint', 'yardHint', 'farmHint', 'farmReady', 'scopeHint', 'guestHint', 'gachaHint', 'gardenSeen', 'findHint', 'terraceSeen', 'terraceHint', 'lookHint', 'outHint', 'lastSeen', 'visits'].map((k) => `lara.club.${k}`)
 
 /** 家族からぬけたとき: この端末に覚えていた、その家族のお店の分を消す（サーバーの分は、残った家族のもの） */
 export function forgetFamilyPlay(familyId: string) {
