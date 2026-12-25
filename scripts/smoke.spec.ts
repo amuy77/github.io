@@ -3073,8 +3073,8 @@ test('home talk: at night, tapping LaRa in her sleep opens the chat too; the gro
   await page.screenshot({ path: `screenshots/${info.project.name}-home-taptalk-night.png` })
 })
 
-test('home talk: a tapped chat you leave alone closes by itself, and an invitation to fish starts the fishing', async ({ page }) => {
-  test.setTimeout(120_000)
+test('home talk: a tapped chat you leave alone closes by itself, and an invitation to fish — or to the farm — really starts it', async ({ page }) => {
+  test.setTimeout(150_000)
   await stubSupabase(page, { noKey: true })
   await page.goto('#/')
   await page.waitForFunction(() => (window as unknown as TalkW).__lara?.debugState().figure, null, { timeout: 20_000 })
@@ -3089,6 +3089,14 @@ test('home talk: a tapped chat you leave alone closes by itself, and an invitati
   await box.fill('いっしょに釣りしよう！'); await box.press('Enter')
   await expect(bubble.getByText('「いっしょに釣りしよう！」')).toBeVisible()
   await expect(page.getByTestId('fishing-panel')).toBeVisible({ timeout: 40_000 })
+  await expect(box).toHaveCount(0)
+  // はたけにさそうと、畑の画面へ
+  await page.getByTestId('fishing-panel').getByRole('button', { name: 'やめる' }).click()
+  await expect(page.getByTestId('fishing-panel')).toHaveCount(0)
+  await startTalk(page)
+  await box.fill('はたけに行こう'); await box.press('Enter')
+  await expect(bubble.getByText('「はたけに行こう」')).toBeVisible()
+  await expect(page.getByTestId('farm-panel')).toBeVisible({ timeout: 40_000 })
   await expect(box).toHaveCount(0)
 })
 

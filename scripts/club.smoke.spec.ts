@@ -2408,6 +2408,13 @@ test('club talk: an invitation really starts — 「つりしよう」 begins fi
   await expect(page.getByTestId('fishing-panel')).toBeVisible({ timeout: 15_000 })
   await expect(box).toHaveCount(0)
   expect(await page.evaluate(() => (window as unknown as TalkWorld).__lara.debugState().fishing?.on)).toBe(true)
+  // はたけにさそっても、同じ（farm は、サーバーが知らない、アプリだけのさそい）
+  await page.getByTestId('fishing-panel').getByRole('button', { name: 'やめる' }).click()
+  await expect(page.getByTestId('fishing-panel')).toHaveCount(0)
+  await page.getByRole('button', { name: 'LaRa と話す' }).press('Enter')
+  await box.fill('はたけに行こう'); await box.press('Enter')
+  await expect(page.getByTestId('farm-panel')).toBeVisible({ timeout: 30_000 })
+  await expect(box).toHaveCount(0)
   // さそいは、その場で始める（サーバーには聞かない・回数も使わない）
   expect(sent).toHaveLength(0)
   expect(db.strays).toEqual([])
