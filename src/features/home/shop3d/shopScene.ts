@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { DayPart } from '@/lib/dates'
 import type { SoundEvent, Surface } from '@/features/home/sound/engine'
+import { isSheetMoving } from '@/lib/sheetMotion'
 import { BALL_R, buildBalanceBall, buildLaraFigure, type FigureKind, type LaraFigure, type LaraOutfit, type LaraPose, type LaraProp } from './laraFigure'
 
 export type Hotspot = 'clips' | 'recipes' | 'menu' | 'inbox' | 'add' | 'resident' | 'friend' | 'door' | 'garden' | 'treasure' | 'pier' | 'drift' | 'ball' | 'gacha' | 'tree' | 'yard'
@@ -3802,7 +3803,8 @@ export class ShopScene {
   private loop = () => {
     if (this.disposed) return
     this.raf = requestAnimationFrame(this.loop)
-    if (document.hidden) return
+    // シートが開く・閉じる動きの間は描かない（動きがカクつかないように）
+    if (document.hidden || isSheetMoving()) return
     // フレームの間引き（動きがあるときは画面のままの速さ、静かなときは 24fps、省エネ設定は 10fps）
     const now = performance.now()
     const fps = this.opts.reducedMotion ? 10 : this.lively ? 60 : 24
@@ -4474,11 +4476,11 @@ export class ShopScene {
    * いまいる場所も数える: 「同じことは続けない」を入れると、LaRa がたまたまそこにいるかどうかで、答えが変わってしまう
    */
   debugOutsidePicks(n: number): OutActivity[] { return [...new Set(Array.from({ length: n }, () => this.pickOutside(false)))] }
-  /** デバッグ用: 外にいる LaRa に、その行動の場所へ歩いていってもらう（着いたら、いつもどおりそこで過ごす） */
-  debugOutGoto(a: OutActivity) {
+  /** デバッグ用: 外にいる LaRa に、その行動の場所へ歩いていってもらう（着いたら、いつもどおりそこで過ごす。stay を渡すと、その秒数いる） */
+  debugOutGoto(a: OutActivity, stay?: number) {
     if (!this.resident || this.area !== 'outside' || this.out.home) return
     this.out.left = Math.max(this.out.left, 1)
-    this.outWalk(OUT_SPOTS[a].at, OUT_SPOTS[a])
+    this.outWalk(OUT_SPOTS[a].at, stay ? { ...OUT_SPOTS[a], stay: [stay, stay] } : OUT_SPOTS[a])
   }
   /** デバッグ用: 外にいる LaRa に、地面のその場所へ歩いていってもらう（地面をタップしたのと同じ。立てない所なら、近くの立てる所へ） */
   debugOutWalk(x: number, z: number) {

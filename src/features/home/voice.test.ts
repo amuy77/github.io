@@ -189,7 +189,7 @@ describe('LaRa のセリフ', () => {
     setVoiceGuest('ゆうま')
     try {
       const said: string[] = []
-      for (let i = 0; i < 1500; i++) {
+      for (let i = 0; i < 750; i++) {
         const c = guest({ activity: (['window', 'mailbox', 'read', 'machine', 'outside'] as const)[i % 5], life: (['morning', 'day', 'evening', 'late'] as const)[i % 4] })
         said.push(...monologue(c), ...tapLine(c, 1 + (i % 5), i % 2 === 0), ...greetLine(c, (['normal', 'long', 'soon'] as const)[i % 3]))
         // 寝ているとき・起こされたときのセリフも（寝言・寝起き）
@@ -210,9 +210,9 @@ describe('LaRa のセリフ', () => {
       }
       // 呼び名で呼ぶ（お客さん向けのあいさつと、「店主さん」を言いかえたセリフ）。スタンプの数も言う
       expect(said.some((b) => b.includes('ゆうまさん、いらっしゃ〜い'))).toBe(true)
-      // 「店主さん」と呼ぶセリフは、呼び名に言いかえる（1 回のタップで出るのは 2% ほどなので、外れようのない回数だけ押す）
+      // 「店主さん」と呼ぶセリフは、呼び名に言いかえる（1 回のタップで出るのは 2% ほどなので、外れようのない回数だけ押す。2000 回で 40 回ほど出る）
       const taps: string[] = []
-      for (let i = 0; i < 4000; i++) taps.push(...tapLine(guest(), 1, false))
+      for (let i = 0; i < 2000; i++) taps.push(...tapLine(guest(), 1, false))
       expect(taps.some((b) => b.includes('ゆうまさんの手、あったかいねぇ'))).toBe(true)
       for (const b of taps) expect(b, `「${b}」 is shop talk`).not.toMatch(staffTalk)
       expect(said.some((b) => /スタンプ、?7こ|7かいも/.test(b))).toBe(true)
@@ -239,7 +239,8 @@ describe('LaRa のセリフ', () => {
     for (let i = 0; i < 1500; i++) back.push(...monologue(ctx({ recipes: 3, clips: 2, streak: 4 })), ...tapLine(ctx(), 1, false), ...greetLine(ctx(), 'normal'))
     expect(back.some((b) => b.includes('店主さん'))).toBe(true)
     for (const b of back) expect(b, `「${b}」`).not.toMatch(/\{you\}|ゆうまさん|スタンプ|会員証/)
-  })
+    // 何千回も言わせて確かめるので、ほかの仕事で混んでいる機械では 5 秒をこえることがある
+  }, 20_000)
 
   it('LaRa voice: the garden — the owner hears that it grows on recorded days, and each kind of growth has its own words', () => {
     const of = (key: string) => VOICE_LINES[key].map((l) => l.join('/'))

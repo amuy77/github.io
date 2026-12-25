@@ -5,7 +5,7 @@ import type { LaraOutfit } from './outfit'
 /**
  * LaRa のフル 3D トゥーンフィギュア。
  * 設定: 猫の女の子。三日月の被り物をかぶり、尻尾は太陽のモチーフで、背後に小さな太陽が付いてくる。
- * ロゴ（大きな丸い頭・三日月・ヒゲ・点の目・ペロッと舌・小さな体と足）をプリミティブで組み、
+ * ロゴ（大きな丸い頭・三日月・ヒゲ・点の目・にっこり口・小さな体と足）をプリミティブで組み、
  * 輪郭線は「法線方向に膨らませた裏面描画（inverted hull）」で描く。
  * 足元が y=0、三日月の角の先が y≈1.3。正面は +z。
  * 服は outfit.ts の OUTFITS の数だけ（一覧はそちら）。setOutfit で着替える。
@@ -539,7 +539,7 @@ export function buildLaraFigure(kind: FigureKind = 'lara'): LaraFigure {
   // LuRu はにやっと片側が上がった小さな口
   const mouthSmile = luru ? faceLine([[-0.07, -0.14], [-0.02, -0.148], [0.03, -0.146], [0.07, -0.13], [0.085, -0.117]], 0.012, face) : faceLine(smile, 0.012, face)
   const mouthFlat = faceLine([[-0.1, -0.175], [-0.035, -0.185], [0.035, -0.165], [0.1, -0.178]], 0.012, face); mouthFlat.visible = false
-  // 舌: ロゴのとおり、口の右端から、ぺろっと下へ出ている。まん中にすじ 1 本
+  // 舌: ふだんは出さない（標準のロゴは、舌なしのにっこり口）。うれしくてはねるときと、なでられたときだけ、口の右端から、ぺろっ。まん中にすじ 1 本
   const tongue = new THREE.Mesh(G(new THREE.SphereGeometry(0.04, 16, 12)), toonMat(COL.tongue))
   tongue.position.copy(onFace(0.128, -0.212, 0.004)); tongue.rotation.z = 0.12; tongue.scale.set(1, 1.42, 0.45); face.add(tongue); hull(tongue, 0.01)
   if (!luru) { const crease = faceLine([[0.12, -0.182], [0.126, -0.2], [0.13, -0.218]], 0.0036, face, 0.0225); crease.material = inkMat(COL.tongueD); tongue.attach(crease) }
@@ -837,7 +837,7 @@ export function buildLaraFigure(kind: FigureKind = 'lara'): LaraFigure {
     for (const b of brows) b.visible = ex.worried && !ex.sleeping
     mouthSmile.visible = !ex.worried
     mouthFlat.visible = ex.worried
-    tongue.visible = !luru && !ex.worried && !ex.sleeping
+    tongue.visible = !luru && !ex.worried && !ex.sleeping && (lastPose === 'hop' || lastPose === 'pet')
     fang.visible = luru && !ex.worried && !ex.sleeping
     for (const b of mischief) b.visible = !ex.worried && !ex.sleeping
   }
@@ -1295,7 +1295,7 @@ export function buildLaraFigure(kind: FigureKind = 'lara'): LaraFigure {
 
       const sleeping = !!m.sleeping
       const pose: LaraPose = m.pose ?? 'stand'
-      if (pose !== lastPose) { lastPose = pose; poseT0 = t }
+      if (pose !== lastPose) { lastPose = pose; poseT0 = t; applyExpression() }
       const u = t - poseT0
       const seated = sleeping || pose === 'sit' || pose === 'read' || pose === 'rest' || pose === 'wake' || pose === 'strum' || pose === 'swing'
         || pose === 'ballBounce' || pose === 'ballBalance'
