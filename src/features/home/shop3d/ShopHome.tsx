@@ -38,6 +38,7 @@ import { noteOutfit, noteSaying, pickTreasure, readAlbum } from '@/features/home
 import { useBeachFind } from '@/features/home/useBeachFind'
 import { useLookAround } from '@/features/home/useLookAround'
 import { useFirstHint } from '@/features/home/useFirstHint'
+import { noteTopic, topicSoon } from '@/features/home/talkPace'
 import { useFishing } from '@/features/home/useFishing'
 import { useSeasons } from '@/features/home/useSeasons'
 import { SkyButton, SkyPanel } from '@/features/home/SeasonUI'
@@ -771,7 +772,9 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
       const agendaNow = !agendaSaidRef.current && agendaRef.current && !ctx.sleeping && Date.now() - opened < 60_000 ? agendaRef.current : null
       if (agendaNow) agendaSaidRef.current = true
       // ときどき、ひとりごとのかわりに「つり、しない？」とさそう
-      const ask = !greet && !agendaNow && !ctx.sleeping && !ctx.waking && Math.random() < ASK_CHANCE ? talkRefs.current.askNow() : null
+      // さそうのも、ほかの知らせや案内と続けては言わない（talkPace.ts）
+      const ask = !greet && !agendaNow && !ctx.sleeping && !ctx.waking && !topicSoon() && Math.random() < ASK_CHANCE ? talkRefs.current.askNow() : null
+      if (ask) noteTopic()
       if (ask) say(scene, [chatLine(`ask_${ask}`)], ask)
       else say(scene, greet ? [...(recorded ? recordedLine() : greetLine(ctx, away)), ...(agendaNow ? [agendaNow] : [])] : agendaNow ? [agendaNow] : monologue(ctx))
       id = window.setTimeout(speak, st.sleeping ? 40000 + Math.random() * 30000 : 20000 + Math.random() * 20000)
