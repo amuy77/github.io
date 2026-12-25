@@ -8,6 +8,7 @@ import { autoYard, leftOf, moveTo, ownedYardItems, pieceAt, pieceKey, putAt, tur
 import type { ShopScene } from './shop3d/shopScene'
 import type { Yard } from './useYard'
 import { sound } from './sound'
+import { Soft } from '@/components/ui/Soft'
 
 const ART_BG = { background: 'linear-gradient(#fbf6ea, #f1e7d2)' }
 const MOVES = [{ name: '左へ', dc: -1, dr: 0, deg: 180 }, { name: '奥へ', dc: 0, dr: -1, deg: -90 }, { name: '手前へ', dc: 0, dr: 1, deg: 90 }, { name: '右へ', dc: 1, dr: 0, deg: 0 }] as const
@@ -76,7 +77,7 @@ export function YardEditor({ yard, owned, sceneRef, bottomClass, above }: { yard
       <div role="group" aria-label="原っぱに物を置く" data-testid="yard-panel" data-tray={tray ?? ''} data-piece={piece?.id ?? ''} className="pointer-events-auto rounded-card border border-line bg-paper/95 p-3 shadow-card backdrop-blur">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <p className="font-display text-[16px] font-bold">{piece ? name(piece.id) : tray ? `${name(tray)}を置く` : '原っぱ'}</p>
+            <Soft as="p" className="font-display text-[16px] font-bold">{piece ? name(piece.id) : tray ? `${name(tray)}を置く` : '原っぱ'}</Soft>
             <p role="status" data-testid="yard-hint" className={cx('text-[14px]', no ? 'font-bold text-espresso' : 'text-muted')}>{hint}</p>
           </div>
           <Button className="shrink-0" icon={<IconCheck size={18} />} onClick={() => { click(); yard.stop() }}>おわる</Button>

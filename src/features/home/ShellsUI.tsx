@@ -13,6 +13,7 @@ import type { Shells } from './useShells'
 import type { Room } from './useRoom'
 import type { Yard } from './useYard'
 import { sound } from './sound'
+import { Soft } from '@/components/ui/Soft'
 
 /** 貝がらの数え方（アイコン + 数） */
 function Price({ n, className }: { n: number; className?: string }) {
@@ -88,11 +89,11 @@ export function CatalogSheet({ shells, room, yard, open, onClose, guest, onBough
       <Sheet open={open} onClose={onClose} title="カタログ" tall>
         <div data-testid="catalog">
           <p className="flex items-center gap-1.5 text-[20px] font-bold" data-testid="catalog-shells"><IconShell size={22} aria-hidden />貝がら {n} こ</p>
-          <p className="mt-0.5 text-[14px] text-muted">釣り・浜辺のたからもの・{guest ? 'お店に来た日' : '記録をつけた日'}のおまけで、たまるよ。</p>
+          <Soft as="p" className="mt-0.5 text-[14px] text-muted">釣り・浜辺のたからもの・{guest ? 'お店に来た日' : '記録をつけた日'}のおまけで、たまるよ。</Soft>
 
           <section className="mt-5">
             <h3 className="font-display text-[16px] font-bold">今日のカタログ</h3>
-            <p className="text-[14px] text-muted">毎日、入れかわるよ。</p>
+            <Soft as="p" className="text-[14px] text-muted">毎日、入れかわるよ。</Soft>
             <h4 className="mt-3 text-[14px] font-bold text-muted">島とつりのもの</h4>
             {shelf(shells.catalog, 'catalog-island')}
             <h4 className="mt-4 text-[14px] font-bold text-muted">お店の中のもの（模様替え）</h4>
@@ -104,18 +105,18 @@ export function CatalogSheet({ shells, room, yard, open, onClose, guest, onBough
           <section className="mt-5">
             <h3 className="font-display text-[16px] font-bold">いつでも</h3>
             <div className="mt-2 rounded-card border border-line bg-paper p-3" data-testid="catalog-bait">
-              <p className="text-[16px] font-bold">えさのおかわり（{BAIT_PACK.n} こ）</p>
-              <p className="text-[14px] text-muted">今日の釣りのえさが、{BAIT_PACK.n} こ ふえるよ。1 日 1 回。</p>
-              {!shells.baitOpen ? <p className="mt-2 text-[16px] font-bold">今日は、もうおかわりしたよ。また明日ね</p>
-                : baitShort > 0 ? <p className="mt-2 text-[16px] font-bold">貝がらが、あと {baitShort} こ たりないよ</p>
+              <Soft as="p" className="text-[16px] font-bold">えさのおかわり（{BAIT_PACK.n} こ）</Soft>
+              <Soft as="p" className="text-[14px] text-muted">今日の釣りのえさが、{BAIT_PACK.n} こ ふえるよ。1 日 1 回。</Soft>
+              {!shells.baitOpen ? <Soft as="p" className="mt-2 text-[16px] font-bold">今日は、もうおかわりしたよ。また明日ね</Soft>
+                : baitShort > 0 ? <Soft as="p" className="mt-2 text-[16px] font-bold">貝がらが、あと {baitShort} こ たりないよ</Soft>
                   : <Button className="mt-2" variant="secondary" icon={<IconShell size={18} />} onClick={() => { if (shells.buyBait()) sound.play({ kind: 'emote', ch: '♪' }) }}>{BAIT_PACK.price} こで、おかわり</Button>}
             </div>
           </section>
 
           <section className="mt-5" data-testid="catalog-mine">
             <h3 className="font-display text-[16px] font-bold">もちもの</h3>
-            <p className="text-[14px] text-muted" data-testid="catalog-count">カタログとお礼の品は、{count.all} このうち {count.got} こ</p>
-            {mine.length === 0 && <p className="mt-1 text-[16px]">まだ、何も持っていないよ。気に入ったものを、ひとつ選んでみてね。</p>}
+            <Soft as="p" className="text-[14px] text-muted" data-testid="catalog-count">カタログとお礼の品は、{count.all} このうち {count.got} こ</Soft>
+            {mine.length === 0 && <Soft as="p" className="mt-1 text-[16px]">まだ、何も持っていないよ。気に入ったものを、ひとつ選んでみてね。</Soft>}
             {decor.length > 0 && (
               <ul className="mt-2 flex flex-col gap-2">
                 {decor.map((i) => (
@@ -197,12 +198,12 @@ export function CatalogSheet({ shells, room, yard, open, onClose, guest, onBough
             <div className="mx-auto w-52 max-w-full rounded-card p-2" style={ART_BG}><ItemArt id={picked.id} className="block h-auto w-full" /></div>
             <p className="mt-3 text-[16px] leading-relaxed">{picked.note}</p>
             <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[16px]">
-              <dt className="text-muted">{picked.kind === 'float' ? '使うところ' : picked.kind === 'wall' || picked.kind === 'floor' || picked.kind === 'rug' ? '替えるところ' : '置くところ'}</dt><dd className="font-bold">{picked.where}</dd>
+              <Soft as="dt" className="text-muted">{picked.kind === 'float' ? '使うところ' : picked.kind === 'wall' || picked.kind === 'floor' || picked.kind === 'rug' ? '替えるところ' : '置くところ'}</Soft><dd className="font-bold">{picked.where}</dd>
               <dt className="text-muted">貝がら</dt><dd className="font-bold">{picked.price} こ</dd>
             </dl>
             <div className="mt-4">
               {book.owned[picked.id] ? <p className="text-[16px] font-bold">もっているよ</p>
-                : short > 0 ? <p className="text-[16px] font-bold" data-testid="catalog-short">貝がらが、あと {short} こ たりないよ</p>
+                : short > 0 ? <Soft as="p" className="text-[16px] font-bold" data-testid="catalog-short">貝がらが、あと {short} こ たりないよ</Soft>
                   : (
                     <Button full size="lg" icon={<IconShell size={20} />} onClick={() => {
                       const item = picked

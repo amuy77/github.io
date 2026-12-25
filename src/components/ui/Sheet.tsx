@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Soft } from './Soft'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { IconX } from './icons'
@@ -126,7 +127,7 @@ export function Confirm({ open, onClose, onConfirm, title, body, confirmLabel = 
           <motion.div className="absolute inset-0 bg-espresso-900/40" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={busy ? undefined : onClose} />
           <motion.div ref={panel} tabIndex={-1} className="relative w-full max-w-sm rounded-card bg-paper p-5 shadow-sheet outline-none" initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }}>
             <h2 className="font-display text-lg font-bold">{title}</h2>
-            {body && <p className="mt-2 text-sm text-muted">{body}</p>}
+            {body && <Soft as="p" className="mt-2 text-sm text-muted">{body}</Soft>}
             <div className="mt-5 flex justify-end gap-2">
               <button type="button" className="h-10 rounded-chip px-4 text-sm font-bold hover:bg-oat-100" onClick={onClose} disabled={busy}>やめる</button>
               <button type="button" className={cx('inline-flex h-10 items-center gap-2 rounded-chip px-4 text-sm font-bold text-white disabled:opacity-60', danger ? 'bg-brick-500' : 'bg-green-600')} onClick={() => void run()} disabled={busy}>

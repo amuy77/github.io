@@ -3,6 +3,7 @@ import { IconFire, IconMoon, IconPalm, IconShell, IconSparkles, IconStar, IconSu
 import { cx } from '@/lib/cx'
 import { DRIFT, STAMPS, type EventBook, type SkyKind, type StampId } from './events'
 import type { Seasons } from './useSeasons'
+import { Soft } from '@/components/ui/Soft'
 
 /** 夜空の種類ごとのボタンの絵（線のアイコン） */
 function SkyIcon({ kind, size }: { kind: SkyKind; size: number }) {
@@ -74,7 +75,7 @@ export function EventStamps({ book }: { book: EventBook }) {
   const drift = DRIFT.filter((d) => (book.drift[d.id] ?? 0) > 0)
   return (
     <div className="flex flex-col gap-3" data-testid="event-stamps">
-      <p className="text-[14px] text-muted">行事の日や、特別な夜にお店をのぞくと、スタンプが押されるよ（<span data-testid="event-stamps-count">{got}</span> / {STAMPS.length}）。見のがしても、また来年</p>
+      <Soft as="p" className="text-[14px] text-muted">行事の日や、特別な夜にお店をのぞくと、スタンプが押されるよ（<span data-testid="event-stamps-count">{got}</span> / {STAMPS.length}）。見のがしても、また来年</Soft>
       {/* 幅 320 のスマホで 2 列にすると、名前が 3 文字ずつに折れる。せまいときは 1 列 */}
       <ul className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2">
         {STAMPS.map((s) => {
@@ -83,8 +84,8 @@ export function EventStamps({ book }: { book: EventBook }) {
             <li key={s.id} data-stamp={s.id} data-on={!!at} className={cx('flex items-start gap-2.5 rounded-card border p-2.5', at ? 'border-line bg-paper' : 'border-dashed border-line bg-oat-50')}>
               <span className={cx('grid size-10 shrink-0 place-items-center rounded-full', at ? 'bg-mustard-300 text-espresso-900' : 'bg-oat-100 text-muted')} aria-hidden><StampIcon id={s.id} /></span>
               <span className="min-w-0">
-                <span className="block text-[14px] font-bold leading-snug">{s.name}</span>
-                <span className="block text-[12px] leading-snug text-muted">{at ? `${md(at)} に見た` : s.hint}</span>
+                <Soft className="block text-[14px] font-bold leading-snug">{s.name}</Soft>
+                <Soft className="block text-[12px] leading-snug text-muted">{at ? `${md(at)} に見た` : s.hint}</Soft>
               </span>
             </li>
           )
@@ -92,10 +93,10 @@ export function EventStamps({ book }: { book: EventBook }) {
       </ul>
       <div className="flex flex-col gap-1">
         <p className="flex items-center gap-1.5 text-[14px] font-bold"><IconPalm size={18} className="text-muted" />あらしのあとに流れついたもの</p>
-        <p className="text-[14px] text-muted" data-testid="event-drift">
+        <Soft as="p" className="text-[14px] text-muted" data-testid="event-drift">
           {drift.length ? drift.map((d) => `${d.name} × ${book.drift[d.id]}`).join('、') : '大雨や強い風の日のあと、浜辺に何か流れつくかも'}
-        </p>
-        {book.wishes > 0 && <p className="text-[14px] text-muted">流れ星にねがったこと: {book.wishes} 回</p>}
+        </Soft>
+        {book.wishes > 0 && <Soft as="p" className="text-[14px] text-muted">流れ星にねがったこと: {book.wishes} 回</Soft>}
       </div>
     </div>
   )

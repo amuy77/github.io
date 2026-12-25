@@ -15,6 +15,7 @@ import { KidsSection } from './KidsSection'
 import { cardOf, FAMILY_MAX, joinFamily, leaveFamily, makeCode, nameOf, problemText, useFamily, useFamilyChanged, type FamilyCode, type FamilyPerson } from './family'
 import { usePlaySync } from './playSyncContext'
 import { useClubPreview } from './preview'
+import { Soft } from '@/components/ui/Soft'
 
 /** 見本の会員証では、何も変えない（押したら、わけを言う） */
 const PREVIEW_SAYS = '見本の会員証なので、ここは変えられないよ'
@@ -94,9 +95,9 @@ export function FamilyPage() {
   const min = code ? Math.max(1, Math.ceil((code.until - now) / 60_000)) : 0
   const codePanel = code && (
     <div className="flex flex-col items-center gap-2 rounded-card bg-mustard-300/25 px-4 py-4 text-center" data-testid="family-code-panel">
-      <p className="text-[14px] text-espresso-700">家族のスマホの「家族のカード」に、この数字を入れてね</p>
+      <Soft as="p" className="text-[14px] text-espresso-700">家族のスマホの「家族のカード」に、この数字を入れてね</Soft>
       <p className="font-display text-[34px] font-extrabold tracking-[0.12em] tabular-nums" data-testid="family-code" aria-label={`合言葉 ${code.code.split('').join(' ')}`}>{code.code.slice(0, 3)} {code.code.slice(3)}</p>
-      <p className="text-[14px] text-muted">あと {min} 分・1 回だけ使えるよ</p>
+      <Soft as="p" className="text-[14px] text-muted">あと {min} 分・1 回だけ使えるよ</Soft>
     </div>
   )
 
@@ -119,7 +120,7 @@ export function FamilyPage() {
 
       {family.length < FAMILY_MAX && (
         <section aria-label="合言葉を作る" className="flex flex-col gap-3 rounded-card border border-line bg-paper px-4 py-4 shadow-card">
-          <h2 className="text-[16px] font-bold">{together ? '家族をふやす' : 'このスマホで合言葉を作る'}</h2>
+          <Soft as="h2" className="text-[16px] font-bold">{together ? '家族をふやす' : 'このスマホで合言葉を作る'}</Soft>
           {codePanel ?? <Button variant={together ? 'secondary' : 'primary'} full loading={busy === 'make'} onClick={() => void make()}>合言葉を作る</Button>}
           {problem?.at === 'make' && <p role="alert" className="text-[14px] font-bold text-brick-500">{problem.text}</p>}
         </section>
@@ -127,7 +128,7 @@ export function FamilyPage() {
 
       {!together && !code && (
         <form onSubmit={(e) => void join(e)} aria-label="合言葉を入れる" className="flex flex-col gap-3 rounded-card border border-line bg-paper px-4 py-4 shadow-card">
-          <h2 className="text-[16px] font-bold">家族のスマホに出た合言葉を入れる</h2>
+          <Soft as="h2" className="text-[16px] font-bold">家族のスマホに出た合言葉を入れる</Soft>
           <Input label="合言葉（6 けたの数字）" inputMode="numeric" autoComplete="off" placeholder="123 456" maxLength={7} value={typed} onChange={(e) => { setTyped(e.target.value); setProblem(null) }} />
           <Button type="submit" variant="secondary" full loading={busy === 'join'}>家族のカードにする</Button>
           {problem?.at === 'join' && <p role="alert" className="text-[14px] font-bold text-brick-500">{problem.text}</p>}
@@ -137,11 +138,11 @@ export function FamilyPage() {
       <KidsSection />
 
       <ul className="flex list-disc flex-col gap-1.5 pl-5 text-[14px] leading-relaxed text-muted" data-testid="family-rules">
-        <li>スタンプもごほうびも LaRa のお店も、家族でひとつになるよ。</li>
-        <li>お店は、合言葉を作った人のところに集まるよ。自分のお店は、とっておくからね。</li>
-        <li>スマホがない子は、そのままでだいじょうぶ。だれかの会員証で、みんなの 1 個になるよ。</li>
-        <li>つながった人には、おたがいの呼び名と会員番号、家族のだれかが来た日が見えるよ。「食べたよ」は見えないよ（スマホがない子の分だけは、家族に見えるよ）。</li>
-        <li>いつでもぬけられるよ。スタンプもお店も、自分の分に戻るよ。</li>
+        <Soft as="li">スタンプもごほうびも LaRa のお店も、家族でひとつになるよ。</Soft>
+        <Soft as="li">お店は、合言葉を作った人のところに集まるよ。自分のお店は、とっておくからね。</Soft>
+        <Soft as="li">スマホがない子は、そのままでだいじょうぶ。だれかの会員証で、みんなの 1 個になるよ。</Soft>
+        <Soft as="li">つながった人には、おたがいの呼び名と会員番号、家族のだれかが来た日が見えるよ。「食べたよ」は見えないよ（スマホがない子の分だけは、家族に見えるよ）。</Soft>
+        <Soft as="li">いつでもぬけられるよ。スタンプもお店も、自分の分に戻るよ。</Soft>
       </ul>
 
       {together && <SettingsGroup><SettingsRow title="家族のカードからぬける" danger onClick={() => setAsking(family[0])} /></SettingsGroup>}

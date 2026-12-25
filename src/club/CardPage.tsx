@@ -26,9 +26,8 @@ import { MenuLink } from './MenuLink'
 import { WhoPicker } from './WhoPicker'
 import { usePlaySync } from './playSyncContext'
 import { isFailed, isUnreadable, isWaiting } from '@/lib/query'
+import { Soft } from '@/components/ui/Soft'
 
-/** 行を変えるのは「、」「。」のあとでだけ（「カー / ド」のように、ことばの途中で折れないように、ひと区切りずつまとめる） */
-const phrases = (text: string) => (text.match(/[^、。]*[、。]?/g) ?? []).filter(Boolean).map((p, i) => <span key={i} className="inline-block">{p}</span>)
 
 /** 1 秒ごとの「いま」 */
 function useNow(): number {
@@ -131,7 +130,7 @@ export function CardPage() {
         <Link to="/settings" aria-label="設定" className="grid size-11 place-items-center rounded-full text-espresso-700 hover:bg-oat-100"><IconSettings /></Link>
       </header>
 
-      <MascotSays mood={stampedToday ? 'happy' : 'idle'} size={56}><span data-testid="club-line">{phrases(cardLine({ total, stampedToday }))}</span></MascotSays>
+      <MascotSays mood={stampedToday ? 'happy' : 'idle'} size={56}><span data-testid="club-line">{cardLine({ total, stampedToday })}</span></MascotSays>
 
       {/* お店に来た日だけ: 友だちに「今いるよ」を見せるか、LaRa が聞く（見せる友だちを選んでいる人にだけ） */}
       {stampedToday && <FriendHereAsk today={today} />}
@@ -142,9 +141,9 @@ export function CardPage() {
           <p className="shrink-0 font-display text-[16px] font-bold text-muted" data-testid="club-no">{memberNoLabel(m.member_no)}</p>
         </div>
         {code ? <QrCode text={clubQrText(m.member_no, code)} size={220} label="会員証の QR コード" /> : <Skeleton className="size-[220px]" />}
-        <p className="text-[14px] text-muted">お店で、この画面を見せてね</p>
+        <Soft as="p" className="text-[14px] text-muted">お店で、この画面を見せてね</Soft>
         <div className="w-full border-t border-dashed border-line pt-3 text-center">
-          <p className="text-[14px] text-muted">読めないときは、この番号を伝えてね</p>
+          <Soft as="p" className="text-[14px] text-muted">読めないときは、この番号を伝えてね</Soft>
           <p className="font-display text-[24px] font-extrabold tracking-wider tabular-nums" data-testid="club-code">{code ? `${m.member_no}-${code.slice(0, 3)} ${code.slice(3)}` : '…'}</p>
           {/* 残り時間（30 秒で新しい番号に変わる） */}
           <div className="mx-auto mt-2 h-1.5 w-40 overflow-hidden rounded-full bg-oat-100" role="img" aria-label={`あと ${left} 秒で新しい番号に変わります`}>
@@ -158,8 +157,8 @@ export function CardPage() {
         <section aria-label="ごほうび" data-testid="club-reward" data-waiting={waiting} className="flex items-center gap-3 rounded-card border border-mustard-400 bg-mustard-300/25 px-4 py-3">
           <span className="grid size-10 shrink-0 place-items-center rounded-full bg-mustard-400 text-espresso-900"><IconGift size={22} /></span>
           <div className="min-w-0 flex-1">
-            <p className="text-[16px] font-bold">{waiting > 0 ? `ごほうびが、${waiting} つ待ってるよ` : 'ごほうび、受け取ったよ'}</p>
-            <p className="text-[14px] text-espresso-700">{waiting > 0 ? `${REWARD_WHAT ? `${REWARD_WHAT}。` : ''}ほしい日に、お店で教えてね` : 'えへへ。また、ためようね'}</p>
+            <Soft as="p" className="text-[16px] font-bold">{waiting > 0 ? `ごほうびが、${waiting} つ待ってるよ` : 'ごほうび、受け取ったよ'}</Soft>
+            <Soft as="p" className="text-[14px] text-espresso-700">{waiting > 0 ? `${REWARD_WHAT ? `${REWARD_WHAT}。` : ''}ほしい日に、お店で教えてね` : 'えへへ。また、ためようね'}</Soft>
           </div>
         </section>
       )}
@@ -199,7 +198,7 @@ export function CardPage() {
           <h2 className="font-display text-[20px] font-extrabold">スタンプ</h2>
           <p className="text-[14px] font-bold text-muted" data-testid="club-total">{total} 個{cardNo > 1 ? `（${cardNo} 枚目）` : ''}</p>
         </div>
-        {fresh && <p role="status" className="text-[16px] font-bold text-green-700" data-testid="club-fresh">スタンプを押してもらったよ</p>}
+        {fresh && <Soft as="p" role="status" className="text-[16px] font-bold text-green-700" data-testid="club-fresh">スタンプを押してもらったよ</Soft>}
         <ol className="grid grid-cols-5 gap-2.5" data-testid="club-stamps">
           {Array.from({ length: CARD_SIZE }, (_, i) => {
             const on = i < filled
@@ -213,8 +212,8 @@ export function CardPage() {
             )
           })}
         </ol>
-        {rewards && <p className="text-[14px] text-muted" data-testid="club-reward-rule">{CARD_SIZE} 個たまると、ごほうびが 1 つ{REWARD_WHAT ? `（${REWARD_WHAT}）` : ''}</p>}
-        {newest && <p className="text-[14px] text-muted">さいごに来た日: {Number(newest.slice(5, 7))} 月 {Number(newest.slice(8, 10))} 日</p>}
+        {rewards && <Soft as="p" className="text-[14px] text-muted" data-testid="club-reward-rule">{CARD_SIZE} 個たまると、ごほうびが 1 つ{REWARD_WHAT ? `（${REWARD_WHAT}）` : ''}</Soft>}
+        {newest && <Soft as="p" className="text-[14px] text-muted">さいごに来た日: {Number(newest.slice(5, 7))} 月 {Number(newest.slice(8, 10))} 日</Soft>}
         {/* 家族で 1 枚のカード: つながっていれば、だれの 1 枚か。まだなら、まとめられることを知らせる */}
         {family && (
           <Link to="/family" data-testid="club-family-link" className="-mx-4 -mb-5 flex min-h-12 items-center gap-2 border-t border-line px-4 py-2 text-[14px] font-bold text-green-700">
@@ -228,11 +227,11 @@ export function CardPage() {
       {(found.length > 0 || webglAvailable()) && (
         <section aria-label="浜辺でひろったもの" className="flex flex-col gap-3 rounded-card border border-line bg-paper px-4 py-5 shadow-card">
           <div className="flex items-baseline justify-between gap-3">
-            <h2 className="font-display text-[20px] font-extrabold">浜辺でひろったもの</h2>
-            {found.length > 0 && <p className="text-[14px] font-bold text-muted" data-testid="club-finds-count">{found.length} しゅるい</p>}
+            <Soft as="h2" className="font-display text-[20px] font-extrabold">浜辺でひろったもの</Soft>
+            {found.length > 0 && <Soft as="p" className="text-[14px] font-bold text-muted" data-testid="club-finds-count">{found.length} しゅるい</Soft>}
           </div>
           {found.length === 0 ? (
-            <p className="text-[14px] text-muted" data-testid="club-finds-empty">LaRa のお店の浜辺に、1 日 1 つ、何かが落ちてるよ。見つけたら、ここに並ぶよ。</p>
+            <Soft as="p" className="text-[14px] text-muted" data-testid="club-finds-empty">LaRa のお店の浜辺に、1 日 1 つ、何かが落ちてるよ。見つけたら、ここに並ぶよ。</Soft>
           ) : (
             <>
               <ul className="grid grid-cols-3 gap-2" data-testid="club-finds">
@@ -244,7 +243,7 @@ export function CardPage() {
                   </li>
                 ))}
               </ul>
-              <p className="text-[14px] text-muted">{saved ? 'スマホを替えても、ちゃんと残るよ' : 'このスマホに覚えているよ'}</p>
+              <Soft as="p" className="text-[14px] text-muted">{saved ? 'スマホを替えても、ちゃんと残るよ' : 'このスマホに覚えているよ'}</Soft>
             </>
           )}
         </section>

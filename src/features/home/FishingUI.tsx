@@ -8,6 +8,7 @@ import { FishBookSheet } from './FishBookSheet'
 import { BAIT_BONUS, sizeText } from './fishing'
 import type { Fishing } from './useFishing'
 import { itemLine } from './shop3d/laraVoice'
+import { Soft } from '@/components/ui/Soft'
 
 /** 小さな知らせの札（はじめて・大物・きろく更新） */
 const BADGE = 'inline-block whitespace-nowrap rounded-chip bg-mustard-300 px-2.5 py-0.5 text-[14px] font-bold text-espresso-900'
@@ -90,7 +91,7 @@ function FishCatchCard({ got, bait }: { got: NonNullable<Fishing['got']>; bait: 
   return (
     <div role="status" aria-label={`${fish.name}${fish.kind === 'friend' ? 'に会えた' : 'が釣れた'}`} data-testid="fishing-catch" data-fish={fish.id}>
       <div className="flex items-start justify-between gap-3">
-        <p className="text-[14px] font-bold text-muted">{fish.kind === 'friend' ? '会えた！' : '釣れた！'}</p>
+        <Soft as="p" className="text-[14px] font-bold text-muted">{fish.kind === 'friend' ? '会えた！' : '釣れた！'}</Soft>
         <BaitCount n={bait} />
       </div>
       <div className="mt-1 flex items-center gap-3">

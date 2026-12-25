@@ -1,4 +1,5 @@
 import { Fragment, useMemo, useState, type RefObject } from 'react'
+import { soft } from '@/lib/phrases'
 import { IconChat, IconX } from '@/components/ui/icons'
 import type { LaraTalk } from './useLaraTalk'
 import { suggestions, type LaraAct } from './acts'
@@ -21,12 +22,12 @@ const isExternal = (to: string) => /^https?:\/\//.test(to)
 
 /** 会話の吹き出しの 1 行に入る文字数（14px・幅 300px） */
 const TALK_LINE = 19
-/** 短いひとことが 2 行になるときは、句読点で折る（「つり、し / よ？」にならないように）。長い返事は、そのまま */
+/** 短いひとことが 2 行になるときは、句読点で折る（「つり、し / よ？」にならないように）。長い返事は、文のまとまりで折る */
 export function TalkText({ text }: { text: string }) {
   return text.split('\n').map((row, i) => {
     // 電話番号のある行は、決まった所で折らない（番号のまん中で折れてしまうので。番号は、下で 1 かたまりにする）
-    const parts = [...row].length <= TALK_LINE * 2 && !/\d-\d/.test(row) ? bubbleLines(row, TALK_LINE) : [row]
-    return <Fragment key={i}>{i > 0 && '\n'}{parts.map((p, j) => <Fragment key={j}>{j > 0 && <br />}<NoBreakNumbers text={p} /></Fragment>)}</Fragment>
+    const parts = [...row].length <= TALK_LINE * 2 && !/\d-\d/.test(row) ? bubbleLines(row, TALK_LINE) : [soft(row)]
+    return <span key={i} className="soft">{i > 0 && '\n'}{parts.map((p, j) => <Fragment key={j}>{j > 0 && <br />}<NoBreakNumbers text={p} /></Fragment>)}</span>
   })
 }
 /** 電話番号（0120-0-78310）は、ハイフンのところで折らない（「0 / 120-0-78310」にならないように） */

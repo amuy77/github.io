@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { motion, useReducedMotion } from 'motion/react'
 import { cx } from '@/lib/cx'
+import { softNodes } from '@/lib/softNodes'
 
 export type Mood = 'idle' | 'happy' | 'thinking' | 'sleepy' | 'party' | 'worried'
 
@@ -60,9 +61,9 @@ export function MascotSays({ mood, children, size = 64 }: { mood?: Mood; childre
   return (
     <div className="flex items-center gap-3">
       <Mascot mood={mood} size={size} />
-      <div className="relative flex-1 rounded-card border border-line bg-paper px-4 py-3 text-[15px] font-bold leading-relaxed shadow-card">
+      <div className="soft relative flex-1 rounded-card border border-line bg-paper px-4 py-3 text-[15px] font-bold leading-relaxed shadow-card">
         <span className="absolute -left-2 top-4 size-3 rotate-45 border-b border-l border-line bg-paper" aria-hidden />
-        {children}
+        {softNodes(children)}
       </div>
     </div>
   )

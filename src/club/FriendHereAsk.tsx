@@ -5,6 +5,7 @@ import { useClubMember } from './api'
 import { nameOf } from './family'
 import { setSign, signProblemText, useFriends, useFriendsChanged, useMySigns } from './friends'
 import { usePlayer } from './kids'
+import { Soft } from '@/components/ui/Soft'
 
 /** 「今日は、見せない」を押した日（この日のうちは、もう聞かない） */
 const ASKED_KEY = 'lara-club-here-asked'
@@ -49,8 +50,8 @@ export function FriendHereAsk({ today }: { today: string }) {
   return (
     <section aria-label="友だちに知らせる" data-testid="here-ask" className="flex flex-col gap-3 rounded-card border border-line bg-paper px-4 py-4 shadow-card">
       <div>
-        <h2 className="text-[16px] font-bold leading-snug">友だちに「今いるよ」を見せる？</h2>
-        <p className="mt-1 text-[14px] leading-relaxed text-muted">「見せる」をオンにした友だちにだけ、2 時間見えるよ。{kids.length > 0 ? '子どもの分は、おうちの人がきめてね。' : ''}</p>
+        <Soft as="h2" className="text-[16px] font-bold leading-snug">友だちに「今いるよ」を見せる？</Soft>
+        <Soft as="p" className="mt-1 text-[14px] leading-relaxed text-muted">「見せる」をオンにした友だちにだけ、2 時間見えるよ。{kids.length > 0 ? '子どもの分は、おうちの人がきめてね。' : ''}</Soft>
       </div>
       {!one && (
         <div className="flex flex-col gap-2">

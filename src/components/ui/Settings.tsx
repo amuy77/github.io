@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { Soft } from './Soft'
 import { Link } from 'react-router'
 import { cx } from '@/lib/cx'
 import { IconChevronRight } from './icons'
@@ -11,7 +12,7 @@ export function SettingsGroup({ title, footer, children }: { title?: string; foo
     <section className="flex flex-col gap-2" aria-label={title}>
       {title && <h2 className="px-1 font-display text-[15px] font-bold text-espresso-700">{title}</h2>}
       <div className="divide-y divide-line overflow-hidden rounded-card border border-line bg-paper shadow-card">{children}</div>
-      {footer && <p className="px-1 text-[13px] leading-relaxed text-muted">{footer}</p>}
+      {footer && <Soft as="p" className="px-1 text-[13px] leading-relaxed text-muted">{footer}</Soft>}
     </section>
   )
 }
@@ -41,7 +42,7 @@ export function SettingsRow({ icon, title, sub, value, to, onClick, trailing, da
       {icon && <span className={cx('grid size-8 shrink-0 place-items-center rounded-[10px] text-[17px]', danger ? 'bg-brick-500/10 text-brick-500' : 'bg-oat-100')} aria-hidden>{icon}</span>}
       <span className="min-w-0 flex-1">
         <span className={cx('block text-[16px] font-bold leading-snug', danger && 'text-center text-brick-500')}>{title}</span>
-        {sub && <span className="block text-[13px] leading-snug text-muted">{sub}</span>}
+        {sub && <Soft className="block text-[13px] leading-snug text-muted">{sub}</Soft>}
       </span>
       {value !== undefined && <span className="max-w-[45%] shrink-0 truncate text-right text-[14px] text-muted">{value}</span>}
       {trailing ?? ((to || onClick) && !danger && <IconChevronRight size={18} className="shrink-0 text-muted" aria-hidden />)}

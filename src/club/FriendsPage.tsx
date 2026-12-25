@@ -20,6 +20,7 @@ import { usePlayer } from './kids'
 import { useClubPreview } from './preview'
 import { jstDay } from './stamps'
 import { useNoteThings } from './useNoteThings'
+import { Soft } from '@/components/ui/Soft'
 
 /** 見本の会員証では、何も変えない（押したら、わけを言う） */
 const PREVIEW_SAYS = '見本の会員証なので、ここは変えられないよ'
@@ -179,9 +180,9 @@ export function FriendsPage() {
   const min = code ? Math.max(1, Math.ceil((code.until - now) / 60_000)) : 0
   const codePanel = code && (
     <div className="flex flex-col items-center gap-2 rounded-card bg-mustard-300/25 px-4 py-4 text-center" data-testid="friend-code-panel">
-      <p className="text-[14px] text-espresso-700">友だちのスマホの「お店の友だち」に、この数字を入れてね</p>
+      <Soft as="p" className="text-[14px] text-espresso-700">友だちのスマホの「お店の友だち」に、この数字を入れてね</Soft>
       <p className="font-display text-[34px] font-extrabold tracking-[0.12em] tabular-nums" data-testid="friend-code" aria-label={`合言葉 ${code.code.split('').join(' ')}`}>{code.code.slice(0, 3)} {code.code.slice(3)}</p>
-      <p className="text-[14px] text-muted">あと {min} 分・1 回だけ使えるよ</p>
+      <Soft as="p" className="text-[14px] text-muted">あと {min} 分・1 回だけ使えるよ</Soft>
     </div>
   )
 
@@ -212,13 +213,13 @@ export function FriendsPage() {
               </div>
               {(f.here || (f.coming !== null && f.coming >= today)) && (
                 <ul className="flex flex-col gap-0.5 rounded-[14px] bg-green-600/10 px-3 py-2.5 text-[16px] font-bold text-green-600" data-testid="friend-sign">
-                  {f.here && <li>いま、お店にいるよ</li>}
-                  {f.coming !== null && f.coming >= today && <li>{comingText(f.coming, today)}、来るよ</li>}
+                  {f.here && <Soft as="li">いま、お店にいるよ</Soft>}
+                  {f.coming !== null && f.coming >= today && <Soft as="li">{comingText(f.coming, today)}、来るよ</Soft>}
                 </ul>
               )}
               {f.got && (
                 <div className="rounded-[14px] bg-mustard-300/25 px-3 py-2.5" data-testid="friend-got">
-                  <p className="text-[14px] font-bold text-espresso-700">{friendName(f)}から、あずかってるよ</p>
+                  <Soft as="p" className="text-[14px] font-bold text-espresso-700">{friendName(f)}から、あずかってるよ</Soft>
                   {lines(f.got)}
                 </div>
               )}
@@ -240,16 +241,16 @@ export function FriendsPage() {
           ))}
         </SettingsGroup>
       ) : (
-        <p className="rounded-card border border-dashed border-line px-4 py-4 text-center text-[14px] text-muted" data-testid="friends-empty">{kids.length > 0 ? `${whoName}の友だちは、まだいないよ` : '友だちは、まだいないよ'}</p>
+        <Soft as="p" className="rounded-card border border-dashed border-line px-4 py-4 text-center text-[14px] text-muted" data-testid="friends-empty">{kids.length > 0 ? `${whoName}の友だちは、まだいないよ` : '友だちは、まだいないよ'}</Soft>
       )}
 
       {list.length > 0 && (
         <section aria-label="来ることを知らせる" data-testid="friend-signs" className="flex flex-col gap-3 rounded-card border border-line bg-paper px-4 py-4 shadow-card">
-          <h2 className="text-[16px] font-bold">{who ? `${whoName}が来ることを、知らせる` : '来ることを、知らせる'}</h2>
-          <p className="text-[14px] leading-relaxed text-muted" data-testid="friend-signs-who">{shown > 0 ? `「見せる」をオンにした友だち（${shown} 人）にだけ、見えるよ。` : '「見せる」をオンにした友だちにだけ、見えるよ。まだ、だれにも見せていないよ。'}{who ? 'おうちの人が、きめてね。' : ''}</p>
+          <Soft as="h2" className="text-[16px] font-bold">{who ? `${whoName}が来ることを、知らせる` : '来ることを、知らせる'}</Soft>
+          <Soft as="p" className="text-[14px] leading-relaxed text-muted" data-testid="friend-signs-who">{shown > 0 ? `「見せる」をオンにした友だち（${shown} 人）にだけ、見えるよ。` : '「見せる」をオンにした友だちにだけ、見えるよ。まだ、だれにも見せていないよ。'}{who ? 'おうちの人が、きめてね。' : ''}</Soft>
           {hereOn ? (
             <div className="flex items-center justify-between gap-3 rounded-[14px] bg-mustard-300/25 px-3 py-2.5" data-testid="sign-here">
-              <p className="min-w-0 text-[16px] font-bold leading-snug">「今いるよ」を出しているよ</p>
+              <Soft as="p" className="min-w-0 text-[16px] font-bold leading-snug">「今いるよ」を出しているよ</Soft>
               <button type="button" className="-my-2 min-h-11 shrink-0 px-1 text-[14px] font-bold text-espresso-700 underline underline-offset-4" aria-label="「今いるよ」を取り消す" disabled={signing !== null} onClick={() => void sign('here', false)}>取り消す</button>
             </div>
           ) : (
@@ -257,7 +258,7 @@ export function FriendsPage() {
           )}
           {comingOn ? (
             <div className="flex items-center justify-between gap-3 rounded-[14px] bg-mustard-300/25 px-3 py-2.5" data-testid="sign-coming">
-              <p className="min-w-0 text-[16px] font-bold leading-snug">「{comingText(comingOn, today)}、行くよ」を出しているよ</p>
+              <Soft as="p" className="min-w-0 text-[16px] font-bold leading-snug">「{comingText(comingOn, today)}、行くよ」を出しているよ</Soft>
               <button type="button" className="-my-2 min-h-11 shrink-0 px-1 text-[14px] font-bold text-espresso-700 underline underline-offset-4" aria-label="「行くよ」を取り消す" disabled={signing !== null} onClick={() => void sign('coming', false)}>取り消す</button>
             </div>
           ) : (
@@ -272,7 +273,7 @@ export function FriendsPage() {
 
       {list.length < FRIEND_MAX && (
         <section aria-label="合言葉を作る" className="flex flex-col gap-3 rounded-card border border-line bg-paper px-4 py-4 shadow-card">
-          <h2 className="text-[16px] font-bold">このスマホで合言葉を作る</h2>
+          <Soft as="h2" className="text-[16px] font-bold">このスマホで合言葉を作る</Soft>
           {codePanel ?? <Button variant="primary" full loading={busy === 'make'} onClick={() => void make()}>合言葉を作る</Button>}
           {problem?.at === 'make' && <p role="alert" className="text-[14px] font-bold text-brick-500">{problem.text}</p>}
         </section>
@@ -280,7 +281,7 @@ export function FriendsPage() {
 
       {list.length < FRIEND_MAX && !code && (
         <form onSubmit={(e) => void join(e)} aria-label="合言葉を入れる" className="flex flex-col gap-3 rounded-card border border-line bg-paper px-4 py-4 shadow-card">
-          <h2 className="text-[16px] font-bold">友だちのスマホに出た合言葉を入れる</h2>
+          <Soft as="h2" className="text-[16px] font-bold">友だちのスマホに出た合言葉を入れる</Soft>
           <Input label="合言葉（6 けたの数字）" inputMode="numeric" autoComplete="off" placeholder="123 456" maxLength={7} value={typed} onChange={(e) => { setTyped(e.target.value); setProblem(null) }} />
           <Button type="submit" variant="secondary" full loading={busy === 'join'}>友だちになる</Button>
           {problem?.at === 'join' && <p role="alert" className="text-[14px] font-bold text-brick-500">{problem.text}</p>}
@@ -288,15 +289,15 @@ export function FriendsPage() {
       )}
 
       <ul className="flex list-disc flex-col gap-1.5 pl-5 text-[14px] leading-relaxed text-muted" data-testid="friends-rules">
-        <li>友だちになれるのは、お店に来た日だけだよ（その日のスタンプをもらってからね）。</li>
-        <li>おとなどうし・子どもどうしで、友だちになれるよ。子どもの分は、おうちの人がいっしょにつないでね。</li>
-        <li>友だちに見えるのは、呼び名だけ。会員番号も、来た日も、食べたものも、見えないよ。</li>
-        <li>メッセージは、送れないよ。お店に来た日に、えらんだ言葉と絵の伝言を 1 つ、あずけられるよ。</li>
-        <li>伝言は、友だちがつぎにお店に来たときに、わたすよ。読んだかどうかは、分からないよ。</li>
-        <li>「今いるよ」「行くよ」は、自分で出したときだけ。「見せる」をオンにした友だちにだけ、見えるよ。</li>
-        <li>友だちが見せてくれている間は、LaRa のお店の前に、小さな旗が立つよ。ひらいた旗は「今いるよ」、まいてある旗は「今日、行くよ」。</li>
-        <li>「今いるよ」は 2 時間、「行くよ」はその日がおわると、消えるよ。あとには、のこらないよ。</li>
-        <li>いつでもはずせるよ。相手には、知らせないよ。</li>
+        <Soft as="li">友だちになれるのは、お店に来た日だけだよ（その日のスタンプをもらってからね）。</Soft>
+        <Soft as="li">おとなどうし・子どもどうしで、友だちになれるよ。子どもの分は、おうちの人がいっしょにつないでね。</Soft>
+        <Soft as="li">友だちに見えるのは、呼び名だけ。会員番号も、来た日も、食べたものも、見えないよ。</Soft>
+        <Soft as="li">メッセージは、送れないよ。お店に来た日に、えらんだ言葉と絵の伝言を 1 つ、あずけられるよ。</Soft>
+        <Soft as="li">伝言は、友だちがつぎにお店に来たときに、わたすよ。読んだかどうかは、分からないよ。</Soft>
+        <Soft as="li">「今いるよ」「行くよ」は、自分で出したときだけ。「見せる」をオンにした友だちにだけ、見えるよ。</Soft>
+        <Soft as="li">友だちが見せてくれている間は、LaRa のお店の前に、小さな旗が立つよ。ひらいた旗は「今いるよ」、まいてある旗は「今日、行くよ」。</Soft>
+        <Soft as="li">「今いるよ」は 2 時間、「行くよ」はその日がおわると、消えるよ。あとには、のこらないよ。</Soft>
+        <Soft as="li">いつでもはずせるよ。相手には、知らせないよ。</Soft>
       </ul>
 
       <Confirm open={asking !== null} onClose={() => setAsking(null)} danger

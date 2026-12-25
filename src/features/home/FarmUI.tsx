@@ -9,6 +9,7 @@ import { CROPS, totalGot } from './farm'
 import { sound } from './sound'
 import type { Farm, FarmNote } from './useFarm'
 import { itemLine } from './shop3d/laraVoice'
+import { Soft } from '@/components/ui/Soft'
 
 export const FARM_NAME = 'はたけ'
 const BADGE = 'inline-block whitespace-nowrap rounded-chip bg-mustard-300 px-2.5 py-0.5 text-[14px] font-bold text-espresso-900'
@@ -109,7 +110,7 @@ function HarvestCard({ got }: { got: Extract<FarmNote, { kind: 'got' }> }) {
         </div>
       </div>
       <p className="mt-2 text-[16px] font-bold leading-snug">「{itemLine(`farm.${crop.id}${odd ? '.odd' : ''}`, odd ? crop.odd.line : crop.line)}」</p>
-      {more > 0 && <p className="mt-1 text-[14px] font-bold leading-snug" data-testid="farm-more">土が {more} つふえたよ。もっとまけるね</p>}
+      {more > 0 && <Soft as="p" className="mt-1 text-[14px] font-bold leading-snug" data-testid="farm-more">土が {more} つふえたよ。もっとまけるね</Soft>}
     </div>
   )
 }

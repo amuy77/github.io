@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from 'react'
+import { Soft } from './Soft'
 import { useNavigate } from 'react-router'
 import { IconArrowLeft } from './icons'
 import { IconButton } from './Button'
@@ -42,7 +43,7 @@ export function EmptyState({ emoji, title, body, action }: { emoji: string; titl
     <div className="flex flex-col items-center gap-2 rounded-card border border-dashed border-line px-6 py-10 text-center">
       <span className="text-4xl" aria-hidden>{emoji}</span>
       <p className="font-display text-base font-bold">{title}</p>
-      {body && <p className="max-w-xs text-sm text-muted">{body}</p>}
+      {body && <Soft as="p" className="max-w-xs text-sm text-muted">{body}</Soft>}
       {action && <div className="mt-2">{action}</div>}
     </div>
   )

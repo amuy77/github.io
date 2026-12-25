@@ -1319,7 +1319,7 @@ test("beach find: today's treasure lies on the sand — tap it and LaRa walks ou
   await expect.poll(async () => (await state()).treasure?.going ?? null, { timeout: 5_000 }).toBe(true)
   await expect.poll(async () => (await state()).area, { timeout: 15_000 }).toMatch(/going-out|outside/)
   // 着いて、しゃがんで、拾う: アルバムに入って、LaRa がひとこと。砂浜からは消える
-  await expect(page.getByText(/を拾った！アルバムに入れたよ/)).toBeVisible({ timeout: 90_000 })
+  await expect(page.getByText('を拾った！アルバムに入れたよ')).toBeVisible({ timeout: 90_000 })
   await expect(bubble).toBeVisible({ timeout: 5_000 })
   await page.screenshot({ path: `screenshots/${info.project.name}-beach-found.png` })
   const album = await page.evaluate(() => JSON.parse(localStorage.getItem('lara.album') ?? '{}') as { pickedOn?: string; treasures?: Record<string, number> })
@@ -1940,7 +1940,7 @@ test('beach find: while LaRa sleeps, a tap picks it up on the spot (she is not w
   expect(at).not.toBeNull()
   await recordSays(page)
   await page.mouse.click(at!.x, at!.y)
-  await expect(page.getByText(/を拾った！アルバムに入れたよ/)).toBeVisible({ timeout: 5_000 })
+  await expect(page.getByText('を拾った！アルバムに入れたよ')).toBeVisible({ timeout: 5_000 })
   expect((await state()).area).toBe('inside')
   // 寝ているので、LaRa は起こされず、拾ったもののひとことも言わない（寝言や、ベッドへ行く途中でつまずいたときのひとことは、言うことがある）
   await page.waitForTimeout(1500)
@@ -2567,7 +2567,7 @@ test('LaRa grows: whoever asks, she answers from the whole family notebook, and 
   await expect(page.getByText('BLT サンド')).toHaveCount(0)
   // 隠し方も書いてある
   await page.goto('#/settings/rules')
-  await expect(page.getByText(/メモに「ないしょ」って書いておいてね/)).toBeVisible()
+  await expect(page.getByText('メモに「ないしょ」って書いておいてね')).toBeVisible()
 })
 
 test('LaRa grows: before the database can share the notebook, a link to the other one\'s recipe just says not found', async ({ page }) => {
@@ -3545,15 +3545,15 @@ test('home talk: finished consult answers are told first, one by one', async ({ 
   // 歩く LaRa についていくので、いまいるところを押す
   await mark.dispatchEvent('click')
   const bubble = page.getByRole('status', { name: 'LaRa の返事' })
-  await expect(bubble.getByText(/黒胡椒を効かせてみて/)).toBeVisible()
-  await expect(bubble.getByText(/「BLT の味をもっと良くしたい」の相談/)).toBeVisible()
+  await expect(bubble.getByText('黒胡椒を効かせてみて')).toBeVisible()
+  await expect(bubble.getByText('「BLT の味をもっと良くしたい」の相談')).toBeVisible()
   await bubble.getByRole('button', { name: /次の答え/ }).click()
-  await expect(bubble.getByText(/かぼちゃのサンド/)).toBeVisible()
+  await expect(bubble.getByText('かぼちゃのサンド')).toBeVisible()
   // 一度伝えたら、しるしは消えて、次に話しかけたときはもう言わない
   await page.getByRole('button', { name: '話すのをやめる' }).click()
   await expect(mark).toHaveCount(0)
   await startTalk(page)
-  await expect(bubble.getByText(/」の相談/)).toHaveCount(0)
+  await expect(bubble.getByText('」の相談')).toHaveCount(0)
 })
 
 test('home talk: a finished answer is announced at night too — LaRa sleeps at the edge of a phone, and the mark stays whole on the screen', async ({ page }, info) => {
@@ -3589,7 +3589,7 @@ test.describe('planner (daytime)', () => {
       : { ...emptyAgenda(date), today: todayIso } })
     await page.goto('#/')
     // 予定は下のカードではなく、開いたときに LaRa が吹き出しで 1 回言う
-    await expect(page.getByText(/N89 ルーター回収/).first()).toBeVisible({ timeout: 20_000 })
+    await expect(page.getByText('N89 ルーター回収').first()).toBeVisible({ timeout: 20_000 })
     await expect(page.getByRole('button', { name: 'Planner で今日の予定を開く' })).toHaveCount(0)
     // ログイン中の本人のトークンで読む
     expect(authz.some((a) => a.startsWith('Bearer '))).toBe(true)
@@ -3598,17 +3598,17 @@ test.describe('planner (daytime)', () => {
     await startTalk(page)
     await page.getByRole('button', { name: '今日の予定は？' }).click()
     const bubble = page.getByRole('status', { name: 'LaRa の返事' })
-    await expect(bubble.getByText(/今日の予定は 1 件/)).toBeVisible()
-    await expect(bubble.getByText(/23:58 N89 ルーター回収/)).toBeVisible()
-    await expect(bubble.getByText(/見積もり送る（進行中）/)).toBeVisible()
+    await expect(bubble.getByText('今日の予定は 1 件')).toBeVisible()
+    await expect(bubble.getByText('23:58 N89 ルーター回収')).toBeVisible()
+    await expect(bubble.getByText('見積もり送る（進行中）')).toBeVisible()
     // Planner の「明日」ボタンで入れたもの
-    await expect(bubble.getByText(/廃業届出（今日やる）/)).toBeVisible()
-    await expect(bubble.getByText(/ゴミシール購入（持ち越し）/)).toBeVisible()
+    await expect(bubble.getByText('廃業届出（今日やる）')).toBeVisible()
+    await expect(bubble.getByText('ゴミシール購入（持ち越し）')).toBeVisible()
     await expect(bubble.getByRole('button', { name: 'Planner を開く →' })).toBeVisible()
     const box = page.getByRole('textbox', { name: 'LaRa に話しかける' })
     await box.fill('明日の予定は？')
     await box.press('Enter')
-    await expect(bubble.getByText(/明日の予定は入ってない/)).toBeVisible()
+    await expect(bubble.getByText('明日の予定は入ってない')).toBeVisible()
     await page.screenshot({ path: `screenshots/${info.project.name}-home-planner-talk.png` })
   })
 })
@@ -3716,7 +3716,7 @@ test('friends: settings lists LuRu and 今すぐ呼ぶ brings him to the shop', 
   await page.goto('#/settings')
   await page.getByRole('link', { name: /LaRa の友達/ }).click()
   await expect(page).toHaveURL(/#\/settings\/friends$/)
-  await expect(page.getByText(/LaRa の幼なじみ/)).toBeVisible()
+  await expect(page.getByText('LaRa の幼なじみ')).toBeVisible()
   await page.getByRole('group', { name: 'LuRu が遊びに来る頻度' }).getByRole('button', { name: 'よく来る' }).click()
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('lara.settings') ?? '{}').friends)).toEqual({ luru: 'often' })
   await page.getByRole('button', { name: '4コマを見る ›' }).click()
@@ -4410,7 +4410,7 @@ test('gaps: menu records can be searched by note or menu name', async ({ page })
   await page.getByRole('textbox', { name: '記録を探す' }).fill('売り切れ')
   const hits = page.getByTestId('log-search-hits')
   await expect(hits.getByRole('button')).toHaveCount(1)
-  await expect(hits.getByText(/雨。BLT 早めに売り切れ/)).toBeVisible()
+  await expect(hits.getByText('雨。BLT 早めに売り切れ')).toBeVisible()
   await page.getByRole('textbox', { name: '記録を探す' }).fill('エッグ')
   await expect.poll(() => hits.getByRole('button').count()).toBeGreaterThan(1)
   await hits.getByRole('button').first().click()
@@ -4614,7 +4614,7 @@ test('home: the bottom has only things to do — no 話す or そと button, bec
   const fish = page.getByRole('button', { name: 'つりをする' }), rec = page.getByRole('button', { name: '今日を記録' })
   await expect(fish).toBeVisible({ timeout: 20_000 })
   await expect(rec).toBeVisible()
-  await expect(page.getByText(/小物をタップすると/)).toHaveCount(0)
+  await expect(page.getByText('小物をタップすると')).toHaveCount(0)
   const a = (await fish.boundingBox())!, r = (await rec.boundingBox())!
   expect(r.x).toBeGreaterThan(a.x + a.width)   // 別々のボタンで、つりが左・記録が右
   expect(Math.abs(r.y - a.y), 'one row').toBeLessThan(2)
@@ -4907,7 +4907,7 @@ test('stage3: pick today\'s treasure on the home, and the album shows treasures,
   const spot = page.getByRole('button', { name: '何か落ちてる' })
   await expect(spot).toBeVisible()
   await spot.click()
-  await expect(page.getByText(/を拾った！アルバムに入れたよ/)).toBeVisible()
+  await expect(page.getByText('を拾った！アルバムに入れたよ')).toBeVisible()
   await expect(spot).toHaveCount(0)
   // 1 日 1 つ: 開き直しても、もう落ちていない
   await page.reload()
@@ -5043,7 +5043,7 @@ test('settings: a member without a name is easy to spot, and the guide asks for 
   await expect(page.getByRole('link', { name: 'プロフィール' })).toContainText('呼び名を入れてね')
   await page.getByRole('link', { name: 'プロフィール' }).click()
   await expect(page.getByText('わたし（名前がまだ）')).toBeVisible()
-  await expect(page.getByText(/呼び名を入れると、ここに名前が出るよ/)).toBeVisible()
+  await expect(page.getByText('呼び名を入れると、ここに名前が出るよ')).toBeVisible()
   await expect(page.getByLabel('自分の呼び名')).toBeFocused()
 
   // はじめての案内: 2 枚目で呼び名を聞いて、保存する
@@ -5883,7 +5883,7 @@ function sayRecorder() {
   const said: string[] = (w.__said = [])
   const add = (t: string | null | undefined) => { const s = t?.trim(); if (s && !said.includes(s)) said.push(s) }
   const look = () => {
-    for (const el of document.querySelectorAll('[role="status"],[role="alert"]')) add(el.textContent)
+    for (const el of document.querySelectorAll('[role="status"],[role="alert"]')) add((el.textContent ?? '').replace(/\u200b/g, '').replace(/\u00a0/g, ' '))
     const note = document.querySelector('[data-testid="sky-panel"]')?.getAttribute('data-note')
     if (note) add(`note:${note}`)
   }

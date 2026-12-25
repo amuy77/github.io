@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState, type CSSProperties, type ReactNode
 import { Navigate, Route, Routes, useLocation } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '@/features/auth/AuthProvider'
+import { Soft } from '@/components/ui/Soft'
 import { Skeleton } from '@/components/ui/Page'
 import { UpdateToast } from '@/app/UpdateToast'
 import { finishLineLogin, type LineReturn } from './line'
@@ -76,7 +77,7 @@ function StaffBar({ preview, back, children }: { preview: boolean; back?: string
     <>
       <div className="sticky top-0 z-30 -mx-4 bg-oat-50/95 px-4 pb-2 pt-[calc(8px+var(--safe-top))] backdrop-blur" data-testid="club-staff-bar">
         <div className={preview ? 'flex items-center gap-3 rounded-card border border-mustard-300 bg-mustard-300/30 py-2 pl-3.5 pr-2' : 'flex items-center gap-3 rounded-card border border-line bg-paper py-2 pl-3.5 pr-2'}>
-          <p className="min-w-0 flex-1 text-[14px] font-bold leading-snug">{text}</p>
+          <Soft as="p" className="min-w-0 flex-1 text-[14px] font-bold leading-snug">{text}</Soft>
           <Button variant="secondary" className="shrink-0" onClick={() => { endPreview(); window.location.assign(shopUrl(back ?? '/settings')) }}>お店にもどる</Button>
         </div>
       </div>

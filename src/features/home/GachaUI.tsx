@@ -14,6 +14,7 @@ import type { Gacha } from './useGacha'
 import type { Room } from './useRoom'
 import type { Shells } from './useShells'
 import { itemLine } from './shop3d/laraVoice'
+import { Soft } from '@/components/ui/Soft'
 
 /** 小さな知らせの札（はじめて！・またあえたね） */
 const BADGE = 'inline-block whitespace-nowrap rounded-chip bg-mustard-300 px-2.5 py-0.5 text-[14px] font-bold text-espresso-900'
@@ -129,8 +130,8 @@ export function GachaListSheet({ open, onClose, gacha, shells, room, guest, onRo
     <>
       <Sheet open={open} onClose={onClose} title="あつめたもの" tall>
         <div data-testid="gacha-list">
-          <p className="text-[16px] font-bold">{n.all} しゅるいのうち、{n.got} しゅるい あつまったよ</p>
-          <p className="mt-0.5 text-[14px] text-muted">{guest ? 'お店に来た日' : '記録をつけた日'}に、1 回まわせるよ。</p>
+          <Soft as="p" className="text-[16px] font-bold">{n.all} しゅるいのうち、{n.got} しゅるい あつまったよ</Soft>
+          <Soft as="p" className="mt-0.5 text-[14px] text-muted">{guest ? 'お店に来た日' : '記録をつけた日'}に、1 回まわせるよ。</Soft>
           <ul className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4">
             {GACHA_ITEMS.map((i) => {
               const has = !!book.owned[i.id]
@@ -151,12 +152,12 @@ export function GachaListSheet({ open, onClose, gacha, shells, room, guest, onRo
         {picked && (
           <div data-testid="gacha-item" data-item={picked.id}>
             <div className="mx-auto w-52 max-w-full rounded-card p-2" style={ART_BG}><ItemArt id={picked.id} className="block h-auto w-full" style={own ? undefined : { filter: 'brightness(0)', opacity: 0.16 }} /></div>
-            {!own ? <p className="mt-3 text-[16px] leading-relaxed">まだ、出てきていないよ。おたのしみに。</p> : (
+            {!own ? <Soft as="p" className="mt-3 text-[16px] leading-relaxed">まだ、出てきていないよ。おたのしみに。</Soft> : (
               <>
                 <p className="mt-3 text-[16px] leading-relaxed">{picked.note}</p>
                 {(picked.kind === 'decor' || picked.kind === 'wear') && (
                   <div className="mt-4 flex items-center justify-between gap-3">
-                    <p className="text-[16px] font-bold">{picked.kind === 'decor' ? `${picked.where}に置く` : 'つける'}</p>
+                    <Soft as="p" className="text-[16px] font-bold">{picked.kind === 'decor' ? `${picked.where}に置く` : 'つける'}</Soft>
                     <Toggle label={picked.kind === 'decor' ? `${picked.name}を置く` : `${picked.name}をつける`} checked={!book.off.includes(picked.id)} onChange={(on) => { sound.play({ kind: 'click' }); shells.setDecorOn(picked.id, on) }} />
                   </div>
                 )}

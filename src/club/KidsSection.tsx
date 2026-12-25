@@ -8,6 +8,7 @@ import { useClubMember } from './api'
 import { KID_MAX, KID_NAME_MAX, kidProblemText, tidyKidName, useKidActions, useKids, type Kid } from './kids'
 import { useClubPreview } from './preview'
 import { useTasteShare } from './tasteShare'
+import { Soft } from '@/components/ui/Soft'
 
 /** 見本の会員証では、何も変えない（押したら、わけを言う） */
 const PREVIEW_SAYS = '見本の会員証なので、ここは変えられないよ'
@@ -70,7 +71,7 @@ export function KidsSection() {
           <Input label="呼び名" hint="LaRa が呼ぶ名前だよ（「そらちゃん」みたいに）。本名でなくていいよ。" value={name} maxLength={KID_NAME_MAX} autoComplete="off" enterKeyHint="done"
             placeholder="例: そらちゃん" onChange={(e) => { setName(e.target.value); setProblem(null) }} />
           {problem && <p role="alert" className="text-[14px] font-bold text-brick-500">{problem}</p>}
-          <p className="text-[14px] leading-relaxed text-muted">家族のカードの人には見えるよ。お店のアプリには出ないよ{share ? '（設定の「お店の人に教える」をオンにした子だけ、会員証を読んでもらった日に出るよ）' : ''}。</p>
+          <Soft as="p" className="text-[14px] leading-relaxed text-muted">家族のカードの人には見えるよ。お店のアプリには出ないよ{share ? '（設定の「お店の人に教える」をオンにした子だけ、会員証を読んでもらった日に出るよ）' : ''}。</Soft>
           <div className="flex items-center justify-between gap-3">
             <button type="button" className="min-h-11 px-1 text-[16px] font-bold text-espresso-700" onClick={() => setEditing(null)} disabled={busy}>やめる</button>
             <Button type="submit" loading={busy}>保存する</Button>

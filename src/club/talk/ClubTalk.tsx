@@ -10,6 +10,7 @@ import { HELP, phonesIn } from '../../../supabase/functions/_shared/laraRules'
 import { clubChips } from './chips'
 import type { ClubTalk } from './useClubTalk'
 import type { TalkScene } from './useTalkScene'
+import { Soft } from '@/components/ui/Soft'
 
 /** はじめて話すときの知らせを、もう読んだか（この端末で 1 回だけ） */
 const INTRO_KEY = 'lara.club.talkIntro'
@@ -66,7 +67,7 @@ function HelpSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
     <Sheet open={open} onClose={onClose} title="こまったとき">
       <div className="flex flex-col gap-3 text-[16px] leading-relaxed">
-        <p>こわいこと・つらいことがあったら、ひとりでがまんしないでね。電話すると、夜でも話を聞いてくれるよ。</p>
+        <Soft as="p">こわいこと・つらいことがあったら、ひとりでがまんしないでね。電話すると、夜でも話を聞いてくれるよ。</Soft>
         <ul className="flex flex-col gap-2">
           {WINDOWS.map((w) => (
             <li key={w.who} className="flex min-h-12 flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-card border border-line bg-paper px-4 py-1.5">
@@ -102,7 +103,7 @@ export function ClubTalkBar({ ui, talk, can = [], name = 'LaRa' }: { ui: TalkSce
       {/* はじめの 1 回だけ: AI だということと、書かないでほしいこと */}
       {intro && !ui.casual && (
         <div role="note" className="relative z-20 rounded-card border border-line bg-paper p-3 text-[14px] leading-relaxed shadow-card">
-          <p className="font-bold">{name} とお話しできるよ</p>
+          <Soft as="p" className="font-bold">{name} とお話しできるよ</Soft>
           <ul className="mt-1 list-disc pl-5">
             {INTRO.map((t) => <li key={t}><Phrases text={t.replace('{name}', name)} /></li>)}
           </ul>
@@ -124,7 +125,7 @@ export function ClubTalkBar({ ui, talk, can = [], name = 'LaRa' }: { ui: TalkSce
           <button type="button" onClick={ui.stop} aria-label="話すのをやめる" className="grid size-11 shrink-0 place-items-center rounded-full text-muted"><IconX /></button>
         </form>
         <div className="mt-1 flex items-center justify-between gap-2 pl-2">
-          <p className="min-w-0 text-[12px] text-muted" data-testid="talk-note">{name} は AI だよ{left !== undefined && <span className="whitespace-nowrap">・今日はあと {left} 回</span>}</p>
+          <Soft as="p" className="min-w-0 text-[12px] text-muted" data-testid="talk-note">{name} は AI だよ{left !== undefined && <span className="whitespace-nowrap">・今日はあと {left} 回</span>}</Soft>
           <button type="button" onClick={() => setHelp(true)} className="min-h-11 shrink-0 whitespace-nowrap rounded-chip px-3 text-[14px] font-bold text-green-700">こまったとき</button>
         </div>
       </div>

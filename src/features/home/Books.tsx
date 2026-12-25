@@ -5,6 +5,7 @@ import { bookCount, readFishBook } from './fishing'
 import { farmCount, readFarm } from './farm'
 import { readScope, scopeCount } from './scope'
 import { webglAvailable } from './webgl'
+import { Soft } from '@/components/ui/Soft'
 
 // 図かんの絵は、開いたときに読む（会員証のページを、軽いままにしておく）
 const FishBookSheet = lazy(() => import('./FishBookSheet').then((m) => ({ default: m.FishBookSheet })))
@@ -57,7 +58,7 @@ export function Books({ keys, guest, frame }: { keys: BookKeys; guest: boolean; 
                     <span className="text-[16px] font-bold leading-tight">{r.name}</span>
                     {r.got > 0 && <span className="shrink-0 whitespace-nowrap text-[14px] font-bold tabular-nums text-muted">{r.got} / {r.all}</span>}
                   </span>
-                  {r.got === 0 ? <span className="mt-0.5 block text-[14px] leading-tight text-muted">{r.how}</span>
+                  {r.got === 0 ? <Soft className="mt-0.5 block text-[14px] leading-tight text-muted">{r.how}</Soft>
                     : r.got >= r.all ? <span className="mt-0.5 block text-[14px] font-bold leading-tight text-green-700">ぜんぶそろったよ</span>
                       : <span className="mt-1.5 block h-2 overflow-hidden rounded-full bg-oat-100" aria-hidden><span className="block h-full rounded-full bg-mustard-400" style={{ width: `${Math.max(6, (r.got / r.all) * 100)}%` }} /></span>}
                 </span>

@@ -451,7 +451,7 @@ function sayRecorder() {
   const said: string[] = (w.__said = [])
   const add = (t: string | null | undefined) => { const s = t?.trim(); if (s && !said.includes(s)) said.push(s) }
   const look = () => {
-    for (const el of document.querySelectorAll('[role="status"],[role="alert"]')) add(el.textContent)
+    for (const el of document.querySelectorAll('[role="status"],[role="alert"]')) add((el.textContent ?? '').replace(/\u200b/g, '').replace(/\u00a0/g, ' '))
     const note = document.querySelector('[data-testid="sky-panel"]')?.getAttribute('data-note')
     if (note) add(`note:${note}`)
   }
@@ -2829,7 +2829,7 @@ test("club world: something lies on the beach each day — LaRa fetches it, and 
   await page.screenshot({ path: `screenshots/${info.project.name}-club-beach-find.png` })
   await page.mouse.click(at!.x, at!.y)
   await expect.poll(async () => (await state()).area, { timeout: 15_000 }).toMatch(/going-out|outside/)
-  await expect(page.getByText(/を拾った！会員証に入れたよ/)).toBeVisible({ timeout: 90_000 })
+  await expect(page.getByText('を拾った！会員証に入れたよ')).toBeVisible({ timeout: 90_000 })
   await expect(page.getByRole('status', { name: 'LaRa のひとこと' }).last()).toBeVisible({ timeout: 5_000 })
   await expect.poll(async () => (await state()).treasure, { timeout: 5_000 }).toBeNull()
   // この端末に、会員ごとに覚える。お店側のアルバム（同じ場所に置いてある別アプリの記録）にはさわらない

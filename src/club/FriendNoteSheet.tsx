@@ -13,6 +13,7 @@ import { friendName, leaveNote, noteProblemText, type Friend } from './friends'
 import { usePlayer } from './kids'
 import { usePlaySync } from './playSyncContext'
 import { NOTHING, useNoteThings, type Thing } from './useNoteThings'
+import { Soft } from '@/components/ui/Soft'
 
 /** えらべないときに、LaRa が言うこと */
 const NO_THINGS: Record<FillKind, string> = { menu: 'メニューが、まだないみたい。', fish: 'まだ、つれていないみたい。村のさんばしで、つってみてね。' }
@@ -94,8 +95,8 @@ export function FriendNoteSheet({ friend, onClose, onDone }: { friend: Friend | 
       )}>
       <div className="flex flex-col gap-4">
         <section aria-label="えらんだ言葉" className="rounded-card bg-mustard-300/25 px-4 py-3" data-testid="note-chosen">
-          <h3 className="text-[14px] font-bold text-espresso-700">えらんだ言葉（{chosen.length} / {NOTE_MAX_WORDS}）</h3>
-          {chosen.length === 0 ? <p className="mt-1 text-[14px] text-espresso-700">下から、言葉を {NOTE_MAX_WORDS} つまでと、絵を 1 つえらべるよ。文字は、打てないよ。</p> : (
+          <Soft as="h3" className="text-[14px] font-bold text-espresso-700">えらんだ言葉（{chosen.length} / {NOTE_MAX_WORDS}）</Soft>
+          {chosen.length === 0 ? <Soft as="p" className="mt-1 text-[14px] text-espresso-700">下から、言葉を {NOTE_MAX_WORDS} つまでと、絵を 1 つえらべるよ。文字は、打てないよ。</Soft> : (
             <ol className="mt-2 flex flex-col gap-2">
               {chosen.map((e) => (
                 <li key={e}>
@@ -113,8 +114,8 @@ export function FriendNoteSheet({ friend, onClose, onDone }: { friend: Friend | 
               <span className="shrink-0 text-[14px] font-normal text-muted">とる</span>
             </button>
           )}
-          {chosen.some((e) => splitEntry(e).id === 'sad') && <p className="mt-2 text-[14px] text-espresso-700">おうちの人にも、話してみる？</p>}
-          {full && <p className="mt-2 text-[14px] text-espresso-700">{NOTE_MAX_WORDS} つえらんだよ。かえるときは、上の言葉をおしてね。</p>}
+          {chosen.some((e) => splitEntry(e).id === 'sad') && <Soft as="p" className="mt-2 text-[14px] text-espresso-700">おうちの人にも、話してみる？</Soft>}
+          {full && <Soft as="p" className="mt-2 text-[14px] text-espresso-700">{NOTE_MAX_WORDS} つえらんだよ。かえるときは、上の言葉をおしてね。</Soft>}
         </section>
 
         <div className="flex flex-wrap gap-2" role="group" aria-label="言葉と絵の引き出し">
@@ -156,7 +157,7 @@ export function FriendNoteSheet({ friend, onClose, onDone }: { friend: Friend | 
                   </button>
                   {w.fill && filling === w.id && (
                     <div className="flex flex-col gap-2 rounded-[14px] bg-oat-100 px-3 py-3" role="group" aria-label="〇〇 に入れるもの">
-                      <p className="text-[14px] font-bold text-espresso-700">{choices.length > 0 ? 'どれにする？' : NO_THINGS[w.fill]}</p>
+                      <Soft as="p" className="text-[14px] font-bold text-espresso-700">{choices.length > 0 ? 'どれにする？' : NO_THINGS[w.fill]}</Soft>
                       {choices.length > 0 && (
                         <div className="flex flex-wrap gap-2">
                           {choices.map((c) => <Chip key={c.id} onClick={() => add(entryOf(w.id, c.id))} className="h-11 max-w-full px-4 text-[14px]"><span className="truncate">{c.name}</span></Chip>)}
@@ -172,7 +173,7 @@ export function FriendNoteSheet({ friend, onClose, onDone }: { friend: Friend | 
 
         <div className="flex flex-col gap-1.5">
           <Chip active={miya} onClick={() => setMiya((m) => !m)} className="h-11 self-start px-4 text-[14px]">宮崎弁にする</Chip>
-          <p className="text-[14px] text-muted">宮崎弁にできる言葉だけ、かわるよ。</p>
+          <Soft as="p" className="text-[14px] text-muted">宮崎弁にできる言葉だけ、かわるよ。</Soft>
         </div>
 
         {problem && <p role="alert" className="text-[14px] font-bold text-brick-500">{problem}</p>}

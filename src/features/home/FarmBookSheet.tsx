@@ -4,6 +4,7 @@ import { cx } from '@/lib/cx'
 import { formatMD } from '@/lib/dates'
 import { CropArt } from './CropArt'
 import { CROPS, farmCount, nextBeds, totalGot, type Crop, type FarmBook } from './farm'
+import { Soft } from '@/components/ui/Soft'
 
 const ART_BG = { background: 'linear-gradient(#f4f7e6, #e2ecca)' }
 
@@ -15,9 +16,9 @@ export function FarmBookSheet({ open, onClose, book }: { open: boolean; onClose:
     <>
       <Sheet open={open} onClose={onClose} title="やさい図かん" tall>
         <div data-testid="farm-book">
-          <p className="text-[16px] font-bold">{n.all} しゅるいのうち、{n.got} しゅるい とれたよ</p>
-          <p className="mt-0.5 text-[14px] text-muted">きせつで、まけるたねがかわるよ。ときどき、おもしろい形のがとれるよ。</p>
-          {next && <p className="mt-0.5 text-[14px] text-muted" data-testid="farm-next">あと {next.left} ことれると、土が {next.more} つふえるよ。</p>}
+          <Soft as="p" className="text-[16px] font-bold">{n.all} しゅるいのうち、{n.got} しゅるい とれたよ</Soft>
+          <Soft as="p" className="mt-0.5 text-[14px] text-muted">きせつで、まけるたねがかわるよ。ときどき、おもしろい形のがとれるよ。</Soft>
+          {next && <Soft as="p" className="mt-0.5 text-[14px] text-muted" data-testid="farm-next">あと {next.left} ことれると、土が {next.more} つふえるよ。</Soft>}
           <ul className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4">
             {CROPS.map((c) => {
               const r = book.got[c.id], o = book.odd[c.id]
@@ -45,12 +46,12 @@ export function FarmBookSheet({ open, onClose, book }: { open: boolean; onClose:
                 return (
                   <div key={String(odd)} className="rounded-card p-2 text-center" style={ART_BG}>
                     <CropArt id={picked.id} odd={odd} silhouette={!has} className="block h-auto w-full" />
-                    <p className="text-[14px] font-bold leading-tight">{has ? (odd ? picked.odd.name : picked.name) : odd ? 'おもしろい形？' : '？？？'}</p>
+                    <Soft as="p" className="text-[14px] font-bold leading-tight">{has ? (odd ? picked.odd.name : picked.name) : odd ? 'おもしろい形？' : '？？？'}</Soft>
                   </div>
                 )
               })}
             </div>
-            <p className="mt-3 text-[16px] leading-relaxed">{rec ? picked.note : 'まだとれていないやさい。'}</p>
+            <Soft as="p" className="mt-3 text-[16px] leading-relaxed">{rec ? picked.note : 'まだとれていないやさい。'}</Soft>
             <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[16px]">
               <dt className="text-muted">まけるとき</dt><dd className="font-bold">{picked.when}</dd>
               <dt className="text-muted">とれるまで</dt><dd className="font-bold">{picked.days} 日</dd>
