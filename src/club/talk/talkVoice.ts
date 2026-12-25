@@ -4,7 +4,7 @@ import type { Speaker } from '@/features/home/shop3d/laraVoice'
 
 /**
  * お客さんのお店で話すときに、アプリの側で言う短いセリフ（話しかけられたとき・考えているとき・届かなかったとき・さそいにのるとき）。
- * LaRa の分は、お店側と同じ chatVoice.ts。LuRu の分は、ここ（宮崎弁。**下書き**: 店主が声に出して確かめるまでは、お客さんに出さない。
+ * LaRa の分は、お店側と同じ chatVoice.ts。LuRu の分は、ここ（宮崎弁。店主が確かめて OK = 2026-12-25。
  * 決まりは docs/miyazaki-ben.md と docs/luru-voice.md。守れているかは talkVoice.test.ts）
  */
 export type TalkSlot = 'opener' | 'thinking' | 'talkMissed' | `act_${LaraAct}`

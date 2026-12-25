@@ -79,6 +79,14 @@ interface ClubDb {
   familyWrites: number
   /** スマホのない子（club_kids。家族に見える行）。'missing': データベースの更新の前（表が無い） */
   kids: { id: string; user_id: string; name: string; data: Record<string, unknown>; rev: number }[] | 'missing'
+  /** お店でできた友だち（club_friends() の答え）。'missing': データベースの更新の前（関数が無い） */
+  friends: { id: string; mine: string | null; name: string }[] | 'missing'
+  /** 友だちの合言葉 314159 を入れたら、友だちになる相手（kid: 子どもの合言葉）。null: だれの合言葉でもない */
+  friendJoins: { name: string; kid: boolean } | null
+  /** 今日はまだ、お店でスタンプをもらっていない（合言葉を作れない） */
+  friendNotToday: boolean
+  /** 受け口（club-auth）に届いた、友だちの頼みごと */
+  friendFn: { body: Record<string, unknown>; auth: string }[]
   /** 「お店の人に教える」の印（club_taste_share）。'missing': データベースの更新の前（表が無い） */
   tasteShare: { user_id: string; kid_id: string | null }[] | 'missing'
   /** club_taste_share に届いた書きこみ */
@@ -160,7 +168,7 @@ async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[];
   const now = new Date().toISOString()
   const db: ClubDb = {
     member: { user_id: USER_ID, shop_id: '33333333-3333-4333-8333-333333333333', member_no: 1001, display_name: opts.name ?? 'はな', created_at: now, updated_at: now },
-    days: opts.days ?? [], family: [], code: null, joins: null, joined: false, familyPlay: null, familyWrites: 0, kids: [], kidWrites: [], tasteShare: 'missing', tasteWrites: [], rewards: [], rewardReads: [], tree: null, treeReads: [], fn: [], renames: [], logouts: 0, strays: [], token: s.access_token, menu: opts.menu ?? MENU, menuReads: [], play: opts.play ?? null, playWrites: 0,
+    days: opts.days ?? [], family: [], code: null, joins: null, joined: false, familyPlay: null, familyWrites: 0, kids: [], kidWrites: [], friends: 'missing', friendJoins: null, friendNotToday: false, friendFn: [], tasteShare: 'missing', tasteWrites: [], rewards: [], rewardReads: [], tree: null, treeReads: [], fn: [], renames: [], logouts: 0, strays: [], token: s.access_token, menu: opts.menu ?? MENU, menuReads: [], play: opts.play ?? null, playWrites: 0,
   }
   if (opts.loggedIn !== false) await page.addInitScript(([value]) => { if (!sessionStorage.getItem('club.smoke.out')) localStorage.setItem('lara-club-auth', value) }, [JSON.stringify(s)])
   // 花壇は、いまのスタンプの数の姿をもう見たことにしておく（見たことが無いと、LaRa が花壇の話を先にする）。花壇のテスト（freshGarden）では、覚えていないところから
@@ -222,6 +230,24 @@ async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[];
     if (p.startsWith('/auth/v1/user')) return route.fulfill(json(s.user))
     if (p.endsWith('/functions/v1/club-auth')) {
       const body = req.postDataJSON() as Record<string, unknown>
+      // お店でできた友だち（本物のデータベースの返事と同じ形）
+      if (typeof body.action === 'string' && body.action.startsWith('friend_')) {
+        db.friendFn.push({ body, auth: req.headers()['authorization'] ?? '' })
+        if (db.friends === 'missing') return route.fulfill(json({ error: { code: 'NOT_READY' } }, 503))
+        const kid = typeof body.kid === 'string' ? body.kid : null
+        if (kid && !(db.kids !== 'missing' && db.kids.some((k) => k.id === kid))) return route.fulfill(json({ ok: false, reason: 'no_kid' }))
+        if (body.action === 'friend_code') return route.fulfill(json(db.friendNotToday ? { ok: false, reason: 'not_today' } : { ok: true, code: '593716', expires_at: new Date(Date.now() + 600_000).toISOString() }))
+        if (body.action === 'friend_join') {
+          if (db.friendNotToday) return route.fulfill(json({ ok: false, reason: 'not_today' }))
+          if (body.code !== '314159' || !db.friendJoins) return route.fulfill(json({ ok: false, reason: 'bad_code' }))
+          if (db.friendJoins.kid !== (kid !== null)) return route.fulfill(json({ ok: false, reason: 'mismatch' }))
+          const already = db.friends.some((f) => f.mine === kid && f.name === db.friendJoins!.name)
+          if (!already) db.friends.push({ id: `99999999-9999-4999-8999-00000000000${db.friends.length + 1}`, mine: kid, name: db.friendJoins.name })
+          return route.fulfill(json({ ok: true, name: db.friendJoins.name, already }))
+        }
+        if (body.action === 'friend_remove') { db.friends = db.friends.filter((f) => f.id !== body.id); return route.fulfill(json({ ok: true })) }
+        return route.fulfill(json({ error: { code: 'BAD_REQUEST' } }, 400))
+      }
       db.fn.push({ body, auth: req.headers()['authorization'] ?? '' })
       if (body.action === 'leave') { db.member = null; db.days = []; if (db.play !== 'missing') db.play = null; return route.fulfill(json({ ok: true })) }
       // 家族で 1 枚のカード（本物のデータベースの返事と同じ形）
@@ -339,6 +365,12 @@ async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[];
       }
       db.strays.push(`${req.method()} ${p}${new URL(req.url()).search}`)
       return route.fulfill(json({ code: '42501', message: 'permission denied' }, 403))
+    }
+    // お店でできた友だち: 自分と、家族の子の分を読むだけ（受け取るものは無い）
+    if (p.endsWith('/rest/v1/rpc/club_friends') && req.method() === 'POST') {
+      if (db.friends === 'missing') return route.fulfill(json({ code: 'PGRST202', message: 'Could not find the function public.club_friends without parameters in the schema cache' }, 404))
+      if (Object.keys((req.postDataJSON() as object | null) ?? {}).length > 0) { db.strays.push(`POST ${p} with arguments`); return route.fulfill(json({ code: 'PGRST202', message: 'no such function' }, 404)) }
+      return route.fulfill(json({ ok: true, friends: db.friends }))
     }
     // 受け取ったごほうび: 自分の分を読むだけ（だれが渡したかの列は、会員には読めない）
     if (p.endsWith('/rest/v1/club_rewards') && req.method() === 'GET') {
@@ -832,7 +864,7 @@ test('club terms: the promise can be read before logging in and from settings �
   await expect(page.getByRole('heading', { level: 1, name: 'LaRa Club のお約束' })).toBeVisible()
   await expect(page.getByTestId('terms-says')).toHaveText('だいじなお約束だよ。おうちの人といっしょに読んでね。')
   await expect(page.getByRole('heading', { level: 2 })).toHaveText(['受け取るもの', '使いみち', '見る・直す・消す', 'お子さんへ', 'LaRa Cafe & Sweets Lab'])
-  await expect(page.getByRole('region', { name: '受け取るもの' })).toContainText('メールアドレス・電話番号・LINE のトーク・友だちの一覧は、受け取りません')
+  await expect(page.getByRole('region', { name: '受け取るもの' })).toContainText('メールアドレス・電話番号・LINE のトーク・LINE の友だちの一覧は、受け取りません')
   await expect(page.getByRole('region', { name: '使いみち' })).toContainText('遊んだ記録は、お店の画面には出ません')
   // 「食べたよ」: お店に出るのは家族の数だけ（5 家族から）。だれが・いつ、は出ない
   await expect(page.getByRole('region', { name: '使いみち' })).toContainText('「食べたよ」は、「何家族が食べたか」の数だけが、お店の画面に出ます（さいきん 90 日の分。5 家族より少ない品は出しません）。だれが・いつ食べたかは、出ません')
@@ -1059,8 +1091,135 @@ test('club family: before the database knows about families, the card says nothi
   await expect(page.getByText('家族のカード')).toHaveCount(0)
 })
 
-// ===== スマホのない子（「いま遊んでいるのは、だれ？」） =====
 const KID_ID = '77777777-7777-4777-8777-0000000000aa'
+
+// ===== お店でできた友だち ①（合言葉で、友だちになる） =====
+test('club friends: a code on this phone makes a friend at the shop — the friend shows by name only, and can be taken off quietly', async ({ page }, info) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const db = await stubClub(page, { days: [jstDay()] })
+  db.friends = []
+  await page.goto(`${CLUB}#/settings`)
+  const row = page.getByRole('link', { name: /お店の友だち/ })
+  await expect(row).toContainText('お店でなかよくなった人と、合言葉で')
+  await row.click()
+  await expect(page.getByRole('heading', { name: 'お店の友だち', level: 1 })).toBeVisible()
+  await expect(page.getByTestId('friends-says')).toHaveText('お店でなかよくなった人と、友だちになれるよ。となりにいるときに、合言葉を見せっこしてね。')
+  await expect(page.getByTestId('friends-empty')).toHaveText('友だちは、まだいないよ')
+  // 子どもを入れていない間は、「だれの友だち？」を聞かない
+  await expect(page.getByTestId('friends-who')).toHaveCount(0)
+  await expect(page.getByTestId('friends-rules')).toContainText('友だちに見えるのは、呼び名だけ。会員番号も、来た日も、食べたものも、見えないよ。')
+  await expect(page.getByTestId('friends-rules')).toContainText('メッセージは、送れないよ。')
+  expect(db.friendFn).toEqual([])
+  await page.getByRole('button', { name: '合言葉を作る' }).click()
+  const panel = page.getByTestId('friend-code-panel')
+  await expect(page.getByTestId('friend-code')).toHaveText('593 716')
+  await expect(panel).toContainText('友だちのスマホの「お店の友だち」に、この数字を入れてね')
+  await expect(panel).toContainText('あと 10 分・1 回だけ使えるよ')
+  // 合言葉を出している間は、入れる欄をしまう
+  await expect(page.getByRole('form', { name: '合言葉を入れる' })).toHaveCount(0)
+  expect(db.friendFn).toEqual([{ body: { action: 'friend_code' }, auth: `Bearer ${db.token}` }])
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-friends-code.png` })
+  // 相手が合言葉を入れた → 名前を呼んで、合言葉をしまう
+  db.friends.push({ id: '99999999-9999-4999-8999-000000000001', mine: null, name: 'けん' })
+  await expect(page.getByText('けん さんと、友だちになったよ')).toBeVisible({ timeout: 10_000 })
+  await expect(panel).toHaveCount(0)
+  await expect(page.getByTestId('friends-says')).toHaveText('お店でできた友だちだよ。また会えるといいね。')
+  const list = page.getByRole('region', { name: 'はな さんの友だち' })
+  await expect(list.getByRole('button', { name: 'けん さんをはずす' })).toBeVisible()
+  // 相手のことは、呼び名のほかは出ない
+  await expect(list).toHaveText(/^はな さんの友だちけん さんはずす$/)
+  await expect(page.locator('#root')).not.toContainText(/No\.|1002/)
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-friends.png` })
+  await page.getByRole('button', { name: '戻る' }).click()
+  await expect(page.getByRole('link', { name: /お店の友だち/ })).toContainText('1 人')
+  await page.getByRole('link', { name: /お店の友だち/ }).click()
+  // はずす: 確かめてから。相手には知らせない
+  await page.getByRole('button', { name: 'けん さんをはずす' }).click()
+  const ask = page.getByRole('alertdialog', { name: 'けん さんを、友だちからはずしますか？' })
+  await expect(ask).toContainText('相手には、知らせません。相手の画面からも、消えます。合言葉があれば、また友だちになれます')
+  await ask.getByRole('button', { name: 'やめる' }).click()
+  await expect(ask).toHaveCount(0)
+  expect(db.friendFn).toHaveLength(1)
+  await page.getByRole('button', { name: 'けん さんをはずす' }).click()
+  await ask.getByRole('button', { name: 'はずす' }).click()
+  await expect(page.getByText('けん さんを、はずしたよ')).toBeVisible()
+  await expect(page.getByTestId('friends-empty')).toBeVisible()
+  expect(db.friendFn.at(-1)!.body).toEqual({ action: 'friend_remove', id: '99999999-9999-4999-8999-000000000001' })
+  expect(db.friends).toEqual([])
+  // 会員証や家族の頼みごと（club-auth のほかの入口）には、何も届いていない
+  expect(db.fn).toEqual([])
+  expect(db.strays).toEqual([])
+  expect(errors).toEqual([])
+})
+
+test('club friends: typing the other phone\'s code joins — grown-ups with grown-ups and children with children, and what went wrong is said kindly', async ({ page }, info) => {
+  const db = await stubClub(page, { days: [jstDay()] })
+  db.friends = []
+  db.kids = [{ id: KID_ID, user_id: USER_ID, name: 'ぽぽ', data: {}, rev: 1 }]
+  await page.goto(`${CLUB}#/friends`)
+  const who = page.getByTestId('friends-who')
+  await expect(who.getByRole('button')).toHaveText(['はな さん', 'ぽぽ'])
+  await expect(who.getByRole('button', { name: 'はな さん' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByTestId('friends-empty')).toHaveText('はな さんの友だちは、まだいないよ')
+  const code = page.getByLabel('合言葉（6 けたの数字）'), join = page.getByRole('button', { name: '友だちになる' })
+  const said = page.locator('p[role="alert"]')
+  await code.fill('123')
+  await join.click()
+  await expect(said).toHaveText('合言葉は、6 けたの数字だよ。')
+  expect(db.friendFn).toEqual([])
+  await code.fill('111 111')
+  await join.click()
+  await expect(said).toHaveText('合言葉がちがうか、古いみたい。もう一度見せてもらってね。')
+  // 子どもの合言葉を、おとなの分として入れた → 合わせてね、と言う
+  db.friendJoins = { name: 'るる', kid: true }
+  await code.fill('３１４ １５９')   // 全角の数字でも
+  await join.click()
+  await expect(said).toHaveText('おとなどうし・子どもどうしだけだよ。「だれの友だち？」を、合わせてね。')
+  expect(db.friends).toEqual([])
+  // 「だれの友だち？」を子どもに → その子の分として届く
+  await who.getByRole('button', { name: 'ぽぽ' }).click()
+  await expect(said).toHaveCount(0)
+  await expect(page.getByTestId('friends-empty')).toHaveText('ぽぽの友だちは、まだいないよ')
+  await join.click()
+  await expect(page.getByText('るると、友だちになったよ')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'ぽぽの友だち' }).getByRole('button', { name: 'るるをはずす' })).toBeVisible()
+  expect(db.friendFn.map((f) => f.body)).toEqual([
+    { action: 'friend_join', code: '111111' }, { action: 'friend_join', code: '314159' }, { action: 'friend_join', code: '314159', kid: KID_ID },
+  ])
+  expect(db.friendFn.every((f) => f.auth === `Bearer ${db.token}`)).toBe(true)
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-friends-kid.png` })
+  // 自分の分にもどすと、子どもの友だちは出ない（ひとりずつ）
+  await who.getByRole('button', { name: 'はな さん' }).click()
+  await expect(page.getByTestId('friends-empty')).toHaveText('はな さんの友だちは、まだいないよ')
+  // もう友だちの相手の合言葉を、もう一度入れた
+  await who.getByRole('button', { name: 'ぽぽ' }).click()
+  await code.fill('314159')
+  await join.click()
+  await expect(page.getByText('るるとは、もう友だちだよ')).toBeVisible()
+  expect(db.friends).toHaveLength(1)
+  // お店に来ていない日は、合言葉を作れない
+  db.friendNotToday = true
+  await page.getByRole('button', { name: '合言葉を作る' }).click()
+  await expect(said).toHaveText('友だちになれるのは、お店に来た日だけだよ。スタンプをもらってから、もう一度ためしてね。')
+  await expect(page.getByTestId('friend-code-panel')).toHaveCount(0)
+  expect(db.friendFn.at(-1)!.body).toEqual({ action: 'friend_code', kid: KID_ID })
+  expect(db.strays).toEqual([])
+})
+
+test('club friends: before the database knows about friends, the settings say nothing about it and the page sends you back', async ({ page }) => {
+  const db = await stubClub(page, { days: [jstDay()] })
+  await page.goto(`${CLUB}#/settings`)
+  await expect(page.getByRole('link', { name: /家族で 1 枚にまとめる/ })).toBeVisible()
+  await expect(page.getByRole('link', { name: /お店の友だち/ })).toHaveCount(0)
+  await page.goto(`${CLUB}#/friends`)
+  await expect(page.getByRole('link', { name: /家族で 1 枚にまとめる/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'お店の友だち' })).toHaveCount(0)
+  expect(db.friendFn).toEqual([])
+  expect(db.strays).toEqual([])
+})
+
+// ===== スマホのない子（「いま遊んでいるのは、だれ？」） =====
 const keptKid = (page: Page, id: string, part = 'menu') => page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? 'null') as Record<string, unknown> | null, `lara.club.${part}:k${id}`)
 
 test('club kids: a guardian puts in a child\'s name — the card then asks who is playing, and the child\'s 「食べたよ」 is kept as the child\'s own, apart from the member\'s', async ({ page }, info) => {
@@ -2575,11 +2734,12 @@ test('club: the name read aloud includes what is written on every button — the
   expect(await mismatchedLabels(page), 'menu').toEqual([])
 })
 
-test('club world: the name read aloud includes what is written on every button — the card, settings, the family page, the menu and the shop', async ({ page }) => {
+test('club world: the name read aloud includes what is written on every button — the card, settings, the family page, the friends page, the menu and the shop', async ({ page }) => {
   test.setTimeout(120_000)
-  await stubClub(page, { days: [jstDay(0), jstDay(3)], menu: MENU })
+  const db = await stubClub(page, { days: [jstDay(0), jstDay(3)], menu: MENU })
   await stubWeather(page)
-  for (const at of ['/', '/settings', '/family', '/menu']) {
+  db.friends = [{ id: '99999999-9999-4999-8999-000000000001', mine: null, name: 'けん' }]
+  for (const at of ['/', '/settings', '/family', '/friends', '/menu']) {
     await page.goto(`${CLUB}#${at}`)
     if (at === '/') await expect(page.getByTestId('club-name')).toBeVisible()
     await page.waitForTimeout(1200)

@@ -5812,6 +5812,14 @@ test('settings: the shop can open the customer app (LaRa Club) with a sample car
   await page.getByRole('button', { name: 'ログアウト' }).click()
   await expect(page.getByRole('status').filter({ hasText: '見本の会員証なので、ここは変えられないよ' })).toBeVisible()
   await expect(page.getByRole('dialog')).toHaveCount(0)
+  // お店の友だち: 見本でも、どんな画面かは見られる。合言葉は作れない（だれともつながない）
+  await page.getByRole('link', { name: /お店の友だち/ }).click()
+  await expect(page.getByTestId('friends-empty')).toHaveText('友だちは、まだいないよ')
+  await page.getByRole('button', { name: '合言葉を作る' }).click()
+  await expect(page.getByRole('status').filter({ hasText: '見本の会員証なので、ここは変えられないよ' }).last()).toBeVisible()
+  await expect(page.getByTestId('friend-code-panel')).toHaveCount(0)
+  await page.getByRole('button', { name: '戻る' }).click()
+  await expect(page.getByRole('button', { name: 'ログアウト' })).toBeVisible()
   await page.getByRole('button', { name: '戻る' }).click()
   // 3D のお店も、見本のスタンプのぶん、にぎやか（画面いっぱいなので、帯は出さない）
   await page.getByTestId('club-world-link').click()

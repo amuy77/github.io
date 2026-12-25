@@ -1,0 +1,164 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Navigate } from 'react-router'
+import { Button } from '@/components/ui/Button'
+import { Chip } from '@/components/ui/Chip'
+import { Input } from '@/components/ui/Field'
+import { PageHeader, Skeleton } from '@/components/ui/Page'
+import { SettingsGroup, SettingsRow } from '@/components/ui/Settings'
+import { Confirm } from '@/components/ui/Sheet'
+import { useToast } from '@/components/ui/Toast'
+import { MascotSays } from '@/components/mascot/Mascot'
+import { celebrate } from '@/features/game/celebrate'
+import { useClubMember } from './api'
+import { nameOf } from './family'
+import { FRIEND_MAX, friendName, friendProblemText, joinFriend, makeFriendCode, removeFriend, useFriends, useFriendsChanged, type Friend, type FriendCode } from './friends'
+import { usePlayer } from './kids'
+import { useClubPreview } from './preview'
+
+/** 見本の会員証では、何も変えない（押したら、わけを言う） */
+const PREVIEW_SAYS = '見本の会員証なので、ここは変えられないよ'
+
+/** お店の友だち: お店でなかよくなった人と、合言葉で友だちになる（おとなどうし・子どもどうし。見えるのは呼び名だけ） */
+export function FriendsPage() {
+  const toast = useToast()
+  const preview = useClubPreview()
+  const me = useClubMember().data
+  const { kids, kid } = usePlayer()
+  const [code, setCode] = useState<FriendCode | null>(null)
+  const friends = useFriends(code !== null)
+  const changed = useFriendsChanged()
+  // だれの友だち？（null = 自分）。はじめは、いま遊んでいる人
+  const [picked, setPicked] = useState<string | null | undefined>(undefined)
+  const who = picked === undefined ? kid?.id ?? null : kids.some((k) => k.id === picked) ? picked : null
+  const [busy, setBusy] = useState<'make' | 'join' | null>(null)
+  const [typed, setTyped] = useState('')
+  const [problem, setProblem] = useState<{ at: 'make' | 'join'; text: string } | null>(null)
+  const [asking, setAsking] = useState<Friend | null>(null)
+
+  // 合言葉の残り時間（古くなったら、しまう）
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!code) return
+    const t = window.setInterval(() => { setNow(Date.now()); if (Date.now() >= code.until) setCode(null) }, 1000)
+    return () => window.clearInterval(t)
+  }, [code])
+
+  // 合言葉を出している間に友だちが増えたら、名前を呼んで、合言葉をしまう
+  const known = useRef<Set<string> | null>(null)
+  useEffect(() => {
+    if (!friends) return
+    const come = known.current && code ? friends.filter((f) => !known.current!.has(f.id)) : []
+    known.current = new Set(friends.map((f) => f.id))
+    if (come.length === 0) return
+    setCode(null)
+    toast(`${come.map(friendName).join('・')}と、友だちになったよ`, 'success')
+    celebrate('big')
+  }, [friends, code, toast])
+
+  if (friends === undefined) return <div className="flex flex-col gap-5"><PageHeader title="お店の友だち" back="/settings" /><Skeleton className="h-64" /></div>
+  if (friends === null || !me) return <Navigate to="/settings" replace />
+
+  const whoName = who ? kids.find((k) => k.id === who)?.name ?? '' : nameOf(me)
+  const list = friends.filter((f) => f.mine === who)
+  const pick = (id: string | null) => { setPicked(id); setCode(null); setProblem(null) }
+
+  const make = async () => {
+    if (preview) { toast(PREVIEW_SAYS); return }
+    setBusy('make'); setProblem(null)
+    const r = await makeFriendCode(who)
+    setBusy(null)
+    if (typeof r === 'string') setProblem({ at: 'make', text: friendProblemText(r) })
+    else { setNow(Date.now()); setCode(r) }
+  }
+  const join = async (e: FormEvent) => {
+    e.preventDefault()
+    if (preview) { toast(PREVIEW_SAYS); return }
+    const digits = typed.normalize('NFKC').replace(/\D/g, '')
+    if (digits.length !== 6) { setProblem({ at: 'join', text: '合言葉は、6 けたの数字だよ。' }); return }
+    setBusy('join'); setProblem(null)
+    const r = await joinFriend(digits, who)
+    if (typeof r === 'string') { setBusy(null); setProblem({ at: 'join', text: friendProblemText(r) }); return }
+    await changed()
+    setBusy(null); setTyped('')
+    const name = friendName({ mine: who, name: r.name })
+    if (r.already) { toast(`${name}とは、もう友だちだよ`); return }
+    toast(`${name}と、友だちになったよ`, 'success')
+    celebrate('big')
+  }
+  const remove = async (f: Friend) => {
+    const p = await removeFriend(f.id)
+    if (p) { toast(friendProblemText(p), 'error'); throw new Error(p) }
+    await changed()
+    toast(`${friendName(f)}を、はずしたよ`, 'info')
+  }
+
+  const min = code ? Math.max(1, Math.ceil((code.until - now) / 60_000)) : 0
+  const codePanel = code && (
+    <div className="flex flex-col items-center gap-2 rounded-card bg-mustard-300/25 px-4 py-4 text-center" data-testid="friend-code-panel">
+      <p className="text-[14px] text-espresso-700">友だちのスマホの「お店の友だち」に、この数字を入れてね</p>
+      <p className="font-display text-[34px] font-extrabold tracking-[0.12em] tabular-nums" data-testid="friend-code" aria-label={`合言葉 ${code.code.split('').join(' ')}`}>{code.code.slice(0, 3)} {code.code.slice(3)}</p>
+      <p className="text-[14px] text-muted">あと {min} 分・1 回だけ使えるよ</p>
+    </div>
+  )
+
+  return (
+    <div className="flex flex-col gap-5">
+      <PageHeader title="お店の友だち" back="/settings" />
+      <MascotSays mood="happy" size={56}><span data-testid="friends-says">{friends.length > 0 ? 'お店でできた友だちだよ。また会えるといいね。' : 'お店でなかよくなった人と、友だちになれるよ。となりにいるときに、合言葉を見せっこしてね。'}</span></MascotSays>
+
+      {kids.length > 0 && (
+        <section aria-label="だれの友だち？" data-testid="friends-who" className="flex flex-col gap-2">
+          <h2 className="px-1 text-[14px] font-bold text-espresso-700">だれの友だち？</h2>
+          <div className="flex flex-wrap gap-2">
+            <Chip active={who === null} onClick={() => pick(null)} className="h-11 max-w-full px-4 text-[16px]"><span className="truncate">{nameOf(me)}</span></Chip>
+            {kids.map((k) => (
+              <Chip key={k.id} active={who === k.id} onClick={() => pick(k.id)} className="h-11 max-w-full px-4 text-[16px]"><span className="truncate">{k.name}</span></Chip>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {list.length > 0 ? (
+        <SettingsGroup title={`${whoName}の友だち`}>
+          {list.map((f) => (
+            <SettingsRow key={f.id} title={friendName(f)}
+              trailing={<Button variant="ghost" size="sm" aria-label={`${friendName(f)}をはずす`} onClick={() => (preview ? toast(PREVIEW_SAYS) : setAsking(f))}>はずす</Button>} />
+          ))}
+        </SettingsGroup>
+      ) : (
+        <p className="rounded-card border border-dashed border-line px-4 py-4 text-center text-[14px] text-muted" data-testid="friends-empty">{kids.length > 0 ? `${whoName}の友だちは、まだいないよ` : '友だちは、まだいないよ'}</p>
+      )}
+
+      {list.length < FRIEND_MAX && (
+        <section aria-label="合言葉を作る" className="flex flex-col gap-3 rounded-card border border-line bg-paper px-4 py-4 shadow-card">
+          <h2 className="text-[16px] font-bold">このスマホで合言葉を作る</h2>
+          {codePanel ?? <Button variant="primary" full loading={busy === 'make'} onClick={() => void make()}>合言葉を作る</Button>}
+          {problem?.at === 'make' && <p role="alert" className="text-[14px] font-bold text-brick-500">{problem.text}</p>}
+        </section>
+      )}
+
+      {list.length < FRIEND_MAX && !code && (
+        <form onSubmit={(e) => void join(e)} aria-label="合言葉を入れる" className="flex flex-col gap-3 rounded-card border border-line bg-paper px-4 py-4 shadow-card">
+          <h2 className="text-[16px] font-bold">友だちのスマホに出た合言葉を入れる</h2>
+          <Input label="合言葉（6 けたの数字）" inputMode="numeric" autoComplete="off" placeholder="123 456" maxLength={7} value={typed} onChange={(e) => { setTyped(e.target.value); setProblem(null) }} />
+          <Button type="submit" variant="secondary" full loading={busy === 'join'}>友だちになる</Button>
+          {problem?.at === 'join' && <p role="alert" className="text-[14px] font-bold text-brick-500">{problem.text}</p>}
+        </form>
+      )}
+
+      <ul className="flex list-disc flex-col gap-1.5 pl-5 text-[14px] leading-relaxed text-muted" data-testid="friends-rules">
+        <li>友だちになれるのは、お店に来た日だけだよ（その日のスタンプをもらってからね）。</li>
+        <li>おとなどうし・子どもどうしで、友だちになれるよ。子どもの分は、おうちの人がいっしょにつないでね。</li>
+        <li>友だちに見えるのは、呼び名だけ。会員番号も、来た日も、食べたものも、見えないよ。</li>
+        <li>メッセージは、送れないよ。</li>
+        <li>いつでもはずせるよ。相手には、知らせないよ。</li>
+      </ul>
+
+      <Confirm open={asking !== null} onClose={() => setAsking(null)} danger
+        title={`${asking ? friendName(asking) : ''}を、友だちからはずしますか？`}
+        body="相手には、知らせません。相手の画面からも、消えます。合言葉があれば、また友だちになれます"
+        confirmLabel="はずす"
+        onConfirm={() => remove(asking!)} />
+    </div>
+  )
+}

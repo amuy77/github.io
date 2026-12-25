@@ -957,6 +957,162 @@ select t.eq('nothing for someone outside the shop', public.club_stats(),
 reset role;
 rollback to popular;
 
+-- ===== お店でできた友だち ①（20270109000000_club_friends）: 合言葉で友だちになる =====
+savepoint friends;
+delete from public.club_visits;
+-- よその 3 家族: g1（はな・子: ぽぽ）、g2（けん・子: るる）、g3（今日は来ていない）。g4 は g1 の家族
+insert into public.club_signup_tickets (email) values ('line-f1@club.example'), ('line-f2@club.example'), ('line-f3@club.example'), ('line-f4@club.example');
+insert into auth.users (id, email, role) values
+  ('f0000000-0000-4000-8000-000000000001', 'line-f1@club.example', 'club_member'), ('f0000000-0000-4000-8000-000000000002', 'line-f2@club.example', 'club_member'),
+  ('f0000000-0000-4000-8000-000000000003', 'line-f3@club.example', 'club_member'), ('f0000000-0000-4000-8000-000000000004', 'line-f4@club.example', 'club_member');
+insert into public.club_members (user_id, shop_id, display_name) values
+  ('f0000000-0000-4000-8000-000000000001', :'tshop', 'はな'), ('f0000000-0000-4000-8000-000000000002', :'tshop', 'けん'),
+  ('f0000000-0000-4000-8000-000000000003', :'tshop', 'そと'), ('f0000000-0000-4000-8000-000000000004', :'tshop', 'パパ');
+insert into public.club_families (shop_id) values (:'tshop') returning id as ffam \gset
+update public.club_members set family_id = :'ffam' where user_id in ('f0000000-0000-4000-8000-000000000001', 'f0000000-0000-4000-8000-000000000004');
+insert into public.club_kids (user_id, name) values ('f0000000-0000-4000-8000-000000000001', 'ぽぽ') returning id as fk1 \gset
+insert into public.club_kids (user_id, name) values ('f0000000-0000-4000-8000-000000000002', 'るる') returning id as fk2 \gset
+insert into public.club_kids (user_id, name) values ('f0000000-0000-4000-8000-000000000003', 'よそ') returning id as fk3 \gset
+-- お客さんも、お店のメンバーも、ログインしていない人も: 表は読めない・関数は呼べない
+select t.as_user('club_member', 'f0000000-0000-4000-8000-000000000001');
+select t.fails('select 1 from public.club_friends', '42501');
+select t.fails('select 1 from public.club_friend_codes', '42501');
+select t.fails('select 1 from public.club_friend_tries', '42501');
+select t.fails($$select public.club_friend_code('f0000000-0000-4000-8000-000000000001')$$, '42501');
+select t.fails($$select public.club_friend_join('f0000000-0000-4000-8000-000000000001', '000000')$$, '42501');
+select t.fails($$select public.club_friend_list('f0000000-0000-4000-8000-000000000002')$$, '42501');
+select t.fails($$select public.club_friend_remove('f0000000-0000-4000-8000-000000000001', gen_random_uuid())$$, '42501');
+select t.fails($$select public.club_friend_here('f0000000-0000-4000-8000-000000000001')$$, '42501');
+select t.fails($$select public.club_friend_count('f0000000-0000-4000-8000-000000000001')$$, '42501');
+select t.eq('friends: a member may read their own list (empty at first)', public.club_friends(), '{"ok":true,"friends":[]}'::jsonb);
+reset role;
+select t.as_user('authenticated', 'a0000000-0000-4000-8000-000000000001');
+select t.fails('select 1 from public.club_friends', '42501');
+select t.fails('select 1 from public.club_friend_codes', '42501');
+select t.fails($$select public.club_friend_list('f0000000-0000-4000-8000-000000000001')$$, '42501');
+select t.fails($$select public.club_friend_code('f0000000-0000-4000-8000-000000000001')$$, '42501');
+select t.fails('select public.club_friends()', '42501');
+reset role;
+select t.as_user('anon', null);
+select t.fails('select 1 from public.club_friends', '42501');
+select t.fails('select public.club_friends()', '42501');
+select t.fails($$select public.club_friend_join('f0000000-0000-4000-8000-000000000001', '000000')$$, '42501');
+reset role;
+set role service_role;
+-- 今日お店に来ていないうちは、合言葉を作れない
+select t.eq('friends: no code before today''s stamp', public.club_friend_code('f0000000-0000-4000-8000-000000000001') ->> 'reason', 'not_today');
+select t.eq('friends: a stranger gets nothing', public.club_friend_code('c0000000-0000-4000-8000-000000000009') ->> 'reason', 'no_member');
+reset role;
+-- g1 の家族は「パパ」の会員証で、g2 は本人の会員証で、今日スタンプをもらった（g3 は、きのう）
+insert into public.club_visits (user_id, shop_id, day) values
+  ('f0000000-0000-4000-8000-000000000004', :'tshop', (now() at time zone 'Asia/Tokyo')::date),
+  ('f0000000-0000-4000-8000-000000000002', :'tshop', (now() at time zone 'Asia/Tokyo')::date),
+  ('f0000000-0000-4000-8000-000000000003', :'tshop', (now() at time zone 'Asia/Tokyo')::date - 1);
+set role service_role;
+select public.club_friend_code('f0000000-0000-4000-8000-000000000001') as fc \gset
+select t.eq('friends: the family''s stamp today is enough (whoever showed the card)', :'fc'::jsonb ->> 'ok', 'true');
+select t.eq('friends: a code is six digits', (:'fc'::jsonb ->> 'code') ~ '^[0-9]{6}$', true);
+select t.eq('friends: a code lasts ten minutes', (:'fc'::jsonb ->> 'expires_at')::timestamptz between now() + interval '9 minutes' and now() + interval '11 minutes', true);
+select :'fc'::jsonb ->> 'code' as fcode \gset
+select t.eq('friends: someone else''s kid cannot be used', public.club_friend_code('f0000000-0000-4000-8000-000000000001', :'fk2') ->> 'reason', 'no_kid');
+select t.eq('friends: the maker''s own family cannot use the code', public.club_friend_join('f0000000-0000-4000-8000-000000000004', :'fcode') ->> 'reason', 'own_code');
+select t.eq('friends: the maker cannot use the code', public.club_friend_join('f0000000-0000-4000-8000-000000000001', :'fcode') ->> 'reason', 'own_code');
+select t.eq('friends: not from home — the one who types must have a stamp today too', public.club_friend_join('f0000000-0000-4000-8000-000000000003', :'fcode') ->> 'reason', 'not_today');
+select t.eq('friends: a grown-up''s code is not for a child', public.club_friend_join('f0000000-0000-4000-8000-000000000002', :'fcode', :'fk2') ->> 'reason', 'mismatch');
+select t.eq('friends: nor may the typist use another family''s kid', public.club_friend_join('f0000000-0000-4000-8000-000000000002', :'fcode', :'fk1') ->> 'reason', 'no_kid');
+select t.eq('friends: nothing is made by a refusal', (select count(*) from public.club_friends), 0::bigint);
+select public.club_friend_join('f0000000-0000-4000-8000-000000000002', :'fcode') as fj \gset
+select t.eq('friends: grown-ups become friends, and the typist is told the maker''s name only', :'fj'::jsonb, '{"ok":true,"name":"はな","already":false}'::jsonb);
+select t.eq('friends: a code works once', public.club_friend_join('f0000000-0000-4000-8000-000000000002', :'fcode') ->> 'reason', 'bad_code');
+select t.eq('friends: one row', (select count(*) from public.club_friends), 1::bigint);
+-- 子どもどうし: けん のスマホで るる の合言葉を作り、はな の家族の パパ のスマホで ぽぽ の分として入れる
+select public.club_friend_code('f0000000-0000-4000-8000-000000000002', :'fk2') ->> 'code' as kcode \gset
+select t.eq('friends: a child''s code is not for a grown-up', public.club_friend_join('f0000000-0000-4000-8000-000000000004', :'kcode') ->> 'reason', 'mismatch');
+select t.eq('friends: children become friends through their grown-ups'' phones (any grown-up of the family card)',
+  public.club_friend_join('f0000000-0000-4000-8000-000000000004', :'kcode', :'fk1'), '{"ok":true,"name":"るる","already":false}'::jsonb);
+select t.eq('friends: the row keeps the child and the grown-up who looks after them',
+  (select jsonb_build_array(a_user, a_kid, b_user, b_kid) from public.club_friends where a_kid is not null),
+  jsonb_build_array('f0000000-0000-4000-8000-000000000002', :'fk2', 'f0000000-0000-4000-8000-000000000001', :'fk1'));
+-- もう友だちの 2 人が、もう一度つないでも、増えない
+select public.club_friend_code('f0000000-0000-4000-8000-000000000002') ->> 'code' as fcode2 \gset
+select t.eq('friends: already friends', public.club_friend_join('f0000000-0000-4000-8000-000000000001', :'fcode2'), '{"ok":true,"name":"けん","already":true}'::jsonb);
+select t.eq('friends: still two rows', (select count(*) from public.club_friends), 2::bigint);
+select t.eq('friends: used codes are gone', (select count(*) from public.club_friend_codes), 0::bigint);
+-- 見えるもの: 自分と、家族のカードにいる子の友だち。相手は、呼び名だけ
+select t.eq('friends: はな sees her friend and her child''s friend — names only',
+  (select jsonb_agg(jsonb_build_object('mine', x -> 'mine', 'name', x -> 'name') order by x ->> 'name') from jsonb_array_elements(public.club_friend_list('f0000000-0000-4000-8000-000000000001') -> 'friends') x),
+  jsonb_build_array(jsonb_build_object('mine', null, 'name', 'けん'), jsonb_build_object('mine', :'fk1', 'name', 'るる')));
+select t.eq('friends: パパ (same family card) sees the child''s friend, not はな''s own friend',
+  (select jsonb_agg(jsonb_build_object('mine', x -> 'mine', 'name', x -> 'name')) from jsonb_array_elements(public.club_friend_list('f0000000-0000-4000-8000-000000000004') -> 'friends') x),
+  jsonb_build_array(jsonb_build_object('mine', :'fk1', 'name', 'るる')));
+select t.eq('friends: けん sees both from his side', jsonb_array_length(public.club_friend_list('f0000000-0000-4000-8000-000000000002') -> 'friends'), 2);
+select t.eq('friends: a third family sees none', public.club_friend_list('f0000000-0000-4000-8000-000000000003'), '{"ok":true,"friends":[]}'::jsonb);
+reset role;
+-- お客さんが自分で読むと、同じものが返る（だれの分かは、ログインの証明で決まる。ほかの人の分は読めない）
+select t.as_user('club_member', 'f0000000-0000-4000-8000-000000000004');
+select t.eq('friends: read by the member — パパ gets パパ''s view',
+  (select jsonb_agg(x -> 'name') from jsonb_array_elements(public.club_friends() -> 'friends') x), '["るる"]'::jsonb);
+reset role;
+select t.as_user('club_member', 'f0000000-0000-4000-8000-000000000003');
+select t.eq('friends: read by the member — a third family gets none', public.club_friends(), '{"ok":true,"friends":[]}'::jsonb);
+reset role;
+set role service_role;
+select t.eq('friends: the answer carries no number, date or id of the other side',
+  public.club_friend_list('f0000000-0000-4000-8000-000000000001')::text ~ 'f0000000-0000-4000-8000-000000000002|member_no|20[0-9]{2}-', false);
+-- 当てずっぽうは 5 回まで。6 回目は、正しい合言葉でも、10 分たつまで入れない
+insert into public.club_visits (user_id, shop_id, day) values ('f0000000-0000-4000-8000-000000000003', :'tshop', (now() at time zone 'Asia/Tokyo')::date);
+select public.club_friend_code('f0000000-0000-4000-8000-000000000001') ->> 'code' as fcode3 \gset
+do $$ declare c text := lpad((((select code from public.club_friend_codes limit 1)::integer + 1) % 1000000)::text, 6, '0'); begin
+  for i in 1..5 loop
+    if public.club_friend_join('f0000000-0000-4000-8000-000000000003', c) ->> 'reason' <> 'bad_code' then raise exception 'a wrong code must be refused'; end if;
+  end loop;
+end $$;
+select t.eq('friends: after five wrong guesses, even the right code waits', public.club_friend_join('f0000000-0000-4000-8000-000000000003', :'fcode3') ->> 'reason', 'wait');
+update public.club_friend_tries set since = now() - interval '11 minutes';
+select t.eq('friends: ten minutes later it works', public.club_friend_join('f0000000-0000-4000-8000-000000000003', :'fcode3') ->> 'ok', 'true');
+-- 古い合言葉は、使えない
+select public.club_friend_code('f0000000-0000-4000-8000-000000000002') ->> 'code' as fcode4 \gset
+update public.club_friend_codes set expires_at = now() - interval '1 second';
+select t.eq('friends: an old code is refused', public.club_friend_join('f0000000-0000-4000-8000-000000000003', :'fcode4') ->> 'reason', 'bad_code');
+-- やめる: 自分の分と、家族のカードにいる子の分だけ。よその人のつながりは、消せない
+select id as fadult from public.club_friends where a_kid is null and a_user = 'f0000000-0000-4000-8000-000000000001' and b_user = 'f0000000-0000-4000-8000-000000000002' \gset
+select id as fkids from public.club_friends where a_kid is not null \gset
+select public.club_friend_remove('f0000000-0000-4000-8000-000000000003', :'fadult');
+select public.club_friend_remove('f0000000-0000-4000-8000-000000000003', :'fkids');
+select public.club_friend_remove('f0000000-0000-4000-8000-000000000004', :'fadult');
+select t.eq('friends: outsiders, and the other grown-up of the family, cannot end a grown-up''s friendship', (select count(*) from public.club_friends where id in (:'fadult', :'fkids')), 2::bigint);
+select t.eq('friends: any grown-up of the family card can end the child''s', public.club_friend_remove('f0000000-0000-4000-8000-000000000004', :'fkids'), '{"ok":true}'::jsonb);
+select t.eq('friends: the child''s is gone', (select count(*) from public.club_friends where id = :'fkids'), 0::bigint);
+select t.eq('friends: either side can end it', public.club_friend_remove('f0000000-0000-4000-8000-000000000002', :'fadult'), '{"ok":true}'::jsonb);
+select t.eq('friends: ending twice is fine', public.club_friend_remove('f0000000-0000-4000-8000-000000000002', :'fadult'), '{"ok":true}'::jsonb);
+select t.eq('friends: one left (はな and そと)', (select count(*) from public.club_friends), 1::bigint);
+reset role;
+-- 表の決まり: おとなと子どもは、つなげない。自分とも、つなげない。同じ 2 人は、逆向きでも 1 つ
+select t.fails($$insert into public.club_friends (shop_id, a_user, b_user, b_kid) select shop_id, 'f0000000-0000-4000-8000-000000000001', user_id, id from (select m.shop_id, k.user_id, k.id from public.club_kids k join public.club_members m on m.user_id = k.user_id where k.name = 'るる') x$$, '23514');
+select t.fails($$insert into public.club_friends (shop_id, a_user, b_user) select shop_id, user_id, user_id from public.club_members where user_id = 'f0000000-0000-4000-8000-000000000002'$$, '23514');
+select t.fails($$insert into public.club_friends (shop_id, a_user, b_user) select shop_id, 'f0000000-0000-4000-8000-000000000003', 'f0000000-0000-4000-8000-000000000001' from public.club_members where user_id = 'f0000000-0000-4000-8000-000000000001'$$, '23505');
+-- 30 人まで
+insert into public.club_signup_tickets (email) select 'line-many' || n || '@club.example' from generate_series(1, 30) n;
+insert into auth.users (id, email, role) select ('f1000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid, 'line-many' || n || '@club.example', 'club_member' from generate_series(1, 30) n;
+insert into public.club_members (user_id, shop_id) select ('f1000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid, :'tshop' from generate_series(1, 30) n;
+insert into public.club_friends (shop_id, a_user, b_user) select :'tshop', 'f0000000-0000-4000-8000-000000000002', ('f1000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid from generate_series(1, 30) n;
+set role service_role;
+select t.eq('friends: thirty is the most', public.club_friend_code('f0000000-0000-4000-8000-000000000002') ->> 'reason', 'full');
+select public.club_friend_code('f0000000-0000-4000-8000-000000000004') ->> 'code' as fcode5 \gset
+select t.eq('friends: nor can a full person join one more', public.club_friend_join('f0000000-0000-4000-8000-000000000002', :'fcode5') ->> 'reason', 'full');
+reset role;
+-- 退会・子どもを消すと、つながりも合言葉も消える
+set role service_role;
+select public.club_friend_code('f0000000-0000-4000-8000-000000000003', :'fk3') ->> 'code' as fcode6 \gset
+select t.eq('friends: るる and よそ', public.club_friend_join('f0000000-0000-4000-8000-000000000002', :'fcode6', :'fk2') ->> 'ok', 'true');
+reset role;
+delete from public.club_kids where id = :'fk3';
+select t.eq('friends: removing the child removes their friendships', (select count(*) from public.club_friends where a_kid is not null), 0::bigint);
+delete from auth.users where id = 'f0000000-0000-4000-8000-000000000003';
+select t.eq('friends: leaving removes the friendships', (select count(*) from public.club_friends where 'f0000000-0000-4000-8000-000000000003' in (a_user, b_user)), 0::bigint);
+select t.eq('friends: and leaves the others alone', (select count(*) from public.club_friends), 30::bigint);
+rollback to friends;
+
 -- ===== 全体の点検: お客さんの役割に許可されているものは、決めたものだけ =====
 -- 列ごとの許可（公開メニューの「見せる列」）も数えるために、表ごとではなく「どれか 1 列でも読めるか」で見る
 select t.eq('tables a member may read',
@@ -986,16 +1142,16 @@ select t.eq('taste-share columns a member may fill in',
 select t.eq('kid columns a member may fill in',
   (select string_agg(a.attname, ',' order by a.attname) from pg_attribute a where a.attrelid = 'public.club_kids'::regclass and a.attnum > 0 and not a.attisdropped and has_column_privilege('club_member', a.attrelid, a.attnum, 'insert')),
   'name,user_id');
--- 持ち主の権限で動く関数（security definer）で、お客さんが呼べるのは 1 つだけ（自分の家族の id を返すだけのもの。受け取るものは無い）
+-- 持ち主の権限で動く関数（security definer）で、お客さんが呼べるのは 2 つだけ（自分の家族の id を返すものと、自分の友だちを返すもの。どちらも、受け取るものは無い）
 select t.eq('security definer functions a member may call',
-  (select string_agg(n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')', ',') from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname not in ('pg_catalog', 'information_schema') and p.prosecdef and has_schema_privilege('club_member', n.oid, 'usage') and has_function_privilege('club_member', p.oid, 'execute')),
-  'public.club_household()');
+  (select string_agg(n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')', ',' order by p.proname) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname not in ('pg_catalog', 'information_schema') and p.prosecdef and has_schema_privilege('club_member', n.oid, 'usage') and has_function_privilege('club_member', p.oid, 'execute')),
+  'public.club_friends(),public.club_household()');
 -- お客さんが呼べる関数は、名指しで許したものだけ（「だれでも呼べる」のまま残っているお店側の関数が無いこと）
 select t.eq('functions a member may call',
   (select string_agg(n.nspname || '.' || p.proname, ',' order by p.proname) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     -- t は、このテストの道具（本番には無い）
     where n.nspname not in ('pg_catalog', 'information_schema', 't') and has_schema_privilege('club_member', n.oid, 'usage') and has_function_privilege('club_member', p.oid, 'execute')),
-  'public.club_household,public.club_uid');
+  'public.club_friends,public.club_household,public.club_uid');
 -- お店のメンバーは、今まで通りお店側の関数を呼べる（「だれでも」を外しても）
 select t.eq('functions staff may still call',
   (select count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace

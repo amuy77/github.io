@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CLUB_ROLE, STAFF_ROLE, cleanName, clubLogin, familyCall, isStaffRole, lineEmail, verifyLine, type ClubStore } from '../../supabase/functions/_shared/clubAuth.ts'
+import { CLUB_ROLE, STAFF_ROLE, cleanName, clubLogin, familyCall, friendCall, isStaffRole, lineEmail, verifyLine, type ClubStore } from '../../supabase/functions/_shared/clubAuth.ts'
 
 const SUB = 'U0123456789abcdef0123456789abcdef'
 const CFG = { channelId: '2001234567', channelSecret: 'shh' }
@@ -125,5 +125,24 @@ describe('familyCall', () => {
     for (const code of [undefined, 123456, '12345', '1234567', '12 456', "1' or"]) expect(familyCall({ action: 'family_join', code }, ME)).toBeNull()
     for (const who of [null, '', 'someone', 5]) expect(familyCall({ action: 'family_leave', who }, ME)).toBeNull()
     expect(familyCall({ action: 'family_other' }, ME)).toBeNull()
+  })
+})
+
+describe('friendCall', () => {
+  const ME = 'c0000000-0000-4000-8000-000000000001', OTHER = 'c0000000-0000-4000-8000-000000000002', KID = 'd0000000-0000-4000-8000-000000000001', ROW = 'e0000000-0000-4000-8000-000000000001'
+  it('always acts as the person whose login was checked, never as an id sent by the app', () => {
+    expect(friendCall({ action: 'friend_code', p_user: OTHER, user_id: OTHER }, ME)).toEqual({ fn: 'club_friend_code', args: { p_user: ME } })
+    expect(friendCall({ action: 'friend_code', kid: KID }, ME)).toEqual({ fn: 'club_friend_code', args: { p_user: ME, p_kid: KID } })
+    expect(friendCall({ action: 'friend_join', code: '012345', p_user: OTHER }, ME)).toEqual({ fn: 'club_friend_join', args: { p_user: ME, p_code: '012345' } })
+    expect(friendCall({ action: 'friend_join', code: '012345', kid: KID }, ME)).toEqual({ fn: 'club_friend_join', args: { p_user: ME, p_code: '012345', p_kid: KID } })
+    expect(friendCall({ action: 'friend_remove', id: ROW, p_user: OTHER }, ME)).toEqual({ fn: 'club_friend_remove', args: { p_user: ME, p_id: ROW } })
+  })
+  it('turns away anything of another shape', () => {
+    for (const code of [undefined, 123456, '12345', '1234567', '12 456', "1' or"]) expect(friendCall({ action: 'friend_join', code }, ME)).toBeNull()
+    for (const kid of [null, '', 'someone', 5]) { expect(friendCall({ action: 'friend_code', kid }, ME)).toBeNull(); expect(friendCall({ action: 'friend_join', code: '012345', kid }, ME)).toBeNull() }
+    for (const id of [undefined, null, '', 'someone', 5]) expect(friendCall({ action: 'friend_remove', id }, ME)).toBeNull()
+    expect(friendCall({ action: 'friend_other' }, ME)).toBeNull()
+    expect(friendCall({ action: 'friend_list' }, ME)).toBeNull()
+    expect(friendCall({ action: 'family_code' }, ME)).toBeNull()
   })
 })

@@ -12,6 +12,7 @@ export const qk = {
   clubSecret: ['club-secret'] as const,
   clubFamily: ['club-family'] as const,
   clubKids: ['club-kids'] as const,
+  clubFriends: ['club-friends'] as const,
   clubVisits: ['club-visits'] as const,
   clubRewards: ['club-rewards'] as const,
   clubTalkMonth: ['club-talk-month'] as const,

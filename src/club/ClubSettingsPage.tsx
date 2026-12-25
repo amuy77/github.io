@@ -9,6 +9,7 @@ import { useToast } from '@/components/ui/Toast'
 import { friendlyError } from '@/lib/errors'
 import { useClubMember, useRenameMember } from './api'
 import { useFamily } from './family'
+import { useFriends } from './friends'
 import { useBuddy } from './buddy'
 import { BuddyCards, BuddyNote } from './BuddyPicker'
 import { usePlayer } from './kids'
@@ -30,6 +31,7 @@ export function ClubSettingsPage() {
   const preview = useClubPreview()
   const member = useClubMember()
   const family = useFamily()
+  const friends = useFriends()
   const rename = useRenameMember()
   // いちばんの友だち（LaRa か LuRu）: いま遊んでいる人の分を、ここで変えられる
   const player = usePlayer()
@@ -64,6 +66,12 @@ export function ClubSettingsPage() {
       {family && (
         <SettingsGroup title="家族のカード">
           <SettingsRow title="家族で 1 枚にまとめる" sub="家族で来たら、スタンプは 1 回に 1 個" value={family.length > 1 ? `${family.length} 人` : undefined} to="/family" />
+        </SettingsGroup>
+      )}
+
+      {friends && (
+        <SettingsGroup title="お店の友だち">
+          <SettingsRow title="お店の友だち" sub="お店でなかよくなった人と、合言葉で" value={friends.length > 0 ? `${friends.length} 人` : undefined} to="/friends" />
         </SettingsGroup>
       )}
 

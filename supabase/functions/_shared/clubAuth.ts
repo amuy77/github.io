@@ -102,3 +102,21 @@ export function familyCall(body: Record<string, unknown>, userId: string): { fn:
     default: return null
   }
 }
+
+/**
+ * お店でできた友だち: アプリから届いた頼みごとを、データベースの関数に渡す形にする。形がちがうものは null。
+ * だれが頼んだか（userId）は、受け口がログインの証明で確かめたもの。アプリから届いた id は使わない
+ * （スマホのない子 kid と、やめるつながり id だけは、データベースが「自分の家族の分か」を確かめる）
+ */
+export function friendCall(body: Record<string, unknown>, userId: string): { fn: string; args: Record<string, string> } | null {
+  const uuid = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v)
+  // 子どもの分なら kid。無ければ本人の分。形がちがえば、頼みごとごと断る
+  if (body.kid !== undefined && !uuid(body.kid)) return null
+  const kid: Record<string, string> = uuid(body.kid) ? { p_kid: body.kid } : {}
+  switch (body.action) {
+    case 'friend_code': return { fn: 'club_friend_code', args: { p_user: userId, ...kid } }
+    case 'friend_join': return typeof body.code === 'string' && /^[0-9]{6}$/.test(body.code) ? { fn: 'club_friend_join', args: { p_user: userId, p_code: body.code, ...kid } } : null
+    case 'friend_remove': return body.kid === undefined && uuid(body.id) ? { fn: 'club_friend_remove', args: { p_user: userId, p_id: body.id } } : null
+    default: return null
+  }
+}
