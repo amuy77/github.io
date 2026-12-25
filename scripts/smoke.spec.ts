@@ -3015,7 +3015,7 @@ test('home talk: ボールで遊ぼう brings LaRa and the ball to you', async (
   expect(CHAT_LINES.act_ball).toContain(await bubble.locator('p').last().textContent())
   // 返事のあと、会話をしまって、本当にボールを持ってきて、こっちへける
   await expect(box).toHaveCount(0, { timeout: 20_000 })
-  await expect.poll(async () => (await ball()).rally, { timeout: 100_000 }).toBe(1)
+  await expect.poll(async () => { const { state, phase, rally } = await ball(); return rally === 1 ? 'kicked' : `${state} / ball ${phase}` }, { timeout: 100_000 }).toBe('kicked')
   expect((await ball()).state).toBe('ballCatch')
 })
 
@@ -3238,6 +3238,20 @@ test('home ball: poke the balance ball, LaRa runs over and kicks it to you, and 
   await expect.poll(async () => (await now()).rally, { timeout: 80_000 }).toBe(2)
 })
 
+test('home ball: mail that is counted just after the poke waits until she has kicked it', async ({ page }) => {
+  test.setTimeout(180_000)
+  const { now, poke } = await ballReady(page)
+  // つついてすぐ、未読の数が届く（電波が遅いと、数えおわるのがあとになる）。郵便受けへは行かずに、先にける
+  await poke()
+  const state = await page.evaluate(() => {
+    const l = (window as unknown as { __lara: { setCounts(c: { inbox: number }): void; debugState(): { state: string; counts: { inbox: number } } } }).__lara
+    l.setCounts({ inbox: l.debugState().counts.inbox + 3 })
+    return l.debugState().state
+  })
+  expect(state).toBe('ballCatch')
+  await expect.poll(async () => { const { state, phase, rally } = await now(); return rally ? 'kicked' : `${state} / ball ${phase}` }, { timeout: 100_000 }).toBe('kicked')
+})
+
 test('home ball: when LaRa goes off to something else the ball rolls home, and it never wakes her', async ({ page }) => {
   test.setTimeout(180_000)
   const { now, goto, poke, home } = await ballReady(page)
@@ -3446,9 +3460,12 @@ test('friends: LuRu asks LaRa out to play, does what she does beside her, and co
   expect(await page.evaluate(() => (window as unknown as FriendW).__lara!.debugState().area)).toBe('outside')
   // LaRa が海を見に行くと、となりに来て、いっしょに見る（何をするかの抽選は、テストでは「いっしょに」にする）
   await page.evaluate(() => { Math.random = () => 0.5; (window as unknown as FriendW).__lara!.debugOutGoto('sea') })
-  await expect.poll(async () => { const f = await friendState(page); return f && !f.walking && `${f.doing} ${f.pose}` }, { timeout: 60_000 }).toBe('sea gaze')
-  const [lara, luru] = await page.evaluate(() => { const s = (window as unknown as FriendW).__lara!.debugState(); return [s.resident, s.friend!.pos] })
-  expect(Math.hypot(lara[0] - luru[0], lara[2] - luru[2])).toBeLessThan(2.5)
+  // LuRu のほうが先に着くこともあるので、2 人とも着いたところで、間のきょりを見る（同じコマの様子でくらべる）
+  await expect.poll(() => page.evaluate(() => {
+    const { friend: f, out, arrived, resident: r } = (window as unknown as FriendW).__lara!.debugState()
+    if (!f || f.walking || f.doing !== 'sea' || out.spot !== 'sea' || !arrived) return `LaRa ${out.spot} ${arrived ? 'here' : 'walking'} / LuRu ${f?.doing} ${f?.walking ? 'walking' : f?.pose}`
+    return `${f.pose}, ${Math.hypot(r[0] - f.pos[0], r[2] - f.pos[2]) < 1.5 ? 'side by side' : 'far apart'}`
+  }), { timeout: 60_000 }).toBe('gaze, side by side')
   await page.screenshot({ path: `screenshots/${info.project.name}-home-luru-outside.png` })
   // LaRa がお店に帰ると、いっしょに中へ
   await page.getByRole('button', { name: 'お店にもどる' }).click()
