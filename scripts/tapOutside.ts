@@ -16,10 +16,22 @@ const outsidePoints = (page: Page) => page.evaluate(() => {
   }
   return { all, out }
 })
-/** お店の中から、外をタップする（LaRa がおでかけする） */
+/** カメラが止まるまで待つ（「向きを戻す」のあとは、ボタンが消えてからも、少しのあいだ動いている） */
+async function cameraStill(page: Page) {
+  const look = () => page.evaluate(() => JSON.stringify((window as unknown as { __lara: { debugState(): { look: unknown } } }).__lara.debugState().look))
+  let last = await look()
+  await expect.poll(async () => { const now = await look(), same = now === last; last = now; return same }, { intervals: [250], timeout: 15_000 }).toBe(true)
+}
+/**
+ * お店の中から、外をタップする（LaRa がおでかけする）。
+ * まわりも地面のところをえらぶ（木や花壇のすぐきわだと、カメラがほんの少し動いただけで、そっちをさわってしまう）
+ */
 export async function tapOutside(page: Page) {
+  await cameraStill(page)
   const { out } = await outsidePoints(page)
   expect(out.length, 'some of the outside is on screen').toBeGreaterThan(0)
-  const p = out[Math.floor(out.length / 2)]
+  const has = new Set(out.map((p) => `${p.x},${p.y}`)), near = [-24, 0, 24]
+  const open = out.filter((p) => near.every((dx) => near.every((dy) => has.has(`${p.x + dx},${p.y + dy}`))))
+  const list = open.length ? open : out, p = list[Math.floor(list.length / 2)]
   await page.mouse.click(p.x, p.y)
 }
