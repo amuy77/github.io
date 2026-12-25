@@ -159,7 +159,7 @@ function makeRand(seed: number) {
   return () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646 }
 }
 
-import { ROOM, GRASS, SAND, SAND_Z, SHORE_Z, DOOR_X, DOOR_SPOT, DOOR_POTS, MAILBOX, SIGNBOARD, DECK, TABLE, CHAIR, CHAIR2, SEAT_TOP, BED, PALMS, UMBRELLA, TOWEL, ROCKS, LANTERNS, TERRACE_PLANT, BENCH, TABLE2, STOOLS, HAMMOCK, OUT_SPOTS, OUT_PLAN, OUT_PLAN_RAIN, OUT_PLAN_SNOW, OUT_NEEDS, OUT_DECOR, STROLL_POINTS, PIER, PIER_POSTS, DECOR_AT, DECKCHAIR, ROD_BASE, FLOAT_AT, PIER_WATCH, findOutsidePath, groundY, guestStand, inRoom, nearestFree, onPier, GACHA, FURIN_Y, TREE, treeAt, OUT_TREE, type OutActivity, type OutSpot } from './outside'
+import { ROOM, GRASS, SAND, SAND_Z, SHORE_Z, DOOR_X, DOOR_SPOT, DOOR_POTS, MAILBOX, SIGNBOARD, DECK, TABLE, CHAIR, CHAIR2, SEAT_TOP, BED, PALMS, UMBRELLA, TOWEL, ROCKS, LANTERNS, TERRACE_PLANT, BENCH, TABLE2, STOOLS, HAMMOCK, OUT_SPOTS, OUT_PLAN, OUT_PLAN_RAIN, OUT_PLAN_SNOW, OUT_NEEDS, OUT_DECOR, STROLL_POINTS, PIER, PIER_POSTS, DECOR_AT, DECKCHAIR, ROD_BASE, FLOAT_AT, PIER_WATCH, findOutsidePath, groundY, guestStand, inRoom, nearestFree, onPier, GACHA, FURIN_Y, TREE, treeAt, OUT_TREE, FOLLOW, PARK_SWING, SLIDE_AT, SANDBOX, BUSHES, type OutActivity, type OutSpot } from './outside'
 import { DOOR_WAIT, FRIEND_DOOR, FRIEND_PLAY, friendPath, palmSpot, pickOutPlay, spotNear, type FriendArea, type FriendFace, type FriendPlay } from './friendPlay'
 import { isSoftwareRenderer, MAX_FRAME_DT, renderPixelRatio } from './renderBudget'
 import { LOOK, LOOK_HOME, ROOM_PIVOT, WALLS_ALL, WALLS_HOME, WALL_NAMES, clampPitch, clampTarget, clampZoom, lookTurned, pitchPerPx, shopHides, turnAbout, wallsCrossed, wallsFor, wrapAngle, yawPerPx, type Look, type WallName, type Walls } from './lookAround'
@@ -169,6 +169,7 @@ import { AT_FOOT, AT_YOU, ballAt, HOME_SPEED, HOP_SEC, hopAt, inTheWay, KICK_AT,
 import { FLOOR_SLOTS, FURN_USE, SLOTS, type FloorSlot, type RoomSlot, type RoomState } from '@/features/home/room'
 import { songSeconds } from '../sound/songs'
 import { buildLaraTree, shapeTree, swingLength, treeSize, type LaraTree } from './treePieces'
+import { buildPark, type Park } from './parkPieces'
 import { treeLevel, treeProgress } from '../tree'
 import { buildGachaDecor, buildGachaMachine, stepGachaDecor, stepGachaMachine, type GachaDecor, type GachaMachine } from './gachaPieces'
 import { SKIN_SPAN, buildRoomPieces, crescentShape, roomTexture, type RoomKit, type RoomLive } from './roomPieces'
@@ -484,6 +485,8 @@ export class ShopScene {
   private gacha: GachaMachine | null = null
   /** LaRa の木（treePieces.ts）。level: いまの段（−1 = まだ数を受け取っていない）/ size: 木の大きさ / swingA: ブランコのゆれの大きさ */
   private tree: (LaraTree & { hot: THREE.Group; level: number; size: number; swingA: number }) | null = null
+  /** 公園（parkPieces.ts）。a: ブランコのゆれの大きさ（板ごと）/ u: すべり台で、いまの 1 周のどこにいるか（秒）/ high: すべり台の上にいる（途中で次のことを始めない） */
+  private park: (Park & { a: number[]; u: number; high: boolean }) | null = null
   /** 段が上がって、木がぽんとのびているところ */
   private treeGrow: { g: THREE.Group; t: number; size: number } | null = null
   private gachaOn = false
@@ -870,7 +873,7 @@ export class ShopScene {
   }
 
   /** デバッグ用の状態 */
-  debugState() { return { tree: this.tree && { level: this.tree.level, size: this.tree.size, gifts: this.tree.gifts.filter((g) => g.visible).length, riding: this.onSwing() }, lively: this.lively, gacha: this.gachaState(), softwareGl: this.softwareGl, pixels: this.el.width * this.el.height, resident: this.resident ? this.resident.position.toArray() : null, state: this.residentState, arrived: this.arrivedAt >= 0, ball: { phase: this.ballMove?.phase ?? 'rest', at: this.ballDecor?.position.toArray() ?? null, shown: !!this.ballDecor?.visible, rally: this.rally }, path: this.residentNodes, target: this.residentTarget.toArray(), counts: this.counts, mode: this.mode, figure: !!this.figure, residentKind: this.residentKind, outfit: this.residentOutfit, life: lifePart(this.hourNow()), mailSeen: this.mailSeen, forced: this.forcedActivity(), gesture: this.gesture?.pose ?? null, listening: this.listening, radius: this.radius, look: { yaw: this.yaw, home: this.yawBase, pitch: this.pitch, zoom: this.look.zoom, pan: [this.look.panX, this.look.panZ], turned: this.lookWasTurned, back: this.lookBack, face: this.faceYaw, target: this.target.toArray(), cam: this.camera.position.toArray() }, walls: { ...this.wallK }, roomBox: [this.roomBox.min.toArray(), this.roomBox.max.toArray()], friend: this.friend ? { kind: this.friend.kind, phase: this.friend.phase, at: this.friend.at, area: this.friend.area, pos: this.friend.group.position.toArray(), walking: this.friend.path.length > 0, pose: this.friend.pose, doing: this.friend.last, invited: this.friend.invited, prop: this.friend.fig.prop() } : null, ballDecor: this.ballDecor?.visible ?? null, season: this.season, decor: this.decorTiers.filter((o) => o.visible).length, garden: this.gardenPlots.map((p) => p.stage), gardenGrew: this.gardenGrew, gardenInView: this.gardenInView(), terrace: this.terraceShown, guest: this.guestOn ? { id: this.guestOn.live.id, at: this.guestOn.at, visible: this.guestOn.live.g.visible } : null, dayEvent: this.dayEventOn, drift: [...this.driftItems].filter(([, d]) => d.g.visible && d.goneAt < 0).map(([id]) => id), sky: { watch: this.skyWatch, show: this.skyShow ? { moon: this.skyShow.moon ? +this.skyShow.moon.lit.toFixed(3) : null, meteors: this.skyShow.meteors, fireworks: this.skyShow.fireworks, milkyWay: this.skyShow.milkyWay, stars: this.skyShow.stars } : null, meteors: this.skyFx?.activeMeteors() ?? 0, bursts: this.skyFx?.activeBursts() ?? 0, mode: this.camMode() }, treasure: this.treasure?.at ? { at: this.treasure.at, going: this.findGoing, gone: this.treasure.goneAt >= 0 } : null, fishing: this.fishingState(), decorOn: [...this.decorOn], decorSeen: [...this.decorPieces].filter(([, g]) => g.visible).map(([id]) => id), focus: !!this.focus, decorShows: this.decorShows, float: this.floatId, room: { ...this.roomLook, seen: [...this.furnPieces].filter(([, g]) => g.visible).map(([id]) => id), edit: this.roomEdit, peek: this.roomView(), skins: { wall: this.roomSkins.wall[0]?.visible ?? false, floor: this.roomSkins.floor[0]?.visible ?? false, rug: this.roomSkins.rug[0]?.visible ?? false }, use: this.furnUse?.slot.id ?? null }, area: this.currentArea(), shell: this.shellK, out: { spot: this.out.spot?.id ?? null, dest: this.out.dest, left: this.out.left, home: this.out.home, then: this.out.then }, weather: { ...this.wx, lamp: this.lampNow, drops: this.fall && (this.fall.rain.visible || this.fall.snow.visible) ? this.fall.n : 0 }, prop: this.figure?.prop() ?? null } }
+  debugState() { return { tree: this.tree && { level: this.tree.level, size: this.tree.size, gifts: this.tree.gifts.filter((g) => g.visible).length, riding: this.onSwing() }, park: this.park && { swing: this.onParkSwing(), slide: this.onSlide(), high: this.park.high, sway: this.park.a.map((a) => +a.toFixed(3)) }, lively: this.lively, gacha: this.gachaState(), softwareGl: this.softwareGl, pixels: this.el.width * this.el.height, resident: this.resident ? this.resident.position.toArray() : null, state: this.residentState, arrived: this.arrivedAt >= 0, ball: { phase: this.ballMove?.phase ?? 'rest', at: this.ballDecor?.position.toArray() ?? null, shown: !!this.ballDecor?.visible, rally: this.rally }, path: this.residentNodes, target: this.residentTarget.toArray(), counts: this.counts, mode: this.mode, figure: !!this.figure, residentKind: this.residentKind, outfit: this.residentOutfit, life: lifePart(this.hourNow()), mailSeen: this.mailSeen, forced: this.forcedActivity(), gesture: this.gesture?.pose ?? null, listening: this.listening, radius: this.radius, look: { yaw: this.yaw, home: this.yawBase, pitch: this.pitch, zoom: this.look.zoom, pan: [this.look.panX, this.look.panZ], turned: this.lookWasTurned, back: this.lookBack, face: this.faceYaw, target: this.target.toArray(), cam: this.camera.position.toArray() }, walls: { ...this.wallK }, roomBox: [this.roomBox.min.toArray(), this.roomBox.max.toArray()], friend: this.friend ? { kind: this.friend.kind, phase: this.friend.phase, at: this.friend.at, area: this.friend.area, pos: this.friend.group.position.toArray(), walking: this.friend.path.length > 0, pose: this.friend.pose, doing: this.friend.last, invited: this.friend.invited, prop: this.friend.fig.prop() } : null, ballDecor: this.ballDecor?.visible ?? null, season: this.season, decor: this.decorTiers.filter((o) => o.visible).length, garden: this.gardenPlots.map((p) => p.stage), gardenGrew: this.gardenGrew, gardenInView: this.gardenInView(), terrace: this.terraceShown, guest: this.guestOn ? { id: this.guestOn.live.id, at: this.guestOn.at, visible: this.guestOn.live.g.visible } : null, dayEvent: this.dayEventOn, drift: [...this.driftItems].filter(([, d]) => d.g.visible && d.goneAt < 0).map(([id]) => id), sky: { watch: this.skyWatch, show: this.skyShow ? { moon: this.skyShow.moon ? +this.skyShow.moon.lit.toFixed(3) : null, meteors: this.skyShow.meteors, fireworks: this.skyShow.fireworks, milkyWay: this.skyShow.milkyWay, stars: this.skyShow.stars } : null, meteors: this.skyFx?.activeMeteors() ?? 0, bursts: this.skyFx?.activeBursts() ?? 0, mode: this.camMode() }, treasure: this.treasure?.at ? { at: this.treasure.at, going: this.findGoing, gone: this.treasure.goneAt >= 0 } : null, fishing: this.fishingState(), decorOn: [...this.decorOn], decorSeen: [...this.decorPieces].filter(([, g]) => g.visible).map(([id]) => id), focus: !!this.focus, decorShows: this.decorShows, float: this.floatId, room: { ...this.roomLook, seen: [...this.furnPieces].filter(([, g]) => g.visible).map(([id]) => id), edit: this.roomEdit, peek: this.roomView(), skins: { wall: this.roomSkins.wall[0]?.visible ?? false, floor: this.roomSkins.floor[0]?.visible ?? false, rug: this.roomSkins.rug[0]?.visible ?? false }, use: this.furnUse?.slot.id ?? null }, area: this.currentArea(), shell: this.shellK, out: { spot: this.out.spot?.id ?? null, dest: this.out.dest, left: this.out.left, home: this.out.home, then: this.out.then }, weather: { ...this.wx, lamp: this.lampNow, drops: this.fall && (this.fall.rain.visible || this.fall.snow.visible) ? this.fall.n : 0 }, prop: this.figure?.prop() ?? null } }
   /** 確認用（見せる画像を撮るとき）: CPU で描いている環境でも、画面のままの細かさで描く */
   debugSharp(on = true) { this.sharp = on; this.fit() }
   /** デバッグ用: 時刻を固定する（null で今の時刻に戻す） */
@@ -1275,6 +1278,56 @@ export class ShopScene {
     if (!tr || tr.level < 3) return
     const L = swingLength(tr.size), a = tr.swing.rotation.x, [x, z] = treeAt(TREE.swing[0], TREE.swing[1] - Math.sin(a) * L)
     p.set(x, TREE.swingSeat - 0.14 + (1 - Math.cos(a)) * L, z)
+  }
+  /** LaRa が、公園のブランコに座っている / すべり台で遊んでいる（はしごを上りきってから） */
+  private onParkSwing() { return this.area === 'outside' && this.out.spot?.id === 'parkswing' && this.arrivedAt >= 0 && !this.out.path.length && !this.out.seat }
+  private onSlide() { return this.area === 'outside' && this.out.spot?.id === 'slide' && this.arrivedAt >= 0 && !this.out.path.length && !this.out.seat && !this.out.home }
+  /** 公園のブランコをゆらす: だれも乗っていない板は、風でほんの少し。LaRa が乗っている板は、少しずつ大きく */
+  private stepPark(t: number, dt: number) {
+    const pk = this.park
+    if (!pk || this.opts.reducedMotion || !this.shown(pk.g)) return
+    const L = PARK_SWING.h - PARK_SWING.seat, riding = this.onParkSwing()
+    pk.swings.forEach((sw, i) => {
+      const on = riding && i === 0
+      pk.a[i] += ((on ? 0.44 : 0.03) - pk.a[i]) * Math.min(1, dt * (on ? 0.55 : 0.9))
+      sw.rotation.x = -Math.sin(t * Math.sqrt(9.8 / L) * 0.72 + i * 1.9) * pk.a[i]
+    })
+  }
+  /** ブランコに座っている LaRa を、ゆれる板に合わせて動かす */
+  private rideParkSwing(p: THREE.Vector3) {
+    const pk = this.park
+    if (!pk) return
+    const L = PARK_SWING.h - PARK_SWING.seat, a = pk.swings[0].rotation.x
+    p.set(PARK_SWING.x + PARK_SWING.seats[0], PARK_SWING.seat - 0.14 + (1 - Math.cos(a)) * L, PARK_SWING.z - Math.sin(a) * L)
+  }
+  /**
+   * すべり台: 台の上でひと息 → すべる → 下でひと息 → 立って、わきを歩いてはしごへ → 上る、をくり返す。
+   * 返すのは、歩いているか・向き（null なら、すべる向きのまま）。台の上とすべっている間（high）は、次のことを始めない
+   */
+  private rideSlide(p: THREE.Vector3, dt: number): { walking: boolean; facing: number | null } {
+    const pk = this.park!, { top, end, off, lane, foot } = SLIDE_AT
+    const v = (a: [number, number, number]) => new THREE.Vector3(...a)
+    const len = (a: [number, number, number], b: [number, number, number]) => Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2])
+    // 1 周の道のり（from → to を dur 秒で。walk: 歩く / ease: はじめはゆっくり、だんだん速く）
+    const legs: { from: [number, number, number]; to: [number, number, number]; dur: number; walk?: boolean; ease?: boolean; high?: boolean }[] = [
+      { from: top, to: top, dur: 1.5, high: true },
+      { from: top, to: end, dur: 1.0, ease: true, high: true },
+      { from: end, to: end, dur: 1.2 },
+      { from: end, to: off, dur: 0.4, walk: true },
+      { from: off, to: lane[0], dur: len(off, lane[0]) / 1.6, walk: true },
+      { from: lane[0], to: lane[1], dur: len(lane[0], lane[1]) / 1.6, walk: true },
+      { from: lane[1], to: foot, dur: len(lane[1], foot) / 1.6, walk: true },
+      { from: foot, to: top, dur: len(foot, top) / 1.2, walk: true, high: true },
+    ]
+    const total = legs.reduce((sum, l) => sum + l.dur, 0)
+    pk.u = (pk.u + dt) % total
+    let u = pk.u, leg = legs[0]
+    for (const l of legs) { leg = l; if (u < l.dur) break; u -= l.dur }
+    const k = leg.dur > 0 ? Math.min(1, u / leg.dur) : 1
+    p.copy(v(leg.from)).lerp(v(leg.to), leg.ease ? k * k : k)
+    pk.high = !!leg.high
+    const dx = leg.to[0] - leg.from[0], dz = leg.to[2] - leg.from[2]
+    return { walking: !!leg.walk, facing: leg.walk && Math.hypot(dx, dz) > 0.01 ? Math.atan2(dx, dz) : null }
   }
   /** LaRa の木が、画面の真ん中あたりに見えているか（育ったところを見せるのは、見えているときだけ） */
   treeInView(): boolean {
@@ -2513,6 +2566,7 @@ export class ShopScene {
   /**
    * お店のまわりの島: 草地の庭（飛び石・花壇・黒板の立て看板）、右どなりにテラス（ウッドデッキ・テーブル・パラソル・椅子）、
    * 正面に砂浜と海（ヤシの木・ビーチパラソル・タオル・岩・貝がら）。島は海に囲まれていて、遠くは霧で空に溶ける。
+   * 右（東）へ公園と原っぱが広がり、お店の裏は森（parkPieces.ts）。
    * 間取りの数字は outside.ts（歩く道と同じ数字を使う）。お店の中と同じ座標に置く（中と外はひとつながり）。
    * 最後に、外から見たお店（正面と右の壁・屋根）も作る（buildShell）。動かない物はまとめて軽くする
    */
@@ -2548,24 +2602,25 @@ export class ShopScene {
       foam.rotation.x = -Math.PI / 2; foam.position.set(icx, -0.016 - i * 0.012, icz); foam.userData.ph = i * 2.1
       out.add(foam); this.outFoam.push(foam)
     }
-    for (let i = 0; i < 22; i++) {
+    for (let i = 0; i < 34; i++) {
       const gl = new THREE.Mesh(new THREE.PlaneGeometry(0.5 + rand() * 0.6, 0.05), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0 }))
-      const front = i < 14
-      gl.rotation.x = -Math.PI / 2; gl.position.set(-13 + rand() * 28, -0.03, front ? SHORE_Z + 2.4 + rand() * 9 : SAND.z0 - 2.6 - rand() * 8); gl.userData.ph = rand() * 6; out.add(gl); this.outGlints.push(gl)
+      const front = i < 22
+      gl.rotation.x = -Math.PI / 2; gl.position.set(SAND.x0 + 1.4 + rand() * (SAND.x1 - SAND.x0 - 2.8), -0.03, front ? SHORE_Z + 2.4 + rand() * 9 : SAND.z0 - 2.6 - rand() * 8); gl.userData.ph = rand() * 6; out.add(gl); this.outGlints.push(gl)
     }
     // 草地と砂浜の境目をやわらかく（砂のまだら）・草の濃いところ・草の房・小さな花（お店とデッキの下には置かない）
     const built = (x: number, z: number, d = 0.5) => (x > ROOM.x0 - d && x < ROOM.x1 + 0.14 + d && z > ROOM.z0 - d && z < ROOM.z1 + 0.14 + d) || (x > DECK.x0 - d && x < DECK.x1 + d && z > DECK.z0 - d && z < DECK.z1 + d)
-    for (let i = 0; i < 34; i++) flat(cyl(S, 0.3 + rand() * 0.5, 0.3 + rand() * 0.5, 0.01, C.sand, GRASS.x0 + 2 + rand() * (GRASS.x1 - GRASS.x0 - 4), 0.004, SAND_Z - 0.25 + rand() * 0.5, { seg: 12 }))
-    for (let i = 0; i < 46; i++) {
+      || (x > SANDBOX.x0 - d && x < SANDBOX.x1 + d && z > SANDBOX.z0 - d && z < SANDBOX.z1 + d)
+    for (let i = 0; i < 56; i++) flat(cyl(S, 0.3 + rand() * 0.5, 0.3 + rand() * 0.5, 0.01, C.sand, GRASS.x0 + 2 + rand() * (GRASS.x1 - GRASS.x0 - 4), 0.004, SAND_Z - 0.25 + rand() * 0.5, { seg: 12 }))
+    for (let i = 0; i < 88; i++) {
       const x = GRASS.x0 + 1.5 + rand() * (GRASS.x1 - GRASS.x0 - 3), z = GRASS.z0 + 1.2 + rand() * (SAND_Z - GRASS.z0 - 2), r = 0.4 + rand() * 0.7
       if (!built(x, z, r)) flat(cyl(S, r, r, 0.01, C.grassD, x, 0.003, z, { seg: 12 }))
     }
-    for (let i = 0; i < 110; i++) {
+    for (let i = 0; i < 210; i++) {
       const x = GRASS.x0 + 1 + rand() * (GRASS.x1 - GRASS.x0 - 2), z = GRASS.z0 + 1 + rand() * (SAND_Z - GRASS.z0 - 1.6), ry = rand() * 3
       if (built(x, z, 0.2) || (Math.abs(x - DOOR_X) < 0.7 && z > ROOM.z1 && z < ROOM.z1 + 1.6)) continue
       this.place(S, new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.16, 4), this.M(C.grassD)), x, 0.08, z, { ry })
     }
-    for (let i = 0; i < 34; i++) {
+    for (let i = 0; i < 66; i++) {
       const x = GRASS.x0 + 1 + rand() * (GRASS.x1 - GRASS.x0 - 2), z = GRASS.z0 + 1 + rand() * (SAND_Z - GRASS.z0 - 1.8)
       if (!built(x, z, 0.2)) sph(S, 0.035, [C.white, C.mustard, C.coral][i % 3], x, 0.05, z, { seg: 5 })
     }
@@ -2665,17 +2720,21 @@ export class ShopScene {
     flat(box(S, 1.3, 0.02, 0.62, C.coral, TOWEL[0], 0.012, TOWEL[1], { ry: 0.1 }))
     for (const dz of [-0.18, 0.18]) flat(box(S, 1.3, 0.004, 0.08, C.white, TOWEL[0], 0.024, TOWEL[1] + dz, { ry: 0.1 }))
     for (const [x, z, r] of ROCKS) this.place(S, new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), this.M(C.rock, { flat: true })), x, r * 0.35, z, { sy: 0.6, ry: rand() * 3 })
-    for (let i = 0; i < 26; i++) sph(S, 0.045 + rand() * 0.03, [C.shell, C.coral, C.white][i % 3], -10 + rand() * 22, 0.01, SAND_Z + 0.6 + rand() * (SHORE_Z - SAND_Z - 1.1), { seg: 6, sy: 0.45 })
+    for (let i = 0; i < 44; i++) sph(S, 0.045 + rand() * 0.03, [C.shell, C.coral, C.white][i % 3], SAND.x0 + 4.4 + rand() * (SAND.x1 - SAND.x0 - 8.8), 0.01, SAND_Z + 0.6 + rand() * (SHORE_Z - SAND_Z - 1.1), { seg: 6, sy: 0.45 })
     cyl(S, 0.08, 0.1, 1.5, C.driftwood, -2.6, 0.08, 10.3, { rz: Math.PI / 2, ry: 0.4, seg: 7 })
     // ヤシの木に立てかけたサーフボード
     const [spx, spz] = PALMS[0]
     this.place(S, new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), this.M(C.coral)), spx + 0.36, 0.86, spz + 0.16, { sx: 0.2, sy: 0.9, sz: 0.035, rz: -0.22, ry: 0.5 })
     this.place(S, new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), this.M(C.white)), spx + 0.37, 0.86, spz + 0.185, { sx: 0.03, sy: 0.86, sz: 0.03, rz: -0.22, ry: 0.5 })
     // 茂み: お店の左と裏（歩かない側）に、丸い緑
-    for (const [x, z, r] of [[-4.5, 5.0, 0.6], [-5.5, 3.6, 0.75], [-4.7, 2.0, 0.55], [-6.3, 0.6, 0.8], [-5.0, -1.4, 0.6], [-7.6, -2.6, 0.7], [-9.4, 1.8, 0.6], [-10.2, 4.6, 0.7], [-5.4, -6.2, 0.7], [0.8, -4.4, 0.7], [-3.4, -4.8, 0.8], [2.2, -6.9, 0.6], [4.6, -4.2, 0.65], [6.4, -6.9, 0.7], [10.9, -6.9, 0.6]] as const) {
+    for (const [x, z, r] of [[-4.5, 5.0, 0.6], [-5.5, 3.6, 0.75], [-4.7, 2.0, 0.55], [-6.3, 0.6, 0.8], [-5.0, -1.4, 0.6], [-7.6, -2.6, 0.7], [-9.4, 1.8, 0.6], [-10.2, 4.6, 0.7], [-5.4, -6.2, 0.7], [0.8, -4.4, 0.7], [-3.4, -4.8, 0.8], [2.2, -6.9, 0.6], [4.6, -4.2, 0.65], ...BUSHES] as const) {
       sph(S, r, rand() < 0.5 ? C.leaf : C.leafD, x, r * 0.55, z, { seg: 8, sy: 0.8 })
       if (rand() < 0.6) sph(S, r * 0.6, C.monsteraD, x + r * 0.7, r * 0.35, z + r * 0.3, { seg: 7, sy: 0.8 })
     }
+
+    // ---------- 公園（ブランコ・すべり台・砂場）と、奥の森（parkPieces.ts。ゆれ・すべる動きは stepPark・rideSlide） ----------
+    const park = buildPark(this.kit()); out.add(park.g)
+    this.park = { ...park, a: park.swings.map(() => 0), u: 0, high: false }
 
     // ---------- 桟橋と置き竿（釣り: features/home/fishing.ts。うきの動きは stepFishing） ----------
     {
@@ -3649,6 +3708,7 @@ export class ShopScene {
     }
     this.stepDecor(t)
     this.stepTree(t, dt)
+    this.stepPark(t, dt)
     this.stepRoom(t)
     if (this.guestOn?.live.g.visible) { stepGuest(this.guestOn.live, t, !!this.opts.reducedMotion); if (!this.opts.reducedMotion) this.needsRender = true }
     // 住人: 通り道に沿って歩く（曲がり角でときどき立ち止まる）→ 着いたら場所ごとの仕草と、合間の小さな仕草 → しばらくしたら次の行動へ
@@ -4098,7 +4158,7 @@ export class ShopScene {
       } else if (mode === 'follow') {
         const p = this.resident!.position
         // 桟橋の上では、海の方までついていく（ふだんは、砂浜の手前まで）
-        goal.set(THREE.MathUtils.clamp(p.x, -7.5, 10.5), 0.6, THREE.MathUtils.clamp(p.z, -2.5, onPier(p.x, p.z) ? Math.max(9.2, p.z - 1.6) : 9.2))
+        goal.set(THREE.MathUtils.clamp(p.x, FOLLOW.x0, FOLLOW.x1), 0.6, THREE.MathUtils.clamp(p.z, FOLLOW.z0, onPier(p.x, p.z) ? Math.max(FOLLOW.z1, p.z - 1.6) : FOLLOW.z1))
         rad = THREE.MathUtils.clamp(rc.radius * 0.94, 9, 28) * l.zoom
       } else { const [x, z] = this.roomTurn(this.yaw); goal.set(rc.target.x + x, rc.target.y, rc.target.z + z) }
       if (l.panX || l.panZ) { const [x, z] = clampTarget(goal.x + l.panX, goal.z + l.panZ); goal.x = x; goal.z = z }
@@ -4146,6 +4206,10 @@ export class ShopScene {
       if (dist > 0.02) { p.add(d.normalize().multiplyScalar(Math.min(dist, dt * 1.2))); walking = true }
       else { p.copy(o.seat); o.seat = null }
     }
+    // すべり台: 上りきったら、すべって、また上る（その間の場所と歩き方は rideSlide が決める）
+    const sliding = !paused && !this.opts.reducedMotion && this.onSlide()
+    if (sliding) { const r = this.rideSlide(p, dt); walking = r.walking; facing = r.facing }
+    else if (this.park) this.park.high = false
     if (paused && t < this.turnedUntil) facing = this.faceYaw
     this.stepSound(t, walking, groundY(p.x, p.z) > 0 ? 'wood' : p.z > SAND_Z ? 'sand' : 'grass')
     let arrived = !walking && !paused
@@ -4155,6 +4219,7 @@ export class ShopScene {
     const spot = o.spot
     if (arrived) {
       if (spot) facing = t < this.turnedUntil && !SEATED_POSES.includes(spot.pose) ? this.faceYaw : spot.face
+      if (sliding) facing = spot!.face
       if (o.home === 'open') {
         // ドアの前で、壁と屋根が外れるのを待ってから、玄関マットへ入る
         facing = Math.PI
@@ -4173,7 +4238,7 @@ export class ShopScene {
           else if (r < 0.7) this.showEmote('♪')
         }
         // 釣りを見ている間は、桟橋から動かない
-        if (!this.opts.reducedMotion && t > this.nextSwitch && !((this.fishOn || this.skyWatch) && spot?.id === 'pier') && !(this.gachaOn && spot?.id === 'gacha')) this.nextOutside()
+        if (!this.opts.reducedMotion && t > this.nextSwitch && !((this.fishOn || this.skyWatch) && spot?.id === 'pier') && !(this.gachaOn && spot?.id === 'gacha') && !(sliding && this.park?.high)) this.nextOutside()
       }
     }
     if (this.react && t > this.react.until) this.react = null
@@ -4182,6 +4247,7 @@ export class ShopScene {
     this.actSound(t, pose)
     // ハンモックで寝ている間は、布をそっとゆらす（ごろごろする体と同じ拍。降りたら止める）
     if (this.onSwing()) this.rideSwing(p)
+    if (this.onParkSwing()) this.rideParkSwing(p)
     if (this.hammockCloth) {
       const swing = pose === 'lie' && spot?.id === 'hammock' && !this.opts.reducedMotion ? Math.sin(t * 1.6) * 0.09 : 0
       this.hammockCloth.rotation.x += (swing - this.hammockCloth.rotation.x) * Math.min(1, dt * 6)
@@ -4255,6 +4321,13 @@ export class ShopScene {
     this.out.left = Math.max(this.out.left, 1)
     this.outWalk(OUT_SPOTS[a].at, OUT_SPOTS[a])
   }
+  /** デバッグ用: 外にいる LaRa に、地面のその場所へ歩いていってもらう（地面をタップしたのと同じ。立てない所なら、近くの立てる所へ） */
+  debugOutWalk(x: number, z: number) {
+    if (!this.resident || this.area !== 'outside' || this.out.home) return
+    const at = nearestFree(x, z)
+    this.out.left = Math.max(this.out.left, 1)
+    this.outWalk(at, { id: 'stroll', at, face: this.yaw, pose: 'lookaround', emote: '♪', stay: [6, 9] })
+  }
   /** 外のある場所へ歩き出す（spot が null なら着いたら立つだけ。座る場所なら、最後に座面へ上がる） */
   private outWalk(to: [number, number], spot: OutSpot | null, find = false) {
     if (!this.resident) return
@@ -4264,6 +4337,7 @@ export class ShopScene {
     this.out.spot = spot
     this.out.dest = this.out.path[this.out.path.length - 1] ?? to
     this.out.seat = spot?.seat ? new THREE.Vector3(...spot.seat) : null
+    if (this.park) { this.park.u = 0; this.park.high = false }
     this.arrivedAt = -1; this.gesture = null; this.react = null; this.pauseUntil = 0
     this.setResidentProp(this.umbrellaUp() ? 'umbrella' : 'none')
     this.invalidate()

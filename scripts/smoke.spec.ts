@@ -5,7 +5,7 @@ import qrcode from 'qrcode-generator'
 import { GARDEN_PLANTED, shopGarden } from '../src/features/home/garden'
 import { dayPart } from '../src/lib/dates'
 import { SHOP_TERRACE_AT } from '../src/features/home/terrace'
-import { TERRACE_LOOK } from '../src/features/home/shop3d/outside'
+import { PARK_SWING, SANDBOX, SLIDE, TERRACE_LOOK } from '../src/features/home/shop3d/outside'
 import { TREE_AT } from '../src/features/home/tree'
 import { LOOK, shopHides, wrapAngle } from '../src/features/home/shop3d/lookAround'
 import { VOICE_LINES } from '../src/features/home/shop3d/voiceLines'
@@ -770,6 +770,60 @@ test('look around outside: going behind the shop takes its roof and walls off so
   await expect.poll(async () => (await state()).shell, { timeout: 10_000, message: 'the roof comes back' }).toBe(1)
   await expect.poll(async () => (await state()).walls, { timeout: 8_000 }).toEqual({ front: 1, right: 1, back: 1, left: 1 })
   await expect(back).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
+test('park: the island reaches east to a playground — LaRa walks there, swings, climbs the slide and slides down again and again, and digs in the sandbox', async ({ page }, info) => {
+  test.setTimeout(300_000)
+  type S = { figure: boolean; area: string; arrived: boolean; resident: [number, number, number] | null; out: { spot: string | null }; park: { swing: boolean; slide: boolean; high: boolean; sway: number[] } | null }
+  type W = { __lara: { debugState(): S; debugSetHour(h: number | null): void; debugGoto(a: string | null): void; debugArea(a: 'inside' | 'outside'): void; debugOutGoto(a: string): void; debugOutsidePicks(n: number): string[]; debugLook(to: { yaw?: number; pitch?: number; zoom?: number }): void } }
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await stubSupabase(page)
+  await page.goto('#/')
+  await page.waitForFunction(() => (window as unknown as Partial<W>).__lara?.debugState().figure, null, { timeout: 20_000 })
+  await page.evaluate(() => { const l = (window as unknown as W).__lara; l.debugSetHour(14); l.debugGoto('mailbox') })
+  const state = () => page.evaluate(() => (window as unknown as W).__lara.debugState())
+  const go = (a: string) => page.evaluate((x) => (window as unknown as W).__lara.debugOutGoto(x), a)
+  expect((await state()).park, 'the playground is built with the island').toMatchObject({ swing: false, slide: false })
+  // 昼の外ですることに、公園の 3 つが入っている
+  expect(await page.evaluate(() => (window as unknown as W).__lara.debugOutsidePicks(600))).toEqual(expect.arrayContaining(['parkswing', 'slide', 'sandbox']))
+
+  // 外へ出て、ブランコへ歩いていく（お店のドアから公園まで、ひと続きの道）。座ると、だんだん大きくゆれる
+  await page.evaluate(() => (window as unknown as W).__lara.debugArea('outside'))
+  await expect.poll(async () => (await state()).area).toBe('outside')
+  await go('parkswing')
+  await expect.poll(async () => (await state()).park?.swing, { timeout: 90_000, message: 'LaRa sits on the swing' }).toBe(true)
+  await expect.poll(async () => (await state()).park!.sway[0], { timeout: 20_000, message: 'the swing she sits on swings wide' }).toBeGreaterThan(0.25)
+  const onSwing = await state()
+  expect(onSwing.resident![0]).toBeCloseTo(PARK_SWING.x + PARK_SWING.seats[0], 1)
+  expect(onSwing.park!.sway[1], 'the empty swing only stirs').toBeLessThan(0.08)
+  await page.screenshot({ path: `screenshots/${info.project.name}-park-swing.png` })
+
+  // すべり台: はしごを上って（台の上）、すべって（下）、また上る
+  await go('slide')
+  await expect.poll(async () => (await state()).park?.slide, { timeout: 90_000, message: 'LaRa is up on the slide' }).toBe(true)
+  const y = async () => (await state()).resident![1]
+  await expect.poll(y, { timeout: 10_000, message: 'at the top' }).toBeGreaterThan(SLIDE.h - 0.3)
+  await page.screenshot({ path: `screenshots/${info.project.name}-park-slide.png` })
+  await expect.poll(async () => { const s = await state(); return s.resident![1] < SLIDE.endH && s.resident![2] > SLIDE.end - 0.5 }, { timeout: 15_000, message: 'she slid down' }).toBe(true)
+  await expect.poll(y, { timeout: 30_000, message: 'and climbed up again' }).toBeGreaterThan(SLIDE.h - 0.3)
+  expect((await state()).out.spot).toBe('slide')
+
+  // 砂場: 砂の山の前にしゃがむ
+  await go('sandbox')
+  await expect.poll(async () => { const s = await state(); return s.out.spot === 'sandbox' && s.arrived }, { timeout: 60_000 }).toBe(true)
+  const inBox = (await state()).resident!
+  expect(inBox[0]).toBeGreaterThan(SANDBOX.x0); expect(inBox[0]).toBeLessThan(SANDBOX.x1)
+  expect(inBox[2]).toBeGreaterThan(SANDBOX.z0); expect(inBox[2]).toBeLessThan(SANDBOX.z1)
+  expect(inBox[1], 'back on the ground').toBeLessThan(0.05)
+  await page.waitForTimeout(800)
+  await page.screenshot({ path: `screenshots/${info.project.name}-park-sandbox.png` })
+
+  // 引いて見ると、お店から公園、その先の原っぱまで、ひとつの島
+  await page.evaluate(() => (window as unknown as W).__lara.debugLook({ zoom: 1.7, pitch: -0.25 }))
+  await page.waitForTimeout(1500)
+  await page.screenshot({ path: `screenshots/${info.project.name}-park-island.png` })
   expect(errors).toEqual([])
 })
 
