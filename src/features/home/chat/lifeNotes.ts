@@ -3,6 +3,7 @@ import { getSettings } from '@/features/settings/useSettings'
 import { readAlbum, treasureOf } from '@/features/home/album'
 import { fishById, readFishBook, sizeText } from '@/features/home/fishing'
 import { GARDEN_FULL, GARDEN_PLOTS, readGardenSeen } from '@/features/home/garden'
+import { cropById, farmView, readFarm } from '@/features/home/farm'
 import { readShells } from '@/features/home/shells'
 import { FRIENDS, visitedOn } from '@/characters'
 import { outfitFor, outfitInfo, type LaraOutfit } from '@/features/home/shop3d/outfit'
@@ -10,7 +11,7 @@ import { outfitFor, outfitInfo, type LaraOutfit } from '@/features/home/shop3d/o
 const wear = (id: LaraOutfit) => outfitInfo(id).label
 
 /**
- * この端末の LaRa の島であったこと（釣り・浜辺・花壇・LuRu が来たこと・服）を、短い文にする。
+ * この端末の LaRa の島であったこと（釣り・浜辺・花壇・はたけ・LuRu が来たこと・服）を、短い文にする。
  * 会話のときに Claude へ渡して、「昨日は何してたの？」に、本当にあったことで答えられるようにする（_shared/laraLife.ts）
  */
 export function lifeNotes(day = today()): string[] {
@@ -33,6 +34,11 @@ export function lifeNotes(day = today()): string[] {
 
   const grown = readGardenSeen('lara.home.gardenSeen')?.filter((s) => s >= GARDEN_FULL).length
   if (grown !== undefined) out.push(`花壇: ${GARDEN_PLOTS} か所のうち ${grown} か所が、花や実まで育った`)
+  const farm = readFarm('lara.farm'), beds = farmView(farm, day).flatMap((b) => (b ? [b] : []))
+  const names = (ripe: boolean) => [...new Set(beds.filter((b) => (b.stage === 3) === ripe).map((b) => cropById(b.crop)!.name))].join('・')
+  if (beds.length) out.push(`はたけ: ${[names(true) && `${names(true)}が、もうとれる`, names(false) && `${names(false)}が、そだっているところ`].filter(Boolean).join('。')}`)
+  const fresh = Object.entries(farm.got).flatMap(([id, g]) => (when(g.first) && cropById(id) ? [`${when(g.first)}「${cropById(id)!.name}」`] : []))
+  if (fresh.length) out.push(`はたけで、はじめてとれたもの: ${fresh.slice(0, 3).join('、')}`)
   const shells = readShells('lara.shells').n
   if (shells) out.push(`集めた貝がら: ${shells} 個`)
   return out

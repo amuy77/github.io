@@ -575,6 +575,7 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
     return [
       ...scene.playable(),
       ...(fishing.on ? [] : ['fish' as const]),
+      ...(farm.on ? [] : ['farm' as const]),
       ...(seasons.sky.open ? ['sky' as const] : []),
       ...(!reduced && !friendRef.current.here() && FRIENDS.length && friendHours(new Date().getHours()) ? ['friend' as const] : []),
     ]
@@ -611,6 +612,7 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
     else if (a === 'inside') scene.goInside()
     else if (a === 'fish') startFishing()
     else if (a === 'sky') startSky()
+    else if (a === 'farm') startFarm()
     else if (a === 'treasure') scene.fetchTreasure()
     else if (a === 'friend') friendRef.current.visit(FRIENDS[0].id)
     else if (a === 'ball') scene.askBall()

@@ -30,6 +30,12 @@ describe('lifeNotes: 島であったこと', () => {
     expect(n.length).toBeLessThanOrEqual(12)
     for (const x of n) expect(x.length).toBeLessThanOrEqual(100)
   })
+  it('はたけ: とれるもの・そだっているところ・はじめてとれたもの。何も無ければ言わない', () => {
+    expect(lifeNotes(D).join()).not.toContain('はたけ')
+    localStorage.setItem('lara.farm', JSON.stringify({ beds: { 0: ['ninjin', '2026-12-20'], 1: ['daikon', Y], 2: ['ninjin', '2026-12-19'], 3: ['nope', Y] }, got: { kyuri: { n: 2, first: Y }, tomato: { n: 1, first: '2026-12-01' } }, odd: {} }))
+    expect(lifeNotes(D)).toContain('はたけ: にんじんが、もうとれる。だいこんが、そだっているところ')
+    expect(lifeNotes(D)).toContain('はたけで、はじめてとれたもの: 昨日「きゅうり」')
+  })
   it('LuRu が来た日は、そのことも。来ていなければ言わない', () => {
     expect(lifeNotes(D).join()).not.toContain('LuRu')
     markVisited('luru', D)
@@ -46,7 +52,7 @@ describe('lifeNotes: 島であったこと', () => {
     expect(lifeNotes(D)[0]).toContain(outfitInfo(outfitFor('auto', D)).label)
   })
   it('こわれた記録があっても落ちない', () => {
-    for (const k of ['lara.album', 'lara.fish', 'lara.home.gardenSeen', 'lara.shells']) localStorage.setItem(k, '{broken')
+    for (const k of ['lara.farm', 'lara.album', 'lara.fish', 'lara.home.gardenSeen', 'lara.shells']) localStorage.setItem(k, '{broken')
     expect(lifeNotes(D).length).toBeGreaterThan(0)
   })
 })

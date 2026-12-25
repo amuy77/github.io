@@ -23,11 +23,11 @@ export const isTalkOff = (e: unknown) => e instanceof FunctionError && (e.code =
 /**
  * Edge Function lara-chat（Claude API）に話しかける。light は、ホームで話しかけたとき（どんな話かは、見張り番が見て決める。_shared/laraTalk.ts）。
  * 付けなければ、相談の画面から（ノートの目次を見ながら答える）。
- * can は、アプリの LaRa がいまできること（さそわれたら act で返ってくる）
+ * can は、アプリの LaRa がいまできること（さそわれたら act で返ってくる。サーバーの知らない名前 = アプリの中だけのさそいは、送らない）
  */
-export async function askLara(messages: ChatTurn[], opts: { recipeId?: string; compareWithId?: string; light?: boolean; can?: LaraAct[] } = {}): Promise<ChatReply> {
+export async function askLara(messages: ChatTurn[], opts: { recipeId?: string; compareWithId?: string; light?: boolean; can?: readonly string[] } = {}): Promise<ChatReply> {
   const { data, error } = await getSupabase().functions.invoke<ChatReply & { error?: { code: string; message: string } }>('lara-chat', {
-    body: { messages, recipe_id: opts.recipeId, compare_with_id: opts.compareWithId, light: !!opts.light, visit: getSettings().visitDay === today(), life: lifeNotes(), can: opts.can },
+    body: { messages, recipe_id: opts.recipeId, compare_with_id: opts.compareWithId, light: !!opts.light, visit: getSettings().visitDay === today(), life: lifeNotes(), can: opts.can && cleanActs(opts.can) },
   })
   if (error) {
     const ctx = (error as { context?: Response }).context

@@ -565,7 +565,7 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
   function canDo(): LaraAct[] {
     const scene = sceneRef.current
     if (!scene) return []
-    return [...scene.playable(), ...(fishing.ready && !fishing.on ? ['fish' as const] : []), ...(seasons.sky.open ? ['sky' as const] : [])]
+    return [...scene.playable(), ...(fishing.ready && !fishing.on ? ['fish' as const] : []), ...(farm.ready && !farm.on ? ['farm' as const] : []), ...(seasons.sky.open ? ['sky' as const] : [])]
   }
   /** さそいにのって、本当に始める */
   function doAct(a: LaraAct) {
@@ -575,6 +575,7 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
     else if (a === 'inside') scene.goInside()
     else if (a === 'fish') startFishing()
     else if (a === 'sky') startSky()
+    else if (a === 'farm') startFarm()
     else if (a === 'treasure') scene.fetchTreasure()
     else if (a === 'ball') scene.askBall()
     else if (a === 'dance') scene.askDance()
