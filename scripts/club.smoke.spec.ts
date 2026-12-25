@@ -1880,7 +1880,7 @@ test('club world: each person picks their own friend — the child takes LuRu, t
   await expect(ask).toBeVisible({ timeout: 30_000 })
   await ask.getByTestId('club-buddy-luru').click()
   await expect.poll(resident, { timeout: 30_000 }).toBe('luru')
-  // あいさつは、吹き出し 2 つに分かれるものもある（「そらや〜！」→「おれ、るすばんしちょるとよ」）。呼び名が入る 1 つ目を見る
+  // あいさつは、吹き出し 2 つに分かれるものもある（「そらや〜！」→「オレ、るすばんしちょるとよ」）。呼び名が入る 1 つ目を見る
   await expect(page.getByRole('status', { name: 'LuRu のひとこと' }).last()).toHaveText(new RegExp(`^(${LURU_VOICE_LINES['guest.greet'].map((l) => l[0].replaceAll('{you}', 'そら')).join('|')})$`), { timeout: 70_000 })
   // その子の行に、その子の分として入る。会員の分には入らない
   await expect.poll(kidBuddy, { timeout: 20_000 }).toEqual({ id: 'luru' })
@@ -2485,7 +2485,7 @@ test('club talk: someone who picked LuRu talks with LuRu — he opens in 宮崎�
   await expect(page.getByRole('button', { name: /。LuRu に天気を聞く$/ })).toBeVisible()
   await page.getByRole('button', { name: 'LuRu と話す' }).press('Enter')
   // LuRu の言い方で聞く（LaRa の「なあに？」ではない）
-  await expect(line).toHaveText(/^(なん？|おっ、どんげしたと？|おれに用事やと？|ん？呼んだ？|なんね、なんね？|おう！なんかあったと？)$/)
+  await expect(line).toHaveText(/^(なん？|おっ、どんげしたと？|オレに用事やと？|ん？呼んだ？|なんね、なんね？|おう！なんかあったと？)$/)
   await expect(box).toBeFocused()
   // はじめの 1 回の知らせも、LuRu の名前で
   const note = page.getByRole('note')

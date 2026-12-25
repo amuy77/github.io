@@ -209,11 +209,11 @@ describe('LaRa のセリフ', () => {
         expect(b, `「${b}」 still has a {var}`).not.toMatch(/[{}]/)
       }
       // 呼び名で呼ぶ（お客さん向けのあいさつと、「店主さん」を言いかえたセリフ）。スタンプの数も言う
-      expect(said.some((b) => b.includes('ゆうまさん、いらっしゃい'))).toBe(true)
+      expect(said.some((b) => b.includes('ゆうまさん、いらっしゃ〜い'))).toBe(true)
       // 「店主さん」と呼ぶセリフは、呼び名に言いかえる（1 回のタップで出るのは 2% ほどなので、外れようのない回数だけ押す）
       const taps: string[] = []
       for (let i = 0; i < 4000; i++) taps.push(...tapLine(guest(), 1, false))
-      expect(taps.some((b) => b.includes('ゆうまさんの手、あったかいね'))).toBe(true)
+      expect(taps.some((b) => b.includes('ゆうまさんの手、あったかいねぇ'))).toBe(true)
       for (const b of taps) expect(b, `「${b}」 is shop talk`).not.toMatch(staffTalk)
       expect(said.some((b) => /スタンプ、?7こ|7かいも/.test(b))).toBe(true)
       expect(said.some((b) => b.includes('あと3こ'))).toBe(true)

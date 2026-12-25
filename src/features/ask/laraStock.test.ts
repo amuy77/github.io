@@ -59,4 +59,12 @@ describe('ためておいた返事を選ぶ', () => {
     for (const r of left) n.set(r[1], n.get(r[1])! + 1)
     for (const [topic, k] of n) expect(k, topic).toBeGreaterThanOrEqual(8)
   })
+  it('LaRa は幼なじみを「ルル」と呼ぶ: あとの SQL で、返事の文だけが変わる（話しかけの見出しは変わらない）', () => {
+    const sql = readFileSync('supabase/migrations/20270114000000_lara_replies_ruru.sql', 'utf8')
+    expect(sql).toMatch(/set say = replace\(say, 'LuRu', 'ルル'\)/)
+    const says = [...readFileSync('supabase/migrations/20261226000100_lara_replies_seed.sql', 'utf8').matchAll(/^ {2}\('([^']*)', '([^']*)', /gm)].map((r) => r[2])
+    const changed = says.filter((x) => x.includes('LuRu')).map((x) => x.replaceAll('LuRu', 'ルル'))
+    expect(changed.length).toBeGreaterThan(0)
+    for (const x of changed) expect(goodReply(x), x).toBe(true)
+  })
 })

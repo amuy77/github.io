@@ -91,7 +91,7 @@ export const ITEMS: readonly ShopItem[] = [
   { id: 'yard-stone', name: '飛び石', kind: 'yard', price: 15, where: '原っぱ', line: 'ぴょんぴょんする石だよ', note: '上を歩ける、丸い石。原っぱに 30 こまで。' },
   { id: 'yard-brick', name: 'れんがの道', kind: 'yard', price: 25, where: '原っぱ', line: '道ができた。どこ行こう', note: 'ならべると、道になる。原っぱに 40 こまで。' },
   { id: 'yard-hyuganatsu', name: '日向夏のなえ木', kind: 'yard', price: 40, where: '原っぱ', line: '実がなるまで、まってる', note: '黄色い実がなる、小さな木。原っぱに 6 こまで。' },
-  { id: 'yard-palm', name: 'ヤシの木', kind: 'yard', price: 35, where: '原っぱ', line: 'これ、LuRu じゃないよ', note: '宮崎らしい、小さめのヤシの木。原っぱに 6 こまで。' },
+  { id: 'yard-palm', name: 'ヤシの木', kind: 'yard', price: 35, where: '原っぱ', line: 'これ、ルルじゃないよ', note: '宮崎らしい、小さめのヤシの木。原っぱに 6 こまで。' },
   { id: 'yard-bench', name: '木のベンチ', kind: 'yard', price: 30, where: '原っぱ', line: 'すわるの、とくいだよ', note: 'LaRa が、ときどき座りに来る。原っぱに 4 つまで。' },
   { id: 'yard-lantern', name: 'ランタン', kind: 'yard', price: 30, where: '原っぱ', line: '夜になったら、つくからね', note: '暗くなると、ぽっと灯る。原っぱに 8 つまで。' },
   { id: 'yard-pond', name: '小さな池', kind: 'yard', price: 60, where: '原っぱ', line: '池に、ララがもうひとりいる', note: 'はすの葉がうかぶ、まるい池。原っぱに 2 つまで。' },
@@ -105,7 +105,7 @@ export const ITEMS: readonly ShopItem[] = [
   // ---------- 来店ガチャ（お店に来た日に 1 回まわせる。カタログには並ばない） ----------
   { id: 'wear-ribbon', name: 'しっぽのリボン', kind: 'wear', price: 0, where: 'LaRa のしっぽ', line: 'しっぽがおしゃれになった', note: 'LaRa のしっぽにむすぶ、赤いリボン。', gacha: true },
   { id: 'wear-pochette', name: '日向夏のポシェット', kind: 'wear', price: 0, where: 'LaRa のかた', line: 'なに入れよう。おやつかな', note: 'まるい日向夏のかたちの、ななめがけ。', gacha: true },
-  { id: 'wear-kazaguruma', name: 'かざぐるま', kind: 'wear', price: 0, where: 'LuRu のぼうし', line: 'LuRu のぼうし、まわってる', note: 'LuRu が遊びに来ると、ぼうしでくるくる回る。', gacha: true },
+  { id: 'wear-kazaguruma', name: 'かざぐるま', kind: 'wear', price: 0, where: 'LuRu のぼうし', line: 'ルルのぼうし、まわってる', note: 'LuRu が遊びに来ると、ぼうしでくるくる回る。', gacha: true },
   { id: 'haniwa', name: 'はにわ', kind: 'decor', price: 0, where: 'お店の前', line: 'この人、ずっと口あいてる', note: '宮崎といえば、はにわ。お店の前に立っている。', gacha: true },
   { id: 'bubbles', name: 'しゃぼん玉', kind: 'decor', price: 0, where: 'お店の前', line: 'つかまえると、なくなるよ', note: 'ふわふわ、しゃぼん玉がとんでいく。', gacha: true },
   { id: 'fireflies', name: 'ほたるのあかり', kind: 'decor', price: 0, where: '花だんのそば', line: 'おしりが光ってる。いいな', note: '夜になると、花だんのまわりをほたるがとぶ。', gacha: true },

@@ -673,7 +673,7 @@ reset role;
 -- ===== LuRu と話す（20270104000000_club_luru_talk.sql）: LuRu の返事は、LaRa の返事とは別の表。さわれるのはサーバーだけ =====
 delete from public.luru_replies;
 insert into public.luru_replies (shop_id, topic, say) values (:'tshop', 'おはよう', 'おはよ！') returning id as lreply1 \gset
-insert into public.luru_replies (shop_id, topic, say) values (:'tshop', 'ララってだれ？', 'おれの友だちやとよ。');
+insert into public.luru_replies (shop_id, topic, say) values (:'tshop', 'ララってだれ？', 'オレの友だちやとよ。');
 insert into public.luru_replies (shop_id, topic, say) values ('99999999-9999-4999-8999-999999999997', 'よその話', 'よそやじ。') returning id as lreply9 \gset
 select t.as_user('club_member', 'c0000000-0000-4000-8000-000000000001');
 select t.fails('select 1 from public.luru_replies', '42501');

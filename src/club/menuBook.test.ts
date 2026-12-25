@@ -118,7 +118,7 @@ describe('LuRu が見つけたこと（お店で LuRu を選んだ人に。見�
         expect(t, t).not.toMatch(/ララも|(だよ|だね|でしょ|なんだね)$|おもう$|しね/)
       }
     }
-    expect(says(books[0]).map(findingText)).toEqual(['3回ともレモンやじ。レモンの人やね。', 'レモンタルト、3回目やね。もう、ともだちやっちゃが。', 'あまいの、すきやろ。おれも。気が合うね。'])
+    expect(says(books[0]).map(findingText)).toEqual(['3回ともレモンやじ。レモンの人やね。', 'レモンタルト、3回目やね。もう、ともだちやっちゃが。', 'あまいの、すきやろ。オレも。気が合うね。'])
     expect(says(books[2]).map(findingText)).toContain('前の夏も、来てくれたね。かき氷やった。おぼえちょる。')
     expect(says(books[5]).map(findingText)).toContain('いつも、のみものやね。プリンも、のみものやじ。')
   })

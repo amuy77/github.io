@@ -73,7 +73,7 @@ describe('LuRu と話す: Claude に渡すもの', () => {
     expect(WITH_CLUB_LURU).not.toContain('LaRa')
   })
   it('宮崎弁の決まりを渡している: 「〜しね」を使わない・「おまえ」と呼ばない・「っちゃ」を付けすぎない・あぶない遊びにさそわない', () => {
-    for (const must of ['「〜しね」の形は、ぜったいに使わない', '相手を「おまえ」と呼ばない', '全部の文に「っちゃ」を付けない', 'あぶないあそび', 'かくすようにたのまない', '自分のことは「おれ」']) expect(LURU_TALK_SYSTEM).toContain(must)
+    for (const must of ['「〜しね」の形は、ぜったいに使わない', '相手を「おまえ」と呼ばない', '全部の文に「っちゃ」を付けない', 'あぶないあそび', 'かくすようにたのまない', '自分のことは「オレ」']) expect(LURU_TALK_SYSTEM).toContain(must)
     // かなしい話のときは、ふざけない
     expect(LURU_CHARACTER).toMatch(/かなしい話・こまった話・あぶない話のときは、これをやめる/)
   })

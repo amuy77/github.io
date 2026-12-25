@@ -601,6 +601,7 @@ LaRa Club に「LaRa のメニュー」を出す。**会員でなくても（ロ
 4. **済み（2026-12-24、店主の OK で）** 定期処理（一次）のプロンプトを、`routines/ai-worker.md` の新しい版に入れ替える
 5. **まだ（店主の OK が要る）** 前にいた島の動物の友だち（ナギさん・コウくん・ミサキちゃん）を、LaRa の話から外す: `20270113000000_lara_replies_animal_friends.sql`（ためた返事のうち、名前の出てくる 37 個を消す。
    残りは 704 個。どの話しかけにも 8 つ以上残る）→ `lara-chat` を置きなおす（`_shared/laraLife.ts` の材料から外した）。どちらが先でも、こわれない。入れるまでは、LaRa が前の友だちの名前を言うことがある
+6. **まだ（店主の OK が要る）** 公式設定（`docs/characters.md`）に合わせる: `20270114000000_lara_replies_ruru.sql`（ためた返事の中の「LuRu」を「ルル」に）→ `lara-chat` を置きなおす（性格の文を直した。5 といっしょに 1 回でよい）
 
 手元で確かめたこと: 受け口をにせものの Supabase と Claude につないで通しで動かす（19 とおり。あいさつ・使いきった日・来た日・あぶない話・相談の画面でのつらい話・Claude が断ったとき・落ちているとき など）、`supabase/tests/lara_access.sql`、単体テスト（`src/features/ask/laraTalk.test.ts`・`laraRoute.test.ts`・`laraStock.test.ts` ほか）、画面のテスト（`LaRa talks like the customers' LaRa`・`home talk`）、受け口の型。**本物の Claude とは、本番に入れてから確かめる**
 

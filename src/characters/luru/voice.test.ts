@@ -53,12 +53,12 @@ describe('LuRu が主役のときのセリフ（宮崎弁）', () => {
       expect(b, at).not.toMatch(/しね/)
       expect(b, at).not.toMatch(/おまえ|わり[ゃぁ]|われ|くらす|せからし|こえちょる|がんたれ|せんいち/)
       expect(b, at).not.toMatch(/げな[。！？…]*$|どげん|ばい[。！？…]*$|むじい/)
-      // 自分のことは「おれ」。LaRa の口ぐせ（〜なの・〜だよ）で終わらない
+      // 自分のことは「オレ」。LaRa の口ぐせ（〜なの・〜だよ）で終わらない
       expect(b, at).not.toMatch(/わたし|ぼく|あたし/)
       expect(b, at).not.toMatch(/(なの|だよ|だね|なんだ)[。！？…]*$/)
     }
     const text = bubbles.map(([, b]) => b)
-    expect(text.some((b) => b.includes('おれ'))).toBe(true)
+    expect(text.some((b) => b.includes('オレ'))).toBe(true)
     // 全部の文に「っちゃ」を付けない（付けすぎると、まねをした宮崎弁に聞こえる）
     expect(text.filter((b) => b.includes('っちゃ')).length / text.length).toBeLessThan(0.2)
   })
@@ -174,7 +174,7 @@ describe('LaRa が遊びに来る側のとき（LuRu を選んだ人のお店）
     for (const [key, list] of all(LARA_VISIT_LINES)) for (const b of list.flat()) {
       const at = `${key}: 「${b}」`
       if (key.endsWith('Reply')) for (const re of NOT_LURU) expect(b, at).not.toMatch(re)
-      else expect(b, at).not.toMatch(/わたし|ぼく|おれ|っちゃ|やじ|ちょる|とよ[。！？]*$/)
+      else expect(b, at).not.toMatch(/わたし|ぼく|オレ|っちゃ|やじ|ちょる|とよ[。！？]*$/)
     }
     const replies = all(LARA_VISIT_LINES).filter(([k]) => k.endsWith('Reply')).flatMap(([, l]) => l.flat())
     expect(replies.some((b) => /ちょ|やじ|とよ|と！？|んね/.test(b))).toBe(true)
