@@ -36,8 +36,8 @@ export function LoginPage() {
       <div className="confetti-bg pointer-events-none absolute inset-x-0 top-0 h-40" aria-hidden />
       <div className="relative w-full max-w-sm">
         <div className="mb-6 flex flex-col items-center gap-2 text-center">
-          <img src={BRAND_IMAGE} alt="" width={168} height={156} className="h-auto w-[168px]" />
-          <h1><img src={WORDMARK} alt="LaRa" width={150} height={55} className="h-auto w-[150px]" /></h1>
+          <img src={BRAND_IMAGE} alt="" width={150} height={173} className="h-auto w-[150px]" />
+          <h1><img src={WORDMARK} alt="LaRa" width={150} height={53} className="h-auto w-[150px]" /></h1>
           <p className="text-[11px] font-bold tracking-[0.2em] text-muted">CAFE &amp; SWEETS LAB</p>
           <p className="text-sm text-muted">店主ノート。ネタ帳・レシピ・メニュー記録。</p>
         </div>

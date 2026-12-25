@@ -28,8 +28,8 @@ const CLUB_UNUSED = [
   'icons/pwa-192.png', 'icons/pwa-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon-180.png', 'icons/favicon.svg',
 ]
 
-/** どちらのアプリも使わない、もとの絵（置いておくだけ）。配ると、入れるときに 1.7MB よけいに読む */
-const SOURCE_ART = ['brand/luru-lara.png', 'brand/luru-source.jpg']
+/** どちらのアプリも使わない、もとの絵（置いておくだけ）。配ると、入れるときに 2.7MB よけいに読む */
+const SOURCE_ART = ['brand/logo-source.png', 'brand/luru-lara.png', 'brand/luru-source.jpg']
 const dropSourceArt = (): Plugin => ({
   name: 'lara-drop-source-art',
   writeBundle(options) { if (options.dir) for (const f of SOURCE_ART) rmSync(`${options.dir}/${f}`, { force: true }) },
