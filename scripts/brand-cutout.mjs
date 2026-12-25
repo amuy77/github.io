@@ -1,6 +1,6 @@
 // ロゴの元の絵（public/brand/logo-source.png。1024×1535）から、LaRa の絵とワードマークを作る。
 //   出力: public/brand/lara.png（通常）, lara-blink.png（まばたき）, lara-sleep.png（寝顔）, lara-worried.png（心配顔）, wordmark.png, logo-full.png
-//   アイコンは、このあと `npm run gen:icons`
+//   アイコンは、このあと `npm run gen:icons`。アドレスを送ったときの絵は `node scripts/gen-share.mjs`
 // 使う人の画面の地の色はいろいろなので、ふちに紙の色が残らないように抜く: 線の色・紙の色・飾りのオレンジの混ざり具合を解いて、線の濃さだけを透明度にする。
 // うしろの太陽・豆・弧・花は消す。右の、うずまきの太陽は LaRa のしっぽなので残す。
 import sharp from 'sharp'
@@ -10,7 +10,7 @@ const SRC = `${OUT}/logo-source.png`
 const { data: src, info } = await sharp(SRC).removeAlpha().raw().toBuffer({ resolveWithObject: true })
 const W = info.width, H = info.height, N = W * H
 
-const PAPER = [254, 241, 233], SKIN = [254, 239, 224.5], INK = [66, 24, 4], ORANGE = [253, 161, 58]
+const PAPER = [254, 242, 234], SKIN = [254, 239, 224.5], INK = [66, 24, 4], ORANGE = [253, 161, 58]
 /** LaRa のいる範囲（文字より上・弧の内側）、しっぽの範囲 */
 const BODY = { x0: 240, y0: 360, x1: 760, y1: 1003 }, TAIL = { x0: 583, y0: 785, x1: 802, y1: 985 }
 const inside = (r, x, y) => x >= r.x0 && x < r.x1 && y >= r.y0 && y < r.y1
@@ -101,13 +101,13 @@ const line = (d, w = 6.6) => `<path d="${d}" fill="none" stroke="${ink}" stroke-
 const EYES = [[418, 677], [531, 690]]
 const cover = (s) => s.replaceAll('SKIN', skin)
 const shut = EYES.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="20" fill="${skin}"/>` + line(`M${x - 17} ${y - 3} Q${x} ${y + 15} ${x + 17} ${y - 2}`)).join('')
-/** 口（舌も）をかくす。ほっぺと、あごの線にはかからない */
+/** 口をかくす。ほっぺと、あごの線にはかからない */
 const noMouth = cover('<path d="M413 708 L436 716 L484 730 L500 718 L541 720 L544 744 L530 780 L500 782 L484 757 L440 757 L413 738 Z" fill="SKIN"/>')
 const FACES = {
   'lara.png': '',
   'lara-blink.png': shut,
-  // ねているときは、舌をしまって、にっこり
-  'lara-sleep.png': shut + noMouth + line('M428 722 Q462 758 510 736'),
+  // ねているときも、にっこり
+  'lara-sleep.png': shut,
   // こまったとき: まゆ毛と、への字の口
   'lara-worried.png': noMouth + line('M398 652 Q414 640 434 639', 6) + line('M520 648 Q540 650 553 664', 6) + line('M448 746 Q470 727 497 750'),
 }

@@ -24,7 +24,7 @@ export const cardFileName = (target: CardTarget, sheet: CardSheet) => `lara-${ta
 
 /** ロゴの絵（public/brand/logo-full.png）の、使うところ。まわりの色とカードの地の色は同じ */
 const LOGO = { x: 119, y: 199, w: 400, h: 568 }
-const PAPER = '#fef1e9', INK = '#3b1f14', SUB = '#7a5a48'
+const PAPER = '#fef2ea', INK = '#3b1f14', SUB = '#7a5a48'
 export const DISPLAY_FONT = '"Shippori Mincho B1", "Hiragino Mincho ProN", "Yu Mincho", serif'
 export const TEXT_FONT = '"Zen Kaku Gothic New", "Hiragino Sans", "Noto Sans JP", sans-serif'
 
