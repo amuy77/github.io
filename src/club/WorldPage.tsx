@@ -702,7 +702,7 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
         <div className="flex flex-col items-start gap-2">
           <Link to="/" aria-label="会員証にもどる" className={FLOAT_BTN}><IconArrowLeft size={20} /> 会員証</Link>
           {/* 押すと LaRa が天気を教えてくれる */}
-          {weather && <WeatherChip large weather={weather} night={part === 'night'} onTap={() => {
+          {weather && <WeatherChip large who={getCharacter(talker).name} weather={weather} night={part === 'night'} onTap={() => {
             const scene = sceneRef.current
             if (!scene) return
             sound.play({ kind: 'click' })

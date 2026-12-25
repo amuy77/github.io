@@ -1821,8 +1821,9 @@ test('club talk: someone who picked LuRu talks with LuRu — he opens in 宮崎�
   // あいさつが終わってから
   await expect(line.last()).toBeVisible({ timeout: 70_000 })
   await expect(line).toHaveCount(0, { timeout: 30_000 })
-  // LaRa の名前の入口は、無い
+  // LaRa の名前の入口は、無い。天気を聞く相手も、LuRu
   await expect(page.getByRole('button', { name: 'LaRa と話す' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /。LuRu に天気を聞く$/ })).toBeVisible()
   await page.getByRole('button', { name: 'LuRu と話す' }).press('Enter')
   // LuRu の言い方で聞く（LaRa の「なあに？」ではない）
   await expect(line).toHaveText(/^(なん？|おっ、どんげしたと？|おれに用事やと？|ん？呼んだ？|なんね、なんね？|おう！なんかあったと？)$/)
