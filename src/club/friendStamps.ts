@@ -1,9 +1,9 @@
-import banzai from './stamps/banzai.svg'
-import bow from './stamps/bow.svg'
-import promise from './stamps/promise.svg'
-import smile from './stamps/smile.svg'
-import tear from './stamps/tear.svg'
-import wow from './stamps/wow.svg'
+import banzai from './stamps/banzai.png'
+import bow from './stamps/bow.png'
+import promise from './stamps/promise.png'
+import smile from './stamps/smile.png'
+import tear from './stamps/tear.png'
+import wow from './stamps/wow.png'
 
 /**
  * 伝言に 1 つ付けられる、絵のスタンプ（LaRa のオリジナル。docs/friend-messages.md）。
