@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page, type Route } from '@playwright/test'
-import { readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import jsQR from 'jsqr'
 import qrcode from 'qrcode-generator'
 import { GARDEN_PLANTED, shopGarden } from '../src/features/home/garden'
@@ -823,14 +823,18 @@ test('yard: things bought from the catalog go on the meadow, tapped cells place,
   await expect(panel).toBeVisible()
   await expect.poll(async () => (await yard()).edit).toBe(true)
   const at = (c: number, r: number) => page.evaluate(([x, y]) => (window as unknown as W).__lara.debugYardScreenPos(x, y), [c, r] as const)
-  // カメラが着くまで待つ: 四すみのマスが、どれもパネルより上に見えている
-  const settled = async () => { const a = await at(0, 13); await page.waitForTimeout(400); const b = await at(0, 13); return Math.hypot(a.x - b.x, a.y - b.y) }
-  await expect.poll(settled, { timeout: 30_000 }).toBeLessThan(1.5)
-  const box = (await panel.boundingBox())!, view = page.viewportSize()!
-  for (const [c, r] of [[0, 0], [9, 0], [0, 13], [9, 13]]) {
-    const p = await at(c, r)
-    expect(p.x, `${c},${r}`).toBeGreaterThan(0); expect(p.x, `${c},${r}`).toBeLessThan(view.width); expect(p.y, `${c},${r}`).toBeGreaterThan(40); expect(p.y, `${c},${r}`).toBeLessThan(box.y)
+  // カメラが着くまで待つ: 四すみのマスが、どれもパネルより上に見えていて、何コマか描いても動かない
+  // （時間だけで見ると、コマの遅い機械では、動きだす前の「止まっている」を「着いた」と数えてしまう）
+  const box = (await panel.boundingBox())!, view = page.viewportSize()!, CORNERS = [[0, 0], [9, 0], [0, 13], [9, 13]] as const
+  const frames = () => page.evaluate(() => new Promise<void>((done) => { let n = 4; const next = () => { if (--n) requestAnimationFrame(next); else done() }; requestAnimationFrame(next) }))
+  const arrived = async () => {
+    const a = await Promise.all(CORNERS.map(([c, r]) => at(c, r)))
+    await frames(); await page.waitForTimeout(300)
+    const b = await Promise.all(CORNERS.map(([c, r]) => at(c, r)))
+    const out = b.flatMap((p, i) => (p.x > 0 && p.x < view.width && p.y > 40 && p.y < box.y ? [] : [`${CORNERS[i].join(',')} is out of view`]))
+    return out.length ? out.join(' / ') : b.some((p, i) => Math.hypot(p.x - a[i].x, p.y - a[i].y) > 1.5) ? 'still moving' : 'arrived'
   }
+  await expect.poll(arrived, { timeout: 60_000 }).toBe('arrived')
   const tap = async (c: number, r: number) => { const p = await at(c, r); await page.mouse.click(p.x, p.y) }
   // 何もえらんでいないとき・もう物があるとき・入らないとき
   await tap(8, 12)
@@ -875,7 +879,7 @@ test('yard: things bought from the catalog go on the meadow, tapped cells place,
   await page.waitForTimeout(800)
   await page.screenshot({ path: `screenshots/${info.project.name}-yard-bench.png` })
   await page.getByRole('button', { name: '原っぱに物を置く' }).click()
-  await expect.poll(settled, { timeout: 30_000 }).toBeLessThan(1.5)
+  await expect.poll(arrived, { timeout: 60_000 }).toBe('arrived')
   await tap(3, 8)
   await panel.getByRole('button', { name: 'しまう' }).click()
   await expect.poll(async () => (await yard()).put.some((p) => p.startsWith('yard-bench'))).toBe(false)
@@ -4074,6 +4078,8 @@ test('comfy: on a slow line the opening screen is there at once, a stuck line is
   let go = () => {}
   const wait = new Promise<void>((r) => { go = r })
   await page.route(/\/assets\/index-[^/]*\.js$/, async (r) => { await wait; await r.continue() })
+  // 電波が遅い間は、外の字（Google Fonts）も来ない: スマホの字のままで出る
+  await page.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//, (r) => r.abort())
   await page.goto('#/clips', { waitUntil: 'commit' })
   await expect(page.getByRole('img', { name: 'LaRa' })).toBeVisible()
   await expect(page.getByText('いま、お店をあけてるよ')).toBeVisible()
@@ -4086,7 +4092,11 @@ test('comfy: on a slow line the opening screen is there at once, a stuck line is
   expect((await again.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   // 画面のふちまで、同じ色（白いふちを出さない）
   expect(await page.locator('.boot').evaluate((el) => [el.getBoundingClientRect().x, el.getBoundingClientRect().y])).toEqual([0, 0])
-  await page.screenshot({ path: `screenshots/${info.project.name}-opening.png` })
+  // page.screenshot は字がそろうのを待つ。字の知らせは読み込みが終わるまで来ないことがあり、このテストは撮るまで読み込みを止めているので、
+  // いつまでも待ち合ってしまう。待たない撮り方で撮る
+  const { data } = await (await page.context().newCDPSession(page)).send('Page.captureScreenshot', { format: 'png' })
+  mkdirSync('screenshots', { recursive: true })
+  writeFileSync(`screenshots/${info.project.name}-opening.png`, Buffer.from(data, 'base64'))
   go()
   await expect(page.getByRole('heading', { name: 'ネタ帳' })).toBeVisible()
   await expect(page.locator('.boot')).toHaveCount(0)
