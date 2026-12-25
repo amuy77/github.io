@@ -3,6 +3,7 @@ import type { ShopScene } from './shop3d/shopScene'
 import { baitLeft, castPlan, isBig, readFishBook, recordCatch, rollFish, rollSize, writeFishBook, type Fish, type FishBook, type FishCtx } from './fishing'
 import { catchShells, earn, readShells, writeShells } from './shells'
 import { sound } from './sound'
+import { useFirstHint } from './useFirstHint'
 import { itemLine, voicePitch } from './shop3d/laraVoice'
 
 /**
@@ -66,27 +67,8 @@ export function useFishing(sceneRef: RefObject<ShopScene | null>, opts: FishingO
   const misses = useRef(0)
   const clear = useCallback(() => { for (const id of timers.current) window.clearTimeout(id); timers.current = [] }, [])
   const later = useCallback((fn: () => void, sec: number) => { timers.current.push(window.setTimeout(fn, sec * 1000)) }, [])
-  // 釣りができることを、もう知っているか（自分で始めた人には言わない）
-  const known = useRef(false)
-  const learn = useCallback(() => {
-    if (known.current) return
-    known.current = true
-    try { localStorage.setItem(optsRef.current.hintKey, '1') } catch { /* 覚えられなければ、次も言うだけ */ }
-  }, [])
-  useEffect(() => {
-    try { known.current = localStorage.getItem(optsRef.current.hintKey) != null } catch { known.current = false }
-    if (known.current) return
-    const from = Date.now() + HINT_AFTER_MS
-    const id = window.setInterval(() => {
-      const s = sceneRef.current
-      if (known.current) { window.clearInterval(id); return }
-      if (!s || !optsRef.current.storeKey || Date.now() < from || document.hidden || optsRef.current.busy()) return
-      window.clearInterval(id)
-      learn()
-      optsRef.current.onHint(s)
-    }, 1000)
-    return () => window.clearInterval(id)
-  }, [remake, sceneRef, learn])
+  // 釣りができることを、まだ知らない人に、1 回だけ教える（自分で始めた人には言わない）
+  const learn = useFirstHint(sceneRef, { lesson: 'fish', hintKey: opts.hintKey, after: HINT_AFTER_MS, remake, busy: () => !optsRef.current.storeKey || opts.busy(), onHint: opts.onHint })
 
   // 図鑑（端末に覚えてある）。釣れたとき・別の画面で変わったときに読み直す
   const [book, setBook] = useState<FishBook>(() => (storeKey ? readFishBook(storeKey) : EMPTY_BOOK))

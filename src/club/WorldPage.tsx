@@ -275,14 +275,15 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
     seenKey: 'lara.club.terraceSeen', hintKey: 'lara.club.terraceHint', day, still: !!reduced,
     busy: busyOrAsleep,
     onNews: (arrived, scene) => say(scene, terraceNewLine(arrived)),
-    onHint: (scene) => say(scene, terraceHintLine()),
+    // 「外をタップして」も言うので、おさんぽの案内は、もういらない
+    onHint: (scene) => { learnOut(); say(scene, terraceHintLine()) },
   })
   // LaRa の木: みんなのスタンプの合計で育つ（だれの島にも、同じ木）。見せ方はテラスの家具と同じで、テラスの知らせが先
   const tree = useTreeGrowth(sceneRef, useTreeVisits(!!member, preview ? PREVIEW_TREE : null), {
     seenKey: 'lara.club.treeSeen', hintKey: 'lara.club.treeHint', day, still: !!reduced,
     busy: () => busyOrAsleep() || terrace.pending(),
     onNews: (news, scene) => say(scene, treeNewLine(news)),
-    onHint: (scene) => say(scene, treeHintLine()),
+    onHint: (scene) => { learnOut(); say(scene, treeHintLine()) },
   })
   // 指で見まわす（360°）: いつもの向きから動いたら「向きを戻す」を出す。まだ回したことがない人には、LaRa がはじめの 1 回だけ教える
   const look = useLookAround(sceneRef, {
@@ -293,7 +294,7 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
   const { onLook } = look
   // ボタンの無い操作: 外をタップするとおでかけすることも、はじめの 1 回だけ教える（自分でできた人には言わない）
   const learnOut = useFirstHint(sceneRef, {
-    hintKey: 'lara.club.outHint', after: 20_000, remake: reduced,
+    lesson: 'out', hintKey: 'lara.club.outHint', after: 12_000, remake: reduced,
     busy: busyOrAsleep,
     onHint: (scene) => say(scene, outHintLine()),
   })

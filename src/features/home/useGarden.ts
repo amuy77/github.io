@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, type RefObject } from 'react'
 import type { ShopScene } from './shop3d/shopScene'
+import { noteTopic, topicSoon } from './talkPace'
 import { gardenNews, readGardenSeen, writeGardenSeen, type GardenNews } from './garden'
 
 export interface GardenGrowthOptions {
@@ -41,8 +42,9 @@ export function useGardenGrowth(sceneRef: RefObject<ShopScene | null>, now: numb
     // 育っている: 花壇が見えていて、LaRa の手があくまで待つ
     const id = window.setInterval(() => {
       const scene = sceneRef.current
-      if (!scene || document.hidden || !scene.gardenInView() || optsRef.current.busy()) return
+      if (!scene || document.hidden || !scene.gardenInView() || optsRef.current.busy() || topicSoon()) return
       window.clearInterval(id)
+      noteTopic()
       show()
       optsRef.current.onNews(news, scene)
     }, 1000)

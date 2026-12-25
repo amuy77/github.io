@@ -617,6 +617,20 @@ async function lookTools(page: Page) {
   return { box, cx, cy, step, state, drag, turned }
 }
 
+/**
+ * 3D の世界の物を、画面でタップする。LaRa もカメラも動いているので、場所を読むのとタップを、同じ瞬間にする
+ * （場所を読んでから、あらためてマウスを動かすと、その間に歩いてきた LaRa をタップして、会話が始まることがある）
+ */
+async function tapHot(page: Page, id: string, message: string) {
+  await expect.poll(() => page.evaluate((id) => {
+    const at = (window as unknown as { __lara: { debugHotspotScreenPos(id: string): { x: number; y: number } | null } }).__lara.debugHotspotScreenPos(id)
+    const el = at && document.elementFromPoint(at.x, at.y)
+    if (!at || el?.tagName !== 'CANVAS') return false
+    for (const type of ['pointerdown', 'pointerup']) el.dispatchEvent(new PointerEvent(type, { clientX: at.x, clientY: at.y, pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true, cancelable: true }))
+    return true
+  }, id), { timeout: 60_000, message }).toBe(true)
+}
+
 test('look around: one finger turns the shop a full 360°, the walls on your side drop, tilt and zoom stop at their limits, and 向きを戻す brings the usual view back', async ({ page }, info) => {
   test.setTimeout(180_000)
   const errors: string[] = []
@@ -914,12 +928,7 @@ test('farm: the field between the terrace and the park — tapping it brings the
   await page.evaluate(() => (window as unknown as W).__lara.debugArea('outside'))
   await expect.poll(() => page.evaluate(() => (window as unknown as W).__lara.debugState().area)).toBe('outside')
   await page.evaluate(() => (window as unknown as W).__lara.debugOutGoto('farm', 60))
-  let at: { x: number; y: number } | null = null
-  await expect.poll(async () => {
-    at = await page.evaluate(() => (window as unknown as W).__lara.debugHotspotScreenPos('farm'))
-    return !!at && await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName === 'CANVAS', [at.x, at.y] as const)
-  }, { timeout: 60_000, message: 'the field comes into view' }).toBe(true)
-  await page.mouse.click(at!.x, at!.y)
+  await tapHot(page, 'farm', 'the field comes into view')
   const panel = page.getByTestId('farm-panel'), got = page.getByTestId('farm-got')
   await expect(panel).toBeVisible()
   await expect(panel).toContainText('できたやさいが、あるよ')
@@ -1013,12 +1022,7 @@ test('lookout: the hill behind the park — tapping the telescope opens the roun
   await page.evaluate(() => (window as unknown as W).__lara.debugArea('outside'))
   await expect.poll(() => page.evaluate(() => (window as unknown as W).__lara.debugState().area)).toBe('outside')
   await page.evaluate(() => (window as unknown as W).__lara.debugOutGoto('lookout', 60))
-  let at: { x: number; y: number } | null = null
-  await expect.poll(async () => {
-    at = await page.evaluate(() => (window as unknown as W).__lara.debugHotspotScreenPos('scope'))
-    return !!at && await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName === 'CANVAS', [at.x, at.y] as const)
-  }, { timeout: 60_000, message: 'the telescope comes into view' }).toBe(true)
-  await page.mouse.click(at!.x, at!.y)
+  await tapHot(page, 'scope', 'the telescope comes into view')
   const panel = page.getByTestId('scope-panel'), got = page.getByTestId('scope-got'), lens = page.getByTestId('scope-lens')
   await expect(panel).toBeVisible()
   await expect(lens).toHaveAttribute('data-on', '', { timeout: 30_000 })
@@ -4631,8 +4635,8 @@ test('home: the bottom has only things to do — no 話す or そと button, bec
   }
 })
 
-test('home hints: LaRa tells you once that you can tap her to talk, and tap outside to go for a walk', async ({ page }) => {
-  test.setTimeout(150_000)
+test('home hints: LaRa tells you once that you can tap her to talk, and tap outside to go for a walk — not both at once', async ({ page }) => {
+  test.setTimeout(180_000)
   await stubSupabase(page, { freshTaps: true })
   await page.goto('#/')
   await page.waitForFunction(() => (window as unknown as TalkW).__lara?.debugState().figure, null, { timeout: 20_000 })
@@ -4643,8 +4647,14 @@ test('home hints: LaRa tells you once that you can tap her to talk, and tap outs
   await expect(said).toHaveText(any('talk.hint'), { timeout: 60_000 })
   expect(await kept('lara.home.talkHint')).toBe('1')
   expect(await kept('lara.home.outHint')).toBeNull()
-  await expect(said).toHaveText(any('out.hint'), { timeout: 60_000 })
+  // 続けては教えない: 次の案内まで、間をあける。教えた数は、その日の分として数える（features/home/talkPace.ts）
+  const lessons = async () => (JSON.parse((await kept('lara.lessons')) ?? '{}') as { n?: number }).n
+  expect(await lessons()).toBe(1)
+  const from = Date.now()
+  await expect(said).toHaveText(any('out.hint'), { timeout: 100_000 })
+  expect(Date.now() - from, 'a pause between the two').toBeGreaterThan(30_000)
   expect(await kept('lara.home.outHint')).toBe('1')
+  expect(await lessons()).toBe(2)
 })
 
 // ---- 段階 0: すぐ効く改善（言葉・押しやすさ・LaRa の反応・手紙） ----

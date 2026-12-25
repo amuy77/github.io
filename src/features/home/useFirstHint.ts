@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useRef, type RefObject } from 'react'
+import { today } from '@/lib/dates'
 import type { ShopScene } from './shop3d/shopScene'
+import { lessonNow, type Lesson } from './talkPace'
 
 export interface FirstHintOptions {
+  /** 何の案内か（いくつか待っているときの順番と、間のあけ方は talkPace.ts） */
+  lesson: Lesson
   /** 「もう知っている」を覚えておく場所（お店側と LaRa Club で別） */
   hintKey: string
-  /** 開いてから、これだけ待ってから言う（ミリ秒。あいさつ・花壇・浜辺・テラスの話が先） */
+  /** 開いてから、これだけ待ってから言う（ミリ秒。あいさつ・花壇・浜辺・テラスの話が先）。ほかのことを言ったばかりなら、もっとあと */
   after: number
   /** 3D の世界を作り直すきっかけ（作り直したら、数え直す） */
   remake: unknown
@@ -15,7 +19,8 @@ export interface FirstHintOptions {
 }
 
 /**
- * ボタンの無い操作（LaRa をタップして話す・外をタップしておさんぽ・指で見まわす）を、LaRa がはじめの 1 回だけ教える。
+ * できること（LaRa をタップして話す・外をタップしておさんぽ・指で見まわす・つり・畑 など）を、LaRa がはじめの 1 回だけ教える。
+ * いっぺんには言わない: 間をあけて、1 日に 3 つまで（talkPace.ts）
  * 返ってくる learn は「自分でできた」。先にできた人には言わない
  */
 export function useFirstHint(sceneRef: RefObject<ShopScene | null>, opts: FirstHintOptions) {
@@ -35,7 +40,7 @@ export function useFirstHint(sceneRef: RefObject<ShopScene | null>, opts: FirstH
     const id = window.setInterval(() => {
       const s = sceneRef.current
       if (known.current) { window.clearInterval(id); return }
-      if (!s || Date.now() < from || document.hidden || optsRef.current.busy()) return
+      if (!s || Date.now() < from || document.hidden || optsRef.current.busy() || !lessonNow(optsRef.current.lesson, today())) return
       window.clearInterval(id)
       learn()
       optsRef.current.onHint(s)

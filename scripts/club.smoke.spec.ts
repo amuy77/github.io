@@ -2307,6 +2307,28 @@ test('club world: LaRa tells you once that you can tap outside to go for a walk 
   expect(await page.evaluate(() => localStorage.getItem('lara.home.talkHint'))).toBeNull()
 })
 
+test('club world: a first visitor is not taught everything at once — after three things in a day, the rest waits for another day', async ({ page }) => {
+  test.setTimeout(150_000)
+  await stubClub(page, { freshTaps: true, freshLook: true, freshFish: true, freshFarm: true, freshScope: true })
+  await stubWeather(page)
+  await page.addInitScript(sayRecorder)
+  // 今日はもう 2 つ教わったところ: あと 1 つ（いちばん先に知っていると楽しい、おさんぽ）だけ教える
+  await page.addInitScript(() => {
+    if (localStorage.getItem('lara.lessons')) return
+    const d = new Date(), z = (n: number) => String(n).padStart(2, '0')
+    localStorage.setItem('lara.lessons', JSON.stringify({ day: `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`, n: 2 }))
+  })
+  await page.goto(`${CLUB}#/world`)
+  await worldReady(page)
+  const kept = () => page.evaluate(() => ['out', 'look', 'fish', 'farm', 'scope'].filter((k) => localStorage.getItem(`lara.club.${k}Hint`)))
+  await expect.poll(kept, { timeout: 70_000 }).toEqual(['out'])
+  // 次の案内が言えるようになる時間を過ぎても、今日はもう言わない
+  await page.waitForTimeout(55_000)
+  expect(await kept()).toEqual(['out'])
+  const said = (await saidSoFar(page)).join('\n')
+  for (const k of ['look.hint', 'fish.hint', 'farm.hint', 'scope.hint']) for (const line of VOICE_LINES[k].flat()) expect(said).not.toContain(line)
+})
+
 /** お客さんが LaRa と話せるビルドにする印（画面テスト用のビルドでだけ効く。本番のビルドでは、印があっても話せない） */
 const talkOn = (page: Page) => page.addInitScript(() => localStorage.setItem('lara.club.talk.test', '1'))
 type TalkWorld = { __lara: { debugState(): { figure: boolean; area: string; listening: boolean; fishing: { on: boolean } | null }; debugGoto(a: string): void; residentScreenPos(): { x: number; y: number } | null; debugPickAt(x: number, y: number): string | null } }

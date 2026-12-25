@@ -216,14 +216,15 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
     seenKey: 'lara.home.terraceSeen', hintKey: 'lara.home.terraceHint', day, still: !!reduced,
     busy: () => { const st = sceneRef.current?.residentStatus(); return fishOnRef.current || skyOnRef.current || roomEditRef.current || talkingRef.current || !!pickedRef.current || !!bubbleRef.current || !greetedRef.current || !st || st.sleeping || st.waking },
     onNews: (arrived, scene) => say(scene, terraceNewLine(arrived)),
-    onHint: (scene) => say(scene, terraceHintLine()),
+    // 「外をタップして」も言うので、おさんぽの案内は、もういらない
+    onHint: (scene) => { learnOut(); say(scene, terraceHintLine()) },
   })
   // LaRa の木: お客さんのスタンプの合計で育つ（お客さんの島と同じ木）。LaRa Club を始めるまでは、種を植えたところ
   const tree = useTreeGrowth(sceneRef, useTreeVisits(clubConfigured), {
     seenKey: 'lara.home.treeSeen', hintKey: 'lara.home.treeHint', day, still: !!reduced,
     busy: () => { const st = sceneRef.current?.residentStatus(); return terrace.pending() || fishOnRef.current || skyOnRef.current || roomEditRef.current || talkingRef.current || !!pickedRef.current || !!bubbleRef.current || !greetedRef.current || !st || st.sleeping || st.waking },
     onNews: (news, scene) => say(scene, treeNewLine(news)),
-    onHint: (scene) => say(scene, treeHintLine()),
+    onHint: (scene) => { learnOut(); say(scene, treeHintLine()) },
   })
   // 指で見まわす（360°）: いつもの向きから動いたら「向きを戻す」を出す。まだ回したことがない人には、LaRa がはじめの 1 回だけ教える
   const look = useLookAround(sceneRef, {
@@ -234,8 +235,8 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
   const { onLook } = look
   // ボタンの無い操作: LaRa をタップすると話せること・外をタップするとおでかけすることも、はじめの 1 回だけ教える（自分でできた人には言わない）
   const quiet = () => { const st = sceneRef.current?.residentStatus(); return !fishOnRef.current && !skyOnRef.current && !roomEditRef.current && !talkingRef.current && !pickedRef.current && !bubbleRef.current && greetedRef.current && !!st && !st.sleeping && !st.waking }
-  const learnTalk = useFirstHint(sceneRef, { hintKey: 'lara.home.talkHint', after: 8_000, remake: reduced, busy: () => !quiet(), onHint: (scene) => say(scene, talkHintLine()) })
-  const learnOut = useFirstHint(sceneRef, { hintKey: 'lara.home.outHint', after: 20_000, remake: reduced, busy: () => !quiet(), onHint: (scene) => say(scene, outHintLine()) })
+  const learnTalk = useFirstHint(sceneRef, { lesson: 'talk', hintKey: 'lara.home.talkHint', after: 8_000, remake: reduced, busy: () => !quiet(), onHint: (scene) => say(scene, talkHintLine()) })
+  const learnOut = useFirstHint(sceneRef, { lesson: 'out', hintKey: 'lara.home.outHint', after: 12_000, remake: reduced, busy: () => !quiet(), onHint: (scene) => say(scene, outHintLine()) })
 
   useEffect(() => {
     const el = ref.current

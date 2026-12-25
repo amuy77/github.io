@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import type { ShopScene } from './shop3d/shopScene'
+import { noteTopic, topicSoon } from './talkPace'
 import type { Say } from './shop3d/laraVoice'
 import { dayEventLine, driftHintLine, itemLine, skyHintLine, voiceSpeaker } from './shop3d/laraVoice'
 import type { Weather } from '@/features/weather/jma'
@@ -221,13 +222,13 @@ export function useSeasons(sceneRef: RefObject<ShopScene | null>, opts: SeasonsO
     const from = Date.now() + HINT_AFTER_MS
     const id = window.setInterval(() => {
       const o = optsRef.current, scene = sceneRef.current
-      if (!o.storeKey || !scene || Date.now() < from || document.hidden || o.busy()) return
+      if (!o.storeKey || !scene || Date.now() < from || document.hidden || o.busy() || topicSoon()) return
       const { dayEvent, stormy, leftKey, night, show, kind } = live.current
       let b = readEvents(o.storeKey)
       // 行事の日: ひとこと（寝ていたら言わない）・おくりもの・スタンプ。言えなくても、おくりものは届く
       if (dayEvent && b.said[dayEvent] !== o.day) {
         const awake = o.canSay()
-        if (awake) o.say(scene, dayEventLine(dayEvent))
+        if (awake) { noteTopic(); o.say(scene, dayEventLine(dayEvent)) }
         b = { ...b, said: { ...b.said, [dayEvent]: o.day } }
         const g = eventGift(b, dayEvent, o.day)
         if (g) b = g.book
@@ -242,12 +243,14 @@ export function useSeasons(sceneRef: RefObject<ShopScene | null>, opts: SeasonsO
       // あらしのあと: 浜辺に何か流れついているよ（1 日 1 回）
       if (stormy && leftKey && b.said.drift !== o.day) {
         commit({ ...b, said: { ...b.said, drift: o.day } }, 0)
+        noteTopic()
         o.say(scene, driftHintLine(stormy))
         return
       }
       // 特別な夜: 今夜は花火・流星群・天の川・お月見・満月だよ（1 晩に 1 回。見ている間は言わない）
       if (night && !watchingRef.current && skyWorthWatching(show, night) && b.said.sky !== night) {
         commit({ ...b, said: { ...b.said, sky: night } }, 0)
+        noteTopic()
         o.say(scene, skyHintLine(kind))
       }
     }, 1500)

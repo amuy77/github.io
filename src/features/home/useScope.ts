@@ -66,7 +66,7 @@ export function useScope(sceneRef: RefObject<ShopScene | null>, opts: ScopeOptio
   useEffect(() => { const p = pace.current; return () => window.clearTimeout(p.timer) }, [])
 
   // まだのぞいたことがない人に、1 回だけ教える
-  const learn = useFirstHint(sceneRef, { hintKey, after: HINT_AFTER_MS, remake, busy: () => onRef.current || !optsRef.current.storeKey || opts.busy(), onHint: opts.onHint })
+  const learn = useFirstHint(sceneRef, { lesson: 'scope', hintKey, after: HINT_AFTER_MS, remake, busy: () => onRef.current || !optsRef.current.storeKey || opts.busy(), onHint: opts.onHint })
 
   // 3D の世界を作り直したら、のぞくのは終わり
   const [made, setMade] = useState(remake)

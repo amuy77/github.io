@@ -4,6 +4,7 @@ import { EMPTY_FARM, cropById, farmView, harvest, readFarm, seedsFor, sow, write
 import { earn, readShells, writeShells } from './shells'
 import { sound } from './sound'
 import { useFirstHint } from './useFirstHint'
+import { noteTopic, topicSoon } from './talkPace'
 import { itemLine, voicePitch } from './shop3d/laraVoice'
 
 /** パネルに出すこと: まいた / まだそだっているところ / とれた */
@@ -75,7 +76,7 @@ export function useFarm(sceneRef: RefObject<ShopScene | null>, opts: FarmOptions
   useEffect(() => { seedRef.current = seed })
 
   // まだ畑をさわったことがない人に、1 回だけ教える
-  const learn = useFirstHint(sceneRef, { hintKey, after: HINT_AFTER_MS, remake, busy: () => onRef.current || !optsRef.current.storeKey || opts.busy(), onHint: opts.onHint })
+  const learn = useFirstHint(sceneRef, { lesson: 'farm', hintKey, after: HINT_AFTER_MS, remake, busy: () => onRef.current || !optsRef.current.storeKey || opts.busy(), onHint: opts.onHint })
   // とれるものがあったら、1 日 1 回だけ教える
   const hasRipe = ripe > 0
   useEffect(() => {
@@ -83,9 +84,10 @@ export function useFarm(sceneRef: RefObject<ShopScene | null>, opts: FarmOptions
     const from = Date.now() + READY_AFTER_MS
     const id = window.setInterval(() => {
       const s = sceneRef.current
-      if (!s || Date.now() < from || document.hidden || onRef.current || optsRef.current.busy()) return
+      if (!s || Date.now() < from || document.hidden || onRef.current || optsRef.current.busy() || topicSoon()) return
       window.clearInterval(id)
       try { if (localStorage.getItem(readyKey) === day) return; localStorage.setItem(readyKey, day) } catch { /* 覚えられなければ、もう一度言うだけ */ }
+      noteTopic()
       optsRef.current.onReady(s)
     }, 1000)
     return () => window.clearInterval(id)
