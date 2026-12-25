@@ -15,6 +15,7 @@ import { ITEMS, catchShells, dailyCatalog, dailyRoomCatalog, dailyYardCatalog } 
 import { FURN_USE } from '../src/features/home/room'
 import { CROPS, cropById, cropShells, isOdd } from '../src/features/home/farm'
 import { THINGS, foundShells, thingById } from '../src/features/home/scope'
+import { loose, plain } from './loose'
 import { tapOutside } from './tapOutside'
 
 /** カタログとお礼の品の数（来店ガチャのものは、数えない） */
@@ -556,7 +557,7 @@ test('garden: the flowerbed grows with the days you record — LaRa says how at 
   expect((await state()).gardenInView, 'the flowerbed is on screen').toBe(true)
   // あいさつのあとで、どうすると育つかを LaRa が教えてくれる（1 回だけ。見た姿は端末に覚える）
   await expect(bubble).toHaveText(oneOf('garden.intro'), { timeout: 40_000 })
-  await expect(bubble).toHaveText(/記録した日に、ひとつ(ずつ)?育つ/, { timeout: 15_000 })
+  await expect(bubble).toHaveText(loose(/記録した日に、ひとつ(ずつ)?育つ/), { timeout: 15_000 })
   expect(await page.evaluate(() => localStorage.getItem('lara.home.gardenSeen'))).toBe(JSON.stringify(shopGarden(0)))
   await page.screenshot({ path: `screenshots/${info.project.name}-garden-intro.png` })
 
@@ -652,7 +653,7 @@ test('look around: one finger turns the shop a full 360°, the walls on your sid
   await expect(back).toHaveCount(0)
   // まだ回したことがない人には、LaRa が手のあいたときに 1 回だけ教える
   expect(await page.evaluate(() => localStorage.getItem('lara.home.lookHint'))).toBeNull()
-  await expect(bubble).toHaveText(new RegExp(`^(${VOICE_LINES['look.hint'].flat().map(esc).join('|')})$`), { timeout: 60_000 })
+  await expect(bubble).toHaveText(loose(new RegExp(`^(${VOICE_LINES['look.hint'].flat().map(esc).join('|')})$`)), { timeout: 60_000 })
   expect(await page.evaluate(() => localStorage.getItem('lara.home.lookHint'))).toBe('1')
 
   // 上下になぞる: 見下ろす角が変わる。行きすぎない（地面の下・真上までは行かない）
@@ -1246,7 +1247,7 @@ test('terrace: furniture arrives as the recorded days add up — LaRa says so, l
   // 見えているところで、ぽんと出て、LaRa がひとこと（はじめのひとつなので、どうすると増えるかも）
   await expect.poll(async () => (await state()).terrace, { timeout: 120_000 }).toBe(1)
   await expect(bubble).toHaveText(oneOf('terrace.new.lantern'), { timeout: 15_000 })
-  await expect(bubble).toHaveText(/^記録(をつづけると、家具がふえるよ|した日がふえると、また届くの)$/, { timeout: 20_000 })
+  await expect(bubble).toHaveText(loose(/^記録(をつづけると、家具がふえるよ|した日がふえると、また届くの)$/), { timeout: 20_000 })
   expect(await stored('lara.home.terraceSeen')).toBe('1')
   expect(await page.evaluate(() => (window as unknown as W).__lara!.terraceInView(0)), 'the new piece is on screen').toBe(true)
   if (!inView) {
@@ -1262,7 +1263,7 @@ test('terrace: furniture arrives as the recorded days add up — LaRa says so, l
   expect((await state()).terrace).toBe(1)
   await page.waitForTimeout(12_000)
   expect((await state()).terrace).toBe(1)
-  const said = (await bubble.count()) ? await bubble.textContent() : ''
+  const said = (await bubble.count()) ? plain(await bubble.textContent()) : ''
   expect(said ?? '', 'no terrace talk the second time').not.toMatch(/テラス|ランタン/)
 
   // ベンチでウクレレ・ハンモックで昼寝は、その家具が届いてから
@@ -1310,7 +1311,7 @@ test("beach find: today's treasure lies on the sand — tap it and LaRa walks ou
   await page.screenshot({ path: `screenshots/${info.project.name}-beach-find.png` })
   // 小さな光だけでは気づきにくいので、あいさつのあとで LaRa が 1 回だけ教えてくれる（その日はもう言わない）
   const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  await expect(bubble).toHaveText(new RegExp(`^(${VOICE_LINES['find.hint'].flat().map(esc).join('|')})$`), { timeout: 45_000 })
+  await expect(bubble).toHaveText(loose(new RegExp(`^(${VOICE_LINES['find.hint'].flat().map(esc).join('|')})$`)), { timeout: 45_000 })
   expect(await page.evaluate(() => localStorage.getItem('lara.home.findHint'))).toBe(iso(daysAgo(0)))
   await expect(bubble).toHaveCount(0, { timeout: 15_000 })
 
@@ -1348,7 +1349,7 @@ test('gacha: LaRa says once that the machine can be turned, a recorded day is on
   await page.waitForFunction(() => (window as unknown as W).__lara?.debugState().figure, null, { timeout: 20_000 })
   await page.evaluate(() => (window as unknown as W).__lara!.debugGoto('mailbox'))
   // まだまわしたことがなくて、まわせる人には、LaRa が 1 回だけ教えてくれる
-  await expect(page.getByRole('status', { name: 'LaRa のひとこと' }).last()).toHaveText(new RegExp(`^(${VOICE_LINES['gacha.hint'].flat().join('|')})$`), { timeout: 60_000 })
+  await expect(page.getByRole('status', { name: 'LaRa のひとこと' }).last()).toHaveText(loose(new RegExp(`^(${VOICE_LINES['gacha.hint'].flat().join('|')})$`)), { timeout: 60_000 })
   expect(await page.evaluate(() => localStorage.getItem('lara.home.gachaHint'))).toBe('1')
 
   // 画面のボタンは増やさない（キーボードと読み上げの人には、ボタンがある）
@@ -1406,7 +1407,7 @@ test('fishing: つり takes the camera to the pier — pulling too early or too 
   // 竿は桟橋に置いてある。まだ釣りをしたことがない人には、あいさつのあとで LaRa が 1 回だけ教えてくれる
   expect(await state()).toMatchObject({ on: false, phase: 'rest' })
   const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  await expect(page.getByRole('status', { name: 'LaRa のひとこと' }).last()).toHaveText(new RegExp(`^(${VOICE_LINES['fish.hint'].flat().map(esc).join('|')})$`), { timeout: 60_000 })
+  await expect(page.getByRole('status', { name: 'LaRa のひとこと' }).last()).toHaveText(loose(new RegExp(`^(${VOICE_LINES['fish.hint'].flat().map(esc).join('|')})$`)), { timeout: 60_000 })
   expect(await page.evaluate(() => localStorage.getItem('lara.home.fishHint'))).toBe('1')
 
   // 「つり」: 下のボタンが釣りのパネルに替わって、カメラが桟橋の先へ。LaRa は桟橋まで見に来る
@@ -1527,7 +1528,7 @@ test('shells: the chip opens the catalog — four things a day, a thin purse is 
   expect((await state()).float).toBe('plain')
   // カタログをまだ開いたことがない人には、買えるだけたまったら LaRa が 1 回だけ教えてくれる
   const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  await expect(page.getByRole('status', { name: 'LaRa のひとこと' }).last()).toHaveText(new RegExp(`^(${VOICE_LINES['shell.hint'].flat().map(esc).join('|')})$`), { timeout: 60_000 })
+  await expect(page.getByRole('status', { name: 'LaRa のひとこと' }).last()).toHaveText(loose(new RegExp(`^(${VOICE_LINES['shell.hint'].flat().map(esc).join('|')})$`)), { timeout: 60_000 })
   expect(await page.evaluate(() => localStorage.getItem('lara.home.shellHint'))).toBe('1')
 
   // カタログ: 今日の 4 つ（日付で決まる）。持っているものは「もっているよ」
@@ -2085,7 +2086,7 @@ test('records + weather: a day shows its sky, the calendar marks it, analysis co
 
   // きのう: 残してある天気
   await page.goto(`#/menu/${y}`)
-  await expect(line).toHaveText(/雨.*最高 11℃ ・ 最低 8℃ ・ 雨 24 mm/)
+  await expect(line).toHaveText(loose(/雨.*最高 11℃ ・ 最低 8℃ ・ 雨 24 mm/))
   // 天気を残していない日は、何も出さない
   await page.goto(`#/menu/${iso(daysAgo(5))}`)
   await expect(page.getByLabel('メモ（任意）')).toBeVisible()
@@ -2099,9 +2100,9 @@ test('records + weather: a day shows its sky, the calendar marks it, analysis co
   // 分析: 天気ごとの売れ方と、あしたの予報
   await page.goto('#/menu/stats')
   const card = page.getByTestId('weather-sales')
-  await expect(card.getByRole('listitem').filter({ hasText: '晴れ' })).toContainText(/36 個\s*3 日/)
-  await expect(card.getByRole('listitem').filter({ hasText: 'くもり' })).toContainText(/35 個\s*2 日/)
-  await expect(card.getByRole('listitem').filter({ hasText: '雨' })).toContainText(/30 個\s*3 日/)
+  await expect(card.getByRole('listitem').filter({ hasText: '晴れ' })).toContainText(loose(/36 個\s*3 日/))
+  await expect(card.getByRole('listitem').filter({ hasText: 'くもり' })).toContainText(loose(/35 個\s*2 日/))
+  await expect(card.getByRole('listitem').filter({ hasText: '雨' })).toContainText(loose(/30 個\s*3 日/))
   await expect(page.getByTestId('rain-effect')).toContainText('雨の日は、降らない日の 9 割くらい')
   await expect(card).toContainText('出典: 気象庁ホームページ')
   const prep = page.getByTestId('prep-forecast')
@@ -2287,7 +2288,7 @@ test('outfit: the white one picked before it was renamed is still worn, under it
   await page.waitForFunction(() => { const s = (window as unknown as { __lara?: { debugState(): { figure: boolean; outfit: string } } }).__lara?.debugState(); return !!s?.figure && s.outfit === 'marumaru' }, null, { timeout: 20_000 })
   await page.goto('#/settings/outfit')
   await expect(page.getByRole('radio', { name: /まんまるお月さま/ })).toHaveAttribute('aria-checked', 'true')
-  await expect(page.getByText(/ベイマックス/)).toHaveCount(0)
+  await expect(page.getByText(loose(/ベイマックス/))).toHaveCount(0)
   await page.screenshot({ path: `screenshots/${info.project.name}-outfit-renamed.png`, fullPage: true })
   expect(errors, errors.join('\n')).toEqual([])
 })
@@ -2324,7 +2325,7 @@ test('home: only settings at the top, talking to LaRa answers in a bubble and li
   await stubSupabase(page)
   await page.goto('#/')
   await expect(page.getByRole('button', { name: '今日を記録' })).toBeVisible({ timeout: 20_000 })   // 機械が混んでいると、3D の部品の読み込みに時間がかかる
-  await expect(page.getByText(/話しかける|日連続|今日から記録/)).toHaveCount(0)
+  await expect(page.getByText(loose(/話しかける|日連続|今日から記録/))).toHaveCount(0)
   await page.screenshot({ path: `screenshots/${info.project.name}-home-top.png` })
   await startTalk(page)
   await expect(page.getByRole('status', { name: 'LaRa の返事' })).toBeVisible()
@@ -2546,7 +2547,7 @@ test('LaRa grows: whoever asks, she answers from the whole family notebook, and 
   await page.getByRole('button', { name: '送る' }).click()
   await page.getByRole('link', { name: /BLT サンド（試作2）/ }).click()
   // 相手のレシピ: 中身は全部見える・作るモードも使える。直す・消すは無い
-  await expect(page.getByText(/^侑磨のレシピ ・/)).toBeVisible()
+  await expect(page.getByText(loose(/^侑磨のレシピ ・/))).toBeVisible()
   await expect(page.getByText('アボカド', { exact: true })).toBeVisible()
   for (const name of ['編集', 'お気に入り', '削除']) await expect(page.getByRole('button', { name })).toHaveCount(0)
   await page.screenshot({ path: `screenshots/${info.project.name}-family-recipe.png`, fullPage: true })
@@ -2557,7 +2558,7 @@ test('LaRa grows: whoever asks, she answers from the whole family notebook, and 
   await expect(page.getByText('相談中:')).toContainText('BLT サンド')
   // 相手のネタも同じ
   await page.goto('#/clips/c1000000-0000-4000-8000-000000000001')
-  await expect(page.getByText(/^侑磨のネタ ・/)).toBeVisible()
+  await expect(page.getByText(loose(/^侑磨のネタ ・/))).toBeVisible()
   await expect(page.getByText('ベシャメル多め。パンは厚切り')).toBeVisible()
   await expect(page.getByRole('button', { name: '編集' })).toHaveCount(0)
   await page.screenshot({ path: `screenshots/${info.project.name}-family-clip.png`, fullPage: true })
@@ -2592,7 +2593,7 @@ test('home talk: she finds the other one\'s recipe too, and says whose it is', a
   await expect(bubble.getByRole('button', { name: /エッグサラダ（侑磨）/ })).toBeVisible()
   await page.screenshot({ path: `screenshots/${info.project.name}-family-home.png` })
   await bubble.getByRole('button', { name: /エッグサラダ（侑磨）/ }).click()
-  await expect(page.getByText(/^侑磨のレシピ ・/)).toBeVisible()
+  await expect(page.getByText(loose(/^侑磨のレシピ ・/))).toBeVisible()
 })
 
 test('LaRa grows: before the database has the table, nothing about remembering is shown', async ({ page }) => {
@@ -2749,10 +2750,10 @@ test('recipes: the list keeps its genre after opening a recipe, and the detail p
   // お店のメニューから開くと、その並びで「次へ」
   await page.goto('#/shop-menu')
   await page.locator('main a[href*="#/recipes/"]').first().click()
-  await expect(page.getByText(/「お店のメニュー」の 1 \/ \d/)).toBeVisible()
+  await expect(page.getByText(loose(/「お店のメニュー」の 1 \/ \d/))).toBeVisible()
   const first = await page.locator('h1').first().textContent()
   await page.getByRole('button', { name: '次へ →' }).click()
-  await expect(page.getByText(/「お店のメニュー」の 2 \/ \d/)).toBeVisible()
+  await expect(page.getByText(loose(/「お店のメニュー」の 2 \/ \d/))).toBeVisible()
   await expect(page.locator('h1').first()).not.toHaveText(first ?? '')
   await page.getByRole('button', { name: '戻る' }).first().click()
   await expect(page).toHaveURL(/#\/shop-menu$/)
@@ -2871,19 +2872,19 @@ test('home talk: LaRa turns around and answers in her bubble, and a consult is h
   // あいさつは、お店の LaRa と同じ口調のセリフ集（昼 / 夜）のどれか
   const { CHAT_LINES } = await import('../src/features/home/chat/chatVoice')
   const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  await expect(bubble.getByText(new RegExp([...CHAT_LINES.hello, ...CHAT_LINES.helloNight].map(esc).join('|')))).toBeVisible()
+  await expect(bubble.getByText(loose(new RegExp([...CHAT_LINES.hello, ...CHAT_LINES.helloNight].map(esc).join('|'))))).toBeVisible()
   await box.fill('BLT ある？')
   await box.press('Enter')
-  await expect(bubble.getByText(/「BLT」.*見つけた/)).toBeVisible()
+  await expect(bubble.getByText(loose(/「BLT」.*見つけた/))).toBeVisible()
   await expect(bubble.getByRole('button', { name: /BLT サンド/ }).first()).toBeVisible()
   await page.getByRole('button', { name: '確認待ちある？' }).click()
   await expect(bubble.getByRole('button', { name: 'トレイを開く →' })).toBeVisible()
   await box.fill('BLT の味をもっと良くしたい')
   await box.press('Enter')
   await bubble.getByRole('button', { name: '預ける' }).click()
-  await expect(bubble.getByText(/預かった/)).toBeVisible()
+  await expect(bubble.getByText(loose(/預かった/))).toBeVisible()
   // 何時ごろ答えが届くかも、ちゃんと言う
-  await expect(bubble.getByText(/\d+:\d\d ごろ/)).toBeVisible()
+  await expect(bubble.getByText(loose(/\d+:\d\d ごろ/))).toBeVisible()
   await expect.poll(() => sent.length).toBe(1)
   const body = (Array.isArray(sent[0]) ? sent[0][0] : sent[0]) as { kind: string; payload: { question: string } }
   expect(body.kind).toBe('consult')
@@ -2948,7 +2949,7 @@ test('home talk: small talk is answered by Claude with what happened on her isla
   down = true
   const { CHAT_LINES } = await import('../src/features/home/chat/chatVoice')
   await say('ありがとう')
-  await expect.poll(async () => CHAT_LINES.thanks.includes((await bubble.locator('p').last().textContent())!)).toBe(true)
+  await expect.poll(async () => CHAT_LINES.thanks.includes(plain(await bubble.locator('p').last().textContent()))).toBe(true)
   // あぶない話には、電話できるところを必ず出す
   await say('もう消えたい')
   await expect(bubble).toContainText('0120-0-78310')
@@ -3126,7 +3127,7 @@ test('home talk: tapping LaRa makes her speak and opens the chat at the same tim
   // もう一度さわると、会話はそのまま、別のひとこと（同じことばに当たることもあるので、開いたままかどうかだけ）
   await tapLara(page)
   await expect(box).toBeVisible()
-  const said = (await bubble.locator('p').last().textContent())!
+  const said = plain(await bubble.locator('p').last().textContent())
   // そのひとことに返事ができる: LaRa が何を言ったかも、いっしょに Claude へ届く
   await box.fill('えっ、それってどういうこと？'); await box.press('Enter')
   await expect(bubble.getByText('「えっ、それってどういうこと？」')).toBeVisible()
@@ -3134,7 +3135,7 @@ test('home talk: tapping LaRa makes her speak and opens the chat at the same tim
   expect(sent[0].messages.at(-1)).toMatchObject({ role: 'user', content: 'えっ、それってどういうこと？' })
   expect(sent[0].messages.at(-2)).toMatchObject({ role: 'assistant', content: said })
   expect(sent[0].can).toEqual(expect.arrayContaining(['outside', 'fish']))
-  await expect(bubble.getByText(/BLT サンド/).first()).toBeVisible()
+  await expect(bubble.getByText(loose(/BLT サンド/)).first()).toBeVisible()
   // 書きかけの文があるうちは、ほかの所をさわってもしまわない
   await page.waitForTimeout(500)
   // LaRa のとなりの床（LaRa にも吹き出しにも当たらない所）
@@ -3210,7 +3211,7 @@ test('home talk: 外で遊ぼう really takes LaRa outside, and that finished ta
   await page.getByRole('button', { name: '外で遊ぼう' }).click()
   await expect(bubble.getByText('「外で遊ぼう」')).toBeVisible()
   const { CHAT_LINES } = await import('../src/features/home/chat/chatVoice')
-  expect(CHAT_LINES.act_outside).toContain(await bubble.locator('p').last().textContent())
+  expect(CHAT_LINES.act_outside).toContain(plain(await bubble.locator('p').last().textContent()))
   await expect(box).toHaveCount(0, { timeout: 20_000 })
   await expect.poll(async () => (await talkState(page)).area, { timeout: 60_000 }).toBe('outside')
   await page.screenshot({ path: `screenshots/${info.project.name}-home-invite.png` })
@@ -3233,7 +3234,7 @@ test('home talk: ボールで遊ぼう brings LaRa and the ball to you', async (
   await page.getByRole('button', { name: 'ボールで遊ぼう' }).click()
   await expect(bubble.getByText('「ボールで遊ぼう」')).toBeVisible()
   const { CHAT_LINES } = await import('../src/features/home/chat/chatVoice')
-  expect(CHAT_LINES.act_ball).toContain(await bubble.locator('p').last().textContent())
+  expect(CHAT_LINES.act_ball).toContain(plain(await bubble.locator('p').last().textContent()))
   // 返事のあと、会話をしまって、本当にボールを持ってきて、こっちへける
   await expect(box).toHaveCount(0, { timeout: 20_000 })
   await expect.poll(async () => { const { state, phase, rally } = await ball(); return rally === 1 ? 'kicked' : `${state} / ball ${phase}` }, { timeout: 100_000 }).toBe('kicked')
@@ -3288,7 +3289,7 @@ test('home quiz: LaRa asks one thing about you a day; one tap is remembered in o
   // タップのひとことのあとで、1 つ聞く。もう知っていること（朝型）は聞かない
   const secret = bubble.getByRole('button', { name: 'ひみつ' })
   await expect(secret).toBeVisible({ timeout: 30_000 })
-  const asked = (await bubble.locator('p').first().innerText()).replace(/\s/g, '')
+  const asked = plain(await bubble.locator('p').first().innerText()).replace(/\s/g, '')
   const quiz = QUIZZES.find((q) => q.ask.replace('{you}', '侑磨').replace(/\s/g, '') === asked)!
   expect(quiz, asked).toBeTruthy(); expect(quiz.id).not.toBe('clock')
   const pick = bubble.getByRole('button', { name: quiz.choices[0].label, exact: true })
@@ -3320,11 +3321,11 @@ test('home ask: LaRa invites you; あとでね lets her be, and いいよ！ rea
   const yes = page.getByRole('button', { name: 'いいよ！' }), no = page.getByRole('button', { name: 'あとでね' })
   await laraAsks(page, 'fish')
   await expect(yes).toBeVisible()
-  expect(CHAT_LINES.ask_fish).toContain(await said.textContent())
+  expect(CHAT_LINES.ask_fish).toContain(plain(await said.textContent()))
   await page.screenshot({ path: `screenshots/${info.project.name}-home-ask.png` })
   // 断っても、すねない。しばらくは、さそわない
   await no.click()
-  await expect(said).toHaveText(new RegExp(`^(${CHAT_LINES.askNo.join('|')})$`))
+  await expect(said).toHaveText(loose(new RegExp(`^(${CHAT_LINES.askNo.join('|')})$`)))
   await expect(yes).toHaveCount(0)
   const rest = await page.evaluate(() => (JSON.parse(localStorage.getItem('lara.home.ask')!) as { rest: number }).rest - Date.now())
   expect(rest).toBeGreaterThan(50 * 60_000)
@@ -3332,7 +3333,7 @@ test('home ask: LaRa invites you; あとでね lets her be, and いいよ！ rea
   // のると、ひとこと言ってから、本当に外へ
   await laraAsks(page, 'outside')
   await yes.click()
-  await expect(said).toHaveText(new RegExp(`^(${CHAT_LINES.askYes.join('|')})$`))
+  await expect(said).toHaveText(loose(new RegExp(`^(${CHAT_LINES.askYes.join('|')})$`)))
   await expect.poll(async () => (await talkState(page)).area, { timeout: 60_000 }).toBe('outside')
 })
 
@@ -3350,11 +3351,11 @@ test('home ask: tapping LaRa while she invites opens the chat with the same ques
   await expect(page.getByRole('button', { name: 'いいよ！' })).toBeVisible()
   await tapLara(page)
   await expect(box).toBeVisible()
-  expect(CHAT_LINES.ask_fish).toContain(await bubble.locator('p').last().textContent())
+  expect(CHAT_LINES.ask_fish).toContain(plain(await bubble.locator('p').last().textContent()))
   await expect(bubble.getByRole('button', { name: 'いいよ！' })).toBeVisible()
   await box.fill('うん！'); await box.press('Enter')
   await expect(bubble.getByText('「うん！」')).toBeVisible()
-  expect(CHAT_LINES.askYes).toContain(await bubble.locator('p').last().textContent())
+  expect(CHAT_LINES.askYes).toContain(plain(await bubble.locator('p').last().textContent()))
   await expect(page.getByTestId('fishing-panel')).toBeVisible({ timeout: 40_000 })
   // 「うん」に答えるのに、Claude は使わない
   expect(sent).toEqual([])
@@ -3379,7 +3380,7 @@ test('home pet: stroking LaRa makes her happy without turning the view; a drag b
   const pet = async (p: { x: number; y: number }, words: string[][]) => {
     await page.mouse.move(p.x, p.y); await page.mouse.down()
     await Promise.all([
-      expect(said).toHaveText(new RegExp(words.map((l) => l[0]).join('|')), { timeout: 20_000 }),
+      expect(said).toHaveText(loose(new RegExp(words.map((l) => l[0]).join('|'))), { timeout: 20_000 }),
       (async () => { for (let i = 0; i < 12; i++) await page.mouse.move(p.x + (i % 2 ? 9 : -9), p.y) })(),
     ])
   }
@@ -3507,23 +3508,23 @@ test('home talk: the easygoing voice still says the facts (counts, names, button
   }
   // 確認待ち: その件数が、のんきな口調の中にもそのまま入る
   await ask('確認待ちある？')
-  await expect(bubble.getByText(new RegExp(`確認待ち.*${inbox} 件`))).toBeVisible()
+  await expect(bubble.getByText(loose(new RegExp(`確認待ち.*${inbox} 件`)))).toBeVisible()
   await expect(bubble.getByRole('button', { name: 'トレイを開く →' })).toBeVisible()
   // おすすめ: ★がいちばん高いお店のメニューの名前と、そのボタン
   await ask('おすすめ教えて')
   await expect.poll(async () => {
     const top = (await bubble.getByRole('button').first().textContent())?.replace(/ →$/, '')
-    return !!top && top !== 'トレイを開く' && !!(await bubble.locator('p').last().textContent())?.includes(`「${top}」`)
+    return !!top && top !== 'トレイを開く' && !!plain(await bubble.locator('p').last().textContent()).includes(`「${top}」`)
   }).toBe(true)
   // 探す: 見つからないときも、探した言葉を言う
   await ask('ドリアンある？')
-  await expect(bubble.getByText(/「ドリアン」.*見つからなかった/)).toBeVisible()
+  await expect(bubble.getByText(loose(/「ドリアン」.*見つからなかった/))).toBeVisible()
   // 記録: 連続日数か「まだ」のどちらか
   await ask('記録どう？')
-  await expect(bubble.getByText(/\d+ 日連続|記録.*まだ/)).toBeVisible()
+  await expect(bubble.getByText(loose(/\d+ 日連続|記録.*まだ/))).toBeVisible()
   // ネタ: ネタ帳から 1 つ、名前とボタン
   await ask('ネタちょうだい')
-  await expect(bubble.locator('p').last()).toContainText(/「.+」/)
+  await expect(bubble.locator('p').last()).toContainText(loose(/「.+」/))
   await expect(bubble.getByRole('button', { name: 'ネタを開く →' })).toBeVisible()
 })
 
@@ -4151,11 +4152,11 @@ test('wake: the tray says "in a few minutes" only while LaRa can really be woken
   // 精読のほうはまだ起こせないので、決まった時刻を言う
   setJobs([waitingJob(1, { image_paths: ['x/w.jpg'], escalate: 'opus' })])
   await page.reload()
-  await expect(page.getByText(/\d+:20 ごろ読みに来るね/)).toBeVisible()
+  await expect(page.getByText(loose(/\d+:20 ごろ読みに来るね/))).toBeVisible()
   // 20 分たっても読まれないときは、「数分で」とは言わない
   setJobs([waitingJob(25)])
   await page.reload()
-  await expect(page.getByText(/\d+:00 ごろ読みに来るね/)).toBeVisible()
+  await expect(page.getByText(loose(/\d+:00 ごろ読みに来るね/))).toBeVisible()
   await expect(page.getByText('数分くらいで')).toHaveCount(0)
 })
 
@@ -4663,7 +4664,7 @@ test('step0: the screens talk without developer words, and the record tab is cal
   await stubSupabase(page)
   await page.goto('#/inbox')
   await expect(page.getByRole('heading', { name: 'トレイ', level: 1 })).toBeVisible()
-  await expect(page.getByText(/Claude|Opus|Sonnet|Routine|API 料金/)).toHaveCount(0)
+  await expect(page.getByText(loose(/Claude|Opus|Sonnet|Routine|API 料金/))).toHaveCount(0)
   await page.goto('#/add')
   await expect(page.getByText(/Claude|Opus|Routine/)).toHaveCount(0)
   const nav = page.getByRole('navigation', { name: 'メイン' })
@@ -4688,7 +4689,7 @@ test('step0: sold counts are on for a new day, the ＋/− are big enough, and L
   await page.getByRole('button', { name: '記録する' }).click()
   await expect(page).toHaveURL(/#\/menu\?m=/)
   await page.goto('#/')
-  await expect(page.getByText(/記録ありがとう|しっかり覚えた|えらいえらい/)).toBeVisible()
+  await expect(page.getByText(loose(/記録ありがとう|しっかり覚えた|えらいえらい/))).toBeVisible()
 })
 
 test('step0: LaRa writes a letter at the start of the week, and it can be read again', async ({ page }, info) => {
@@ -4700,7 +4701,7 @@ test('step0: LaRa writes a letter at the start of the week, and it can be read a
   await chip.click()
   const sheet = page.getByRole('dialog', { name: 'LaRa のアルバム' })
   await expect(sheet.getByText('LaRa より')).toBeVisible()
-  await expect(sheet.getByText(/先週（\d+\/\d+〜\d+\/\d+）/)).toBeVisible()
+  await expect(sheet.getByText(loose(/先週（\d+\/\d+〜\d+\/\d+）/))).toBeVisible()
   await page.screenshot({ path: `screenshots/${info.project.name}-letter.png` })
   await page.keyboard.press('Escape')
   // 読んだら赤い点は消える。開き直しても同じ手紙（書き直さない）
@@ -4800,7 +4801,7 @@ test('theme3: closing the tray sheet after editing keeps the edit as あとで, 
   const patches: unknown[] = []
   page.on('request', (r) => { if (r.method() === 'PATCH' && r.url().includes('/rest/v1/clips')) patches.push(r.postDataJSON()) })
   await page.goto('#/inbox')
-  await expect(page.getByText(/順番待ち|処理中|再試行|取消/)).toHaveCount(0)
+  await expect(page.getByText(loose(/順番待ち|処理中|再試行|取消/))).toHaveCount(0)
   await page.getByText('ピスタチオラテ ¥720').click()
   const dialog = page.getByRole('dialog', { name: /これでいい/ })
   await dialog.getByLabel('名前').fill('ピスタチオラテ ¥720（直した）')
@@ -4885,7 +4886,7 @@ test('ask: every 話す opens the same LaRa talk as the home, and くわしく�
   const sheet = page.getByRole('dialog', { name: 'LaRa と話す' })
   await expect(sheet.getByRole('status', { name: 'LaRa の返事' })).toBeVisible()
   await sheet.getByRole('button', { name: '今日の予定は？' }).click()
-  await expect(sheet.getByRole('status', { name: 'LaRa の返事' })).toContainText(/予定/)
+  await expect(sheet.getByRole('status', { name: 'LaRa の返事' })).toContainText(loose(/予定/))
   await expect(page).toHaveURL(/#\/clips$/)
   await page.screenshot({ path: `screenshots/${info.project.name}-ask-sheet.png` })
   await sheet.getByRole('link', { name: /くわしく探す/ }).click()
@@ -4916,8 +4917,8 @@ test('stage3: pick today\'s treasure on the home, and the album shows treasures,
   await page.getByRole('button', { name: /^LaRa のアルバム/ }).click()
   const sheet = page.getByRole('dialog', { name: 'LaRa のアルバム' })
   await sheet.getByRole('tab', { name: /たから/ }).click()
-  await expect(sheet.getByText(/× 1/)).toBeVisible()
-  await expect(sheet.getByText(/1 \/ \d+ しゅるい/)).toBeVisible()
+  await expect(sheet.getByText(loose(/× 1/))).toBeVisible()
+  await expect(sheet.getByText(loose(/1 \/ \d+ しゅるい/))).toBeVisible()
   await page.screenshot({ path: `screenshots/${info.project.name}-album-treasures.png` })
   // 島であつめたもの: つり・はたけ・ぼうえんきょう。そこまで行かなくても、図かんが見られる
   await page.evaluate(() => {
@@ -4959,7 +4960,7 @@ test('stage4: a recipe shows its cost and margin, and a missing price can be add
   await sheet.getByLabel('仕入れの量').fill('450')
   await sheet.getByLabel('単位').selectOption('g')
   await sheet.getByLabel('値段（円）').fill('350')
-  await expect(sheet.getByText(/1g あたり ¥0\.78/)).toBeVisible()
+  await expect(sheet.getByText(loose(/1g あたり ¥0\.78/))).toBeVisible()
   await page.screenshot({ path: `screenshots/${info.project.name}-cost-sheet.png` })
   await sheet.getByRole('button', { name: '保存する' }).click()
   await expect.poll(() => posts.length).toBe(1)
@@ -5302,11 +5303,11 @@ test('theme4: the ask sheet has one ×, and the talk survives closing and reopen
   await expect(sheet.getByRole('button', { name: '話すのをやめる' })).toHaveCount(0)
   await sheet.getByRole('textbox', { name: 'LaRa に話しかける' }).fill('BLT ある？')
   await sheet.getByRole('button', { name: '送る' }).click()
-  await expect(sheet.getByRole('status', { name: 'LaRa の返事' })).toContainText(/「BLT」/)
+  await expect(sheet.getByRole('status', { name: 'LaRa の返事' })).toContainText(loose(/「BLT」/))
   await sheet.getByRole('button', { name: '閉じる' }).click()
   await expect(sheet).toBeHidden()
   await askButton().click()
-  await expect(page.getByRole('dialog', { name: 'LaRa と話す' }).getByRole('status', { name: 'LaRa の返事' })).toContainText(/「BLT」/)
+  await expect(page.getByRole('dialog', { name: 'LaRa と話す' }).getByRole('status', { name: 'LaRa の返事' })).toContainText(loose(/「BLT」/))
 })
 
 // ---- UI の型 テーマ5: きろくは版を 1 つだけ・前の日と同じ、レシピ詳細は材料と作り方が先・作るモード ----
@@ -5330,7 +5331,7 @@ test('theme5: the record page shows one BLT, can show the other versions, and a 
   await page.goto(`#/menu/${iso(daysAgo(3))}`)
   if (await page.getByRole('button', { name: /と同じにする/ }).count()) {
     await page.getByRole('button', { name: /と同じにする/ }).click()
-    await expect(page.getByText(/と同じにしたよ/)).toBeVisible()
+    await expect(page.getByText(loose(/と同じにしたよ/))).toBeVisible()
     await page.getByRole('button', { name: '記録する' }).click()
     await expect.poll(() => posts.length).toBe(1)
     expect(posts[0].p_items.length).toBeGreaterThan(0)
@@ -5397,7 +5398,7 @@ test('theme6: the stats say how many of the sold items have a price, and compare
   await page.goto('#/menu/stats')
   await page.getByRole('tab', { name: '4週間' }).click()
   // 4 週間: BLT（旧版も 試作2 の ¥980 で数える）に価格あり、エッグサラダとドリップは価格なし
-  await expect(page.getByTestId('sales-honest')).toHaveText(/^売れた \d+ 個のうち、価格が入ってる \d+ 個ぶんで$/)
+  await expect(page.getByTestId('sales-honest')).toHaveText(loose(/^売れた \d+ 個のうち、価格が入ってる \d+ 個ぶんで$/))
   const [all, priced] = (await page.getByTestId('sales-honest').innerText()).match(/\d+/g)!.map(Number)
   expect(all).toBeGreaterThan(priced)
   await expect(page.getByText(/^¥[\d,]+$/).first()).toBeVisible()
@@ -5420,7 +5421,7 @@ test('theme6: the record pages say 今日は N 個 in one line', async ({ page }
   await expect(page.getByText('3 品 ・ 33 個売れた')).toBeVisible()
   // 売れた数を記録しない日は、品数だけ
   await page.getByRole('checkbox', { name: /売れた数も記録する/ }).uncheck()
-  await expect(page.getByText(/^今日 ・ 3 品$/)).toBeVisible()
+  await expect(page.getByText(loose(/^今日 ・ 3 品$/))).toBeVisible()
 })
 
 // ---- ジャンルはボタン 1 つ → 下のシート。まとめて動かす。← は親の画面へ ----
@@ -5756,7 +5757,7 @@ test('club scan: what a member likes shows only for those who chose to tell the 
   await expect(taste.locator('dd')).toHaveText(['宮崎マンゴーのパフェ・日向夏レモネード・BLT サンド', 'プリン'])
   await expect(taste).toContainText('「お店の人に教える」をオンにしてくれた人の分だけ、出ているよ。')
   // 日付や回数は、出ない
-  await expect(taste).not.toContainText(/\d{4}-\d{2}|\d+ ?回|\d+ ?日/)
+  await expect(taste).not.toContainText(loose(/\d{4}-\d{2}|\d+ ?回|\d+ ?日/))
   // せまい画面でも、はみ出さない
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   await taste.evaluate((el) => el.scrollIntoView({ block: 'center' }))
@@ -6101,7 +6102,7 @@ test('settings: the shop can open the customer app (LaRa Club) with a sample car
   await expect(bar).toContainText('見本の会員証だよ')
   await expect(page.getByTestId('club-name')).toHaveText('侑磨 さん')
   await expect(page.getByTestId('club-no')).toHaveText('No. 1000')
-  await expect(page.getByTestId('club-code')).toHaveText(/^1000-\d{3} \d{3}$/)
+  await expect(page.getByTestId('club-code')).toHaveText(loose(/^1000-\d{3} \d{3}$/))
   await expect(page.getByTestId('club-total')).toHaveText('13 個（2 枚目）')
   await expect(page.getByTestId('club-stamps').locator('[data-on="true"]')).toHaveCount(3)
   await expect(page.getByLabel('会員証の QR コード')).toBeVisible()
@@ -6166,7 +6167,7 @@ test("settings: with the sample card the shop can try the customer talk before i
   await expect(async () => { await tapLara(page); await expect(box).toBeVisible({ timeout: 3000 }) }).toPass({ timeout: 40_000 })
   await box.fill('きょうは何してたの？'); await box.press('Enter')
   await expect(reply.getByText('「きょうは何してたの？」')).toBeVisible()
-  await expect(reply.getByText(/BLT サンド/).first()).toBeVisible()
+  await expect(reply.getByText(loose(/BLT サンド/)).first()).toBeVisible()
   // お店の LaRa の受け口へ、ホームで話しかけたときと同じ形で届く（お客さんの受け口・表は使わない）
   expect(sent).toHaveLength(1)
   expect(sent[0].light).toBe(true)
@@ -6221,7 +6222,7 @@ test('club stats: the shop sees how customers come and what they mark, as number
   await expect(page.getByRole('list', { name: '分け方ごとの家族の数' }).getByTestId('stats-bar')).toHaveText(['スイーツ7 家族', 'ドリンク5 家族'])
   await expect(page.getByRole('region', { name: '「食べたよ」の分け方' })).toContainText('5 家族より少ない分け方は、出さないよ。')
   // 人のことは、どこにも出ない。せまい画面でも、はみ出さない
-  await expect(page.getByTestId('club-stats')).not.toContainText(/さん|No\.|\d{4}-\d{2}/)
+  await expect(page.getByTestId('club-stats')).not.toContainText(loose(/さん|No\.|\d{4}-\d{2}/))
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   await page.evaluate(() => window.scrollTo(0, 0))
   await page.screenshot({ path: `screenshots/${info.project.name}-club-stats.png` })
@@ -6514,7 +6515,7 @@ test('public menu: the shop sees what families eat most — the number of famili
   await page.reload()
   await expect(box).toContainText('「食べたよ」を押してくれた家族が、同じ品に 5 つ集まったら、ここに出るよ。')
   await expect(box.getByRole('listitem')).toHaveCount(0)
-  await expect(box).not.toContainText(/\d+家族/)
+  await expect(box).not.toContainText(loose(/\d+家族/))
   // 集まった: 品の名前と、家族の数だけ。多い順。いっしょに食べる 2 つも
   popular = { families: 14, min: 5, days: 90,
     items: [{ id: 'm1', name: 'BLT サンド', section: 'sandwich', families: 11 }, { id: 'm2', name: 'LaRa ブレンド', section: 'drink', families: 8 }, { id: 'm3', name: '少なすぎる品', section: 'other', families: 2 }],
