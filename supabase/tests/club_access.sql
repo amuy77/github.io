@@ -918,6 +918,43 @@ reset role;
 select t.as_user('authenticated', 'b0000000-0000-4000-8000-000000000009');
 select t.eq('nothing for someone outside the shop', public.club_menu_popular(), '{"families":0,"min":5,"days":90,"items":[],"pairs":[]}'::jsonb);
 reset role;
+
+-- ===== 「お客さんのようす」（20270108000000_club_stats.sql）: 数だけ。家族で数える。「食べたよ」からの数は 5 家族から =====
+-- 上の 6 人（家族は 5 つ: 1・2・3・4 と 5・6）を、そのまま使う。来店は、いったん空にしてから入れる
+delete from public.club_visits;
+select (now() at time zone 'Asia/Tokyo')::date as sday \gset
+-- 1: 今日・きのう・7 日前（3 日）。2: 今日。4 と 5（同じ家族）: おととい（10 時と 15 時 → 家族で 1 回・早いほうの時刻）。3: 40 日前。6: 100 日前（数えない）
+insert into public.club_visits (user_id, shop_id, day, created_at)
+  select ('d0000000-0000-4000-8000-00000000000' || x.i)::uuid, :'tshop', :'sday'::date - x.ago, ((:'sday'::date - x.ago) + make_time(x.h, 30, 0)) at time zone 'Asia/Tokyo'
+  from (values (1, 0, 14), (1, 1, 14), (1, 7, 14), (2, 0, 14), (4, 2, 10), (5, 2, 15), (3, 40, 14), (6, 100, 14)) as x(i, ago, h);
+select t.as_user('club_member', 'c0000000-0000-4000-8000-000000000001');
+select t.fails('select public.club_stats()', '42501');
+reset role;
+select t.as_user('anon', null);
+select t.fails('select public.club_stats()', '42501');
+reset role;
+select count(distinct coalesce(family_id, user_id)) as sfam from public.club_members where shop_id = :'tshop' \gset
+select t.as_user('authenticated', 'a0000000-0000-4000-8000-000000000001');
+select t.eq('how many families, and how many joined lately', public.club_stats() -> 'families', to_jsonb(:sfam));
+select t.eq('all of them joined in the last 30 days', public.club_stats() -> 'joined', to_jsonb(:sfam));
+select t.eq('the last 30 days: five visits by three families (a family counts once a day)', public.club_stats() -> 'recent', '{"visits":5,"families":3}'::jsonb);
+select t.eq('the 30 days before', public.club_stats() -> 'before', '{"visits":1,"families":1}'::jsonb);
+select t.eq('came again: one family of four', public.club_stats() -> 'again', '{"families":4,"twice":1}'::jsonb);
+select t.eq('seven weekdays, six visits in twelve weeks', (select jsonb_build_array(jsonb_array_length(public.club_stats() -> 'weekday'), (select sum(v::int) from jsonb_array_elements_text(public.club_stats() -> 'weekday') v))), '[7,6]'::jsonb);
+select t.eq('today''s weekday has three (today twice, and a week ago)', (public.club_stats() -> 'weekday' ->> (extract(isodow from :'sday'::date)::int - 1))::int, 3);
+select t.eq('by the hour in Japan: the family''s earlier stamp counts', (select jsonb_build_array(jsonb_array_length(public.club_stats() -> 'hours'), public.club_stats() -> 'hours' -> 10, public.club_stats() -> 'hours' -> 14, public.club_stats() -> 'hours' -> 15)), '[24,1,5,0]'::jsonb);
+-- 「食べたよ」: スイーツは 5 家族。ドリンクは 4 家族なので、出ない
+select t.eq('sections from five families only', public.club_stats() -> 'sections', '[{"section":"sweets","families":5}]'::jsonb);
+select t.eq('families who marked something', public.club_stats() -> 'ate_families', '5'::jsonb);
+select t.eq('what days it covers', public.club_stats() -> 'days', '{"recent":30,"week":84,"again":90,"ate":90}'::jsonb);
+select t.eq('no member, no name and no day comes out', public.club_stats()::text ~ '(d0000000|c0000000|ひみつ|わるい|ぽぽ|\d{4}-\d{2}-\d{2})', false);
+reset role;
+-- よそのお店の人には、0 だけ
+select t.as_user('authenticated', 'b0000000-0000-4000-8000-000000000009');
+select t.eq('nothing for someone outside the shop', public.club_stats(),
+  jsonb_build_object('min', 5, 'days', '{"recent":30,"week":84,"again":90,"ate":90}'::jsonb, 'families', 0, 'joined', 0, 'recent', '{"visits":0,"families":0}'::jsonb, 'before', '{"visits":0,"families":0}'::jsonb,
+    'weekday', '[0,0,0,0,0,0,0]'::jsonb, 'hours', (select jsonb_agg(0) from generate_series(1, 24)), 'again', '{"families":0,"twice":0}'::jsonb, 'ate_families', 0, 'sections', '[]'::jsonb));
+reset role;
 rollback to popular;
 
 -- ===== 全体の点検: お客さんの役割に許可されているものは、決めたものだけ =====
@@ -962,9 +999,9 @@ select t.eq('functions a member may call',
 -- お店のメンバーは、今まで通りお店側の関数を呼べる（「だれでも」を外しても）
 select t.eq('functions staff may still call',
   (select count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace
-    and p.proname in ('activity_days', 'save_menu_log', 'set_main_recipe', 'delete_recipe', 'delete_clip_category', 'reorder_genres', 'reorder_clip_categories', 'my_shop_ids', 'club_checkin', 'club_checkin_undo', 'club_reward_give', 'club_reward_undo', 'club_taste')
+    and p.proname in ('activity_days', 'save_menu_log', 'set_main_recipe', 'delete_recipe', 'delete_clip_category', 'reorder_genres', 'reorder_clip_categories', 'my_shop_ids', 'club_checkin', 'club_checkin_undo', 'club_reward_give', 'club_reward_undo', 'club_taste', 'club_stats')
     and has_function_privilege('authenticated', p.oid, 'execute')),
-  13::bigint);
+  14::bigint);
 
 -- ===== 退会: アカウントを消すと、会員・ひみつ・来店も消える =====
 delete from auth.users where id = 'c0000000-0000-4000-8000-000000000001';

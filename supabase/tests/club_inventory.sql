@@ -20,6 +20,7 @@
 --   function net.*                 … 上と同じ。API からは届かない
 -- 上限の知らせ（20270106000000_club_talk_alert）を当てても、行は増えない（表 club_talk_alerts も、関数 club_talk_alert_claim も、サーバーだけ）。
 -- 「お店の人に教える」（20270107000000_club_taste_share）を当てると、上の club_taste_share の 1 行だけが増える（関数 club_taste はお店のメンバーだけ、club_taste_top はだれも呼べない）。
+-- お客さんのようす（20270108000000_club_stats）を当てても、行は増えない（関数 club_stats は、お店のメンバーだけ）。
 -- 名前なしの人気（20270105000000_club_menu_popular）を当てても、行は増えない（関数 club_menu_popular は、お店のメンバーだけ）。
 -- LuRu との会話（20270104000000_club_luru_talk）を当てても、行は増えない（表 luru_replies・club_luru_heard も、関数 club_luru_* も、サーバーだけ）。
 -- お客さんと LaRa の会話（20270103000000_club_talk）を当てても、行は増えない（表 club_talk_usage・club_reply_heard も、関数 club_talk_* も、サーバーだけ）。出たら止めて調べる。

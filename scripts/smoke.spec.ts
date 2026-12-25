@@ -5749,8 +5749,8 @@ test('settings: the shop can open the customer app (LaRa Club) with a sample car
   page.on('pageerror', (e) => errors.push(e.message))
   // 見本は、データベースの会員・来店には聞きに行かない
   const club: string[] = []
-  // （設定の「お客さんが LaRa と話した分」は、お店の合計を読むだけなので、数えない）
-  page.on('request', (r) => { if (/\/rest\/v1\/(club_|rpc\/club_(?!talk_month))/.test(r.url())) club.push(r.url()) })
+  // （設定の「お客さんが LaRa と話した分」と「お客さんのようす」は、お店の合計を読むだけなので、数えない）
+  page.on('request', (r) => { if (/\/rest\/v1\/(club_|rpc\/club_(?!talk_month|stats))/.test(r.url())) club.push(r.url()) })
   await stubSupabase(page)
   await page.goto('#/settings')
   const row = page.getByRole('button', { name: /お客さんの画面を見る/ })
@@ -5805,7 +5805,7 @@ test("settings: with the sample card the shop can try the customer talk before i
   page.on('pageerror', (e) => errors.push(e.message))
   const club: string[] = [], sent: { messages: { role: string; content: string }[]; light?: boolean; can?: string[]; who?: string }[] = []
   page.on('request', (r) => {
-    if (/\/rest\/v1\/(club_|rpc\/club_(?!talk_month))|\/functions\/v1\/club-/.test(r.url())) club.push(r.url())
+    if (/\/rest\/v1\/(club_|rpc\/club_(?!talk_month|stats))|\/functions\/v1\/club-/.test(r.url())) club.push(r.url())
     if (r.method() === 'POST' && r.url().includes('/functions/v1/lara-chat')) sent.push(r.postDataJSON())
   })
   await stubSupabase(page)
@@ -5834,6 +5834,65 @@ test("settings: with the sample card the shop can try the customer talk before i
   await page.screenshot({ path: `screenshots/${info.project.name}-club-preview-talk.png` })
   expect(club).toEqual([])
   expect(errors, errors.join('\n')).toEqual([])
+})
+
+test('club stats: the shop sees how customers come and what they mark, as numbers only — tiles, bars by weekday and hour, what LaRa noticed — and nothing about who', async ({ page }, info) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const hours = Array.from({ length: 24 }, (_, h) => ({ 10: 2, 12: 3, 14: 6, 15: 5, 18: 4 } as Record<number, number>)[h] ?? 0)
+  // 準備がまだ（関数が何も返さない）: 設定に行を出さない
+  let stats: object | null = null
+  await stubSupabase(page, { rpc: { club_stats: () => stats } })
+  await page.goto('#/settings')
+  await expect(page.getByText('お客さんの画面を見る')).toBeVisible()
+  await expect(page.getByText('お客さんのようす', { exact: true })).toHaveCount(0)
+  // じかに開いても、うその数は出さない
+  await page.goto('#/settings/club/stats')
+  await expect(page.getByTestId('stats-says')).toHaveText('まだ準備中だよ。データベースの用意ができたら、ここに出るよ。')
+  await expect(page.getByTestId('stats-tile')).toHaveCount(0)
+
+  stats = { min: 5, days: { recent: 30, week: 84, again: 90, ate: 90 }, families: 12, joined: 3, recent: { visits: 20, families: 9 }, before: { visits: 14, families: 8 },
+    weekday: [1, 0, 2, 1, 3, 9, 4], hours, again: { families: 10, twice: 6 }, ate_families: 8, sections: [{ section: 'sweets', families: 7 }, { section: 'drink', families: 5 }] }
+  await page.goto('#/settings')
+  await page.reload()
+  await page.getByRole('link', { name: /お客さんのようす/ }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'お客さんのようす' })).toBeVisible()
+  await expect(page.getByTestId('stats-says')).toHaveText('ここに出るのは、数だけだよ。だれが来たか・だれが食べたかは、出ないよ。')
+  // 大きい数 4 つ
+  await expect(page.getByTestId('stats-tile')).toHaveText([
+    /会員の家族12 家族さいきん 30 日に 3 家族ふえたよ/, /さいきん 30 日の来店20 回その前の 30 日は 14 回/, /さいきん 30 日に来た家族9 家族その前の 30 日は 8 家族/, /また来てくれた家族6 家族さいきん 90 日に来た 10 家族のうち/])
+  // LaRa が気づいたこと
+  await expect(page.getByTestId('stats-findings').getByRole('listitem')).toHaveText([
+    'さいきん 30 日の来店は、20 回。その前の 30 日より、6 回多いよ。', 'いちばん多いのは、土曜日だよ。', '時間は、午後（14〜17 時）が多いよ。',
+    'さいきん 90 日に来た 10 家族のうち、6 家族が、また来てくれたよ。', '「食べたよ」は、スイーツを押した家族が多いよ。'])
+  // 棒: 数は、文字でも出ている（長さだけに、たよらない）。いちばん多い曜日の棒が、いちばん長い
+  const week = page.getByRole('list', { name: '曜日ごとの来店の数' }).getByTestId('stats-bar')
+  await expect(week).toHaveText(['月曜日1 回', '火曜日0 回', '水曜日2 回', '木曜日1 回', '金曜日3 回', '土曜日9 回', '日曜日4 回'])
+  const widths = await week.evaluateAll((els) => els.map((el) => el.querySelector('[aria-hidden] > span')?.getBoundingClientRect().width ?? 0))
+  expect(widths[1]).toBe(0)
+  expect(Math.max(...widths)).toBe(widths[5])
+  expect(widths[6] / widths[5]).toBeCloseTo(4 / 9, 1)
+  await expect(page.getByRole('list', { name: '時間ごとの来店の数' }).getByTestId('stats-bar')).toHaveText(['朝11 時まで2 回', '昼11〜14 時3 回', '午後14〜17 時11 回', '夕方17 時から4 回'])
+  await expect(page.getByRole('list', { name: '分け方ごとの家族の数' }).getByTestId('stats-bar')).toHaveText(['スイーツ7 家族', 'ドリンク5 家族'])
+  await expect(page.getByRole('region', { name: '「食べたよ」の分け方' })).toContainText('5 家族より少ない分け方は、出さないよ。')
+  // 人のことは、どこにも出ない。せまい画面でも、はみ出さない
+  await expect(page.getByTestId('club-stats')).not.toContainText(/さん|No\.|\d{4}-\d{2}/)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-stats.png` })
+  await page.getByRole('region', { name: '曜日ごとの来店' }).evaluate((el) => el.scrollIntoView({ block: 'start' }))
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-stats-bars.png` })
+
+  // まだ少ないお店: たまたまを決まりのように言わない。「食べたよ」は、5 家族あつまるまで出さない
+  stats = { min: 5, days: { recent: 30, week: 84, again: 90, ate: 90 }, families: 3, joined: 3, recent: { visits: 2, families: 2 }, before: { visits: 0, families: 0 },
+    weekday: [0, 0, 0, 0, 0, 2, 0], hours: hours.map((_, h) => (h === 14 ? 2 : 0)), again: { families: 2, twice: 0 }, ate_families: 0, sections: [] }
+  await page.reload()
+  await expect(page.getByTestId('stats-findings').getByRole('listitem')).toHaveText(['さいきん 30 日の来店は、2 回だよ。'])
+  await expect(page.getByTestId('stats-ate-empty')).toHaveText('同じ分け方に 5 家族あつまったら、ここに出るよ。')
+  // 戻ると、設定
+  await page.getByRole('button', { name: '戻る' }).click()
+  await expect(page).toHaveURL(/#\/settings$/)
+  expect(errors).toEqual([])
 })
 
 test("settings: once customers can talk with LaRa, the shop sees this month's total — money, people and replies only — and is told when the monthly cap is near or passed", async ({ page }, info) => {

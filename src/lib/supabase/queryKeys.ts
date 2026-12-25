@@ -16,6 +16,7 @@ export const qk = {
   clubRewards: ['club-rewards'] as const,
   clubTalkMonth: ['club-talk-month'] as const,
   clubMenuPopular: ['club-menu-popular'] as const,
+  clubStats: ['club-stats'] as const,
   laraTree: ['lara-tree'] as const,
   clubToday: (day: string) => ['club-today', day] as const,
   clubTaste: (memberNo: number, day: string) => ['club-taste', memberNo, day] as const,
