@@ -766,8 +766,13 @@ export class ShopScene {
     else this.ballMove = { phase: 'hop', t: 0, s: 0, from: 0, play: can, kick: -1 }
     this.invalidate()
   }
+  /**
+   * これからける: ボールがこっちへ向かっている間は、待つ時間がすぎても、ほかへ行かない。
+   * 待つ時間は本物の時計、ボールの動きは 1 コマずつなので、とても遅い機械では、ボールが着く前にあきてしまう
+   */
+  private kickDue() { const m = this.ballMove; return !!m?.play && this.residentState === 'ballCatch' && (m.phase === 'hop' || m.phase === 'come' || m.phase === 'foot') }
   private ballTo(phase: 'come' | 'foot' | 'go' | 'you' | 'back') { const m = this.ballMove!; m.phase = phase; m.t = 0; m.from = m.s; m.kick = -1 }
-  /** 遊んでいるボールを動かす。LaRa がいなくなったら（あきた・郵便・寝る時間・外へ）、ひとりでに置き場所へ戻る */
+  /** 遊んでいるボールを動かす。LaRa がいなくなったら（あきた・寝る時間・外へ）、ひとりでに置き場所へ戻る */
   private stepBall(t: number, dt: number) {
     const m = this.ballMove
     if (!m) return
@@ -3311,6 +3316,8 @@ export class ShopScene {
     if (!force && (this.pet || this.lastT < this.pettedUntil)) { this.nextScheduleCheck = Math.min(this.nextScheduleCheck, this.lastT + 2); return }
     // かけよってくる途中・着いて手をふっている間に件数が届いたら（開いてすぐは、まだ数えていないことがある）、郵便はあいさつのあとで
     if (!force && want === 'mailbox' && (this.welcoming || this.lastT < this.wavingUntil)) { this.mailHeld = this.counts.inbox; return }
+    // ボールで遊ぶ約束をしたら、郵便は遊んだあとで（さそった直後に件数が届くと、一度もけらないまま行ってしまう）
+    if (!force && want === 'mailbox' && s === 'ballCatch' && this.ballMove?.play) { this.mailHeld = this.counts.inbox; return }
     // 浜辺に落ちているものを頼まれて拾いに行く途中は、先にそれを済ませる（郵便や寝る時間は、拾ってから）
     if (!force && this.findGoing && (this.area === 'outside' || s === 'outside')) return
     // 外にいる間: 寝る時間や新しい郵便が来たら、お店へ帰る（中に戻ってから、そっちへ行く）。
@@ -3945,7 +3952,7 @@ export class ShopScene {
           if (this.mode !== 'night' && since > 1.5 && since < 5) { this.flyWaved = true; this.react = { pose: 'stand', waving: true, until: t + 2 }; this.showEmote('!'); this.emitSay('gull') }
           else if (this.mode === 'night' && since > 0.2 && since < 1.5) { this.flyWaved = true; this.react = { pose: 'hop', until: t + 1.4 }; this.showEmote('☆'); this.emitSay('star') }
         }
-        if (free && t > this.nextSwitch) {
+        if (free && t > this.nextSwitch && !this.kickDue()) {
           if (spot.next) this.goTo(spot.next, false, true)
           else if (this.residentState === 'wander' && Math.random() < 0.5) this.goTo('wander')   // ふらふら、もう一か所
           else this.pickNext()
