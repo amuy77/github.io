@@ -10,7 +10,7 @@ import { isMissingTable } from '@/features/publicMenu/api'
  */
 export const BACKUP_TABLES = {
   genres: ['sort_order', 'id'], clip_categories: ['sort_order', 'id'], clips: ['created_at', 'id'], recipes: ['created_at', 'id'], ingredient_prices: ['name', 'id'],
-  menu_items: ['section', 'sort', 'id'], menu_logs: ['log_date', 'id'], menu_log_items: ['created_at', 'id'], day_weather: ['day', 'user_id'], ai_insights: ['week_start', 'id'],
+  menu_items: ['section', 'sort', 'id'], shop_hours: ['shop_id'], shop_days: ['day', 'id'], menu_logs: ['log_date', 'id'], menu_log_items: ['created_at', 'id'], day_weather: ['day', 'user_id'], ai_insights: ['week_start', 'id'],
   ai_preferences: ['created_at', 'id'], lara_memories: ['created_at', 'id'], lara_lines: ['created_at', 'id'], lara_replies: ['created_at', 'id'], places: ['created_at', 'id'],
 } as const
 /** わざと入れない表と、そのわけ */
@@ -35,7 +35,7 @@ async function readAll(table: keyof typeof BACKUP_TABLES): Promise<unknown[]> {
 }
 
 /**
- * お店のデータを 1 つの JSON にまとめる（ネタ帳・レシピ・仕入れ値・お客さんのメニュー・記録と天気・ふりかえり・LaRa が覚えたこと・お気に入りのお店 など）。
+ * お店のデータを 1 つの JSON にまとめる（ネタ帳・レシピ・仕入れ値・お客さんのメニュー・お店のカレンダー・記録と天気・ふりかえり・LaRa が覚えたこと・お気に入りのお店 など）。
  * 写真そのものは入れない（公開 URL を添える）。Supabase に何かあっても手元に残るように
  */
 export async function buildBackup(): Promise<{ filename: string; json: string }> {

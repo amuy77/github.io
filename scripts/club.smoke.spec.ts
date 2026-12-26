@@ -119,7 +119,19 @@ interface ClubDb {
   menu: object[] | 'missing'
   /** メニューを読んだときの select（見せる列だけのはず） */
   menuReads: string[]
+  /** お店のカレンダー（shop_hours / shop_days）。hours が null: いつもの時間が、まだ決まっていない / 'missing': データベースの更新の前（表が無い） */
+  calendar: { hours: object | null; days: { last_day: string }[] } | 'missing'
+  /** カレンダーを読んだときの select（見せる列だけのはず） */
+  calendarReads: string[]
 }
+
+/** お店のカレンダー: 火曜が定休日。平日 10〜18 時、土日 9〜19 時半 */
+const OPEN = { o: '10:00', c: '18:00' }, WEEKEND = { o: '09:00', c: '19:30' }
+const calendarOf = (days: object[] = [], since: string | null = '2026-01-05', week: (object | null)[] = [WEEKEND, OPEN, null, OPEN, OPEN, OPEN, WEEKEND]) => ({
+  hours: { shop_id: '33333333-3333-4333-8333-333333333333', week, since, note: 'ラストオーダーは 30 分前', updated_at: '2026-01-01T00:00:00Z' }, days: days as { last_day: string }[],
+})
+let dayNo = 0
+const shopDay = (v: { kind: 'closed' | 'hours' | 'event'; day: string } & Record<string, unknown>) => ({ id: `dddddddd-dddd-4ddd-8ddd-${String(++dayNo).padStart(12, '0')}`, shop_id: '33333333-3333-4333-8333-333333333333', last_day: v.day, opens: null, closes: null, title: '', note: '', updated_at: '2026-01-01T00:00:00Z', ...v })
 
 /** お店のメニュー（データベースが返す形: 見せている品の、見せる列だけ） */
 const MENU = [
@@ -166,18 +178,20 @@ async function untilReopened(page: Page, act: () => Promise<unknown>) {
   await expect.poll(() => page.evaluate(() => !(window as unknown as { smokeOld?: boolean }).smokeOld).catch(() => false), { timeout: 30_000 }).toBe(true)
 }
 
-async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[]; name?: string; menu?: object[] | 'missing'; play?: ClubDb['play']; freshGarden?: boolean; freshFinds?: boolean; freshTerrace?: boolean; freshLook?: boolean; freshTaps?: boolean; freshFish?: boolean; freshGacha?: boolean; freshShells?: boolean; freshFarm?: boolean; freshScope?: boolean; freshSeasons?: boolean; freshFriend?: boolean; freshBuddy?: boolean } = {}): Promise<ClubDb> {
+async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[]; name?: string; menu?: object[] | 'missing'; calendar?: ClubDb['calendar']; play?: ClubDb['play']; freshGarden?: boolean; freshFinds?: boolean; freshTerrace?: boolean; freshBouquets?: boolean; freshLook?: boolean; freshTaps?: boolean; freshFish?: boolean; freshGacha?: boolean; freshShells?: boolean; freshFarm?: boolean; freshScope?: boolean; freshSeasons?: boolean; freshFriend?: boolean; freshBuddy?: boolean } = {}): Promise<ClubDb> {
   const s = session()
   const now = new Date().toISOString()
   const db: ClubDb = {
     member: { user_id: USER_ID, shop_id: '33333333-3333-4333-8333-333333333333', member_no: 1001, display_name: opts.name ?? 'はな', created_at: now, updated_at: now },
-    days: opts.days ?? [], family: [], code: null, joins: null, joined: false, familyPlay: null, familyWrites: 0, kids: [], kidWrites: [], friends: 'missing', signs: [], friendJoins: null, friendNotToday: false, friendFn: [], tasteShare: 'missing', tasteWrites: [], rewards: [], rewardReads: [], tree: null, treeReads: [], fn: [], renames: [], logouts: 0, strays: [], token: s.access_token, menu: opts.menu ?? MENU, menuReads: [], play: opts.play ?? null, playWrites: 0,
+    days: opts.days ?? [], family: [], code: null, joins: null, joined: false, familyPlay: null, familyWrites: 0, kids: [], kidWrites: [], friends: 'missing', signs: [], friendJoins: null, friendNotToday: false, friendFn: [], tasteShare: 'missing', tasteWrites: [], rewards: [], rewardReads: [], tree: null, treeReads: [], fn: [], renames: [], logouts: 0, strays: [], token: s.access_token, menu: opts.menu ?? MENU, menuReads: [], calendar: opts.calendar ?? { hours: null, days: [] }, calendarReads: [], play: opts.play ?? null, playWrites: 0,
   }
   if (opts.loggedIn !== false) await page.addInitScript(([value]) => { if (!sessionStorage.getItem('club.smoke.out')) localStorage.setItem('lara-club-auth', value) }, [JSON.stringify(s)])
   // 花壇は、いまのスタンプの数の姿をもう見たことにしておく（見たことが無いと、LaRa が花壇の話を先にする）。花壇のテスト（freshGarden）では、覚えていないところから
   if (!opts.freshGarden) await page.addInitScript((seen: string) => { if (!localStorage.getItem('lara.club.gardenSeen')) localStorage.setItem('lara.club.gardenSeen', seen) }, JSON.stringify(clubGarden(db.days.length)))
   // テラスの家具も、もう見たことにしておく（届いた家具があると、LaRa が教えに立ち止まったり、外で案内したりする）。そのテスト（freshTerrace）では、覚えていないところから
   if (!opts.freshTerrace) await page.addInitScript(() => localStorage.setItem('lara.club.terraceSeen', '5'))
+  // 花束（花壇がいっぱいになったあと）も、もう見たことにしておく。そのテスト（freshBouquets）では、覚えていないところから
+  if (!opts.freshBouquets) await page.addInitScript(() => localStorage.setItem('lara.club.bouquetSeen', '999'))
   // 指で見まわせることも、もう知っていることにしておく（知らないと、LaRa が手のあいたときに 1 回教えてくれる）。そのテスト（freshLook）では、まだ知らないところから
   if (!opts.freshLook) await page.addInitScript(() => localStorage.setItem('lara.club.lookHint', '1'))
   // 外をタップするとおでかけすることも（同じ理由）。そのテスト（freshTaps）では、まだ知らないところから
@@ -411,6 +425,15 @@ async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[];
       db.menuReads.push(new URL(req.url()).searchParams.get('select') ?? '')
       if (db.menu === 'missing') return route.fulfill(json({ code: 'PGRST205', message: "Could not find the table 'public.menu_items' in the schema cache" }, 404))
       return route.fulfill(json(db.menu))
+    }
+    // お店のカレンダー: だれでも読める（見せる列だけ）
+    const calTable = p.match(/\/rest\/v1\/shop_(hours|days)$/)?.[1]
+    if (calTable && req.method() === 'GET') {
+      const q = new URL(req.url()).searchParams
+      db.calendarReads.push(`${calTable}: ${q.get('select')}`)
+      if (db.calendar === 'missing') return route.fulfill(json({ code: 'PGRST205', message: `Could not find the table 'public.shop_${calTable}' in the schema cache` }, 404))
+      if (calTable === 'hours') return route.fulfill(json(db.calendar.hours ? [db.calendar.hours] : []))
+      return route.fulfill(json(db.calendar.days.filter((d) => `gte.${d.last_day}` >= (q.get('last_day') ?? ''))))
     }
     // お客さんの役割では、ほかの表は読めない（本番と同じ返事）。そもそも読もうとしないこと
     db.strays.push(`${req.method()} ${p}`)
@@ -680,6 +703,108 @@ test('club menu: with no signal and nothing read yet, LaRa says so instead of an
   await signal(true)
   await expect(page.getByTestId('club-menu-offline')).toHaveCount(0)
   await expect(page.getByTestId('club-menu-says').or(page.getByTestId('club-menu-soon'))).toBeVisible()
+})
+
+test('club calendar: anyone can see when the shop is open — today in LaRa\'s words, days off and events on the month, and only the shown columns are read', async ({ page }, info) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  // 2027-05-03（月）の昼。オープンのあと
+  await page.clock.setFixedTime(new Date('2027-05-03T12:00:00+09:00'))
+  const db = await stubClub(page, { loggedIn: false, calendar: calendarOf([
+    shopDay({ kind: 'closed', day: '2027-05-06', last_day: '2027-05-07', title: '連休のお休み' }),
+    shopDay({ kind: 'hours', day: '2027-05-04', opens: '11:00', closes: '15:00' }),
+    shopDay({ kind: 'event', day: '2027-05-05', opens: '14:00', title: 'クッキーづくり', note: '材料がなくなったら、おしまい' }),
+  ], '2027-04-10') })
+  await page.goto(CLUB)
+  const link = page.getByTestId('club-calendar-link')
+  await expect(link).toHaveText('お店のカレンダーきょうは、10:00〜18:00')
+  await link.click()
+  await expect(page).toHaveURL(/\/github\.io\/club\/#\/calendar$/)
+  await expect(page.getByTestId('club-calendar-says')).toHaveText('いま、あいてるよ。きょうは 18:00 まで。')
+  const cell = (d: string) => page.locator(`[data-day="${d}"]`)
+  // はじめは、きょう。終わった日は押せない
+  await expect(cell('2027-05-03')).toHaveAttribute('aria-pressed', 'true')
+  await expect(cell('2027-05-02')).toBeDisabled()
+  await expect(cell('2027-05-06')).toHaveAttribute('data-state', 'closed')
+  await expect(cell('2027-05-11')).toHaveAttribute('data-state', 'closed')
+  // 日をタップすると、その日の時間と、その日のこと
+  const day = page.getByTestId('club-calendar-day')
+  await cell('2027-05-05').click()
+  await expect(day).toHaveText(loose(/5月5日（水）.*10:00〜18:00.*14:00 から.*材料がなくなったら、おしまい/))
+  await cell('2027-05-04').click()
+  await expect(day).toHaveText(loose(/5月4日（火）.*11:00〜15:00/))
+  await cell('2027-05-07').click()
+  await expect(day).toHaveText(loose(/5月7日（金）.*お休み.*連休のお休み/))
+  await expect(page.getByTestId('shop-usual')).toHaveText(loose(/月・水・木・金.*10:00〜18:00.*土・日.*09:00〜19:30.*火.*お休み/))
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-calendar.png`, fullPage: true })
+  // 3 か月先まで
+  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: '次の月' }).click()
+  await expect(page.getByRole('heading', { name: '2027年8月' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '次の月' })).toBeDisabled()
+  for (const r of db.calendarReads) expect(r).toMatch(/^(hours: shop_id, ?week, ?since, ?note, ?updated_at|days: id, ?shop_id, ?kind, ?day, ?last_day, ?opens, ?closes, ?title, ?note, ?updated_at)$/)
+  // メニューの下にも、入口がある。会員の表には何も聞かない
+  await page.getByTestId('club-menu-link').click()
+  await expect(page.getByTestId('club-calendar-link')).toBeVisible()
+  expect(db.strays).toEqual([])
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
+test('club calendar: nothing is offered until the shop has set its hours, and before the opening day LaRa says when it opens', async ({ page }) => {
+  const db = await stubClub(page, { loggedIn: false, calendar: 'missing' })
+  await page.goto(CLUB)
+  await expect(page.getByTestId('club-menu-link')).toBeVisible()
+  await expect.poll(() => db.calendarReads.length).toBeGreaterThan(1)
+  await expect(page.getByTestId('club-calendar-link')).toHaveCount(0)
+  // アドレスを知っていて開いても、こわれない
+  await page.goto(`${CLUB}#/calendar`)
+  await expect(page.getByTestId('club-calendar-soon')).toBeVisible()
+  await expect(page.getByTestId('shop-month')).toHaveCount(0)
+  // オープンの日が決まったら、その日を言う
+  const opens = jstDay(-40), md = `${Number(opens.slice(5, 7))}月${Number(opens.slice(8))}日`
+  db.calendar = calendarOf([], opens)
+  await page.reload()
+  await expect(page.getByTestId('club-calendar-says')).toHaveText(loose(new RegExp(`^オープンは、${md}（.）だよ。楽しみにしててね。$`)))
+  await expect(page.locator(`[data-day="${jstDay(0)}"]`)).toHaveAttribute('data-state', 'before')
+  // 前に見たカレンダーは、電波がなくても見られる
+  await page.waitForTimeout(1500)
+  await page.route(`https://${REF}.supabase.co/**`, (route) => route.abort())
+  await page.reload()
+  await expect(page.getByTestId('club-calendar-old')).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByTestId('shop-month')).toBeVisible()
+})
+
+test('club calendar: a member finds it under the card, 「行くよ」 is not sent for a day the shop is closed, and tapping the blackboard tells today\'s hours', async ({ page }) => {
+  test.setTimeout(120_000)
+  // いつでも「きょうはお休み」になるように、いまの日を休みにしておく（あしたは、あいている）
+  const every = [OPEN, OPEN, OPEN, OPEN, OPEN, OPEN, OPEN]
+  const db = await stubClub(page, { days: [jstDay(3)], calendar: calendarOf([shopDay({ kind: 'closed', day: jstDay(0) })], '2026-01-05', every) })
+  await stubWeather(page)
+  db.friends = [{ id: '99999999-9999-4999-8999-000000000001', mine: null, name: 'けん' }]
+  await page.goto(CLUB)
+  await expect(page.getByTestId('club-calendar-link')).toContainText('お休み')
+  await page.goto(`${CLUB}#/friends`)
+  const signs = page.getByTestId('friend-signs')
+  await signs.getByLabel(loose(/^行く日（/)).fill(jstDay(0))
+  await expect(page.getByTestId('sign-shut')).toHaveText('その日は、お店がお休みだよ')
+  await expect(signs.getByRole('button', { name: '「行くよ」を出す' })).toBeDisabled()
+  await signs.getByLabel(loose(/^行く日（/)).fill(jstDay(-1))
+  await expect(page.getByTestId('sign-shut')).toHaveCount(0)
+  await expect(signs).toContainText('その日のお店は、10:00〜18:00だよ')
+  await expect(signs.getByRole('button', { name: '「行くよ」を出す' })).toBeEnabled()
+  // 3D のお店の黒板: お店の時間を言う
+  await page.goto(`${CLUB}#/world`)
+  await worldReady(page)
+  const line = page.getByRole('status', { name: 'LaRa のひとこと' })
+  await expect(line).toBeVisible({ timeout: 15_000 })
+  await expect(line).toHaveCount(0, { timeout: 30_000 })
+  await expect.poll(() => page.evaluate(() => {
+    const at = (window as unknown as { __lara: { debugHotspotScreenPos(h: string): { x: number; y: number } | null } }).__lara.debugHotspotScreenPos('menu')
+    const el = at && document.elementFromPoint(at.x, at.y)
+    if (!at || el?.tagName !== 'CANVAS') return false
+    for (const type of ['pointerdown', 'pointerup']) el.dispatchEvent(new PointerEvent(type, { clientX: at.x, clientY: at.y, pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true, cancelable: true }))
+    return true
+  }), { timeout: 30_000, message: 'the blackboard is in view' }).toBe(true)
+  await expect(line).toContainText(/お休みだよ|つぎは/, { timeout: 10_000 })
 })
 
 test('club: opened without a signal after the login key ran out, the member card and the last menu are still there', async ({ page }, info) => {
@@ -2743,6 +2868,38 @@ test("club world: the terrace fills up with the customer's visits — LaRa says 
   expect(db.strays).toEqual([])
 })
 
+test("club world: after the flowerbed is full, every visit brings a bouquet — thanked by name, and tapping the flowerbed tells how many there have been", async ({ page }) => {
+  test.setTimeout(150_000)
+  type L = { debugState(): { bouquets: number[] }; debugHotspotScreenPos(h: string): { x: number; y: number } | null }
+  const vases = () => page.evaluate(() => (window as unknown as { __lara: L }).__lara.debugState().bouquets)
+  // 花壇がいっぱいになる 12 個で始めて、2 回来てもらう
+  const db = await stubClub(page, { days: Array.from({ length: 12 }, (_, i) => jstDay(5 + i)), freshBouquets: true })
+  await stubWeather(page)
+  await page.addInitScript((seen: string) => localStorage.setItem('lara.club.gardenSeen', seen), JSON.stringify(clubGarden(12)))
+  // 花壇をタップしたときに、いつも花束の話が出るように（ふだんは 3 回に 1 回くらい）
+  await page.addInitScript(() => { Math.random = () => 0.2 })
+  const bubble = page.getByRole('status', { name: 'LaRa のひとこと' }).last()
+  const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const anyOf = (key: string, n = 0) => new RegExp(`^(${VOICE_LINES[key].flat().map((b) => esc(b.replaceAll('{you}', 'はなさん').replaceAll('{n}', String(n)))).join('|')})$`)
+
+  await page.goto(`${CLUB}#/world`)
+  await worldReady(page)
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('lara.club.bouquetSeen')), { timeout: 20_000 }).toBe('0')
+  expect(await vases()).toEqual([0, 0, 0, 0, 0])
+
+  db.days.push(jstDay(1), jstDay(0))
+  await page.reload()
+  await worldReady(page)
+  await expect.poll(vases, { timeout: 60_000 }).toEqual([1, 2, 0, 0, 0])
+  await expect(bubble).toHaveText(anyOf('guest.bouquet.intro'), { timeout: 15_000 })
+  expect(await page.evaluate(() => localStorage.getItem('lara.club.bouquetSeen'))).toBe('2')
+  await expect(bubble).toHaveCount(0, { timeout: 30_000 })
+
+  const at = await page.evaluate(() => (window as unknown as { __lara: L }).__lara.debugHotspotScreenPos('garden'))
+  await page.mouse.click(at!.x, at!.y)
+  await expect(bubble).toHaveText(anyOf('guest.bouquet.tap', 2), { timeout: 15_000 })
+})
+
 test("club world: LaRa's tree grows with everyone's visits — it is shown growing in front of you, brings a swing for everybody, and never shrinks", async ({ page }, info) => {
   test.setTimeout(300_000)
   type S = { area: string; terrace: number; resident: [number, number, number] | null; tree: { level: number; size: number; gifts: number; riding: boolean } | null }
@@ -3372,13 +3529,17 @@ test.describe('club world, before it has been saved for offline', () => {
 })
 
 test('club: the name read aloud includes what is written on every button — the welcome screen and the menu before joining', async ({ page }) => {
-  await stubClub(page, { loggedIn: false, menu: MENU })
+  await stubClub(page, { loggedIn: false, menu: MENU, calendar: calendarOf([shopDay({ kind: 'event', day: jstDay(0), title: 'クッキーづくり' })]) })
   await page.goto(CLUB)
   await expect(page.getByRole('button', { name: 'LINE でログイン' })).toBeVisible()
+  await expect(page.getByTestId('club-calendar-link')).toBeVisible()
   expect(await mismatchedLabels(page), 'welcome').toEqual([])
   await page.goto(`${CLUB}#/menu`)
   await page.waitForTimeout(1200)
   expect(await mismatchedLabels(page), 'menu').toEqual([])
+  await page.goto(`${CLUB}#/calendar`)
+  await expect(page.getByTestId('shop-month')).toBeVisible()
+  expect(await mismatchedLabels(page), 'calendar').toEqual([])
 })
 
 test('club world: the name read aloud includes what is written on every button — the card, settings, the family page, the friends page, the menu and the shop', async ({ page }) => {

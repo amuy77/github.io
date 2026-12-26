@@ -34,6 +34,8 @@ export const TABLES = {
   lara_lines: {},
   lara_replies: {},
   menu_items: { needs: { recipe_id: 'recipes' } },
+  shop_hours: {},
+  shop_days: {},
 }
 /** アカウント・お店の番号が入っている列と、その先 */
 const OWNERS = [['user_id', 'auth.users', 'アカウント', '--user'], ['created_by', 'auth.users', 'アカウント', '--user'], ['shop_id', 'public.shops', 'お店', '--shop']]

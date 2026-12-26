@@ -36,6 +36,7 @@ const SettingsNotifyPage = page(() => import('@/features/push/NotifyPage'), 'Set
 const ClubScanPage = page(() => import('@/features/club/ScanPage'), 'ClubScanPage')
 const ClubStatsPage = page(() => import('@/features/club/StatsPage'), 'ClubStatsPage')
 const PublicMenuPage = page(() => import('@/features/publicMenu/PublicMenuPage'), 'PublicMenuPage')
+const ShopCalendarPage = page(() => import('@/features/shopCalendar/ShopCalendarPage'), 'ShopCalendarPage')
 const ShopCardPage = page(() => import('@/features/publicMenu/ShopCardPage'), 'ShopCardPage')
 const DevUiPage = page(() => import('@/features/dev/DevUiPage'), 'DevUiPage')
 
@@ -58,6 +59,7 @@ export function App() {
             <Route path={paths.shopMenu} element={<RecipesPage key="menu" side="menu" />} />
             <Route path={paths.publicMenu} element={<PublicMenuPage />} />
             <Route path={paths.publicMenuCard} element={<ShopCardPage />} />
+            <Route path={paths.shopCalendar} element={<ShopCalendarPage />} />
             <Route path={paths.recipeNew} element={<RecipeEditorPage />} />
             <Route path="/recipes/:id" element={<RecipeDetailPage />} />
             <Route path="/recipes/:id/edit" element={<RecipeEditorPage />} />

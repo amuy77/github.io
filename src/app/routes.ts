@@ -35,5 +35,7 @@ export const paths = {
   /** 設定 › 会員証を読む（LaRa Club のお客さんにスタンプを押す） */
   settingsClub: '/settings/club',
   settingsClubStats: '/settings/club/stats',
+  /** 設定 › お店のカレンダー（いつもの時間・お休み・イベント。LaRa Club に出る） */
+  shopCalendar: '/settings/calendar',
   devUi: '/dev/ui',
 } as const

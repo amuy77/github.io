@@ -12,9 +12,10 @@ import { WorldUnavailable } from './WorldNote'
 import { ErrorBoundary } from '@/app/ErrorBoundary'
 import { Button } from '@/components/ui/Button'
 import { endPreview, PreviewContext, readPreview, shopUrl, staffHere } from './preview'
-import { PUBLIC_MENU_KEY } from '@/features/publicMenu/api'
+import { OPEN_TO_ALL } from '@/lib/queryCache'
 import { PlaySyncProvider } from './PlaySyncProvider'
 
+const CalendarPage = lazy(() => import('./CalendarPage').then((m) => ({ default: m.CalendarPage })))
 const ClubSettingsPage = lazy(() => import('./ClubSettingsPage').then((m) => ({ default: m.ClubSettingsPage })))
 const FamilyPage = lazy(() => import('./FamilyPage').then((m) => ({ default: m.FamilyPage })))
 const FriendsPage = lazy(() => import('./FriendsPage').then((m) => ({ default: m.FriendsPage })))
@@ -40,6 +41,7 @@ function ClubRoutes() {
         <Route path="/family" element={<FamilyPage />} />
         <Route path="/friends" element={<FriendsPage />} />
         <Route path="/menu" element={<MenuPage />} />
+        <Route path="/calendar" element={<CalendarPage />} />
         <Route path="/terms" element={<TermsPage back="/settings" />} />
         {/* 読み込めなかったとき（圏外など）は、わけと会員証への出口を出す */}
         <Route path="/world" element={<ErrorBoundary fallback={<WorldUnavailable />}><WorldPage /></ErrorBoundary>} />
@@ -49,12 +51,13 @@ function ClubRoutes() {
   )
 }
 
-/** ログインしていないとき: はじめの画面と、メニュー（会員でなくても見られる） */
+/** ログインしていないとき: はじめの画面と、メニュー・お店のカレンダー（会員でなくても見られる） */
 function GuestRoutes({ back }: { back: LineReturn | 'working' }) {
   return (
     <Suspense fallback={<Loading />}>
       <Routes>
         <Route path="/menu" element={<MenuPage guest />} />
+        <Route path="/calendar" element={<CalendarPage />} />
         {/* お約束は、ログインの前に読める */}
         <Route path="/terms" element={<TermsPage back="/" />} />
         <Route path="*" element={<WelcomePage back={back} />} />
@@ -72,7 +75,7 @@ function GuestRoutes({ back }: { back: LineReturn | 'working' }) {
 function StaffBar({ preview, back, children }: { preview: boolean; back?: string; children: ReactNode }) {
   const path = useLocation().pathname
   if (path.startsWith('/world')) return <>{children}</>
-  const text = path.startsWith('/menu') ? 'お客さんに見えているメニューだよ' : preview ? '見本の会員証だよ。お店の人のスマホにだけ出てるよ' : 'お店のアプリにも入っているスマホだよ'
+  const text = path.startsWith('/menu') ? 'お客さんに見えているメニューだよ' : path.startsWith('/calendar') ? 'お客さんに見えているカレンダーだよ' : preview ? '見本の会員証だよ。お店の人のスマホにだけ出てるよ' : 'お店のアプリにも入っているスマホだよ'
   return (
     <>
       <div className="sticky top-0 z-30 -mx-4 bg-oat-50/95 px-4 pb-2 pt-[calc(8px+var(--safe-top))] backdrop-blur" data-testid="club-staff-bar">
@@ -88,7 +91,7 @@ function StaffBar({ preview, back, children }: { preview: boolean; back?: string
 
 /**
  * LaRa Club（お客さん用アプリ）。ログイン前は「ようこそ」、ログイン後は会員証。会員証から「LaRa のお店」（3D の世界）へ行ける。
- * お店のメニュー（/menu）は、ログインしていなくても見られる。
+ * お店のメニュー（/menu）とカレンダー（/calendar）は、ログインしていなくても見られる。
  * お店側のアプリとは入口もログインの置き場所も別（src/lib/supabase/client.ts）。データベースでは別の役割（club_member）で入る。
  * お店の人が、お店のアプリの「お客さんの画面を見る」から来たときは、ログインしていなくても見本の会員証を出す（src/club/preview.ts）
  */
@@ -111,10 +114,10 @@ export function ClubApp() {
     return () => { alive = false }
   }, [])
 
-  // ログアウト・退会したら、端末に残した会員証（合言葉のもと・スタンプ）も消す。お店のメニューはだれでも見られるものなので残す
+  // ログアウト・退会したら、端末に残した会員証（合言葉のもと・スタンプ）も消す。お店のメニューとカレンダーは、だれでも見られるものなので残す
   const userId = session?.user.id
   useEffect(() => {
-    if (!loading && !userId) qc.removeQueries({ predicate: (q) => q.queryKey[0] !== PUBLIC_MENU_KEY[0] })
+    if (!loading && !userId) qc.removeQueries({ predicate: (q) => !OPEN_TO_ALL.some((k) => k === q.queryKey[0]) })
   }, [loading, userId, qc])
 
   return (

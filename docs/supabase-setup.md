@@ -98,7 +98,16 @@ Performance Advisor は INFO のみ（FK の未インデックス 3 件、未使
 
 Dashboard で確認したい場合: <https://supabase.com/dashboard/project/bzwwprtctvwinkesdfks>
 
-## 追加（2026-12-26）: お店側の LaRa の島を、お店で 1 つに — **本番にはまだ入れていない（店主の OK が要る）**
+## 追加（2026-12-26）: お店のカレンダー（いつもの時間・お休み・イベント） — **本番にはまだ入れていない（店主の OK が要る）**
+
+- `20270116000000_shop_calendar.sql` を流すだけ（表を 2 つ `shop_hours`・`shop_days` と、時間の形を確かめる関数を 1 つ `shop_week_ok`）。今ある表・データは変えない。LaRa Club のほかの SQL より先でもよい
+  （お客さんの役割 `club_member` は、もうある。無ければ、この SQL が作る）
+- 流す前: 設定 ›「お店のカレンダー」は「もうすぐ使えるようになるよ」、お客さんの画面には入口が出ない。流したあとも、**いつもの時間を入れるまで**お客さんには出ない
+- だれが何をできるか: お店のメンバーは自分のお店の分を読む・書く。お客さんとログインしていない人は、見せる列を読むだけ
+- 確かめたこと: `supabase/tests/shop_calendar_access.sql`（よそのお店は書けない・お客さんは書けない・おかしな時間や長すぎるお休みは入らない）
+- やめるとき: `drop table public.shop_days; drop table public.shop_hours; drop function public.shop_week_ok(jsonb);`
+
+## 追加（2026-12-26）: お店側の LaRa の島を、お店で 1 つに — **本番に入れた（2026-12-26、店主の OK で）**
 
 - `20270115000000_shop_play.sql` を流すだけ（表を 1 つ `shop_play` と、日付だけを返す関数を 1 つ `shop_activity_days`）。LaRa Club の SQL とは関係なく、いつでも流せる。今ある表・データは変えない
 - 流す前の版のアプリも、流したあとも、そのまま動く（表が無い間は、今まで通りスマホごと）

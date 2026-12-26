@@ -14,7 +14,7 @@ describe('バックアップに入れる表', () => {
     expect([...Object.keys(BACKUP_TABLES), ...Object.keys(NOT_IN_BACKUP)].sort()).toEqual(allTables())
   })
   it('並びは、最後に 1 行に決まる列で終わる（1000 行ごとの読み取りで、とばしや重なりが出ない）', () => {
-    for (const order of Object.values(BACKUP_TABLES)) expect(['id', 'user_id']).toContain(order[order.length - 1])
+    for (const order of Object.values(BACKUP_TABLES)) expect(['id', 'user_id', 'shop_id']).toContain(order[order.length - 1])
   })
   it('お客さんの情報は入れない', () => {
     expect(Object.keys(BACKUP_TABLES).filter((t) => t.startsWith('club_'))).toEqual([])

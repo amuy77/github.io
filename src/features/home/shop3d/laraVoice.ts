@@ -322,9 +322,15 @@ export function gardenGrewLine(news: GardenNews | 'intro'): Say {
 export function seasonLine(news: SeasonNews): Say {
   return pickFrom(lines(`season.${news}`)) ?? ['花壇、うえかえたよ']
 }
-/** 花壇をタップされたとき: いまの花壇の様子（まだ芽だけ / 育っている途中 / ぜんぶ咲いた）で、ひとこと */
-export function gardenTapLine(look: GardenLook): Say {
+/** 花束を飾ったとき（features/home/bouquets.ts）。'intro': はじめての花束（どうするとふえるかを教える） */
+export function bouquetLine(news: 'intro' | 'new'): Say {
+  return pickFrom(lines(`${guest ? 'guest.' : ''}bouquet.${news}`)) ?? ['花束、かざったよ']
+}
+/** 花壇をタップされたとき: いまの花壇の様子（まだ芽だけ / 育っている途中 / ぜんぶ咲いた）で、ひとこと。bouquets: これまでに飾った花束の数 */
+export function gardenTapLine(look: GardenLook, bouquets = 0): Say {
   const base = guest ? 'guest.garden.tap' : 'garden.tap'
+  // 花束を飾っていれば、3 回に 1 回くらいは、その話
+  if (bouquets > 0 && Math.random() < 0.35) { const b = pickFrom(lines(`${guest ? 'guest.' : ''}bouquet.tap`), bouquets); if (b) return b }
   // 花が咲いていれば、半分くらいは季節の花のこと
   if (look !== 'bare' && Math.random() < 0.5) { const s = pickFrom(lines(`season.tap.${seasonOf(today())}`)); if (s) return s }
   return pickFrom(lines(`${base}.${look}`)) ?? pickFrom(lines(`${base}.growing`)) ?? ['花壇だよ']

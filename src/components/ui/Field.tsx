@@ -1,3 +1,4 @@
+import { Soft } from './Soft'
 import { useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 import { cx } from '@/lib/cx'
 
@@ -8,7 +9,7 @@ function Label({ id, label, hint, children }: { id: string; label?: string; hint
     <div className="flex flex-col gap-1.5">
       {label && <label htmlFor={id} className="text-[13px] font-bold text-espresso-700">{label}</label>}
       {children}
-      {hint && <p className="text-xs text-muted">{hint}</p>}
+      {hint && <Soft as="p" className="text-xs text-muted">{hint}</Soft>}
     </div>
   )
 }

@@ -56,6 +56,8 @@ insert into public.ai_insights (user_id, week_start, insights) values ('${A}', '
 insert into public.ai_preferences (user_id, rule) values ('${A}', '分量は g で');
 insert into public.lara_lines (shop_id, say, scene, source) values ('${shop}', '{きょうは,なみがしずか}', 'any', 'daily');
 insert into public.menu_items (shop_id, recipe_id, name, blurb, price, section, allergens, visible, sort, created_by) values ('${shop}', 'c2000000-0000-4000-8000-000000000001', 'レモンケーキ', 'さわやか', 480, 'sweets', '{milk,egg}', true, 1, '${A}');
+insert into public.shop_hours (shop_id, week, since, note) values ('${shop}', '[null,{"o":"10:00","c":"18:00"},null,null,null,null,null]', '2027-04-10', 'ラストオーダーは 17:30');
+insert into public.shop_days (shop_id, kind, day, last_day, title) values ('${shop}', 'closed', '2027-05-06', '2027-05-07', '連休のお休み');
 `)
 const a = save(A), b = save(B)
 for (const t of names) assert.ok(a[t].length + b[t].length > 0, `${t} に、ためしの行が入っていない`)

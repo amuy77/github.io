@@ -68,7 +68,7 @@ describe('LaRa のセリフ', () => {
       'gacha.hint', 'shell.hint', 'room.hint', 'yard.hint', 'farm.hint', 'farm.ready', 'scope.hint', 'family.greet',
     ]
     expect(need.filter((k) => !VOICE_LINES[k]?.length), 'scenes without lines').toEqual([])
-    const withN = new Set(['ball.rally', 'ball.best', 'data.inbox', 'data.recipes', 'data.clips', 'data.streak', 'guest.stamps', 'guest.left'])
+    const withN = new Set(['bouquet.tap', 'guest.bouquet.tap', 'ball.rally', 'ball.best', 'data.inbox', 'data.recipes', 'data.clips', 'data.streak', 'guest.stamps', 'guest.left'])
     for (const [key, list] of Object.entries(VOICE_LINES)) for (const seq of list) {
       expect(seq.length, `${key}: 1〜3 bubbles`).toBeGreaterThan(0)
       expect(seq.length, `${key}: 1〜3 bubbles`).toBeLessThanOrEqual(3)

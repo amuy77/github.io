@@ -8,7 +8,7 @@ import { useNavigate } from 'react-router'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { noteRally } from './ballPlay'
 import { ShopScene, skyColor, type ScopeSign, type Hotspot, type ShopArea, type ShopWeather } from './shopScene'
-import { seasonLine, ballLine, eventLine, findHintLine, fishHintLine, gachaHintLine, farmHintLine, farmReadyLine, scopeHintLine, roomHintLine, yardHintLine, shellHintLine, gardenGrewLine, gardenTapLine, greetLine, lookHintLine, monologue, outHintLine, petLine, talkHintLine, tapLine, terraceHintLine, terraceNewLine, treeHintLine, treeNewLine, treeTapLine, weatherReport, type Say, type VoiceCtx } from './laraVoice'
+import { seasonLine, ballLine, eventLine, findHintLine, fishHintLine, gachaHintLine, farmHintLine, farmReadyLine, scopeHintLine, roomHintLine, yardHintLine, shellHintLine, bouquetLine, gardenGrewLine, gardenTapLine, greetLine, lookHintLine, monologue, outHintLine, petLine, talkHintLine, tapLine, terraceHintLine, terraceNewLine, treeHintLine, treeNewLine, treeTapLine, weatherReport, type Say, type VoiceCtx } from './laraVoice'
 import { bubbleLines, bubbleMs } from './bubbleLines'
 import { paths } from '@/app/routes'
 import { IconCard, IconChat, IconFish, IconHome, IconPalm, IconSofa, IconSprout, IconTurnBack, IconX } from '@/components/ui/icons'
@@ -19,6 +19,8 @@ import { gardenLook, shopGarden } from '@/features/home/garden'
 import { useSeasonTurn } from '@/features/home/useSeasonTurn'
 import { useGardenGrowth } from '@/features/home/useGarden'
 import { shopTerrace } from '@/features/home/terrace'
+import { shopBouquets } from '@/features/home/bouquets'
+import { useBouquets } from '@/features/home/useBouquets'
 import { useTerraceGrowth } from '@/features/home/useTerrace'
 import { treeStage } from '@/features/home/tree'
 import { useTreeGrowth, useTreeVisits } from '@/features/home/useTree'
@@ -223,6 +225,12 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
     // 「外をタップして」も言うので、おさんぽの案内は、もういらない
     onHint: (scene) => { learnOut(); say(scene, terraceHintLine()) },
   })
+  // 花束: 花壇がぜんぶ咲いたあと、記録した日がふえると、LaRa がお店に飾る（テラスの知らせが先）
+  const bouquets = useBouquets(sceneRef, gardenDays == null ? null : shopBouquets(gardenDays), {
+    seenKey: 'lara.home.bouquetSeen', still: !!reduced,
+    busy: () => terrace.pending() || !quiet(),
+    onNews: (news, scene) => say(scene, bouquetLine(news)),
+  })
   // 四季: 花壇の植えかえ・桜・紅葉に、LaRa が 1 回だけ気づく
   useSeasonTurn(sceneRef, {
     who: 'shop', day,
@@ -284,7 +292,7 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
         // 花壇: 開くページは無い。LaRa が花壇のことをひとこと（寝ているとき・話しかけている間は言わない）
         if (h === 'garden') {
           const st = scene.residentStatus()
-          if (!talkingRef.current && !st.sleeping && !st.waking) { greetedRef.current = true; say(scene, gardenTapLine(gardenLook(garden()))) }
+          if (!talkingRef.current && !st.sleeping && !st.waking) { greetedRef.current = true; say(scene, gardenTapLine(gardenLook(garden()), bouquets())) }
           return
         }
         // LaRa の木: いまの姿のことを、ひとこと
@@ -353,7 +361,7 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
     scene.setResident(true)
     // 省エネ設定の切り替えで作り直したときも、本・葉っぱ・心配顔は今の値のまま。友達は作り直したシーンにはいないので忘れる
     const d = dataRef.current
-    scene.setCounts({ books: Math.min(24, d.counts.recipes), cards: Math.min(12, d.counts.clips), leaves: d.leaves, decor: d.decor, chalk: Math.min(30, d.counts.menuLogs), inbox: d.counts.inbox, garden: garden(), terrace: terrace.shown(), tree: tree.shown() })
+    scene.setCounts({ books: Math.min(24, d.counts.recipes), cards: Math.min(12, d.counts.clips), leaves: d.leaves, decor: d.decor, chalk: Math.min(30, d.counts.menuLogs), inbox: d.counts.inbox, garden: garden(), terrace: terrace.shown(), tree: tree.shown(), bouquets: bouquets() })
     scene.setResidentMood(worriedRef.current ? 'worried' : 'idle')
     friendRef.current.forget()
     sceneRef.current = scene
@@ -361,7 +369,7 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
     w.__lara = scene   // デバッグ用
     ;(window as unknown as { __laraSound?: typeof sound }).__laraSound = sound
     return () => { scene.dispose(); sceneRef.current = null; if (w.__lara === scene) delete w.__lara }
-  }, [reduced, garden, terrace, tree, onLook, learnTalk, learnOut])
+  }, [reduced, garden, terrace, tree, bouquets, onLook, learnTalk, learnOut])
   // 浜辺に 1 日 1 つ落ちているもの: 画面に見えている砂浜のどこかに置く（今日もう拾っていたら置かない）
   useBeachFind(sceneRef, ref, {
     day, waiting: foundOn !== day, remake: reduced, hintKey: 'lara.home.findHint',
