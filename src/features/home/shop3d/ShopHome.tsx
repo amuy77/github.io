@@ -8,7 +8,7 @@ import { useNavigate } from 'react-router'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { noteRally } from './ballPlay'
 import { ShopScene, skyColor, type ScopeSign, type Hotspot, type ShopArea, type ShopWeather } from './shopScene'
-import { ballLine, eventLine, findHintLine, fishHintLine, gachaHintLine, farmHintLine, farmReadyLine, scopeHintLine, roomHintLine, yardHintLine, shellHintLine, gardenGrewLine, gardenTapLine, greetLine, lookHintLine, monologue, outHintLine, petLine, talkHintLine, tapLine, terraceHintLine, terraceNewLine, treeHintLine, treeNewLine, treeTapLine, weatherReport, type Say, type VoiceCtx } from './laraVoice'
+import { seasonLine, ballLine, eventLine, findHintLine, fishHintLine, gachaHintLine, farmHintLine, farmReadyLine, scopeHintLine, roomHintLine, yardHintLine, shellHintLine, gardenGrewLine, gardenTapLine, greetLine, lookHintLine, monologue, outHintLine, petLine, talkHintLine, tapLine, terraceHintLine, terraceNewLine, treeHintLine, treeNewLine, treeTapLine, weatherReport, type Say, type VoiceCtx } from './laraVoice'
 import { bubbleLines, bubbleMs } from './bubbleLines'
 import { paths } from '@/app/routes'
 import { IconCard, IconChat, IconFish, IconHome, IconPalm, IconSofa, IconSprout, IconTurnBack, IconX } from '@/components/ui/icons'
@@ -16,6 +16,7 @@ import { dayPart, formatMD, today } from '@/lib/dates'
 import { LOGO_FULL, WORDMARK } from '@/components/mascot/Mascot'
 import { useGardenDays, type HomeCounts } from '../useCounts'
 import { gardenLook, shopGarden } from '@/features/home/garden'
+import { useSeasonTurn } from '@/features/home/useSeasonTurn'
 import { useGardenGrowth } from '@/features/home/useGarden'
 import { shopTerrace } from '@/features/home/terrace'
 import { useTerraceGrowth } from '@/features/home/useTerrace'
@@ -221,6 +222,13 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
     onNews: (arrived, scene) => say(scene, terraceNewLine(arrived)),
     // 「外をタップして」も言うので、おさんぽの案内は、もういらない
     onHint: (scene) => { learnOut(); say(scene, terraceHintLine()) },
+  })
+  // 四季: 花壇の植えかえ・桜・紅葉に、LaRa が 1 回だけ気づく
+  useSeasonTurn(sceneRef, {
+    who: 'shop', day,
+    busy: () => { const st = sceneRef.current?.residentStatus(); return terrace.pending() || fishOnRef.current || skyOnRef.current || roomEditRef.current || talkingRef.current || !!pickedRef.current || !!bubbleRef.current || !greetedRef.current || !st || st.sleeping || st.waking },
+    bloom: () => gardenLook(garden()) !== 'bare',
+    onNews: (news, scene) => say(scene, seasonLine(news)),
   })
   // LaRa の木: お客さんのスタンプの合計で育つ（お客さんの島と同じ木）。LaRa Club を始めるまでは、種を植えたところ
   const tree = useTreeGrowth(sceneRef, useTreeVisits(clubConfigured), {

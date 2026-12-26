@@ -3,13 +3,14 @@ import { Link, useSearchParams } from 'react-router'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { ShopScene, skyColor, type ScopeSign, type ShopArea, type ShopWeather } from '@/features/home/shop3d/shopScene'
 import { noteRally } from '@/features/home/shop3d/ballPlay'
-import { ballLine, eventLine, findHintLine, fishHintLine, gachaHintLine, farmHintLine, farmReadyLine, scopeHintLine, shellHintLine, roomHintLine, yardHintLine, lookHintLine, outHintLine, petLine, terraceHintLine, terraceNewLine, treeHintLine, treeNewLine, treeTapLine, gardenGrewLine, gardenTapLine, greetLine, itemLine, monologue, placeLine, setTasteLines, setVoiceGuest, setVoiceSpeaker, tapLine, voicePitch, weatherReport, type Say, type Speaker, type VoiceCtx } from '@/features/home/shop3d/laraVoice'
+import { seasonLine, ballLine, eventLine, findHintLine, fishHintLine, gachaHintLine, farmHintLine, farmReadyLine, scopeHintLine, shellHintLine, roomHintLine, yardHintLine, lookHintLine, outHintLine, petLine, terraceHintLine, terraceNewLine, treeHintLine, treeNewLine, treeTapLine, gardenGrewLine, gardenTapLine, greetLine, itemLine, monologue, placeLine, setTasteLines, setVoiceGuest, setVoiceSpeaker, tapLine, voicePitch, weatherReport, type Say, type Speaker, type VoiceCtx } from '@/features/home/shop3d/laraVoice'
 import { bubbleLines, bubbleMs } from '@/features/home/shop3d/bubbleLines'
 import { outfitFor } from '@/features/home/shop3d/outfit'
 import { sound } from '@/features/home/sound'
 import { webglAvailable } from '@/features/home/webgl'
 import { clubGarden, gardenLook } from '@/features/home/garden'
 import { useGardenGrowth } from '@/features/home/useGarden'
+import { useSeasonTurn } from '@/features/home/useSeasonTurn'
 import { clubTerrace } from '@/features/home/terrace'
 import { useTerraceGrowth } from '@/features/home/useTerrace'
 import { treeStage } from '@/features/home/tree'
@@ -278,6 +279,8 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
     // 「外をタップして」も言うので、おさんぽの案内は、もういらない
     onHint: (scene) => { learnOut(); say(scene, terraceHintLine()) },
   })
+  // 四季: 花壇の植えかえ・桜・紅葉に、1 回だけ気づく
+  useSeasonTurn(sceneRef, { who: 'club', day, busy: () => busyOrAsleep() || terrace.pending(), bloom: () => gardenLook(garden()) !== 'bare', onNews: (news, scene) => say(scene, seasonLine(news)) })
   // LaRa の木: みんなのスタンプの合計で育つ（だれの島にも、同じ木）。見せ方はテラスの家具と同じで、テラスの知らせが先
   const tree = useTreeGrowth(sceneRef, useTreeVisits(!!member, preview ? PREVIEW_TREE : null), {
     seenKey: 'lara.club.treeSeen', hintKey: 'lara.club.treeHint', day, still: !!reduced,

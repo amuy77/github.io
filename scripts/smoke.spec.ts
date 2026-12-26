@@ -11,6 +11,7 @@ import { LOOK, shopHides, wrapAngle } from '../src/features/home/shop3d/lookArou
 import { VOICE_LINES } from '../src/features/home/shop3d/voiceLines'
 import { TREASURES } from '../src/features/home/album'
 import { FISH } from '../src/features/home/fishing'
+import { seasonOf, treeLookOf } from '../src/features/home/fourSeasons'
 import { ITEMS, catchShells, dailyCatalog, dailyRoomCatalog, dailyYardCatalog } from '../src/features/home/shells'
 import { FURN_USE } from '../src/features/home/room'
 import { CROPS, cropById, cropShells, isOdd } from '../src/features/home/farm'
@@ -602,7 +603,8 @@ test('garden: the flowerbed grows with the days you record — LaRa says how at 
   const at = await page.evaluate(() => (window as unknown as W).__lara!.debugHotspotScreenPos('garden'))
   expect(at, 'the flowerbed can be tapped').not.toBeNull()
   await page.mouse.click(at!.x, at!.y)
-  await expect(bubble).toHaveText(oneOf('garden.tap.growing'))
+  // 花壇のこと（ときどき、季節の花のこと）
+  await expect(bubble).toHaveText(new RegExp(`${oneOf('garden.tap.growing').source}|${oneOf(`season.tap.${seasonOf(iso(daysAgo(0)))}`).source}`))
   await expect(page.getByRole('button', { name: '開く →' })).toHaveCount(0)
   await expect(page).toHaveURL(/#\/$/)
 
@@ -800,6 +802,29 @@ test('look around outside: going behind the shop takes its roof and walls off so
   await expect.poll(async () => (await state()).walls, { timeout: 8_000 }).toEqual({ front: 1, right: 1, back: 1, left: 1 })
   await expect(back).toHaveCount(0)
   expect(errors).toEqual([])
+})
+
+test('seasons: the flowerbed is replanted with the season — LaRa notices once, and nothing that has grown is lost', async ({ page }) => {
+  test.setTimeout(120_000)
+  type W = { __lara?: { debugState(): { figure: boolean; petals: boolean }; debugSetHour(h: number | null): void; debugGoto(a: string | null): void } }
+  await stubSupabase(page)
+  const day = iso(daysAgo(0)), season = seasonOf(day), look = treeLookOf(day)
+  // 前に開いたのは、ちがう季節（桜や紅葉のころなら、その話はもう聞いた）。花壇は、ぜんぶ咲いている
+  await page.addInitScript(({ was, tree }) => {
+    if (localStorage.getItem('lara.home.season')) return
+    localStorage.setItem('lara.home.season', `${was}:${tree}`)
+    localStorage.setItem('lara.home.gardenSeen', JSON.stringify(Array(12).fill(3)))
+  }, { was: season === 'summer' ? 'spring' : 'summer', tree: look === 'blossom' || look === 'red' ? look : '' })
+  await page.goto('#/')
+  await page.waitForFunction(() => (window as unknown as W).__lara?.debugState().figure, null, { timeout: 20_000 })
+  await page.evaluate(() => { const l = (window as unknown as W).__lara!; l.debugSetHour(14); l.debugGoto('mailbox') })
+  const said = VOICE_LINES[`season.${season}`].map((l) => l.join(''))
+  const bubble = page.getByRole('status', { name: 'LaRa のひとこと' })
+  await expect.poll(async () => { const t = (await bubble.allTextContents()).map(plain).join(''); return said.some((l) => t.includes(l) || l.includes(t) && t.length > 6) }, { timeout: 80_000 }).toBe(true)
+  // 1 回だけ。覚えておく
+  expect(await page.evaluate(() => localStorage.getItem('lara.home.season'))).toMatch(new RegExp(`^${season}:`))
+  // 花びらが舞うのは、桜と紅葉のころだけ
+  expect(await page.evaluate(() => (window as unknown as W).__lara!.debugState().petals)).toBe(look === 'blossom' || look === 'red')
 })
 
 test('yard: things bought from the catalog go on the meadow, tapped cells place, turn and move them, LaRa walks round them and comes to sit on the bench, and it all stays after a reload', async ({ page }, info) => {

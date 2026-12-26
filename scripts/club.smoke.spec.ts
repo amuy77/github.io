@@ -6,6 +6,7 @@ import { LURU_VOICE_LINES } from '../src/characters/luru/voiceLines'
 import { LARA_VISIT_LINES } from '../src/characters/laraVisit'
 import { VOICE_LINES } from '../src/features/home/shop3d/voiceLines'
 import { clubGarden } from '../src/features/home/garden'
+import { seasonOf } from '../src/features/home/fourSeasons'
 import { CLUB_TERRACE_AT } from '../src/features/home/terrace'
 import { TERRACE_LOOK } from '../src/features/home/shop3d/outside'
 import { TREE_AT } from '../src/features/home/tree'
@@ -2678,7 +2679,8 @@ test("club world: the flowerbed blooms with the customer's visits — one flower
   const at = await page.evaluate(() => (window as unknown as { __lara: { debugHotspotScreenPos(h: string): { x: number; y: number } | null } }).__lara.debugHotspotScreenPos('garden'))
   expect(at, 'the flowerbed can be tapped').not.toBeNull()
   await page.mouse.click(at!.x, at!.y)
-  await expect(bubble).toHaveText(oneOf('guest.garden.tap.growing'))
+  // 花壇のこと（ときどき、季節の花のこと）
+  await expect(bubble).toHaveText(new RegExp(`${oneOf('guest.garden.tap.growing').source}|${oneOf(`season.tap.${seasonOf(jstDay(0))}`).source}`))
   await expect(page).toHaveURL(/#\/world$/)
 
   // お店でスタンプをもう 1 個押してもらって、開き直す: 前に見た姿でまず出て、あいさつのあとに、ぽんと育つ（芽だった野菜が育ちきって、となりの列に次の芽）
