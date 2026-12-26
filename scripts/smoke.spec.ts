@@ -4423,8 +4423,8 @@ test('atomic: setting the main version is one RPC call, and a reorder sends the 
 test('atomic: when the DB functions are not there yet, saving falls back to the old writes', async ({ page }) => {
   await stubSupabase(page, { noRpc: true })
   const posts: string[] = []
-  // 天気の書き込み（day_weather）は記録の保存とは別なので、数えない
-  page.on('request', (r) => { if (r.method() === 'POST' && r.url().includes('/rest/v1/') && !r.url().includes('/rest/v1/day_weather')) posts.push(r.url().replace(/^.*\/rest\/v1\//, '').replace(/\?.*$/, '')) })
+  // 天気（day_weather）と LaRa の島（shop_play）の書き込みは、記録の保存とは別なので、数えない
+  page.on('request', (r) => { if (r.method() === 'POST' && r.url().includes('/rest/v1/') && !/\/rest\/v1\/(day_weather|shop_play)/.test(r.url())) posts.push(r.url().replace(/^.*\/rest\/v1\//, '').replace(/\?.*$/, '')) })
   await page.goto(`#/menu/${iso(daysAgo(0))}`)
   await page.getByRole('button', { name: 'エッグサラダ' }).click()
   await page.getByRole('button', { name: '記録する' }).click()
