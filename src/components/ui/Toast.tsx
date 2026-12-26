@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Soft } from './Soft'
 import { AnimatePresence, motion } from 'motion/react'
 import { cx } from '@/lib/cx'
 import { Mascot } from '@/components/mascot/Mascot'
@@ -51,7 +52,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               className={cx('pointer-events-auto flex w-full max-w-[420px] cursor-pointer items-center gap-2.5 rounded-chip py-2 pl-2 pr-4 text-[14px] font-bold shadow-card',
                 t.kind === 'error' ? 'bg-brick-500 text-white' : t.kind === 'success' ? 'bg-green-600 text-white' : 'bg-espresso-900 text-oat-50')}>
               <span className="grid size-9 shrink-0 place-items-center rounded-full bg-paper" aria-hidden><Mascot size={30} mood={t.kind === 'error' ? 'worried' : t.kind === 'success' ? 'happy' : 'idle'} /></span>
-              <span className="min-w-0 flex-1 leading-snug">{t.text}</span>
+              <Soft className="min-w-0 flex-1 leading-snug">{t.text}</Soft>
               {t.action && <button type="button" onClick={(e) => { e.stopPropagation(); t.action?.onClick(); dismiss(t.id) }} className="-my-1 -mr-2 h-10 shrink-0 rounded-chip bg-paper/15 px-3 text-[14px] font-bold underline underline-offset-2">{t.action.label}</button>}
             </motion.div>
           ))}

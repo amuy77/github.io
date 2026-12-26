@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import forecast from '@/features/weather/fixtures/forecast-450000.json'
 import { SHOP_PLACE, parseDay, type WeatherDay } from '@/features/weather/jma'
-import { DEFAULT_MORNING_TIME, MORNING_TIMES, jstParts, morningDue, morningMessage } from '../../../supabase/functions/_shared/pushText.ts'
+import { readFileSync } from 'node:fs'
+import { talkMonthOf, talkMonthSay } from '@/features/club/talkMonth'
+import { CAP_USD, DEFAULT_MORNING_TIME, MORNING_TIMES, capHours, capMessage, jstParts, morningDue, morningMessage } from '../../../supabase/functions/_shared/pushText.ts'
 
 const day = (o: Partial<WeatherDay>): WeatherDay => ({ date: '2026-12-19', text: '晴れ', sky: 'clear', pop: 0, tmax: 18, tmin: 6, ...o })
 
@@ -62,5 +64,46 @@ describe('push: what LaRa says', () => {
     // 天気が読めなかった日
     expect(morningMessage({ place: '宮崎', day: null, weather: true, letter: true })!.title).toBe('LaRa から手紙が届いたよ')
     expect(morningMessage({ place: '宮崎', day: null, weather: true, letter: false })).toBeNull()
+  })
+})
+
+describe('push: the monthly cap of customer talk', () => {
+  it('uses the same lines as the settings row: near at 80%, over at the cap', () => {
+    const state = (usd: number) => talkMonthOf({ usd, replies: 1, people: 1 })!.state
+    expect(state(CAP_USD.near)).toBe('near')
+    expect(state(CAP_USD.near - 0.01)).toBe('ok')
+    expect(state(CAP_USD.over)).toBe('over')
+    expect(state(CAP_USD.over - 0.01)).toBe('near')
+    expect(CAP_USD.near).toBeLessThan(CAP_USD.over)
+  })
+  it('says what the settings row says, and opens settings', () => {
+    const near = capMessage('near'), over = capMessage('over')
+    expect(near).toEqual({ title: 'LaRa だよ', body: 'お客さんとの会話が、もうすぐ今月の上限（5,000 円）だよ。\nこえると、ふだんの会話は、ためた返事だけになるよ。', url: '#/settings', tag: 'lara-club-cap' })
+    expect(over.body).toBe('お客さんとの会話が、今月の上限（5,000 円）をこえたよ。\nふだんの会話は、ためた返事だけ。こまった話への返事は、止めていないよ。')
+    // 設定の行の言葉と、同じことを言っている
+    expect(talkMonthSay(talkMonthOf({ usd: CAP_USD.over, replies: 1, people: 1 })!).sub).toContain('こまった話への返事は、止めていないよ')
+    expect(talkMonthSay(talkMonthOf({ usd: CAP_USD.near, replies: 1, people: 1 })!).sub).toContain('こえると、ふだんの会話は、ためた返事だけになるよ')
+    // 表の画面のきまり: 「AI」と言わない。金額そのもの（いくら使ったか）も、ロック画面には出さない
+    for (const m of [near, over]) expect(`${m.title}${m.body}`.replace('5,000 円', '')).not.toMatch(/AI|\d/)
+  })
+  it('is sent only between 7:00 and 21:00 in Japan', () => {
+    expect(capHours({ minutes: 6 * 60 + 59 })).toBe(false)
+    expect(capHours({ minutes: 7 * 60 })).toBe(true)
+    expect(capHours({ minutes: 20 * 60 + 59 })).toBe(true)
+    expect(capHours({ minutes: 21 * 60 })).toBe(false)
+  })
+  it('the sender never lets this stop the morning note, and stays quiet while the database is not ready', () => {
+    const src = readFileSync(new URL('../../../supabase/functions/lara-push/index.ts', import.meta.url), 'utf8')
+    // 関数が無い（準備がまだ）ときは、だまって何もしない
+    expect(src).toContain("if (due.error.code !== 'PGRST202') console.error('lara-push cap', due.error.message)")
+    // 上限の知らせは、朝のお知らせの前に、別の try で試す
+    const cap = src.indexOf('try { cap = await runClubCap(db, v) } catch'), morning = src.indexOf('await runMorning(db, v)')
+    expect(cap).toBeGreaterThan(0)
+    expect(morning).toBeGreaterThan(cap)
+    // しるしを付けるのは、データベースの関数（金額は、決まりの 1 か所から）
+    expect(src).toContain("db.rpc('club_talk_alert_claim', { p_near_usd: CAP_USD.near, p_over_usd: CAP_USD.over })")
+    const sql = readFileSync(new URL('../../../supabase/migrations/20270106000000_club_talk_alert.sql', import.meta.url), 'utf8')
+    expect(sql).toContain('revoke execute on function public.club_talk_alert_claim(numeric, numeric) from public, anon, authenticated, club_member;')
+    expect(sql).not.toMatch(/\b5000\b|\b33\.3|\b26\.6/)
   })
 })

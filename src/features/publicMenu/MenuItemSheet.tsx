@@ -7,6 +7,7 @@ import { Toggle } from '@/components/ui/Toggle'
 import { ImageThumb } from '@/components/ui/ImageThumb'
 import { IconTrash } from '@/components/ui/icons'
 import { useToast } from '@/components/ui/Toast'
+import { Soft } from '@/components/ui/Soft'
 import { photoUrl } from '@/lib/images/upload'
 import type { Allergen, MenuItemRow, MenuSection, RecipeRow } from '@/lib/supabase/database.types'
 import { useMenuItemMutations, type MenuItemDraft } from './api'
@@ -114,14 +115,14 @@ function SheetBody({ onClose, recipe, recipeId, item, items, shopId, genreName, 
           <ImageThumb src={photoUrl(photoSrc, 'thumb')} className="size-14 shrink-0 rounded-[10px]" />
           <div className="min-w-0 flex-1">
             <p className="text-[16px] font-bold">写真を出す</p>
-            <p className="text-[14px] text-muted">{showPhoto ? 'レシピの写真を、お客さんに見せるよ' : '写真なしで出すよ'}</p>
+            <Soft as="p" className="text-[14px] text-muted">{showPhoto ? 'レシピの写真を、お客さんに見せるよ' : '写真なしで出すよ'}</Soft>
           </div>
           <Toggle checked={showPhoto} onChange={setShowPhoto} label="写真を出す" />
         </div>
       )}
 
       <section ref={allergyRef} tabIndex={-1} className="flex scroll-mt-3 flex-col gap-2.5 rounded-card border border-line bg-oat-50 p-3.5 outline-none" aria-label="アレルギー">
-        <p className="text-[16px] font-bold">アレルギー（特定原材料 {ALLERGEN_COUNT}）</p>
+        <Soft as="p" className="text-[16px] font-bold">アレルギー（特定原材料 {ALLERGEN_COUNT}）</Soft>
         <p className="text-[14px] leading-relaxed text-muted" data-testid="allergen-hint">{allergenHint(item, guessed, !!recipe && recipe.ingredients.length > 0, swap)}</p>
         <div className="flex flex-wrap gap-2" role="group" aria-label="使っているもの">
           {ALLERGENS.map((a) => <Chip key={a.key} active={allergens.includes(a.key)} className="h-11" onClick={() => toggle(a.key)}>{a.label}</Chip>)}
@@ -129,7 +130,7 @@ function SheetBody({ onClose, recipe, recipeId, item, items, shopId, genreName, 
         <div className="flex items-center gap-3 border-t border-dashed border-line pt-2.5">
           <div className="min-w-0 flex-1">
             <p className="text-[16px] font-bold">{ALLERGEN_COUNT}を確かめた</p>
-            <p className="text-[14px] text-muted">{checked ? 'この印のとおり、お客さんに見せるよ' : 'まだ確かめていないので「お店の人に聞いてね」と出すよ'}</p>
+            <Soft as="p" className="text-[14px] text-muted">{checked ? 'この印のとおり、お客さんに見せるよ' : 'まだ確かめていないので「お店の人に聞いてね」と出すよ'}</Soft>
           </div>
           <Toggle checked={checked} onChange={setChecked} label={`${ALLERGEN_COUNT}を確かめた`} />
         </div>
@@ -138,16 +139,16 @@ function SheetBody({ onClose, recipe, recipeId, item, items, shopId, genreName, 
       <div className="flex items-center gap-3">
         <div className="min-w-0 flex-1">
           <p className="text-[16px] font-bold">お客さんに見せる</p>
-          <p className="text-[14px] text-muted">{visible ? 'LaRa Club のメニューに出るよ' : 'いまは休み（お客さんには見えないよ）'}</p>
+          <Soft as="p" className="text-[14px] text-muted">{visible ? 'LaRa Club のメニューに出るよ' : 'いまは休み（お客さんには見えないよ）'}</Soft>
         </div>
         <Toggle checked={visible} onChange={setVisible} label="お客さんに見せる" />
       </div>
 
       <div className="flex flex-col gap-2">
-        <p className="text-[16px] font-bold">お客さんには、こう見えるよ</p>
+        <Soft as="p" className="text-[16px] font-bold">お客さんには、こう見えるよ</Soft>
         {visible
           ? <MenuItemCard item={{ ...draft, name: draft.name || '（名前）' }} />
-          : <p className="rounded-card border border-dashed border-line px-4 py-3 text-[14px] text-muted">いまは休みなので、お客さんのメニューには出ないよ</p>}
+          : <Soft as="p" className="rounded-card border border-dashed border-line px-4 py-3 text-[14px] text-muted">いまは休みなので、お客さんのメニューには出ないよ</Soft>}
       </div>
 
       {item && onRemove && (

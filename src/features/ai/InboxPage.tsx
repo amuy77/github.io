@@ -10,6 +10,7 @@ import { IconChevronRight } from '@/components/ui/icons'
 import type { AiJobRow, ClipRow, RecipeRow } from '@/lib/supabase/database.types'
 import { ImageThumb } from '@/components/ui/ImageThumb'
 import { RatingStars } from '@/components/ui/Rating'
+import { Soft } from '@/components/ui/Soft'
 import { photoUrl } from '@/lib/images/upload'
 import { useClips } from '@/features/clips/hooks'
 import { clipTitle } from '@/features/clips/ClipCard'
@@ -124,7 +125,7 @@ export function InboxPage() {
         )}
         <Card className="text-xs leading-relaxed text-muted">
           <p className="font-bold text-espresso-700">トレイって？</p>
-          <p>写真やメモを預けると、LaRa が読んで、レシピなら下書き、ネタならネタ帳に入れて、ここに届けるよ。中身を見て「OK」したら完成。★ はあとから付けても大丈夫。</p>
+          <Soft as="p">写真やメモを預けると、LaRa が読んで、レシピなら下書き、ネタならネタ帳に入れて、ここに届けるよ。中身を見て「OK」したら完成。★ はあとから付けても大丈夫。</Soft>
         </Card>
       </div>
       <ClipReviewSheet clip={liveClip} onClose={() => setClipOpen(null)} />
@@ -163,8 +164,8 @@ function JobRow({ job, onCancel, onRetry, onOpenResult }: { job: AiJobRow; onCan
       <div className="min-w-0 flex-1">
         <p className="truncate text-[14px] font-bold">{KIND_LABEL[job.kind]}</p>
         <p className="truncate text-xs text-muted">{[payload.instruction ? `「${payload.instruction.slice(0, 30)}」` : detail, payload.hint, (payload as { question?: string }).question, relativeDay(job.created_at)].filter(Boolean).join(' ・ ')}</p>
-        {job.status === 'failed' && job.error && <p className="mt-1 text-xs text-brick-500">{job.error}</p>}
-        {escalated && <p className="mt-1 text-xs text-plum-600">もう少しじっくり読んでるよ{payload.escalate_reason ? `（${payload.escalate_reason}）` : ''}。次に見に来るときに届くね。</p>}
+        {job.status === 'failed' && job.error && <Soft as="p" className="mt-1 text-xs text-brick-500">{job.error}</Soft>}
+        {escalated && <Soft as="p" className="mt-1 text-xs text-plum-600">もう少しじっくり読んでるよ{payload.escalate_reason ? `（${payload.escalate_reason}）` : ''}。次に見に来るときに届くね。</Soft>}
         {link && (
           <Link to={link.to} onClick={(e) => { if (onOpenResult) { e.preventDefault(); onOpenResult() } }} className="mt-1 inline-flex items-center gap-1 text-xs font-bold text-green-700">
             {link.label}{result.summary ? `: ${result.summary}` : ''} <IconChevronRight size={14} />

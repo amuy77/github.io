@@ -6,7 +6,7 @@ import { BUDDIES, type BuddyId } from './buddy'
 /** 自己紹介（本人の言葉で、ひとこと。区切りのいいところで折り返す） */
 const HELLO: Record<BuddyId, readonly string[]> = {
   lara: ['ララだよ。', 'おやつ、すき'],
-  luru: ['おれ、LuRu！', 'かけっこせん？'],
+  luru: ['オレ、LuRu！', 'かけっこせん？'],
 }
 /** 選ぶと、どうなるか（選ばなかった子のことも、先に言う）。文の切れ目で折り返す */
 const NOTE = ['えらんだ子が、お店にいるよ。', 'えらばなかった子も、あそびに来るよ。']

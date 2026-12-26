@@ -2,7 +2,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { updateSettings } from '@/features/settings/useSettings'
 import { treasureOf } from '@/features/home/album'
-import { guestOfDay } from '@/features/home/guests'
 import { outfitFor, outfitInfo } from '@/features/home/shop3d/outfit'
 import { markVisited } from '@/characters'
 import { lifeNotes } from './lifeNotes'
@@ -11,10 +10,10 @@ const D = '2026-12-23', Y = '2026-12-22'
 beforeEach(() => { localStorage.clear(); updateSettings({ outfit: 'auto' }) })
 
 describe('lifeNotes: 島であったこと', () => {
-  it('はじめて開いた端末でも、服と友だちは言える。無いことは言わない', () => {
+  it('はじめて開いた端末でも、服のことは言える。無いことは言わない', () => {
     const n = lifeNotes(D).join('\n')
-    expect(n).toContain(guestOfDay(Y).call); expect(n).toContain(guestOfDay(D).call)
-    expect(n).not.toMatch(/釣った|拾った|花壇|貝がら/)
+    expect(n).toMatch(/^服: /)
+    expect(n).not.toMatch(/釣った|拾った|花壇|貝がら|遊びに来た/)
   })
   it('昨日釣った魚・拾ったもの・花壇・貝がらを、あったとおりに', () => {
     localStorage.setItem('lara.album', JSON.stringify({ pickedOn: Y }))
@@ -30,6 +29,17 @@ describe('lifeNotes: 島であったこと', () => {
     // サーバーで切られない長さと数
     expect(n.length).toBeLessThanOrEqual(12)
     for (const x of n) expect(x.length).toBeLessThanOrEqual(100)
+  })
+  it('はたけ: とれるもの・そだっているところ・はじめてとれたもの。何も無ければ言わない', () => {
+    expect(lifeNotes(D).join()).not.toContain('はたけ')
+    localStorage.setItem('lara.farm', JSON.stringify({ beds: { 0: ['ninjin', '2026-12-20'], 1: ['daikon', Y], 2: ['ninjin', '2026-12-19'], 3: ['nope', Y] }, got: { kyuri: { n: 2, first: Y }, tomato: { n: 1, first: '2026-12-01' } }, odd: {} }))
+    expect(lifeNotes(D)).toContain('はたけ: にんじんが、もうとれる。だいこんが、そだっているところ')
+    expect(lifeNotes(D)).toContain('はたけで、はじめてとれたもの: 昨日「きゅうり」')
+  })
+  it('見はらし台: きのう・今日にはじめて見つけたものだけ', () => {
+    expect(lifeNotes(D).join()).not.toContain('見はらし台')
+    localStorage.setItem('lara.scope', JSON.stringify({ seen: { iruka: { n: 2, first: Y }, niji: { n: 1, first: '2026-12-01' } }, last: { at: `${Y}.2`, id: 'iruka' } }))
+    expect(lifeNotes(D)).toContain('見はらし台のぼうえんきょうで、はじめて見つけたもの: 昨日「イルカ」')
   })
   it('LuRu が来た日は、そのことも。来ていなければ言わない', () => {
     expect(lifeNotes(D).join()).not.toContain('LuRu')
@@ -47,7 +57,7 @@ describe('lifeNotes: 島であったこと', () => {
     expect(lifeNotes(D)[0]).toContain(outfitInfo(outfitFor('auto', D)).label)
   })
   it('こわれた記録があっても落ちない', () => {
-    for (const k of ['lara.album', 'lara.fish', 'lara.home.gardenSeen', 'lara.shells', 'lara.guests']) localStorage.setItem(k, '{broken')
+    for (const k of ['lara.farm', 'lara.scope', 'lara.album', 'lara.fish', 'lara.home.gardenSeen', 'lara.shells']) localStorage.setItem(k, '{broken')
     expect(lifeNotes(D).length).toBeGreaterThan(0)
   })
 })

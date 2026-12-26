@@ -9,6 +9,7 @@ import { useToast } from '@/components/ui/Toast'
 import { friendlyError } from '@/lib/errors'
 import { useClubMember, useRenameMember } from './api'
 import { useFamily } from './family'
+import { useFriends } from './friends'
 import { useBuddy } from './buddy'
 import { BuddyCards, BuddyNote } from './BuddyPicker'
 import { usePlayer } from './kids'
@@ -18,6 +19,7 @@ import { leaveClub } from './line'
 import { forgetClubPlay } from './finds'
 import { useClubPreview } from './preview'
 import { SHOP_INFO } from './terms'
+import { TasteShareSection } from './TasteShareSection'
 
 /** 見本の会員証では、何も変えない（押したら、わけを言う） */
 const PREVIEW_SAYS = '見本の会員証なので、ここは変えられないよ'
@@ -29,6 +31,7 @@ export function ClubSettingsPage() {
   const preview = useClubPreview()
   const member = useClubMember()
   const family = useFamily()
+  const friends = useFriends()
   const rename = useRenameMember()
   // いちばんの友だち（LaRa か LuRu）: いま遊んでいる人の分を、ここで変えられる
   const player = usePlayer()
@@ -65,6 +68,14 @@ export function ClubSettingsPage() {
           <SettingsRow title="家族で 1 枚にまとめる" sub="家族で来たら、スタンプは 1 回に 1 個" value={family.length > 1 ? `${family.length} 人` : undefined} to="/family" />
         </SettingsGroup>
       )}
+
+      {friends && (
+        <SettingsGroup title="お店の友だち">
+          <SettingsRow title="お店の友だち" sub="お店でなかよくなった人と、合言葉で" value={friends.length > 0 ? `${friends.length} 人` : undefined} to="/friends" />
+        </SettingsGroup>
+      )}
+
+      <TasteShareSection />
 
       <SettingsGroup title="アカウント" footer="受け取っているのは、LINE の名前と、同じ人だと分かるための番号だけ。退会すると、会員証・スタンプ・遊んだ記録は全部消えるよ。">
         {SHOP_INFO && <SettingsRow title="お約束を読む" sub="何を受け取って、何に使うか" to="/terms" />}

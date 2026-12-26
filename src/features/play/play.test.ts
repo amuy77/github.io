@@ -4,7 +4,6 @@ import { mergePlay, samePlay, settle, stampBy, type PlayData } from './playBook'
 import { onlyParts, playLocal, sharedLocal, syncPlay, type PlayKeys, type PlayStore } from './playSync'
 import { buy, earn, readShells, writeShells } from '@/features/home/shells'
 import { baitLeft, readFishBook, recordCatch, writeFishBook, FISH } from '@/features/home/fishing'
-import { emptyGuests, readGuests, writeGuests } from '@/features/home/guests'
 import { emptyEvents, readEvents, stamp, writeEvents } from '@/features/home/events'
 import { readRoom, writeRoom } from '@/features/home/room'
 import { forgetClubPlay, playKeys, shopIdOf } from '@/club/finds'
@@ -24,7 +23,7 @@ function server(row: { data: unknown; rev: number } | null = null) {
   }
   return { s, store }
 }
-const phone = (name: string): PlayKeys => Object.fromEntries(['finds', 'fish', 'shells', 'room', 'guests', 'events', 'gacha', 'menu', 'buddy', 'ball', 'mark'].map((p) => [p, `${name}.${p}`])) as PlayKeys
+const phone = (name: string): PlayKeys => Object.fromEntries(['finds', 'fish', 'shells', 'room', 'guests', 'events', 'gacha', 'menu', 'buddy', 'yard', 'farm', 'scope', 'ball', 'mark'].map((p) => [p, `${name}.${p}`])) as PlayKeys
 const give = (k: PlayKeys, n: number) => writeShells(k.shells, earn(readShells(k.shells), n))
 const shells = (k: PlayKeys) => readShells(k.shells).n
 const D = '2026-12-24'
@@ -37,7 +36,8 @@ describe('2 台のスマホの記録を合わせる', () => {
     give(a, 120)
     writeShells(a.shells, buy(readShells(a.shells), 'ring', D) ?? readShells(a.shells))
     writeFishBook(a.fish, recordCatch(readFishBook(a.fish), FISH[0], 20, D).book)
-    writeGuests(a.guests, { ...emptyGuests(), hearts: { ...emptyGuests().hearts }, met: {} })
+    // 前にいた「島のお客さん」の記録（いまはどこにも出ないけれど、消さない）
+    localStorage.setItem(a.guests, JSON.stringify({ hearts: { nagi: 3 }, met: { nagi: '2026-12-20' }, gifts: {}, today: null }))
     writeEvents(a.events, stamp(emptyEvents(), 'christmas', D).book)
     writeRoom(a.room, { ...readRoom(a.room), wall: 'wall-mint' })
     localStorage.setItem(a.ball, '7')
@@ -45,7 +45,7 @@ describe('2 台のスマホの記録を合わせる', () => {
     await syncPlay(playLocal(b), store)
     expect(readShells(b.shells)).toEqual(readShells(a.shells))
     expect(readFishBook(b.fish)).toEqual(readFishBook(a.fish))
-    expect(readGuests(b.guests)).toEqual(readGuests(a.guests))
+    expect(JSON.parse(localStorage.getItem(b.guests)!)).toMatchObject({ hearts: { nagi: 3 }, met: { nagi: '2026-12-20' } })
     expect(readEvents(b.events)).toEqual(readEvents(a.events))
     expect(readRoom(b.room).wall).toBe('wall-mint')
     expect(localStorage.getItem(b.ball)).toBe('7')
@@ -193,6 +193,38 @@ describe('合わせ方の決まり', () => {
     const room = (wall: string | null, spots = {}) => ({ room: { wall, floor: null, rug: null, spots } })
     expect(m(room('mint'), room('mint'), room('sunset', { mid: 'lamp' })).room).toMatchObject({ wall: 'sunset', spots: { mid: 'lamp' } })
     expect(m(room('wave'), room('mint'), room('sunset', { mid: 'lamp' })).room).toMatchObject({ wall: 'wave', spots: { mid: 'lamp' } })
+  })
+  it('はたけ: うねごとに、まいた・とったほうを。とれた数は足して、はじめての日は早いほう', () => {
+    const f = (beds: object, got: object = {}, odd: object = {}) => ({ farm: { beds, got, odd } })
+    const nin = ['ninjin', D], pi = ['piman', D], g = (n: number, first = D) => ({ n, first })
+    // 別々のうねにまいた → 両方のこる。片方がとったうねは、空く
+    expect(m(f({ 0: nin, 1: pi }), f({ 0: nin }), f({ 2: pi }, { ninjin: g(1) })).farm).toEqual({ beds: { 1: pi, 2: pi }, got: { ninjin: g(1) }, odd: {} })
+    // 2 台とも同じうねを変えていたら、このスマホの
+    expect(m(f({ 0: nin }), f({}), f({ 0: pi })).farm).toEqual({ beds: { 0: nin }, got: {}, odd: {} })
+    // とれた数: 2 から、こっちで +1・あっちで +3 → 6。はじめての日は早いほう
+    expect(m(f({}, { imo: g(3, '2026-12-20') }, { imo: '2026-12-22' }), f({}, { imo: g(2, '2026-12-20') }), f({}, { imo: g(5, '2026-12-18') }, { imo: '2026-12-21' })).farm)
+      .toEqual({ beds: {}, got: { imo: g(6, '2026-12-18') }, odd: { imo: '2026-12-21' } })
+  })
+
+  it('見はらし台: 見つけた数は足して、はじめての日は早いほう。さいごに見つけたものは、あとのほう', () => {
+    const s = (seen: object, last: object | null = null) => ({ scope: { seen, last } }), g = (n: number, first = D) => ({ n, first }), at = (d: string, id: string) => ({ at: d, id })
+    expect(m(s({ iruka: g(3, '2026-12-20') }, at('2026-12-24.2', 'iruka')), s({ iruka: g(2, '2026-12-20') }), s({ iruka: g(5, '2026-12-18'), ferry: g(1) }, at('2026-12-24.4', 'ferry'))).scope)
+      .toEqual({ seen: { iruka: g(6, '2026-12-18'), ferry: g(1) }, last: at('2026-12-24.4', 'ferry') })
+    // 片方だけが見つけた・どちらもまだ
+    expect(m(s({ niji: g(1) }, at('2026-12-24.1', 'niji')), null, s({})).scope).toEqual({ seen: { niji: g(1) }, last: at('2026-12-24.1', 'niji') })
+    expect(m(s({}), null, s({})).scope).toEqual({ seen: {}, last: null })
+  })
+
+  it('原っぱ: 1 マスずつ見る。2 台で別々のところに置いた物は、両方残る。しまった物は、もどってこない', () => {
+    const y = (put: object) => ({ yard: { put } })
+    const bench = ['yard-bench', 0], fence = ['yard-fence', 1]
+    // 片方で足して、もう片方でべつの場所に足した
+    expect(m(y({ '1,1': bench, '2,2': fence }), y({ '1,1': bench }), y({ '1,1': bench, '3,3': fence })).yard).toEqual({ put: { '1,1': bench, '2,2': fence, '3,3': fence } })
+    // このスマホでしまった / べつのスマホでしまった
+    expect(m(y({}), y({ '1,1': bench }), y({ '1,1': bench, '3,3': fence })).yard).toEqual({ put: { '3,3': fence } })
+    expect(m(y({ '1,1': bench, '2,2': fence }), y({ '1,1': bench, '2,2': fence }), y({ '2,2': fence })).yard).toEqual({ put: { '2,2': fence } })
+    // 同じマスを両方で変えたら、このスマホのもの
+    expect(m(y({ '1,1': fence }), y({}), y({ '1,1': bench })).yard).toEqual({ put: { '1,1': fence } })
   })
   it('今日のぶん: 新しい日のほう。同じ日なら、どちらかで済んでいれば済み', () => {
     const s = (day: string, find: boolean, visit: boolean) => ({ shells: { n: 0, day, find, visit } })

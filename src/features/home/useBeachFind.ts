@@ -1,5 +1,6 @@
 import { useEffect, useRef, type RefObject } from 'react'
 import type { ShopScene } from './shop3d/shopScene'
+import { noteTopic, topicSoon } from './talkPace'
 import { BEACH_SPOTS, beachSpot } from './beach'
 
 /** 指で押せる大きさ（44px）の半分。候補のまわりも空いているかを見る */
@@ -53,8 +54,9 @@ export function useBeachFind(sceneRef: RefObject<ShopScene | null>, boxRef: RefO
         const s = sceneRef.current
         if (!s || s !== scene) { window.clearInterval(hint); return }
         if (!s.treasureWaiting()) { window.clearInterval(hint); return }
-        if (Date.now() < from || document.hidden || optsRef.current.busy()) return
+        if (Date.now() < from || document.hidden || optsRef.current.busy() || topicSoon()) return
         window.clearInterval(hint)
+        noteTopic()
         try { localStorage.setItem(optsRef.current.hintKey, day) } catch { /* noop */ }
         optsRef.current.onHint(s)
       }, 1000)

@@ -150,6 +150,8 @@ export type ClubPlayRow = { user_id: string; data: object; rev: number; updated_
 /** 家族でいっしょの「LaRa のお店」の記録（家族で 1 行。20261231010000 を当てたあと）。「食べたよ」は入らない */
 export type ClubFamilyPlayRow = { family_id: string; data: object; rev: number; updated_at: string }
 /** スマホのない子（20270101000000 を当てたあと）。user_id: 入れた会員。name: 呼び名だけ。data: その子の「食べたよ」（menu）だけ */
+/** 「お店の人に教えてもいいよ」の印。kid_id が null なら、えらんだ本人の分 */
+export type ClubTasteShareRow = { id: string; user_id: string; kid_id: string | null; created_at: string }
 export type ClubKidRow = { id: string; user_id: string; name: string; data: object; rev: number; created_at: string; updated_at: string }
 /** LaRa の木（お店ごとに 1 行）。visits: 今までのスタンプの合計（お店の人だけ）/ grown: きざみで切り捨てた数（お客さんは、この列だけ） */
 export type ClubTreeRow = { shop_id: string; visits: number; grown: number; updated_at: string }
@@ -217,6 +219,7 @@ export type Database = {
       club_play: Table<ClubPlayRow, 'user_id' | 'data'>
       club_family_play: Table<ClubFamilyPlayRow, 'family_id' | 'data'>
       club_kids: Table<ClubKidRow, 'user_id' | 'name'>
+      club_taste_share: Table<ClubTasteShareRow, 'user_id'>
       club_trees: Table<ClubTreeRow, never>
       club_rewards: Table<ClubRewardRow, never>
       menu_items: Table<MenuItemRow, 'shop_id' | 'recipe_id' | 'name'>
@@ -228,7 +231,10 @@ export type Database = {
       club_checkin_undo: { Args: { p_member_no: number }; Returns: ClubUndoResult }
       club_reward_give: { Args: { p_member_no: number; p_card_no: number }; Returns: ClubRewardResult }
       club_reward_undo: { Args: { p_member_no: number; p_card_no: number }; Returns: ClubRewardResult }
+      club_friends: { Args: Record<string, never>; Returns: { ok: true; friends: { id: string; mine: string | null; name: string; sent?: { w: string[]; m?: boolean }; got?: { w: string[]; m?: boolean }; show?: true; here?: true; coming?: string }[]; signs?: { mine: string | null; here?: string; coming?: string }[] } }
+      club_stats: { Args: Record<string, never>; Returns: { min: number; days: { recent: number; week: number; again: number; ate: number }; families: number; joined: number; recent: { visits: number; families: number }; before: { visits: number; families: number }; weekday: number[]; hours: number[]; again: { families: number; twice: number }; ate_families: number; sections: { section: string; families: number }[] } }
       club_menu_popular: { Args: Record<string, never>; Returns: { families: number; min: number; days: number; items: { id: string; name: string; section: string; families: number }[]; pairs: { a: string; b: string; families: number }[] } }
+      club_taste: { Args: { p_member_no: number }; Returns: { ok: true; me: string[] | null; kids: { name: string; top: string[] }[] } | { ok: false; reason: 'no_member' | 'not_today' } }
       club_talk_month: { Args: Record<string, never>; Returns: { usd: number | string; replies: number; people: number } }
       save_menu_log: { Args: { p_date: string; p_note: string; p_items: { recipe_id: string; sold_count: number | null }[] }; Returns: string }
       set_main_recipe: { Args: { p_ids: string[]; p_main: string | null }; Returns: null }

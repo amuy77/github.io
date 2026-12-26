@@ -10,6 +10,7 @@ import { Toggle } from '@/components/ui/Toggle'
 import { useToast } from '@/components/ui/Toast'
 import { IconClipboard, IconX } from '@/components/ui/icons'
 import { useDiscardGuard } from '@/components/ui/useDiscardGuard'
+import { Soft } from '@/components/ui/Soft'
 import type { ImageRef, PlaceRow } from '@/lib/supabase/database.types'
 import { uploadPhoto, photoUrl, deleteUnusedPhotos } from '@/lib/images/upload'
 import { friendlyError } from '@/lib/errors'
@@ -197,7 +198,7 @@ function PlaceForm({ place, onClose, onCancel, onSaved, onDirtyChange }: Omit<Pr
           <div className="min-w-0 flex-1"><Input label="Google マップのリンク" type="url" inputMode="url" placeholder="https://maps.app.goo.gl/…" value={url} onChange={(e) => setUrl(e.target.value)} /></div>
           {canPaste && <Button variant="secondary" icon={<IconClipboard size={16} />} onClick={paste}>貼り付け</Button>}
         </div>
-        <p className="text-xs text-muted" aria-live="polite">
+        <Soft as="p" className="text-xs text-muted" aria-live="polite">
           {{
             idle: 'Google マップでお店を開いて「共有 → リンクをコピー」。貼ると店名と場所が入るよ',
             loading: 'お店の情報を読んでいるよ…',
@@ -209,7 +210,7 @@ function PlaceForm({ place, onClose, onCancel, onSaved, onDirtyChange }: Omit<Pr
             notmaps: 'Google マップのリンクじゃないみたい。リンクはそのまま保存できるよ',
             error: 'リンクから読み取れなかった。店名を入れて、下の地図を押してピンを置いてね',
           }[shown]}
-        </p>
+        </Soft>
         {seen && !['done', 'geocoded', 'loading', 'locating'].includes(shown) && <p className="break-all text-[11px] text-muted/80">読み取った先: {seen}</p>}
       </div>
 

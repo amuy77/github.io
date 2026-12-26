@@ -107,7 +107,7 @@ const WORDS = {
     tasteAll: (w: string, n: number) => `${n}回とも${w}やじ`, tasteN: (w: string, n: number) => `${w}、${n}回目やじ`, tasteIs: (w: string) => `${w}の人やね`,
     again: (x: string, n: number) => `${x}、${n}回目やね`, friend: 'もう、ともだちやっちゃが', pair: 'いつもいっしょやね。なかよしや',
     season: (s: string) => `前の${s}も、来てくれたね`, was: (x: string) => `${x}やった。おぼえちょる`,
-    allNew: ['いつも、ちがうのにするとね', 'ぜんぶ気になると？おれもやじ'], sweet: ['あまいの、すきやろ', 'おれも。気が合うね'], drink: ['いつも、のみものやね', 'プリンも、のみものやじ'],
+    allNew: ['いつも、ちがうのにするとね', 'ぜんぶ気になると？オレもやじ'], sweet: ['あまいの、すきやろ', 'オレも。気が合うね'], drink: ['いつも、のみものやね', 'プリンも、のみものやじ'],
   },
 } as const
 export type FindingVoice = keyof typeof WORDS

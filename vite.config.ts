@@ -24,12 +24,12 @@ const CLUB_SHARE = [
 /** public にあるが、Club では使わないもの */
 const CLUB_UNUSED = [
   'tabs', 'push-sw.js',
-  'brand/luru-comic.jpg',
+  'brand/luru-comic.jpg', 'brand/logo-lara.png',
   'icons/pwa-192.png', 'icons/pwa-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon-180.png', 'icons/favicon.svg',
 ]
 
-/** どちらのアプリも使わない、もとの絵（置いておくだけ）。配ると、入れるときに 1.7MB よけいに読む */
-const SOURCE_ART = ['brand/luru-lara.png', 'brand/luru-source.jpg']
+/** どちらのアプリも使わない、もとの絵（置いておくだけ）。配ると、入れるときに 3.8MB よけいに読む */
+const SOURCE_ART = ['brand/logo-source.png', 'brand/character-source.png', 'brand/luru-lara.png', 'brand/luru-source.jpg']
 const dropSourceArt = (): Plugin => ({
   name: 'lara-drop-source-art',
   writeBundle(options) { if (options.dir) for (const f of SOURCE_ART) rmSync(`${options.dir}/${f}`, { force: true }) },
@@ -99,7 +99,7 @@ export default defineConfig({
     VitePWA({
       registerType: 'prompt',
       // それぞれのアプリが使うアイコンだけを、オフライン用にしまう
-      includeAssets: [...(CLUB ? ['icons/club-*', 'brand/luru.png'] : ['icons/pwa-*.png', 'icons/maskable-*.png', 'icons/apple-touch-icon-*.png', 'icons/favicon.svg']), 'brand/lara*.png', 'brand/wordmark.png', 'brand/logo-full.png'],
+      includeAssets: [...(CLUB ? ['icons/club-*', 'brand/luru.png'] : ['icons/pwa-*.png', 'icons/maskable-*.png', 'icons/apple-touch-icon-*.png', 'icons/favicon.svg', 'brand/logo-lara.png']), 'brand/lara*.png', 'brand/wordmark.png', 'brand/logo-full.png'],
       manifest: {
         id: BASE,
         name: CLUB ? 'LaRa Club' : 'LaRa 店主ノート',

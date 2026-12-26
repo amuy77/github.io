@@ -1,5 +1,5 @@
 // PWA アイコン一式を生成する。
-//   入力: public/brand/lara.png（ロゴ。あれば使う）／無ければ文字ロゴを描く
+//   入力: public/brand/logo-lara.png（ロゴの LaRa。あれば使う）／無ければ文字ロゴを描く
 //   出力: public/icons/{pwa-192,pwa-512,maskable-512,apple-touch-icon-180}.png, favicon.svg
 import sharp from 'sharp'
 import { existsSync } from 'node:fs'
@@ -11,7 +11,7 @@ const MUSTARD = '#D9A441'
 const out = 'public/icons'
 await mkdir(out, { recursive: true })
 
-const logo = existsSync('public/brand/lara.png') ? 'public/brand/lara.png' : null
+const logo = existsSync('public/brand/logo-lara.png') ? 'public/brand/logo-lara.png' : null
 
 async function icon(size, { padding, bg = BG, name }) {
   const inner = Math.round(size * (1 - padding * 2))

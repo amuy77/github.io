@@ -6,6 +6,7 @@ import { SettingsGroup, SettingsRow } from '@/components/ui/Settings'
 import { Toggle } from '@/components/ui/Toggle'
 import { useToast } from '@/components/ui/Toast'
 import { IconBell } from '@/components/ui/icons'
+import { Soft } from '@/components/ui/Soft'
 import { MascotSays } from '@/components/mascot/Mascot'
 import { paths } from '@/app/routes'
 import { friendlyError } from '@/lib/errors'
@@ -46,8 +47,8 @@ export function SettingsNotifyPage() {
 
         {support === 'needs-install' && (
           <Card className="flex flex-col gap-3 text-[15px] leading-relaxed" data-testid="push-needs-install">
-            <p><b>iPhone は、ホーム画面に追加した LaRa にだけ届くよ。</b></p>
-            <p className="text-muted">ホーム画面に追加して、そこから LaRa を開いてから、もう一度ここに来てね。</p>
+            <Soft as="p"><b>iPhone は、ホーム画面に追加した LaRa にだけ届くよ。</b></Soft>
+            <Soft as="p" className="text-muted">ホーム画面に追加して、そこから LaRa を開いてから、もう一度ここに来てね。</Soft>
             <Link to={paths.settingsInstall} className="inline-flex h-11 items-center justify-center rounded-chip border border-line bg-paper px-4 text-[15px] font-bold">ホーム画面に追加するには</Link>
           </Card>
         )}
@@ -61,8 +62,8 @@ export function SettingsNotifyPage() {
           <>
             {denied && !on && (
               <Card className="flex flex-col gap-1 text-[15px] leading-relaxed" data-testid="push-denied">
-                <p><b>お知らせが「許可しない」になってるよ。</b></p>
-                <p className="text-muted">iPhone の「設定」→「通知」→「LaRa」で許可してから、下のスイッチをオンにしてね。</p>
+                <Soft as="p"><b>お知らせが「許可しない」になってるよ。</b></Soft>
+                <Soft as="p" className="text-muted">iPhone の「設定」→「通知」→「LaRa」で許可してから、下のスイッチをオンにしてね。</Soft>
               </Card>
             )}
             <SettingsGroup footer={on ? 'この端末（いま見ているスマホやパソコン）に届くよ。ほかの端末でも受け取りたいときは、その端末でオンにしてね。' : undefined}>

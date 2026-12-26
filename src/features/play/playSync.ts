@@ -44,7 +44,7 @@ export async function syncPlay(local: PlayLocal, store: PlayStore, pull = true):
 }
 
 /** 変わったら知らせてくる合図（それぞれの持ち主が、書いたときに出す） */
-const EVENTS: Record<PlayPart | 'ball', string> = { finds: 'lara-finds', fish: 'lara-fish', shells: 'lara-shells', room: 'lara-room', guests: 'lara-guests', events: 'lara-events', gacha: 'lara-gacha', menu: 'lara-menu', buddy: 'lara-buddy', ball: 'lara-ball' }
+const EVENTS: Record<PlayPart | 'ball', string> = { finds: 'lara-finds', fish: 'lara-fish', shells: 'lara-shells', room: 'lara-room', guests: 'lara-guests', events: 'lara-events', gacha: 'lara-gacha', menu: 'lara-menu', buddy: 'lara-buddy', yard: 'lara-yard', farm: 'lara-farm', scope: 'lara-scope', ball: 'lara-ball' }
 export const PLAY_EVENTS = Object.values(EVENTS)
 
 /**

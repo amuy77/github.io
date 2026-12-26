@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/Button'
 import { Chip } from '@/components/ui/Chip'
 import { LOGO_FULL, MascotSays } from '@/components/mascot/Mascot'
 import { useToast } from '@/components/ui/Toast'
+import { Soft } from '@/components/ui/Soft'
 import { paths } from '@/app/routes'
 import { clubConfigured } from '@/club/config'
 import { saveFile } from '@/lib/saveFile'
@@ -55,14 +56,14 @@ export function ShopCardPage() {
         <div className="flex flex-wrap gap-2" role="group" aria-label="大きさ">
           {SHEETS.map((s) => <Chip key={s.key} active={sheet === s.key} className="h-11" onClick={() => setSheet(s.key)}>{s.label}</Chip>)}
         </div>
-        {empty && <p className="rounded-card border border-mustard-300 bg-mustard-300/30 px-3.5 py-2.5 text-[14px] font-bold leading-relaxed">まだ、お客さんに見せている品がないよ。置く前に、1 品は出しておいてね。</p>}
+        {empty && <Soft as="p" className="rounded-card border border-mustard-300 bg-mustard-300/30 px-3.5 py-2.5 text-[14px] font-bold leading-relaxed">まだ、お客さんに見せている品がないよ。置く前に、1 品は出しておいてね。</Soft>}
         {made && made.key === key && !made.src
           ? <LoadError onRetry={() => setAgain((n) => n + 1)} />
           : now?.src
             ? <img src={now.src} width={size.w} height={size.h} alt={`カードの見本。${CARD_WORDS[target].title}`} data-testid="shop-card" className="mx-auto h-auto w-full max-w-[340px] rounded-[10px] border border-line shadow-card" />
             : <Skeleton className="mx-auto aspect-[1240/1748] w-full max-w-[340px]" />}
         <Button full disabled={!now?.blob} onClick={() => void save()}>画像を保存する</Button>
-        <p className="text-[14px] leading-relaxed text-muted">家のプリンターや、コンビニのプリントで刷れるよ。刷ったら、置く前に自分のスマホで読んでみてね。</p>
+        <Soft as="p" className="text-[14px] leading-relaxed text-muted">家のプリンターや、コンビニのプリントで刷れるよ。刷ったら、置く前に自分のスマホで読んでみてね。</Soft>
       </div>
     </div>
   )

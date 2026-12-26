@@ -22,6 +22,7 @@ import { celebrateFrom } from '@/features/game/celebrate'
 import { useEnqueueJob, useWhenRead } from '@/features/ai/hooks'
 import { useCreateRecipe, useRecipe, useRecipes, useUpdateRecipe } from './hooks'
 import { RatingInput } from '@/components/ui/Rating'
+import { Soft } from '@/components/ui/Soft'
 import { familyKey, familyOf, nextTrialLabel, representativeOf } from './family'
 import { PurposePicker } from './purpose'
 import { GenrePicker } from '@/features/genres/GenreManager'
@@ -200,8 +201,8 @@ function Editor({ recipe, from, initialTab, newPurpose }: { recipe: RecipeRow | 
             <Button full onClick={applyText} disabled={!text.trim()}>カードにする（すぐ）</Button>
           </div>
           <Card className="flex flex-col gap-2">
-            <p className="text-[13px] font-bold">LaRa にきれいに整えてもらう</p>
-            <p className="text-xs text-muted">預けてくれたら、{when()}読み取って、トレイに届けるよ。</p>
+            <Soft as="p" className="text-[13px] font-bold">LaRa にきれいに整えてもらう</Soft>
+            <Soft as="p" className="text-xs text-muted">預けてくれたら、{when()}読み取って、トレイに届けるよ。</Soft>
             {genreChips}
             <Input label="ヒント（任意）" placeholder="例: うちのメニュー。分量は 1 人前で" value={hint} onChange={(e) => setHint(e.target.value)} />
             <Button variant="mustard" icon={<IconSparkles size={16} />} loading={saving} onClick={() => sendToAi('recipe_from_text')} disabled={!text.trim()}>LaRa に読んでもらう</Button>
@@ -237,10 +238,10 @@ function Editor({ recipe, from, initialTab, newPurpose }: { recipe: RecipeRow | 
           <div className="flex flex-col gap-2 rounded-card border border-line bg-oat-50 p-3">
             <span className="text-[13px] font-bold text-espresso-700">同じ料理のグループ</span>
             {isFamilyHead ? (
-              <p className="text-xs text-muted">このレシピには別の版がつながっています（このレシピがグループの最初の版です）。</p>
+              <Soft as="p" className="text-xs text-muted">このレシピには別の版がつながっています（このレシピがグループの最初の版です）。</Soft>
             ) : (
               <>
-                <p className="text-xs text-muted">同じ料理の別レシピ・試作ならグループにまとめると、あとで比べられます。</p>
+                <Soft as="p" className="text-xs text-muted">同じ料理の別レシピ・試作ならグループにまとめると、あとで比べられます。</Soft>
                 <div className="flex flex-wrap gap-2">
                   <Chip active={form.familyId === null} onClick={() => setForm((f) => ({ ...f, familyId: null }))}>単独のレシピ</Chip>
                   {familyChoices.map((r) => (

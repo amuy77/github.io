@@ -8,6 +8,7 @@ import { IconBook, IconCamera, IconChevronRight, IconClipboard, IconEdit, IconIm
 import { Confirm } from '@/components/ui/Sheet'
 import { today } from '@/lib/dates'
 import { useToast } from '@/components/ui/Toast'
+import { Soft } from '@/components/ui/Soft'
 import { friendlyError } from '@/lib/errors'
 import { MascotSays } from '@/components/mascot/Mascot'
 import { paths } from '@/app/routes'
@@ -129,7 +130,7 @@ export function QuickAddPage() {
         </section>
         <button type="button" onClick={() => nav(`${paths.places}?add=1`)} className="flex min-h-[64px] items-center gap-3 rounded-card border border-line bg-paper px-4 py-3 text-left shadow-card active:scale-[0.98]">
           <span className="text-[26px]" aria-hidden>📍</span>
-          <span className="min-w-0 flex-1"><span className="block text-[16px] font-bold">お店</span><span className="block text-[12px] text-muted">行って気に入ったお店を、Google マップのリンクで</span></span>
+          <span className="min-w-0 flex-1"><span className="block text-[16px] font-bold">お店</span><Soft className="block text-[12px] text-muted">行って気に入ったお店を、Google マップのリンクで</Soft></span>
           <IconChevronRight size={18} className="text-muted" />
         </button>
         <button type="button" onClick={() => nav(paths.menuDay(today()))} className="flex min-h-[64px] items-center gap-3 rounded-card border border-line bg-paper px-4 py-3 text-left shadow-card active:scale-[0.98]">
@@ -143,7 +144,7 @@ export function QuickAddPage() {
             {actions.map((a) => (
               <button key={a.id} type="button" onClick={() => handle(a.id)} className="flex min-h-14 items-center gap-2 rounded-card border border-line bg-paper px-3 py-2 text-left active:scale-[0.98]">
                 <span className={cx('grid size-9 shrink-0 place-items-center rounded-full [&>svg]:size-5', a.color)}>{a.icon}</span>
-                <span className="min-w-0"><span className="block text-[14px] font-bold leading-tight">{a.label}</span><span className="block truncate text-[11px] text-muted">{a.sub}</span></span>
+                <span className="min-w-0"><Soft className="block text-[14px] font-bold leading-tight">{a.label}</Soft><span className="block truncate text-[11px] text-muted">{a.sub}</span></span>
               </button>
             ))}
           </div>
@@ -168,7 +169,7 @@ export function QuickAddPage() {
           </div>
           <Input label="ヒント（任意）" placeholder="例: ○○カフェ 渋谷 / うちのメニュー / 2 枚目は裏面" hint="店名（できれば地名も）を入れると、住所・営業時間・看板メニューなどを Web で調べてネタに書き足すよ。レシピなら「うちのメニュー」と書くとお店のメニューに、書かなければ参考レシピに入るよ" value={hint} onChange={(e) => setHint(e.target.value)} disabled={sending} />
           <Button variant="mustard" size="lg" full icon={<IconSparkles />} loading={sending} onClick={sendToAi}>LaRa にまかせる（自動で仕分け）</Button>
-          <p className="text-center text-xs text-muted">{when()}読んで、トレイに届けるよ。</p>
+          <Soft as="p" className="text-center text-xs text-muted">{when()}読んで、トレイに届けるよ。</Soft>
           <Button variant="ghost" full disabled={sending} onClick={writeMyself}>自分で書く</Button>
         </div>
       </Sheet>

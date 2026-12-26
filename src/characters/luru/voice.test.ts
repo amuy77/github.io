@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { CROPS } from '@/features/home/farm'
+import { THINGS } from '@/features/home/scope'
 import { afterEach, describe, expect, it } from 'vitest'
 import { VOICE_LINES } from '@/features/home/shop3d/voiceLines'
 import { greetLine, itemLine, monologue, petLine, setTasteLines, setVoiceGuest, setVoiceSpeaker, tapLine, voicePitch, voiceSpeaker, weatherReport, type VoiceCtx } from '@/features/home/shop3d/laraVoice'
@@ -53,12 +55,12 @@ describe('LuRu が主役のときのセリフ（宮崎弁）', () => {
       expect(b, at).not.toMatch(/しね/)
       expect(b, at).not.toMatch(/おまえ|わり[ゃぁ]|われ|くらす|せからし|こえちょる|がんたれ|せんいち/)
       expect(b, at).not.toMatch(/げな[。！？…]*$|どげん|ばい[。！？…]*$|むじい/)
-      // 自分のことは「おれ」。LaRa の口ぐせ（〜なの・〜だよ）で終わらない
+      // 自分のことは「オレ」。LaRa の口ぐせ（〜なの・〜だよ）で終わらない
       expect(b, at).not.toMatch(/わたし|ぼく|あたし/)
       expect(b, at).not.toMatch(/(なの|だよ|だね|なんだ)[。！？…]*$/)
     }
     const text = bubbles.map(([, b]) => b)
-    expect(text.some((b) => b.includes('おれ'))).toBe(true)
+    expect(text.some((b) => b.includes('オレ'))).toBe(true)
     // 全部の文に「っちゃ」を付けない（付けすぎると、まねをした宮崎弁に聞こえる）
     expect(text.filter((b) => b.includes('っちゃ')).length / text.length).toBeLessThan(0.2)
   })
@@ -132,7 +134,7 @@ const NOT_LURU = [/しね/, /おまえ|わり[ゃぁ]|われ|くらす|せから
 describe('LuRu が主役のときの、ひとつずつのひとこと（魚・買ったもの・拾ったもの・夜空）', () => {
   it('LaRa がひとこと言うものは、LuRu も全部言える（知らない id は無い）', () => {
     const need = [
-      ...FISH.map((f) => `fish.${f.id}`), ...ITEMS.map((i) => `shop.${i.id}`), ...TREASURES.map((t) => `find.${t.id}`), ...DRIFT.map((d) => `drift.${d.id}`),
+      ...FISH.map((f) => `fish.${f.id}`), ...CROPS.flatMap((c) => [`farm.${c.id}`, `farm.${c.id}.odd`]), ...THINGS.map((t) => `scope.${t.id}`), ...ITEMS.map((i) => `shop.${i.id}`), ...TREASURES.map((t) => `find.${t.id}`), ...DRIFT.map((d) => `drift.${d.id}`),
       ...Object.keys(SKY_BUTTON).flatMap((k) => (k === 'stars' ? [`sky.${k}`] : [`sky.${k}`, `sky.${k}.sub`])), 'sky.meteors', 'wish.ok', 'wish.again', 'wish.miss', 'wish.miss.sub',
     ]
     expect(need.filter((k) => !LURU_ITEM_LINES[k])).toEqual([])
@@ -174,7 +176,7 @@ describe('LaRa が遊びに来る側のとき（LuRu を選んだ人のお店）
     for (const [key, list] of all(LARA_VISIT_LINES)) for (const b of list.flat()) {
       const at = `${key}: 「${b}」`
       if (key.endsWith('Reply')) for (const re of NOT_LURU) expect(b, at).not.toMatch(re)
-      else expect(b, at).not.toMatch(/わたし|ぼく|おれ|っちゃ|やじ|ちょる|とよ[。！？]*$/)
+      else expect(b, at).not.toMatch(/わたし|ぼく|オレ|っちゃ|やじ|ちょる|とよ[。！？]*$/)
     }
     const replies = all(LARA_VISIT_LINES).filter(([k]) => k.endsWith('Reply')).flatMap(([, l]) => l.flat())
     expect(replies.some((b) => /ちょ|やじ|とよ|と！？|んね/.test(b))).toBe(true)

@@ -34,6 +34,7 @@ const SettingsPricesPage = page(subPages, 'SettingsPricesPage')
 const SettingsInstallPage = page(subPages, 'SettingsInstallPage')
 const SettingsNotifyPage = page(() => import('@/features/push/NotifyPage'), 'SettingsNotifyPage')
 const ClubScanPage = page(() => import('@/features/club/ScanPage'), 'ClubScanPage')
+const ClubStatsPage = page(() => import('@/features/club/StatsPage'), 'ClubStatsPage')
 const PublicMenuPage = page(() => import('@/features/publicMenu/PublicMenuPage'), 'PublicMenuPage')
 const ShopCardPage = page(() => import('@/features/publicMenu/ShopCardPage'), 'ShopCardPage')
 const DevUiPage = page(() => import('@/features/dev/DevUiPage'), 'DevUiPage')
@@ -78,6 +79,7 @@ export function App() {
             <Route path={paths.settingsInstall} element={<SettingsInstallPage />} />
             <Route path={paths.settingsNotify} element={<SettingsNotifyPage />} />
             <Route path={paths.settingsClub} element={<ClubScanPage />} />
+            <Route path={paths.settingsClubStats} element={<ClubStatsPage />} />
             {import.meta.env.DEV && <Route path={paths.devUi} element={<DevUiPage />} />}
             <Route path="*" element={<Navigate to={paths.home} replace />} />
           </Route>

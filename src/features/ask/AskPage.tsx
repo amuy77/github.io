@@ -10,6 +10,7 @@ import { Mascot, MascotSays } from '@/components/mascot/Mascot'
 import { useToast } from '@/components/ui/Toast'
 import { friendlyError } from '@/lib/errors'
 import { IconSparkles, IconX } from '@/components/ui/icons'
+import { Soft } from '@/components/ui/Soft'
 import { photoUrl } from '@/lib/images/upload'
 import { paths } from '@/app/routes'
 import { useRecipes } from '@/features/recipes/hooks'
@@ -131,8 +132,8 @@ export function AskPage() {
 
         {noKey && (
           <Card className="flex flex-col gap-2 border-mustard-300 bg-mustard-300/15">
-            <p className="text-sm font-bold">いまはすぐに返事ができないの。</p>
-            <p className="text-xs text-muted">トレイに入れてくれたら、{when()}考えて返事を届けるね。</p>
+            <Soft as="p" className="text-sm font-bold">いまはすぐに返事ができないの。</Soft>
+            <Soft as="p" className="text-xs text-muted">トレイに入れてくれたら、{when()}考えて返事を届けるね。</Soft>
             <Button variant="mustard" icon={<IconSparkles size={16} />} loading={enqueue.isPending} onClick={queueConsult}>トレイに入れて答えてもらう</Button>
           </Card>
         )}

@@ -6,6 +6,7 @@ import { Chip } from '@/components/ui/Chip'
 import { IconPlus, IconSearch } from '@/components/ui/icons'
 import { FilterButton, FilterGroup } from '@/components/ui/FilterSheet'
 import { SortSelect, sortRows, type SortKey } from '@/components/ui/SortSelect'
+import { Soft } from '@/components/ui/Soft'
 import { NotesSwitch } from '@/features/notes/NotesSwitch'
 import { paths } from '@/app/routes'
 import { usePlaces } from './hooks'
@@ -112,8 +113,8 @@ export function PlacesPage() {
                 ) : view === 'map' ? (
                   <div className="flex flex-col gap-2">
                     <MapBox places={onMap} selectedId={selected} onSelect={setSelected} className="h-[min(60vh,480px)] w-full overflow-hidden rounded-card border border-line" />
-                    {picked ? <PlaceListRow place={picked} active /> : <p className="text-center text-xs text-muted">ピンを押すと、お店が出るよ</p>}
-                    {onMap.length < list.length && <p className="text-center text-xs text-muted">場所が入っていないお店が {list.length - onMap.length} 軒あります（お店を開いて「編集」で地図にピンを置けるよ）</p>}
+                    {picked ? <PlaceListRow place={picked} active /> : <Soft as="p" className="text-center text-xs text-muted">ピンを押すと、お店が出るよ</Soft>}
+                    {onMap.length < list.length && <Soft as="p" className="text-center text-xs text-muted">場所が入っていないお店が {list.length - onMap.length} 軒あります（お店を開いて「編集」で地図にピンを置けるよ）</Soft>}
                   </div>
                 ) : (
                   <div className="flex flex-col gap-1.5" data-testid="place-list">

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { BENCH, CHAIR, CHAIR2, DECK, DOOR_SPOT, FLOAT_AT, HAMMOCK, LANTERNS, OUT_NEEDS, OUT_PLAN, OUT_PLAN_RAIN, OUT_PLAN_SNOW, OUT_SPOTS, PALMS, PIER, PIER_WATCH, ROD_BASE, ROOM, SHORE_Z, STOOLS, STROLL_POINTS, TABLE, TABLE2, TERRACE_LOOK, TERRACE_PLANT, findOutsidePath, groundY, inRoom, nearestFree, onPier, outsideBlocked, type OutActivity } from './outside'
+import { BENCH, CHAIR, CHAIR2, DECK, DOOR_SPOT, FLOAT_AT, HAMMOCK, LANTERNS, OUT_NEEDS, OUT_PLAN, OUT_PLAN_RAIN, OUT_PLAN_SNOW, OUT_SPOTS, PALMS, PIER, PIER_WATCH, ROD_BASE, ROOM, SHORE_Z, STOOLS, STROLL_POINTS, TABLE, TABLE2, TERRACE_LOOK, TERRACE_PLANT, findOutsidePath, groundY, inRoom, nearestFree, onPier, outsideBlocked, type OutActivity, BUSHES, FIELD, FOLLOW, GRASS, PARK, PARK_BENCH, PARK_FENCE, PARK_GATE, PARK_LAMP, PARK_SWING, PARK_TREES, SAND, SANDBOX, SAND_BUCKET, SAND_MOUND, SLIDE, SLIDE_AT } from './outside'
+import { FRIEND_FLAGS, HILL, LOOKOUT, LOOKOUT_TOP, groundKind, hillY } from './outside'
+import { FRIEND_WITH } from './friendPlay'
 import { TERRACE_ITEMS } from '../terrace'
 import { NODES } from './shopLayout'
 
@@ -80,6 +82,86 @@ describe('outside', () => {
     for (const list of Object.values(OUT_PLAN)) for (const [a, w] of list) { expect(OUT_SPOTS[a], a).toBeDefined(); expect(w).toBeGreaterThan(0) }
   })
 
+  describe('広い島と公園', () => {
+    it('島は東と奥へ広がった: 草地は砂浜の中、歩ける範囲は草地と浜辺の中、カメラが追う範囲は歩ける範囲の中', () => {
+      expect(SAND.x1 - SAND.x0).toBeGreaterThan(45)
+      expect(GRASS.x1).toBeLessThan(SAND.x1); expect(GRASS.z0).toBeGreaterThan(SAND.z0)
+      expect(FIELD.x1).toBeLessThan(GRASS.x1); expect(FIELD.z0).toBeGreaterThan(GRASS.z0)
+      expect(FOLLOW.x0).toBeGreaterThan(FIELD.x0); expect(FOLLOW.x1).toBeLessThan(FIELD.x1)
+      expect(FOLLOW.z0).toBeGreaterThan(FIELD.z0); expect(FOLLOW.z1).toBeLessThan(FIELD.z1)
+      // 東の原っぱの端・奥の森のはずれまで歩けて、その先は海
+      expect(outsideBlocked(FIELD.x1 - 0.5, 2)).toBe(false)
+      expect(outsideBlocked(FIELD.x1 + 0.5, 2)).toBe(true)
+      expect(outsideBlocked(22.4, FIELD.z0 + 0.5)).toBe(false)
+      expect(outsideBlocked(22.4, FIELD.z0 - 0.5)).toBe(true)
+      // 茂みは、よけて歩く
+      for (const [x, z] of BUSHES) expect(outsideBlocked(x, z), `bush ${x},${z}`).toBe(true)
+    })
+    it('公園は、テラスとハンモックの右どなり。遊具・ベンチ・あかり・入口・さくは、公園の中におさまる', () => {
+      expect(PARK.x0).toBeGreaterThan(HAMMOCK.post[0] + HAMMOCK.span + 1.5)
+      expect(PARK.x1).toBeLessThan(FIELD.x1); expect(PARK.z0).toBeGreaterThan(FIELD.z0); expect(PARK.z1).toBeLessThan(FIELD.z1)
+      const inPark = (x: number, z: number) => x >= PARK.x0 && x <= PARK.x1 && z >= PARK.z0 && z <= PARK.z1
+      const pts: [string, number, number][] = [
+        ['swing L', PARK_SWING.x - PARK_SWING.w / 2, PARK_SWING.z - 0.55], ['swing R', PARK_SWING.x + PARK_SWING.w / 2, PARK_SWING.z + 0.55],
+        ['ladder', SLIDE.x - SLIDE.w / 2, SLIDE.ladder], ['slide end', SLIDE.x + SLIDE.w / 2, SLIDE.end],
+        ['sandbox a', SANDBOX.x0, SANDBOX.z0], ['sandbox b', SANDBOX.x1, SANDBOX.z1],
+        ['bench', PARK_BENCH.x, PARK_BENCH.z], ['lamp', ...PARK_LAMP],
+        ...PARK_GATE.map(([x, z], i): [string, number, number] => [`gate${i}`, x, z]),
+        ...PARK_FENCE.flatMap((f, i): [string, number, number][] => [[`fence${i}a`, f.x0, f.z0], [`fence${i}b`, f.x1, f.z1]]),
+      ]
+      for (const [name, x, z] of pts) expect(inPark(x, z), name).toBe(true)
+      // 遊具どうしは重ならない（ブランコ・すべり台・砂場）
+      expect(PARK_SWING.x + PARK_SWING.w / 2 + 0.6).toBeLessThan(SLIDE.x - SLIDE.w / 2)
+      expect(SANDBOX.x1 + 0.6).toBeLessThan(SLIDE.x - SLIDE.w / 2)
+      expect(PARK_SWING.z + 1.6).toBeLessThan(SANDBOX.z0)
+    })
+    it('遊具・ベンチ・あかり・木・入口の柱・さくは、よけて歩く。入口の柱の間と、砂場の中は通れる', () => {
+      for (const dx of PARK_SWING.seats) expect(outsideBlocked(PARK_SWING.x + dx, PARK_SWING.z), `seat ${dx}`).toBe(true)
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) expect(outsideBlocked(PARK_SWING.x + (sx * PARK_SWING.w) / 2, PARK_SWING.z + sz * 0.55)).toBe(true)
+      for (let z = SLIDE.ladder; z <= SLIDE.end; z += 0.2) expect(outsideBlocked(SLIDE.x, z), `slide ${z}`).toBe(true)
+      expect(outsideBlocked(PARK_BENCH.x, PARK_BENCH.z)).toBe(true)
+      expect(outsideBlocked(...PARK_LAMP)).toBe(true)
+      for (const [x, z] of PARK_TREES) expect(outsideBlocked(x, z), `tree ${x},${z}`).toBe(true)
+      for (const [x, z] of PARK_GATE) expect(outsideBlocked(x, z)).toBe(true)
+      for (const f of PARK_FENCE) expect(outsideBlocked((f.x0 + f.x1) / 2, (f.z0 + f.z1) / 2)).toBe(true)
+      expect(outsideBlocked(PARK_GATE[0][0], (PARK_GATE[0][1] + PARK_GATE[1][1]) / 2), 'through the gate').toBe(false)
+      expect(outsideBlocked(SANDBOX.x0 + 0.4, SANDBOX.z1 - 0.4), 'in the sandbox').toBe(false)
+      expect(outsideBlocked(...SAND_MOUND)).toBe(true)
+      expect(outsideBlocked(...SAND_BUCKET)).toBe(true)
+    })
+    it('ブランコ: 板の前に立ってから座る。座るのは板の上', () => {
+      const s = OUT_SPOTS.parkswing
+      expect(s.seat![0]).toBe(PARK_SWING.x + PARK_SWING.seats[0]); expect(s.seat![2]).toBe(PARK_SWING.z)
+      expect(s.seat![1]).toBeCloseTo(PARK_SWING.seat - 0.14, 9)
+      expect(s.at[0]).toBe(s.seat![0]); expect(s.at[1]).toBeGreaterThan(PARK_SWING.z)
+      expect(PARK_SWING.h - PARK_SWING.seat).toBeGreaterThan(1.4)
+    })
+    it('すべり台: はしごの足元から上る。台は高く、すべり終わりは低い。降りてから、わきを通って、はしごへ戻れる', () => {
+      const { foot, top, end, off, lane } = SLIDE_AT
+      expect(OUT_SPOTS.slide.at).toEqual([foot[0], foot[2]])
+      expect(OUT_SPOTS.slide.seat).toEqual(top)
+      expect(top[1]).toBeCloseTo(SLIDE.h - 0.14, 9); expect(end[1]).toBeCloseTo(SLIDE.endH - 0.14, 9)
+      expect(top[1]).toBeGreaterThan(end[1] + 0.8)
+      // 台の上は台の中、すべり終わりはすべる面の端の手前
+      expect(top[2]).toBeGreaterThan(SLIDE.top0); expect(top[2]).toBeLessThan(SLIDE.top1 + 0.2)
+      expect(end[2]).toBeGreaterThan(SLIDE.top1 + 2); expect(end[2]).toBeLessThan(SLIDE.end)
+      // 地面を歩くところ（降りたところ → わき → はしごの足元）は、どこも障害物にかからない
+      const ground: [number, number][] = [[off[0], off[2]], ...lane.map(([x, , z]): [number, number] => [x, z]), [foot[0], foot[2]]]
+      for (const [x, z] of ground) expect(outsideBlocked(x, z), `${x},${z}`).toBe(false)
+      expect(walkable(ground[0], ground.slice(1))).toBe(true)
+      for (const [, y] of [off, ...lane, foot]) expect(y).toBe(0)
+    })
+    it('砂場: 砂の山の前にしゃがむ（砂場の中）。公園で遊ぶのは、晴れた日の起きている時間だけ', () => {
+      const [x, z] = OUT_SPOTS.sandbox.at
+      expect(x).toBeGreaterThan(SANDBOX.x0); expect(x).toBeLessThan(SANDBOX.x1); expect(z).toBeGreaterThan(SANDBOX.z0); expect(z).toBeLessThan(SANDBOX.z1)
+      expect(Math.hypot(SAND_MOUND[0] - x, SAND_MOUND[1] - z)).toBeLessThan(1.2)
+      const park: OutActivity[] = ['parkswing', 'slide', 'sandbox']
+      for (const plan of [OUT_PLAN_RAIN, OUT_PLAN_SNOW, OUT_PLAN.sleep]) for (const [a] of plan) expect(park, a).not.toContain(a)
+      for (const a of park) expect(OUT_PLAN.day.some(([b]) => b === a), a).toBe(true)
+      for (const a of park) expect(OUT_NEEDS[a], a).toBeUndefined()
+    })
+  })
+
   describe('テラスに増えていく家具', () => {
     const onDeck = (x: number, z: number, r = 0) => x - r >= DECK.x0 && x + r <= DECK.x1 && z - r >= DECK.z0 && z + r <= DECK.z1
     it('ランタン・鉢植え・ベンチ・2 つ目のテーブルは、デッキの上におさまる。ハンモックは、デッキの右どなりの柱とヤシの木の間', () => {
@@ -137,6 +219,43 @@ describe('outside', () => {
       expect(OUT_SPOTS.hammock.seat![0]).toBeGreaterThan(HAMMOCK.post[0] + HAMMOCK.span / 2)
       expect(OUT_SPOTS.hammock.seat![0]).toBeLessThan(HAMMOCK.post[0] + HAMMOCK.span - 0.3)
       expect(OUT_SPOTS.hammock.seat![2]).toBe(HAMMOCK.post[1])
+    })
+  })
+
+  describe('見はらし台', () => {
+    it('おかは、なだらか（どこを歩いても、すとんと落ちない）。てっぺんは平らで、台がのる', () => {
+      expect(hillY(HILL.x, HILL.z)).toBe(HILL.h)
+      for (const [x, z] of [[LOOKOUT.x0, LOOKOUT.z0], [LOOKOUT.x1, LOOKOUT.z0], [LOOKOUT.x0, LOOKOUT.z1], [LOOKOUT.x1, LOOKOUT.z1]]) expect(hillY(x, z), `${x},${z}`).toBeGreaterThan(HILL.h - 0.1)
+      let steep = 0
+      for (let x = HILL.x - HILL.rx; x < HILL.x + HILL.rx; x += 0.1) for (let z = HILL.z - HILL.rn; z < HILL.z + HILL.rs; z += 0.1) steep = Math.max(steep, Math.abs(hillY(x + 0.1, z) - hillY(x, z)), Math.abs(hillY(x, z + 0.1) - hillY(x, z)))
+      expect(steep / 0.1, 'slope').toBeLessThan(1.1)
+      // おかの外は、いつもの地面（公園の遊具・友だちの旗の足もとは、上がらない）
+      for (const f of PARK_FENCE.slice(0, 2)) for (const x of [f.x0, f.x1]) expect(hillY(x, f.z1), `fence ${x}`).toBeLessThan(0.01)
+      for (const x of FRIEND_FLAGS.x) expect(hillY(x, FRIEND_FLAGS.z)).toBe(0)
+      for (const z of [-4, 0, 8]) expect(groundY(19.4, z)).toBe(0)
+    })
+    it('公園のまん中から、さくの間を通って、台の上まで歩いて行ける。登るほど高くなる', () => {
+      const from: [number, number] = [19.4, -2.6], path = findOutsidePath(from, LOOKOUT.watch)
+      expect(path[path.length - 1]).toEqual(LOOKOUT.watch); expect(walkable(from, path)).toBe(true)
+      expect(groundY(...LOOKOUT.watch)).toBe(LOOKOUT_TOP)
+      let y = -1
+      for (let z = -4.6; z > LOOKOUT.watch[1]; z -= 0.1) { const h = groundY(19.1, z); expect(h, `z ${z}`).toBeGreaterThanOrEqual(y - 1e-6); y = h }
+      expect(groundKind(...LOOKOUT.watch)).toBe('wood'); expect(groundKind(19.4, -5.6)).toBe('grass'); expect(groundKind(0, 9.5)).toBe('sand')
+    })
+    it('さくと、ぼうえんきょうは通りぬけない。奥の浜へは、まわって行ける', () => {
+      expect(outsideBlocked(...LOOKOUT.scope)).toBe(true)
+      for (const x of [LOOKOUT.x0 + 0.3, 19.4, LOOKOUT.x1 - 0.2]) expect(outsideBlocked(x, LOOKOUT.z0), `back ${x}`).toBe(true)
+      for (const x of [LOOKOUT.x0, LOOKOUT.x1]) expect(outsideBlocked(x, -8.2), `side ${x}`).toBe(true)
+      const beach: [number, number] = [22.6, FIELD.z0 + 0.3], round = findOutsidePath(LOOKOUT.watch, beach)
+      expect(round[round.length - 1]).toEqual(beach); expect(walkable(LOOKOUT.watch, round)).toBe(true)
+    })
+    it('LaRa がながめる所と、LuRu がとなりにいる所は、重ならない。寝る時間・雨や雪の日には、行かない', () => {
+      const f = FRIEND_WITH.lookout!.at
+      expect(outsideBlocked(...f)).toBe(false)
+      expect(Math.hypot(f[0] - LOOKOUT.watch[0], f[1] - LOOKOUT.watch[1])).toBeGreaterThan(0.7)
+      expect(OUT_SPOTS.lookout.at).toEqual(LOOKOUT.watch)
+      for (const plan of [OUT_PLAN_RAIN, OUT_PLAN_SNOW, OUT_PLAN.sleep]) expect(plan.map(([a]) => a)).not.toContain('lookout')
+      expect(OUT_PLAN.day.map(([a]) => a)).toContain('lookout')
     })
   })
 })

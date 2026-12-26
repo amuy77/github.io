@@ -7,7 +7,6 @@ import type { Weather } from '@/features/weather/jma'
 import type { GardenLook, GardenNews } from '@/features/home/garden'
 import type { TerraceItem } from '@/features/home/terrace'
 import type { TreeStage } from '@/features/home/tree'
-import type { GuestId } from '@/features/home/guests'
 import type { DayEventId, SkyKind } from '@/features/home/events'
 
 /**
@@ -375,13 +374,21 @@ export function shellHintLine(): Say {
 export function roomHintLine(): Say {
   return pickFrom(lines('room.hint')) ?? ['「模様替え」で、場所を変えられるよ']
 }
-/** 島のお客さん（features/home/guests.ts）が来ているのに、まだ話しかけていないとき（1 日 1 回。お店側もお客さん側も同じ） */
-export function visitorHintLine(id: GuestId): Say {
-  return pickFrom(lines(`visitor.hint.${id}`)) ?? ['外に、お客さんが来てるよ']
+/** はじめて原っぱの物を手に入れた人に: 立て札から置けることを教える（はじめの 1 回だけ） */
+export function yardHintLine(): Say {
+  return pickFrom(lines('yard.hint')) ?? ['原っぱの立て札を押すと、物が置けるよ']
 }
-/** 島のお客さんのお願いをかなえたあと（シートを閉じたとき） */
-export function visitorThanksLine(id: GuestId): Say {
-  return pickFrom(lines(`visitor.thanks.${id}`)) ?? ['よろこんでたね']
+/** はたけ（features/home/farm.ts）で野菜を育てられることを、まださわったことがない人に教える（はじめの 1 回だけ。お店側もお客さん側も同じ） */
+export function farmHintLine(): Say {
+  return pickFrom(lines('farm.hint')) ?? ['外に、はたけがあるよ']
+}
+/** はたけに、とれる野菜があるとき（1 日 1 回） */
+export function farmReadyLine(): Say {
+  return pickFrom(lines('farm.ready')) ?? ['はたけのやさい、できたみたい']
+}
+/** 見はらし台のぼうえんきょう（features/home/scope.ts）を、まだのぞいたことがない人に教える（はじめの 1 回だけ。お店側もお客さん側も同じ） */
+export function scopeHintLine(): Say {
+  return pickFrom(lines('scope.hint')) ?? ['公園のおくに、見はらし台があるよ']
 }
 /** テラスに家具が届いているのに、テラスが画面に見えていないとき（1 日 1 回。お店側もお客さん側も同じ） */
 export function terraceHintLine(): Say {

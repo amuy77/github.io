@@ -8,6 +8,8 @@ import { publicPhotoUrl } from '@/lib/supabase/client'
 import type { PublicMenuItem } from '@/lib/supabase/database.types'
 import { usePlaySync } from './playSyncContext'
 import { eatenList, findingOfDay, findings, forget, SHOP_SEES, type MenuBook } from './menuBook'
+import { SHARED_SEES } from './tasteShare'
+import { Soft } from '@/components/ui/Soft'
 
 const md = (day: string) => `${Number(day.slice(0, 4))} 年 ${Number(day.slice(5, 7))} 月 ${Number(day.slice(8, 10))} 日`
 /** 前の日を、シートにいくつまで並べるか */
@@ -17,8 +19,9 @@ const SHOWN = 10
  * メニュー図鑑の「食べたもの」。集めた品だけを並べる（まだの品の数や、のこりは出さない）。
  * 写真は、いまもメニューにある品だけ。下げた品は、分け方の絵文字と名前で残る
  * whose: スマホのない子の分を見ているときの、その子の呼び名（家族には見える）
+ * shared: このノートの持ち主の分を「お店の人に教える」にしている（下の言葉が変わる）
  */
-export function EatenList({ book, save, items, day, whose }: { book: MenuBook; save: (b: MenuBook) => void; items: readonly PublicMenuItem[]; day: string; whose?: string }) {
+export function EatenList({ book, save, items, day, whose, shared = false }: { book: MenuBook; save: (b: MenuBook) => void; items: readonly PublicMenuItem[]; day: string; whose?: string; shared?: boolean }) {
   const toast = useToast()
   const { saved } = usePlaySync()
   const [open, setOpen] = useState<string | null>(null)
@@ -45,9 +48,9 @@ export function EatenList({ book, save, items, day, whose }: { book: MenuBook; s
           </li>
         ))}
       </ul>
-      <p className="px-1 text-[14px] leading-relaxed text-muted" data-testid="club-ate-note">
-        {whose ? `ここは、${whose}のノートだよ。家族には見えるよ。${SHOP_SEES}` : `ここは、あなただけのノートだよ。${SHOP_SEES}${saved ? 'スマホを替えても、ちゃんと残るよ。' : ''}`}
-      </p>
+      <Soft as="p" className="px-1 text-[14px] leading-relaxed text-muted" data-testid="club-ate-note">
+        {whose ? `ここは、${whose}のノートだよ。家族には見えるよ。${shared ? SHARED_SEES : SHOP_SEES}` : `${shared ? 'ここは、あなたのノートだよ。' : 'ここは、あなただけのノートだよ。'}${shared ? SHARED_SEES : SHOP_SEES}${saved ? 'スマホを替えても、ちゃんと残るよ。' : ''}`}
+      </Soft>
       <Sheet open={!!picked} onClose={() => setOpen(null)} title={picked?.name ?? ''}>
         {picked && (
           <div className="flex flex-col gap-4" data-testid="club-ate-item">

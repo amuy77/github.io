@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/Field'
 import { useQueryClient } from '@tanstack/react-query'
 import { useSession } from '@/features/auth/useSession'
 import { saveDisplayName, useShopMembers } from '@/features/settings/shopHooks'
+import { Soft } from '@/components/ui/Soft'
 
 /** はじめて開いたときだけ、LaRa が使い方を 4 枚で案内する。設定の「使い方」からもう一度見られる */
 type Step = { emoji: string; title: string; body: string }
@@ -49,7 +50,7 @@ export function Onboarding() {
           <Mascot size={96} mood={i === 0 || saved ? 'happy' : 'idle'} />
           <span className="absolute -right-3 -top-1 text-[30px]" aria-hidden>{s.emoji}</span>
         </div>
-        {s === STEPS[1] && saved && <p className="text-[15px] font-bold text-green-700">{saved} さん、よろしくね！</p>}
+        {s === STEPS[1] && saved && <Soft as="p" className="text-[15px] font-bold text-green-700">{saved} さん、よろしくね！</Soft>}
         <p className="text-[19px] font-bold">{s.title}</p>
         {s === NAME_STEP ? (
           <div className="flex w-full max-w-[28ch] flex-col gap-2">

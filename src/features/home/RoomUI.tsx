@@ -9,6 +9,7 @@ import { itemById } from './shells'
 import type { ShopScene } from './shop3d/shopScene'
 import type { Room } from './useRoom'
 import { sound } from './sound'
+import { Soft } from '@/components/ui/Soft'
 
 const ART_BG = { background: 'linear-gradient(#fbf6ea, #f1e7d2)' }
 /** かべ紙・ゆか・ラグ: 呼び名と、「いつもの」の名前と色 */
@@ -74,7 +75,7 @@ export function RoomEditor({ room, owned, sceneRef, bottomClass, above }: { room
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="font-display text-[16px] font-bold">模様替え</p>
-              <p className="text-[14px] text-muted">しるしの場所を押して、置くものをえらんでね。</p>
+              <Soft as="p" className="text-[14px] text-muted">しるしの場所を押して、置くものをえらんでね。</Soft>
             </div>
             <Button className="shrink-0" icon={<IconCheck size={18} />} onClick={() => { sound.play({ kind: 'click' }); room.stop() }}>おわる</Button>
           </div>
@@ -90,7 +91,7 @@ export function RoomEditor({ room, owned, sceneRef, bottomClass, above }: { room
         {slot && (
           <div data-testid="room-slot-sheet" data-slot={slot.id}>
             {choices.length === 0 ? (
-              <p className="text-[16px] leading-relaxed">{slot.kind === 'art' ? 'かべ飾り' : '家具'}は、まだ持っていないよ。カタログの「お店の中」に並ぶから、のぞいてみてね。</p>
+              <Soft as="p" className="text-[16px] leading-relaxed">{slot.kind === 'art' ? 'かべ飾り' : '家具'}は、まだ持っていないよ。カタログの「お店の中」に並ぶから、のぞいてみてね。</Soft>
             ) : (
               <ul className="flex flex-col gap-2" role="radiogroup" aria-label={`${slot.name}に置くもの`}>
                 {choices.map((i) => {

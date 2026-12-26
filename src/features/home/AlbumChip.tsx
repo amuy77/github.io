@@ -12,6 +12,8 @@ import { OUTFITS } from './shop3d/outfit'
 import { SegmentedTabs } from '@/components/ui/Page'
 import { readEvents, type EventBook } from './events'
 import { EventStamps } from './SeasonUI'
+import { Books, type BookKeys } from './Books'
+import { Soft } from '@/components/ui/Soft'
 
 /** 週のはじめに LaRa が手紙を書く（その週の分がまだなら、先週の記録がそろったところで書いて端末に取っておく） */
 function useWeeklyLetter() {
@@ -29,6 +31,9 @@ function useWeeklyLetter() {
   const markRead = () => { const next = all.map((l) => ({ ...l, read: true })); saveLetters(next); setLetters(next) }
   return { letters: all, unread: all.some((l) => !l.read), markRead }
 }
+
+/** 図かんを覚えてある場所（3D のホームと同じ） */
+const BOOK_KEYS: BookKeys = { fish: 'lara.fish', farm: 'lara.farm', scope: 'lara.scope' }
 
 type Tab = 'letters' | 'outfits' | 'sayings' | 'treasures' | 'events'
 
@@ -73,7 +78,7 @@ export function AlbumChip({ className, where = 'ホーム' }: { className?: stri
           <SegmentedTabs value={tab} onChange={setTab} className="self-start"
             options={[{ value: 'letters', label: '✉️ 手紙' }, { value: 'outfits', label: '👗 服' }, { value: 'sayings', label: '💬 語録' }, { value: 'treasures', label: '💎 たから' }, { value: 'events', label: '🎆 行事' }]} />
 
-          {tab === 'letters' && (!letter ? <p className="text-sm text-muted">週のはじめに LaRa が手紙を書くよ</p> : (
+          {tab === 'letters' && (!letter ? <Soft as="p" className="text-sm text-muted">週のはじめに LaRa が手紙を書くよ</Soft> : (
             <>
               <article className="relative rounded-card border border-mustard-300 bg-[#FFF8E6] p-4 pb-5 shadow-card" aria-label={`${letter.week} の手紙`}>
                 <div className="flex flex-col gap-2 text-[15px] leading-relaxed text-espresso-900">
@@ -99,7 +104,7 @@ export function AlbumChip({ className, where = 'ホーム' }: { className?: stri
 
           {tab === 'outfits' && (
             <section aria-label="服の図鑑" className="flex flex-col gap-2">
-              <p className="text-xs text-muted">LaRa が着ているのを見た服が載るよ（{seen} / {OUTFITS.length}）。季節の服は、その季節に会えるかも</p>
+              <Soft as="p" className="text-xs text-muted">LaRa が着ているのを見た服が載るよ（{seen} / {OUTFITS.length}）。季節の服は、その季節に会えるかも</Soft>
               <div className="grid grid-cols-3 gap-2">
                 {OUTFITS.map((o) => {
                   const at = album.outfits[o.id]
@@ -117,8 +122,8 @@ export function AlbumChip({ className, where = 'ホーム' }: { className?: stri
 
           {tab === 'sayings' && (
             <section aria-label="LaRa 語録" className="flex flex-col gap-2">
-              <p className="text-xs text-muted">LaRa が言ったことが、ここにたまっていくよ（{album.sayings.length} こ）</p>
-              {album.sayings.length === 0 ? <p className="text-sm text-muted">まだないよ。ホームで LaRa のひとことを聞いてみてね</p> : (
+              <Soft as="p" className="text-xs text-muted">LaRa が言ったことが、ここにたまっていくよ（{album.sayings.length} こ）</Soft>
+              {album.sayings.length === 0 ? <Soft as="p" className="text-sm text-muted">まだないよ。ホームで LaRa のひとことを聞いてみてね</Soft> : (
                 <ul className="flex flex-col gap-1.5">
                   {album.sayings.slice(0, 120).map((x) => (
                     <li key={x.text} className="rounded-[12px] border border-line bg-paper px-3 py-2 text-[14px] leading-snug">「{x.text}」<span className="ml-1 text-[11px] text-muted">{Number(x.date.slice(5, 7))}/{Number(x.date.slice(8, 10))}</span></li>
@@ -136,7 +141,7 @@ export function AlbumChip({ className, where = 'ホーム' }: { className?: stri
 
           {tab === 'treasures' && (
             <section aria-label="たからもの" className="flex flex-col gap-2">
-              <p className="text-xs text-muted">{where}に 1 日 1 つ、何かが落ちてるよ（{found} / {TREASURES.length} しゅるい）。拾い忘れても大丈夫</p>
+              <Soft as="p" className="text-xs text-muted">{where}に 1 日 1 つ、何かが落ちてるよ（{found} / {TREASURES.length} しゅるい）。拾い忘れても大丈夫</Soft>
               <div className="grid grid-cols-4 gap-2">
                 {TREASURES.map((t) => {
                   const n = album.treasures[t.id] ?? 0
@@ -149,6 +154,13 @@ export function AlbumChip({ className, where = 'ホーム' }: { className?: stri
                   )
                 })}
               </div>
+              {/* 島であつめたもの（3D のホームの、つり・はたけ・ぼうえんきょう） */}
+              <Books keys={BOOK_KEYS} guest={false} frame={(rows) => (
+                <div className="mt-3 flex flex-col gap-1.5">
+                  <h3 className="font-display text-[16px] font-extrabold">島であつめたもの</h3>
+                  {rows}
+                </div>
+              )} />
             </section>
           )}
         </div>

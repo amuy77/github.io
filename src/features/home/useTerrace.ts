@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, type RefObject } from 'react'
 import type { ShopScene } from './shop3d/shopScene'
+import { noteTopic, topicSoon } from './talkPace'
 import { TERRACE_LOOK } from './shop3d/outside'
 import { readTerraceSeen, terraceNews, terraceStep, writeTerraceSeen, type TerraceItem } from './terrace'
 
@@ -50,16 +51,17 @@ export function useTerraceGrowth(sceneRef: RefObject<ShopScene | null>, now: num
     const id = window.setInterval(() => {
       const scene = sceneRef.current
       if (!scene || document.hidden) return
-      const reveal = () => { window.clearInterval(id); show(); optsRef.current.onNews(arrived, scene) }
+      const reveal = () => { window.clearInterval(id); noteTopic(); show(); optsRef.current.onNews(arrived, scene) }
       const area = scene.currentArea()
       if (area === 'inside') led = false
       let told = false
       try { told = localStorage.getItem(hintKey) === day } catch { /* 覚えていなければ、もう一度言うだけ */ }
-      const quiet = !optsRef.current.busy(), inView = scene.terraceInView(from)
+      const quiet = !optsRef.current.busy() && !topicSoon(), inView = scene.terraceInView(from)
       const step = terraceStep({ area, inView, quiet, led, arrived: scene.residentStatus().arrived, near: scene.residentNear(look[0], look[1]), canHint: !told && Date.now() - start >= 9000 })
       if (step === 'show') reveal()
       else if (step === 'hint') {
         try { localStorage.setItem(hintKey, day) } catch { /* 覚えられなくても言う */ }
+        noteTopic()
         optsRef.current.onHint(scene)
       }
       // 外にいる: 家具のそばまで、LaRa が自分で歩いていく。いまは行けない（帰る途中・拾いものの途中 など）なら、見えていればその場で見せる

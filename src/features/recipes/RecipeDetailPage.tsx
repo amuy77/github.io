@@ -8,6 +8,7 @@ import { Confirm } from '@/components/ui/Sheet'
 import { RatingInput, RatingStars } from '@/components/ui/Rating'
 import { useToast } from '@/components/ui/Toast'
 import { IconCalendar, IconEdit, IconPlus, IconHeart, IconTrash } from '@/components/ui/icons'
+import { Soft } from '@/components/ui/Soft'
 import { dateOf, formatMD, today } from '@/lib/dates'
 import { paths } from '@/app/routes'
 import type { RecipeRow } from '@/lib/supabase/database.types'
@@ -95,7 +96,7 @@ export function RecipeDetailPage() {
         {r.status === 'draft' && (
           <div className="flex items-center gap-3 rounded-card border border-mustard-300 bg-mustard-300/20 p-3 text-sm">
             <span className="text-xl" aria-hidden>📬</span>
-            <p className="flex-1 font-bold">LaRa が作った下書きだよ。確認してレシピに載せよう。</p>
+            <Soft as="p" className="flex-1 font-bold">LaRa が作った下書きだよ。確認してレシピに載せよう。</Soft>
             <Button size="sm" onClick={() => setReview(true)}>確認する</Button>
           </div>
         )}

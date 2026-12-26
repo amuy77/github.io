@@ -8,6 +8,7 @@ import { Confirm, Sheet } from '@/components/ui/Sheet'
 import { useToast } from '@/components/ui/Toast'
 import { isEnter } from '@/lib/keys'
 import { IconEdit, IconPlus, IconTrash } from '@/components/ui/icons'
+import { Soft } from '@/components/ui/Soft'
 import type { GenreColor, GenreRow } from '@/lib/supabase/database.types'
 import { autoEmoji, GENRE_EMOJI_CHOICES, genreEmoji } from './api'
 import { GENRE_PALETTE, genreColor } from '@/lib/genreColors'
@@ -33,7 +34,7 @@ export function GenreManager() {
 
   return (
     <div className="flex flex-col gap-2">
-      {list.length === 0 && <p className="rounded-[10px] bg-oat-50 px-3 py-3 text-center text-sm text-muted">ジャンルはまだないよ</p>}
+      {list.length === 0 && <Soft as="p" className="rounded-[10px] bg-oat-50 px-3 py-3 text-center text-sm text-muted">ジャンルはまだないよ</Soft>}
       {list.map((g, i) => (
         <ReorderRow key={g.id} name={g.name} index={i} count={list.length} onMove={(dir) => move(i, dir)} onEdit={() => setEditing(g)}>
           <span className="size-2.5 shrink-0 rounded-full" style={{ background: hexOf(g.color) }} aria-hidden />

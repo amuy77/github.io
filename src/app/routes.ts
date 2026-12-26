@@ -34,5 +34,6 @@ export const paths = {
   settingsNotify: '/settings/notify',
   /** 設定 › 会員証を読む（LaRa Club のお客さんにスタンプを押す） */
   settingsClub: '/settings/club',
+  settingsClubStats: '/settings/club/stats',
   devUi: '/dev/ui',
 } as const

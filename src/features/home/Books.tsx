@@ -1,0 +1,78 @@
+import { Suspense, lazy, useEffect, useState, type ReactNode } from 'react'
+import { IconChevronRight, IconFish, IconScope, IconSprout } from '@/components/ui/icons'
+import { cx } from '@/lib/cx'
+import { bookCount, readFishBook } from './fishing'
+import { farmCount, readFarm } from './farm'
+import { readScope, scopeCount } from './scope'
+import { webglAvailable } from './webgl'
+import { Soft } from '@/components/ui/Soft'
+
+// 図かんの絵は、開いたときに読む（会員証のページを、軽いままにしておく）
+const FishBookSheet = lazy(() => import('./FishBookSheet').then((m) => ({ default: m.FishBookSheet })))
+const FarmBookSheet = lazy(() => import('./FarmBookSheet').then((m) => ({ default: m.FarmBookSheet })))
+const ScopeBookSheet = lazy(() => import('./ScopeBookSheet').then((m) => ({ default: m.ScopeBookSheet })))
+
+type Which = 'fish' | 'farm' | 'scope'
+/** 覚えてある場所（お店側と、LaRa Club のお店ごとで別） */
+export type BookKeys = Record<Which, string>
+const EVENTS: Record<Which, string> = { fish: 'lara-fish', farm: 'lara-farm', scope: 'lara-scope' }
+const read = (k: BookKeys) => ({ fish: readFishBook(k.fish), farm: readFarm(k.farm), scope: readScope(k.scope) })
+
+/**
+ * 島であつめたもの: つり図鑑・やさい図かん・ぼうえんきょうで見つけたもの。いくつ会えたかと、押すとその図かん。
+ * 会員証のページと、お店側の「LaRa のアルバム」で同じ（そこまで行かなくても、見られるように）。
+ * 数は減らない・しめ切りも無い。3D を出せない端末では集められないので、何も無ければ出さない（children = まわりの枠も）
+ * guest: お客さん（LaRa Club）。手がかりの「来た日」の言い方が変わる
+ */
+export function Books({ keys, guest, frame }: { keys: BookKeys; guest: boolean; frame: (rows: ReactNode) => ReactNode }) {
+  const { fish, farm, scope } = keys
+  const [books, setBooks] = useState(() => read(keys))
+  const [open, setOpen] = useState<Which | null>(null)
+  /** 一度開いたものは、置いておく（しまう動きが、とちゅうで消えないように） */
+  const [made, setMade] = useState<Partial<Record<Which, true>>>({})
+  const at = `${fish}|${farm}|${scope}`, [was, setWas] = useState(at)
+  if (was !== at) { setWas(at); setBooks(read(keys)) }
+  useEffect(() => {
+    const on = () => setBooks(read({ fish, farm, scope }))
+    for (const e of Object.values(EVENTS)) window.addEventListener(e, on)
+    return () => { for (const e of Object.values(EVENTS)) window.removeEventListener(e, on) }
+  }, [fish, farm, scope])
+  const rows: { id: Which; name: string; icon: ReactNode; tint: string; got: number; all: number; how: string }[] = [
+    { id: 'fish', name: 'つり図鑑', icon: <IconFish size={24} />, tint: 'bg-[#dcecf1] text-[#2f6272]', ...bookCount(books.fish), how: 'さんばしで、つりができるよ' },
+    { id: 'farm', name: 'やさい図かん', icon: <IconSprout size={24} />, tint: 'bg-[#e6efd3] text-[#4a6a24]', ...farmCount(books.farm), how: 'はたけに、たねをまけるよ' },
+    { id: 'scope', name: 'ぼうえんきょう', icon: <IconScope size={24} />, tint: 'bg-[#fbe3da] text-[#a14a35]', ...scopeCount(books.scope), how: 'おかの上から、のぞけるよ' },
+  ]
+  if (!rows.some((r) => r.got) && !webglAvailable()) return null
+  const show = (id: Which) => { setMade((m) => ({ ...m, [id]: true })); setOpen(id) }
+  const close = () => setOpen(null)
+  return (
+    <>
+      {frame(
+        <ul className="flex flex-col gap-1" data-testid="island-books">
+          {rows.map((r) => (
+            <li key={r.id}>
+              <button type="button" onClick={() => show(r.id)} data-book={r.id} data-got={r.got} className="-mx-2 flex min-h-14 w-[calc(100%+1rem)] items-center gap-3 rounded-[12px] px-2 py-1.5 text-left hover:bg-oat-50 active:bg-oat-100">
+                <span className={cx('grid size-11 shrink-0 place-items-center rounded-full', r.tint)} aria-hidden>{r.icon}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-baseline justify-between gap-2">
+                    <span className="text-[16px] font-bold leading-tight">{r.name}</span>
+                    {r.got > 0 && <span className="shrink-0 whitespace-nowrap text-[14px] font-bold tabular-nums text-muted">{r.got} / {r.all}</span>}
+                  </span>
+                  {r.got === 0 ? <Soft className="mt-0.5 block text-[14px] leading-tight text-muted">{r.how}</Soft>
+                    : r.got >= r.all ? <span className="mt-0.5 block text-[14px] font-bold leading-tight text-green-700">ぜんぶそろったよ</span>
+                      : <span className="mt-1.5 block h-2 overflow-hidden rounded-full bg-oat-100" aria-hidden><span className="block h-full rounded-full bg-mustard-400" style={{ width: `${Math.max(6, (r.got / r.all) * 100)}%` }} /></span>}
+                </span>
+                <IconChevronRight size={18} className="shrink-0 text-muted" aria-hidden />
+              </button>
+            </li>
+          ))}
+        </ul>,
+      )}
+      <Suspense fallback={null}>
+        {made.fish && <FishBookSheet open={open === 'fish'} onClose={close} book={books.fish} guest={guest} />}
+        {made.farm && <FarmBookSheet open={open === 'farm'} onClose={close} book={books.farm} />}
+        {made.scope && <ScopeBookSheet open={open === 'scope'} onClose={close} book={books.scope} />}
+      </Suspense>
+    </>
+  )
+}

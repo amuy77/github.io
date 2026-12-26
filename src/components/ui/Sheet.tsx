@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Soft } from './Soft'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { IconX } from './icons'
 import { IconButton } from './Button'
 import { cx } from '@/lib/cx'
+import { sheetMoves, sheetRests } from '@/lib/sheetMotion'
 
 export interface SheetProps {
   open: boolean
@@ -64,6 +66,14 @@ export function Sheet({ open, onClose, title, children, tall, footer, onClosed }
   const panel = useRef<HTMLDivElement>(null)
   useEscape(open, onClose)
   useFocusTrap(panel, open)
+  // 開く・閉じる動きの間は、うしろの 3D のお店に休んでもらう
+  const [moveId] = useState(() => Symbol('sheet'))
+  const wasOpen = useRef(false)
+  useLayoutEffect(() => {
+    if (open || wasOpen.current) sheetMoves(moveId)
+    wasOpen.current = open
+  }, [open, moveId])
+  useEffect(() => () => sheetRests(moveId), [moveId])
   useEffect(() => {
     if (!open) return
     const prev = document.body.style.overflow
@@ -73,7 +83,7 @@ export function Sheet({ open, onClose, title, children, tall, footer, onClosed }
 
   // body 直下に出す（シートの中からシートを開いても、親の transform に閉じ込められないように）
   return createPortal(
-    <AnimatePresence onExitComplete={onClosed}>
+    <AnimatePresence onExitComplete={() => { sheetRests(moveId); onClosed?.() }}>
       {open && (
         <div className="fixed inset-0 z-50 flex items-end justify-center md:items-center" role="dialog" aria-modal="true" aria-label={title}>
           <motion.div className="absolute inset-0 bg-espresso-900/40" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} />
@@ -83,6 +93,7 @@ export function Sheet({ open, onClose, title, children, tall, footer, onClosed }
             animate={reduced ? { opacity: 1 } : { y: 0 }}
             exit={reduced ? { opacity: 0 } : { y: '100%' }}
             transition={{ type: 'spring', stiffness: 380, damping: 36 }}
+            onAnimationComplete={() => sheetRests(moveId)}
           >
             <div className="flex items-center gap-2 border-b border-line px-4 py-3">
               <div className="mx-auto h-1.5 w-10 rounded-full bg-line md:hidden absolute left-1/2 top-1.5 -translate-x-1/2" aria-hidden />
@@ -116,7 +127,7 @@ export function Confirm({ open, onClose, onConfirm, title, body, confirmLabel = 
           <motion.div className="absolute inset-0 bg-espresso-900/40" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={busy ? undefined : onClose} />
           <motion.div ref={panel} tabIndex={-1} className="relative w-full max-w-sm rounded-card bg-paper p-5 shadow-sheet outline-none" initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }}>
             <h2 className="font-display text-lg font-bold">{title}</h2>
-            {body && <p className="mt-2 text-sm text-muted">{body}</p>}
+            {body && <Soft as="p" className="mt-2 text-sm text-muted">{body}</Soft>}
             <div className="mt-5 flex justify-end gap-2">
               <button type="button" className="h-10 rounded-chip px-4 text-sm font-bold hover:bg-oat-100" onClick={onClose} disabled={busy}>やめる</button>
               <button type="button" className={cx('inline-flex h-10 items-center gap-2 rounded-chip px-4 text-sm font-bold text-white disabled:opacity-60', danger ? 'bg-brick-500' : 'bg-green-600')} onClick={() => void run()} disabled={busy}>

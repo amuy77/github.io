@@ -16,11 +16,11 @@ export const isClubTalkOff = (e: unknown) => e instanceof FunctionError && ['NOT
  * preview（見本の会員証）: お店の人のログインなので、お店の LaRa（lara-chat）が答える。回数は、お店の分として数える
  * as: だれが答えるか。'luru' は、いちばんの友だちに LuRu を選んだ人（見本の会員証では、LuRu とは話せない: お店の LaRa に、LuRu の声は無い）
  */
-export async function askClubLara(messages: ClubTurn[], opts: { who?: string | null; can?: LaraAct[]; preview?: boolean; as?: 'lara' | 'luru' } = {}): Promise<ClubReply> {
+export async function askClubLara(messages: ClubTurn[], opts: { who?: string | null; can?: readonly string[]; preview?: boolean; as?: 'lara' | 'luru' } = {}): Promise<ClubReply> {
   type Body = ClubReply & { refs?: Record<string, { title?: string }>; error?: { code: string; message: string } }
   const { data, error } = opts.preview
-    ? await getSupabase().functions.invoke<Body>('lara-chat', { body: { messages, light: true, can: opts.can } })
-    : await getSupabase().functions.invoke<Body>('club-chat', { body: { messages, who: opts.who ?? undefined, can: opts.can, as: opts.as === 'luru' ? 'luru' : undefined } })
+    ? await getSupabase().functions.invoke<Body>('lara-chat', { body: { messages, light: true, can: opts.can && cleanActs(opts.can) } })
+    : await getSupabase().functions.invoke<Body>('club-chat', { body: { messages, who: opts.who ?? undefined, can: opts.can && cleanActs(opts.can), as: opts.as === 'luru' ? 'luru' : undefined } })
   if (error) {
     const ctx = (error as { context?: Response }).context
     if (ctx && typeof ctx.json === 'function') {

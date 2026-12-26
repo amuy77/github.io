@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { cleanNotes, lifeNow, todayLine } from '../../../supabase/functions/_shared/laraLife'
+import { LIFE, LURU_LIFE, cleanNotes, lifeNow, todayLine } from '../../../supabase/functions/_shared/laraLife'
 
 const now = new Date('2026-12-23T00:33:00Z') // 日本時間 9:33（水）
 const none = { now, weather: [], lines: [], notes: [] }
 
 describe('最近の LaRa（会話に渡す材料）', () => {
+  it('友だちは、アプリの島にいる子だけ（いない子の名前を、LaRa に教えない）', () => {
+    for (const t of [LIFE, LURU_LIFE]) expect(t).not.toMatch(/ナギ|コウくん|ミサキ/)
+    expect(LIFE).toContain('幼なじみの「LuRu」'); expect(LURU_LIFE).toContain('幼なじみの「ララ」')
+  })
   it('曜日と時間帯を言う。時刻そのものは書かない（会話の途中でキャッシュが切れるので）', () => {
     expect(todayLine(now)).toBe('今日は 2026-12-23（水）、いまは朝（日本時間）。')
     // 日本時間で日付が変わる

@@ -73,7 +73,7 @@ export function useGacha(sceneRef: RefObject<ShopScene | null>, opts: GachaOptio
   useEffect(() => { sceneRef.current?.setSongs(songKey ? songKey.split(',') : []) }, [sceneRef, songKey, remake])
 
   // まだまわしたことがない人に、1 回だけ教える（まわせるときだけ）
-  const learn = useFirstHint(sceneRef, { hintKey, after: HINT_AFTER_MS, remake, busy: () => !can || opts.busy(), onHint: opts.onHint })
+  const learn = useFirstHint(sceneRef, { lesson: 'gacha', hintKey, after: HINT_AFTER_MS, remake, busy: () => !can || opts.busy(), onHint: opts.onHint })
 
   // 3D の世界を作り直したら、ガチャは終わり
   const [made, setMade] = useState(remake)

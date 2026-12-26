@@ -1,3 +1,4 @@
+import { Soft } from '@/components/ui/Soft'
 import type { RecipePurpose } from '@/lib/supabase/database.types'
 import { cx } from '@/lib/cx'
 
@@ -17,8 +18,8 @@ export function PurposePicker({ value, onChange, disabled }: { value: RecipePurp
         {PURPOSES.map((p) => (
           <button key={p.value} type="button" role="radio" aria-checked={value === p.value} disabled={disabled} onClick={() => onChange(p.value)}
             className={cx('flex min-h-[52px] flex-col items-start gap-0.5 rounded-card border-2 px-2.5 py-2.5 text-left', value === p.value ? 'border-green-600 bg-green-600/10' : 'border-line bg-paper')}>
-            <span className="text-[13px] font-bold leading-tight">{p.emoji} {p.label}</span>
-            <span className="text-[12px] leading-snug text-espresso-700">{p.sub}</span>
+            <Soft className="text-[13px] font-bold leading-tight">{p.emoji} {p.label}</Soft>
+            <Soft className="text-[12px] leading-snug text-espresso-700">{p.sub}</Soft>
           </button>
         ))}
       </div>

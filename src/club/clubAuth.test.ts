@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CLUB_ROLE, STAFF_ROLE, cleanName, clubLogin, familyCall, isStaffRole, lineEmail, verifyLine, type ClubStore } from '../../supabase/functions/_shared/clubAuth.ts'
+import { CLUB_ROLE, STAFF_ROLE, cleanName, clubLogin, familyCall, friendCall, isStaffRole, lineEmail, verifyLine, type ClubStore } from '../../supabase/functions/_shared/clubAuth.ts'
 
 const SUB = 'U0123456789abcdef0123456789abcdef'
 const CFG = { channelId: '2001234567', channelSecret: 'shh' }
@@ -125,5 +125,57 @@ describe('familyCall', () => {
     for (const code of [undefined, 123456, '12345', '1234567', '12 456', "1' or"]) expect(familyCall({ action: 'family_join', code }, ME)).toBeNull()
     for (const who of [null, '', 'someone', 5]) expect(familyCall({ action: 'family_leave', who }, ME)).toBeNull()
     expect(familyCall({ action: 'family_other' }, ME)).toBeNull()
+  })
+})
+
+describe('friendCall', () => {
+  const ME = 'c0000000-0000-4000-8000-000000000001', OTHER = 'c0000000-0000-4000-8000-000000000002', KID = 'd0000000-0000-4000-8000-000000000001', ROW = 'e0000000-0000-4000-8000-000000000001'
+  it('always acts as the person whose login was checked, never as an id sent by the app', () => {
+    expect(friendCall({ action: 'friend_code', p_user: OTHER, user_id: OTHER }, ME)).toEqual({ fn: 'club_friend_code', args: { p_user: ME } })
+    expect(friendCall({ action: 'friend_code', kid: KID }, ME)).toEqual({ fn: 'club_friend_code', args: { p_user: ME, p_kid: KID } })
+    expect(friendCall({ action: 'friend_join', code: '012345', p_user: OTHER }, ME)).toEqual({ fn: 'club_friend_join', args: { p_user: ME, p_code: '012345' } })
+    expect(friendCall({ action: 'friend_join', code: '012345', kid: KID }, ME)).toEqual({ fn: 'club_friend_join', args: { p_user: ME, p_code: '012345', p_kid: KID } })
+    expect(friendCall({ action: 'friend_remove', id: ROW, p_user: OTHER }, ME)).toEqual({ fn: 'club_friend_remove', args: { p_user: ME, p_id: ROW } })
+    expect(friendCall({ action: 'friend_note', id: ROW, words: ['hi', 'ate:0a1b2c3d-0000-4000-8000-00000000000a'], miyazaki: true, p_user: OTHER }, ME)).toEqual({ fn: 'club_friend_note', args: { p_user: ME, p_id: ROW, p_note: { w: ['hi', 'ate:0a1b2c3d-0000-4000-8000-00000000000a'], m: true } } })
+    expect(friendCall({ action: 'friend_note', id: ROW, words: ['hi'], miyazaki: false }, ME)).toEqual({ fn: 'club_friend_note', args: { p_user: ME, p_id: ROW, p_note: { w: ['hi'] } } })
+    expect(friendCall({ action: 'friend_note_clear', id: ROW, p_note: { w: ['hi'] } }, ME)).toEqual({ fn: 'club_friend_note', args: { p_user: ME, p_id: ROW } })
+  })
+  it('takes one picture number with a note, or on its own — never a text, never two', () => {
+    expect(friendCall({ action: 'friend_note', id: ROW, words: ['hi'], stamp: 'smile' }, ME)!.args.p_note).toEqual({ w: ['hi'], s: 'smile' })
+    expect(friendCall({ action: 'friend_note', id: ROW, words: [], stamp: 'banzai', miyazaki: true }, ME)!.args.p_note).toEqual({ w: [], m: true, s: 'banzai' })
+    for (const stamp of [null, '', 'にこにこ', 'Smile', 'smile now', 'ate:1', ['smile'], ['smile', 'bow'], 5, 'x'.repeat(25)]) expect(friendCall({ action: 'friend_note', id: ROW, words: ['hi'], stamp }, ME)).toBeNull()
+    // 言葉も絵も無い伝言は、受け取らない
+    expect(friendCall({ action: 'friend_note', id: ROW, words: [] }, ME)).toBeNull()
+    expect(friendCall({ action: 'friend_note', id: ROW, stamp: 'smile' }, ME)).toBeNull()
+    expect(friendCall({ action: 'friend_note', id: ROW, words: [], stamp: 'smile', kid: KID }, ME)).toBeNull()
+  })
+  it('takes word numbers only for a note — never text', () => {
+    for (const words of [undefined, null, 'hi', [], ['a', 'b', 'c', 'd'], ['こんにちは'], ['hi there'], ['Hi'], [5], ['hi', null], ['でんわ:090'], ['hi:'], ['x'.repeat(25)]]) expect(friendCall({ action: 'friend_note', id: ROW, words }, ME)).toBeNull()
+    expect(friendCall({ action: 'friend_note', id: ROW, words: ['hi'], miyazaki: 'yes' }, ME)).toBeNull()
+    expect(friendCall({ action: 'friend_note', id: 'someone', words: ['hi'] }, ME)).toBeNull()
+    expect(friendCall({ action: 'friend_note', id: ROW, words: ['hi'], kid: KID }, ME)).toBeNull()
+    // 文や、ほかの入れものは、データベースへ渡さない
+    expect(friendCall({ action: 'friend_note', id: ROW, words: ['hi'], text: 'でんわして', note: { w: ['hi'], text: 'x' } }, ME)!.args.p_note).toEqual({ w: ['hi'] })
+    for (const id of [undefined, null, '', 'someone']) expect(friendCall({ action: 'friend_note_clear', id }, ME)).toBeNull()
+  })
+  it('turns away anything of another shape', () => {
+    for (const code of [undefined, 123456, '12345', '1234567', '12 456', "1' or"]) expect(friendCall({ action: 'friend_join', code }, ME)).toBeNull()
+    for (const kid of [null, '', 'someone', 5]) { expect(friendCall({ action: 'friend_code', kid }, ME)).toBeNull(); expect(friendCall({ action: 'friend_join', code: '012345', kid }, ME)).toBeNull() }
+    for (const id of [undefined, null, '', 'someone', 5]) expect(friendCall({ action: 'friend_remove', id }, ME)).toBeNull()
+    expect(friendCall({ action: 'friend_other' }, ME)).toBeNull()
+  })
+  it('takes a kind and a day for a sign — never a time or a text — and one friend at a time to show it to', () => {
+    expect(friendCall({ action: 'friend_show', id: ROW, on: true, p_user: OTHER }, ME)).toEqual({ fn: 'club_friend_show', args: { p_user: ME, p_id: ROW, p_on: true } })
+    expect(friendCall({ action: 'friend_show', id: ROW, on: false }, ME)).toEqual({ fn: 'club_friend_show', args: { p_user: ME, p_id: ROW, p_on: false } })
+    for (const b of [{ id: ROW }, { id: ROW, on: 'yes' }, { id: 'all', on: true }, { on: true }, { id: ROW, on: true, kid: KID }]) expect(friendCall({ action: 'friend_show', ...b }, ME)).toBeNull()
+    expect(friendCall({ action: 'friend_sign', kind: 'here', on: true, p_user: OTHER, until: '2099-01-01' }, ME)).toEqual({ fn: 'club_friend_sign', args: { p_user: ME, p_kind: 'here', p_on: true } })
+    expect(friendCall({ action: 'friend_sign', kind: 'here', on: true, kid: KID }, ME)).toEqual({ fn: 'club_friend_sign', args: { p_user: ME, p_kind: 'here', p_on: true, p_kid: KID } })
+    expect(friendCall({ action: 'friend_sign', kind: 'here', on: false }, ME)).toEqual({ fn: 'club_friend_sign', args: { p_user: ME, p_kind: 'here', p_on: false } })
+    expect(friendCall({ action: 'friend_sign', kind: 'coming', on: true, day: '2027-04-10', time: '15:00', text: 'まってるね' }, ME)).toEqual({ fn: 'club_friend_sign', args: { p_user: ME, p_kind: 'coming', p_on: true, p_day: '2027-04-10' } })
+    expect(friendCall({ action: 'friend_sign', kind: 'coming', on: false, kid: KID }, ME)).toEqual({ fn: 'club_friend_sign', args: { p_user: ME, p_kind: 'coming', p_on: false, p_kid: KID } })
+    for (const day of [undefined, null, '', '2027-4-10', '2027-04-10T15:00', '2027-02-30', '2027-13-01', '4/10', 20270410, "2027-04-10' or"]) expect(friendCall({ action: 'friend_sign', kind: 'coming', on: true, day }, ME)).toBeNull()
+    for (const b of [{ kind: 'here', on: true, day: '2027-04-10' }, { kind: 'coming', on: false, day: '2027-04-10' }, { kind: 'leaving', on: true }, { kind: 'here' }, { kind: 'here', on: 1 }, { on: true }, { kind: 'here', on: true, kid: 'someone' }]) expect(friendCall({ action: 'friend_sign', ...b }, ME)).toBeNull()
+    expect(friendCall({ action: 'friend_list' }, ME)).toBeNull()
+    expect(friendCall({ action: 'family_code' }, ME)).toBeNull()
   })
 })

@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { PageHeader } from '@/components/ui/Page'
 import { Card } from '@/components/ui/Card'
 import { IconSearch } from '@/components/ui/icons'
+import { Soft } from '@/components/ui/Soft'
 import { paths } from '@/app/routes'
 import { cx } from '@/lib/cx'
 import { useAuth } from '@/features/auth/AuthProvider'
@@ -50,14 +51,14 @@ export function SettingsOutfitPage() {
       <div role="radiogroup" aria-label="LaRa の服" className="flex flex-col gap-2">
         <button type="button" role="radio" aria-checked={outfit === 'auto'} onClick={() => updateSettings({ outfit: 'auto' })} className={tile(outfit === 'auto')}>
           <span className="text-[30px]" aria-hidden>🎲</span>
-          <span className="min-w-0 flex-1"><span className="block text-[16px] font-bold">おまかせ</span><span className="block text-[13px] text-muted">日によって着替えるよ（季節の服はその季節だけ）</span></span>
+          <span className="min-w-0 flex-1"><span className="block text-[16px] font-bold">おまかせ</span><Soft className="block text-[13px] text-muted">日によって着替えるよ（季節の服はその季節だけ）</Soft></span>
           {outfit === 'auto' && <span className="text-[18px] font-bold text-green-700" aria-hidden>✓</span>}
         </button>
         <div className="grid grid-cols-2 gap-2">
           {OUTFITS.map((o) => (
             <button key={o.id} type="button" role="radio" aria-checked={outfit === o.id} onClick={() => updateSettings({ outfit: o.id })} className={cx(tile(outfit === o.id), 'min-h-[64px]')}>
               <span className="text-[28px]" aria-hidden>{o.emoji}</span>
-              <span className="min-w-0 flex-1 text-[15px] font-bold leading-tight">{o.label}</span>
+              <Soft className="min-w-0 flex-1 text-[15px] font-bold leading-tight">{o.label}</Soft>
               {outfit === o.id && <span className="text-[18px] font-bold text-green-700" aria-hidden>✓</span>}
             </button>
           ))}
@@ -98,11 +99,11 @@ export function SettingsInstallPage() {
     <SubPage title="ホーム画面に追加するには">
       <Card className="flex flex-col gap-2 text-[15px] leading-relaxed">
         <p className="font-bold">📱 iPhone</p>
-        <p className="text-muted">Safari でこのページを開き、下の共有ボタン（□↑）→「ホーム画面に追加」。アプリのように全画面で使えます。</p>
+        <Soft as="p" className="text-muted">Safari でこのページを開き、下の共有ボタン（□↑）→「ホーム画面に追加」。アプリのように全画面で使えます。</Soft>
       </Card>
       <Card className="flex flex-col gap-2 text-[15px] leading-relaxed">
         <p className="font-bold">💻 Mac</p>
-        <p className="text-muted">Safari の「ファイル」→「Dock に追加」、または Chrome のアドレスバー右のインストールのボタン。</p>
+        <Soft as="p" className="text-muted">Safari の「ファイル」→「Dock に追加」、または Chrome のアドレスバー右のインストールのボタン。</Soft>
       </Card>
     </SubPage>
   )

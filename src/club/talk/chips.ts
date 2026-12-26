@@ -3,7 +3,7 @@ import type { LaraAct } from '@/features/home/chat/acts'
 /** さそいの言葉。小さい子も読めるように、やさしい字で（さそいとして伝わることは、chips.test.ts で確かめている） */
 const PLAY: [LaraAct, string][] = [
   ['inside', 'お店にもどろう'], ['outside', '外であそぼう'], ['ball', 'ボールであそぼう'], ['sky', '星を見よう'],
-  ['fish', 'つりしよう'], ['treasure', 'たからものさがそう'], ['friend', 'LuRuをよぼう'], ['dance', 'おどろう'],
+  ['fish', 'つりしよう'], ['treasure', 'たからものさがそう'], ['farm', 'はたけに行こう'], ['lookout', '見はらし台に行こう'], ['friend', 'LuRuをよぼう'], ['dance', 'おどろう'],
 ]
 export const playChip = (a: LaraAct) => PLAY.find(([x]) => x === a)?.[1]
 

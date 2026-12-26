@@ -5,6 +5,7 @@ import { Button, IconButton } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { MascotSays } from '@/components/mascot/Mascot'
 import { IconChart, IconChevronLeft, IconChevronRight, IconPlus, IconSearch } from '@/components/ui/icons'
+import { Soft } from '@/components/ui/Soft'
 import { addDays, formatMD, formatYM, monthEnd, monthStart, parseIso, today } from '@/lib/dates'
 import { paths } from '@/app/routes'
 import { useRecipes } from '@/features/recipes/hooks'
@@ -95,7 +96,7 @@ export function MenuCalendarPage() {
             </div>
           )}
         </Card>
-        <p className="text-center text-xs text-muted">日付をタップすると、その日の記録を見たり直したりできます。</p>
+        <Soft as="p" className="text-center text-xs text-muted">日付をタップすると、その日の記録を見たり直したりできます。</Soft>
         <LogSearch />
       </div>
     </>
@@ -125,7 +126,7 @@ function LogSearch() {
         <IconSearch size={18} className="text-muted" />
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="記録を探す（メモ・メニュー名）" aria-label="記録を探す" className="w-full bg-transparent text-[16px] outline-none placeholder:text-muted/70" />
       </label>
-      {needle && (isWaiting(logs) ? <Skeleton className="h-16" /> : hits.length === 0 ? <p className="px-1 text-xs text-muted">この 1 年の記録には見つからなかったよ</p> : (
+      {needle && (isWaiting(logs) ? <Skeleton className="h-16" /> : hits.length === 0 ? <Soft as="p" className="px-1 text-xs text-muted">この 1 年の記録には見つからなかったよ</Soft> : (
         <ul className="flex flex-col gap-1.5" data-testid="log-search-hits">
           {hits.map(({ l, names }) => (
             <li key={l.id}>

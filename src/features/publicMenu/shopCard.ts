@@ -23,8 +23,8 @@ export const CARD_WORDS: Record<CardTarget, { title: string; how: string; more: 
 export const cardFileName = (target: CardTarget, sheet: CardSheet) => `lara-${target}-card-${sheet}.png`
 
 /** ロゴの絵（public/brand/logo-full.png）の、使うところ。まわりの色とカードの地の色は同じ */
-const LOGO = { x: 125, y: 200, w: 390, h: 525 }
-const PAPER = '#fdf3e9', INK = '#3b1f14', SUB = '#7a5a48'
+const LOGO = { x: 119, y: 199, w: 400, h: 568 }
+const PAPER = '#fef4eb', INK = '#3b1f14', SUB = '#7a5a48'
 export const DISPLAY_FONT = '"Shippori Mincho B1", "Hiragino Mincho ProN", "Yu Mincho", serif'
 export const TEXT_FONT = '"Zen Kaku Gothic New", "Hiragino Sans", "Noto Sans JP", sans-serif'
 
@@ -36,7 +36,7 @@ function drawOne(ctx: CanvasRenderingContext2D, x: number, y: number, target: Ca
   const { w, h } = A6, mid = x + w / 2, words = CARD_WORDS[target]
   ctx.fillStyle = PAPER
   ctx.fillRect(x, y, w, h)
-  const lw = 500, lh = (lw * LOGO.h) / LOGO.w
+  const lh = 676, lw = (lh * LOGO.w) / LOGO.h
   ctx.drawImage(logo, LOGO.x, LOGO.y, LOGO.w, LOGO.h, mid - lw / 2, y + 72, lw, lh)
   ctx.textAlign = 'center'
   ctx.textBaseline = 'alphabetic'

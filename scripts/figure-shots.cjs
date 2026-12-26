@@ -18,6 +18,8 @@ const VARIANTS = [
   ['sleep', 'ex=sleep&still=1'],
   ['walk', 'motion=walk'],
   ['wave', 'motion=wave'],
+  // うれしくてはねるときだけ、舌がぺろっと出る
+  ['hop', 'pose=hop'],
   // 黒猫パーカーの日
   ['hoodie-idle', 'outfit=hoodie&still=1'],
   ['hoodie-sleep', 'outfit=hoodie&ex=sleep&still=1'],
@@ -30,6 +32,14 @@ const VARIANTS = [
   ['fuwafuwa-idle', 'outfit=fuwafuwa&still=1'],
   ['fuwafuwa-sleep', 'outfit=fuwafuwa&ex=sleep&still=1'],
   ['fuwafuwa-walk', 'outfit=fuwafuwa&motion=walk'],
+  // まんまるお月さま（立つ・寝る・歩く・座る・寝ころぶ・ウクレレ・ボール）
+  ['marumaru-idle', 'outfit=marumaru&still=1'],
+  ['marumaru-sleep', 'outfit=marumaru&ex=sleep&still=1'],
+  ['marumaru-walk', 'outfit=marumaru&motion=walk'],
+  ['marumaru-rest', 'outfit=marumaru&pose=rest&prop=cup'],
+  ['marumaru-lie', 'outfit=marumaru&pose=lie'],
+  ['marumaru-strum', 'outfit=marumaru&pose=strum&prop=ukulele'],
+  ['marumaru-around', 'outfit=marumaru&still=1&around=1'],
   // プリンセスのドレス 5 着（立つ・歩く・座る・寝ころぶ・ウクレレ）
   ...['rose', 'mermaid', 'blossom', 'apple', 'glass'].flatMap((o) => [
     [`${o}-idle`, `outfit=${o}&still=1`],

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { IconX } from '@/components/ui/icons'
+import { Soft } from '@/components/ui/Soft'
 import type { RecipeRow } from '@/lib/supabase/database.types'
 import { cx } from '@/lib/cx'
 import { SCALES, scaleAmount } from './scale'
@@ -61,7 +62,7 @@ export function CookMode({ recipe, onClose }: { recipe: RecipeRow; onClose: () =
           </ul>
         </section>
         <section>
-          <h3 className="mb-2 text-[16px] font-bold text-muted">作り方<span className="ml-2 text-[13px] font-normal">（終わったところを押すと薄くなるよ）</span></h3>
+          <Soft as="h3" className="mb-2 text-[16px] font-bold text-muted">作り方<span className="ml-2 text-[13px] font-normal">（終わったところを押すと薄くなるよ）</span></Soft>
           <ol className="flex flex-col gap-2">
             {recipe.steps.map((s, i) => (
               <li key={i}>

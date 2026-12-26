@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import type { ShopScene } from './shop3d/shopScene'
+import { useFirstHint } from './useFirstHint'
 import { addBait, readFishBook, writeFishBook } from './fishing'
-import { BAIT_PACK, ITEMS, baitOpen, buy, buyBait, dailyCatalog, dailyRoomCatalog, decorShown, floatShown, gainVisit, isForSale, readShells, setDecorOn, setFloat, writeShells, type ShellBook, type ShopItem } from './shells'
+import { BAIT_PACK, ITEMS, baitOpen, buy, buyBait, dailyCatalog, dailyRoomCatalog, dailyYardCatalog, decorShown, floatShown, gainVisit, isForSale, readShells, setDecorOn, setFloat, writeShells, type ShellBook, type ShopItem } from './shells'
 
 export interface ShellsOptions {
   /** 貝がらと持ちものを覚えておく場所（お店側と LaRa Club の会員ごとで別）。まだ分からない間は null */
@@ -25,7 +26,7 @@ const EMPTY: ShellBook = { n: 0, owned: {}, off: [], float: null, day: null, fin
 const CHEAPEST = Math.min(...ITEMS.filter(isForSale).map((i) => i.price))
 /** 「+3」を見せておく時間 */
 const PLUS_MS = 2600
-const HINT_AFTER_MS = 12_000
+const HINT_AFTER_MS = 28_000
 
 /**
  * 貝がらとカタログ（お店側のホームと LaRa Club の「LaRa のお店」で同じ）。決まりは shells.ts、画面は ShellsUI.tsx。
@@ -78,26 +79,11 @@ export function useShells(sceneRef: RefObject<ShopScene | null>, opts: ShellsOpt
     s.setFloat(float)
   }, [sceneRef, storeKey, decorKey, float, remake])
 
-  // カタログをまだ開いたことがない人に、1 回だけ教える
-  const known = useRef(false)
-  useEffect(() => {
-    try { known.current = localStorage.getItem(optsRef.current.hintKey) != null } catch { known.current = false }
-    if (known.current) return
-    const from = Date.now() + HINT_AFTER_MS
-    const id = window.setInterval(() => {
-      const s = sceneRef.current, o = optsRef.current
-      if (known.current) { window.clearInterval(id); return }
-      if (!s || !o.storeKey || Date.now() < from || document.hidden || o.busy()) return
-      const b = readShells(o.storeKey)
-      if (b.seen) { known.current = true; window.clearInterval(id); return }
-      if (b.n < CHEAPEST) return
-      window.clearInterval(id)
-      known.current = true
-      try { localStorage.setItem(o.hintKey, '1') } catch { /* 覚えられなければ、次も言うだけ */ }
-      o.onHint(s)
-    }, 1000)
-    return () => window.clearInterval(id)
-  }, [remake, sceneRef])
+  // カタログをまだ開いたことがない人に、1 回だけ教える（いちばん安い品が買えるだけ、たまってから）
+  const learn = useFirstHint(sceneRef, { lesson: 'shell', hintKey: opts.hintKey, after: HINT_AFTER_MS, remake, busy: () => !storeKey || book.n < CHEAPEST || opts.busy(), onHint: opts.onHint })
+  // 開いたことは、記録にも残る（ほかのスマホで開いた人にも、言わない）
+  const opened = book.seen
+  useEffect(() => { if (opened) learn() }, [opened, learn])
 
   const change = useCallback((fn: (b: ShellBook) => ShellBook | null): boolean => {
     const key = optsRef.current.storeKey
@@ -120,14 +106,15 @@ export function useShells(sceneRef: RefObject<ShopScene | null>, opts: ShellsOpt
     catalog: dailyCatalog(day),
     /** 今日のカタログ（お店の中のもの 4 つ。模様替えで使う） */
     roomCatalog: dailyRoomCatalog(day),
+    /** 今日のカタログ（原っぱのもの 4 つ） */
+    yardCatalog: dailyYardCatalog(day),
     /** 今日は、えさのおかわりができる */
     baitOpen: baitOpen(book, day),
     /** カタログを開いた（LaRa は、もう教えなくていい） */
     opened: useCallback(() => {
-      known.current = true
-      try { localStorage.setItem(optsRef.current.hintKey, '1') } catch { /* noop */ }
+      learn()
       change((b) => (b.seen ? null : { ...b, seen: true }))
-    }, [change]),
+    }, [change, learn]),
     /** 買う（できたら true）。飾りはすぐ島に置かれ、うきはすぐ替わる（お店の中のものを置くのは useRoom の bought） */
     buy: useCallback((item: ShopItem) => change((b) => buy(b, item.id, optsRef.current.day)), [change]),
     /** えさのおかわり（1 日 1 回。できたら true） */

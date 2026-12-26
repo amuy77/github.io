@@ -20,6 +20,7 @@ import { useGenres } from '@/features/genres/hooks'
 import { guessGenreId } from './guessGenre'
 import { ClipPurposePicker } from './purpose'
 import { FavoriteToggle } from '@/components/ui/FavoriteToggle'
+import { Soft } from '@/components/ui/Soft'
 import { fetchLinkPreview, FunctionError } from './api'
 import { useCreateClip, useUpdateClip } from './hooks'
 
@@ -182,8 +183,8 @@ function ClipForm({ clip, draft, onClose, onCancel, onSaved, onDirtyChange }: Om
       <div className="flex flex-col gap-2">
           <Input label="URL（Instagram など）" type="url" inputMode="url" placeholder="https://www.instagram.com/p/…" value={url} onChange={(e) => setUrl(e.target.value)} />
           {previewState === 'loading' && <p className="text-xs text-muted">プレビューを取得中…</p>}
-          {previewState === 'blocked' && <p className="rounded-[10px] bg-mustard-300/30 px-3 py-2 text-xs font-bold text-mustard-700">Instagram はプレビューを出してくれないので、スクショを添付しておくと後で見やすいよ。</p>}
-          {previewState === 'error' && <p className="text-xs text-muted">プレビューは取れなかったけど、URL は保存できるよ。</p>}
+          {previewState === 'blocked' && <Soft as="p" className="rounded-[10px] bg-mustard-300/30 px-3 py-2 text-xs font-bold text-mustard-700">Instagram はプレビューを出してくれないので、スクショを添付しておくと後で見やすいよ。</Soft>}
+          {previewState === 'error' && <Soft as="p" className="text-xs text-muted">プレビューは取れなかったけど、URL は保存できるよ。</Soft>}
           {preview && !preview.instagram_blocked && (preview.title || preview.image) && (
             <div className="flex gap-3 rounded-[10px] border border-line bg-oat-50 p-2">
               {preview.image && <ImageThumb src={preview.image} className="size-16 shrink-0 rounded-[8px]" />}

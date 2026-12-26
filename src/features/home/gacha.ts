@@ -75,7 +75,7 @@ export const gachaCount = (owned: Readonly<Record<string, string>>) => ({ got: G
  */
 export const GACHA_T = { crank: 0, crank2: 0.5, drop: 1.0, rise: 1.5, open: 2.3, show: 2.65 }
 /** カプセルの色（中身の種類ごと。開ける前のお楽しみ） */
-export const capsuleColor = (i: ShopItem): number => (i.kind === 'wear' ? 0xf08a6b : i.kind === 'song' ? 0x4fa3b8 : i.kind === 'decor' ? 0x9fd4c7 : 0xe9b04f)
+export const capsuleColor = (i: ShopItem): number => (i.kind === 'wear' ? 0xf08a6b : i.kind === 'song' ? 0x4fa3b8 : i.kind === 'decor' ? 0x9fd4c7 : i.kind === 'yard' ? 0x8fbf6a : 0xe9b04f)
 
 // ---------- つけているもの・LaRa のうた ----------
 /** だれが身につけるか */

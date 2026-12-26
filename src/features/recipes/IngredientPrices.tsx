@@ -3,6 +3,7 @@ import { Sheet, Confirm } from '@/components/ui/Sheet'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Field'
 import { useToast } from '@/components/ui/Toast'
+import { Soft } from '@/components/ui/Soft'
 import { friendlyError } from '@/lib/errors'
 import type { IngredientPriceRow } from '@/lib/supabase/database.types'
 import { BUY_UNITS, perUnitLabel } from './cost'
@@ -60,10 +61,10 @@ export function IngredientPriceList({ filter = '' }: { filter?: string }) {
   const prices = useIngredientPrices()
   const [target, setTarget] = useState<IngredientPriceRow | { name: string } | null>(null)
   if (!prices.data) return null
-  if (!prices.data.ready) return <p className="text-sm text-muted">データベースの更新（SQL の実行）のあとで使えるようになるよ</p>
+  if (!prices.data.ready) return <Soft as="p" className="text-sm text-muted">データベースの更新（SQL の実行）のあとで使えるようになるよ</Soft>
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-xs text-muted">仕入れ値を入れておくと、レシピの原価と、分析の粗利が出るよ。名前はレシピの材料名と同じにしてね</p>
+      <Soft as="p" className="text-xs text-muted">仕入れ値を入れておくと、レシピの原価と、分析の粗利が出るよ。名前はレシピの材料名と同じにしてね</Soft>
       {prices.data.rows.filter((p) => !filter.trim() || p.name.toLowerCase().includes(filter.trim().toLowerCase())).map((p) => (
         <button key={p.id} type="button" onClick={() => setTarget(p)} className="flex items-center gap-3 rounded-[12px] border border-line bg-paper px-3 py-2.5 text-left">
           <span className="min-w-0 flex-1 truncate text-[15px] font-bold">{p.name}</span>

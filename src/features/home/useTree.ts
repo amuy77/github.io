@@ -4,6 +4,7 @@ import { getSupabase } from '@/lib/supabase/client'
 import { qk } from '@/lib/supabase/queryKeys'
 import { isMissingTable } from '@/features/publicMenu/api'
 import type { ShopScene } from './shop3d/shopScene'
+import { noteTopic, topicSoon } from './talkPace'
 import { TREE_LOOK } from './shop3d/outside'
 import { terraceStep } from './terrace'
 import { readTreeSeen, treeNews, writeTreeSeen, type TreeStage } from './tree'
@@ -70,16 +71,17 @@ export function useTreeGrowth(sceneRef: RefObject<ShopScene | null>, now: number
     const id = window.setInterval(() => {
       const scene = sceneRef.current
       if (!scene || document.hidden) return
-      const reveal = () => { window.clearInterval(id); show(); optsRef.current.onNews(news, scene) }
+      const reveal = () => { window.clearInterval(id); noteTopic(); show(); optsRef.current.onNews(news, scene) }
       const area = scene.currentArea()
       if (area === 'inside') led = false
       let told = false
       try { told = localStorage.getItem(hintKey) === day } catch { /* 覚えていなければ、もう一度言うだけ */ }
-      const quiet = !optsRef.current.busy(), inView = scene.treeInView()
+      const quiet = !optsRef.current.busy() && !topicSoon(), inView = scene.treeInView()
       const step = terraceStep({ area, inView, quiet, led, arrived: scene.residentStatus().arrived, near: scene.residentNear(TREE_LOOK[0], TREE_LOOK[1]), canHint: !told && Date.now() - start >= 9000 })
       if (step === 'show') reveal()
       else if (step === 'hint') {
         try { localStorage.setItem(hintKey, day) } catch { /* 覚えられなくても言う */ }
+        noteTopic()
         optsRef.current.onHint(scene)
       }
       else if (step === 'lead' && quiet) { if (scene.leadTo(TREE_LOOK)) led = true; else if (inView) reveal() }

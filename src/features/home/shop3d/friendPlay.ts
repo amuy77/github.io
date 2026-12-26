@@ -1,5 +1,5 @@
 import type { LaraPose, LaraProp } from './laraFigure'
-import { BENCH, CHAIR2, DECOR_AT, OUT_SPOTS, PALMS, PIER, SEAT_TOP, TOWEL, TREE, findOutsidePath, nearestFree, onPier, outsideBlocked, treeAt, type OutActivity } from './outside'
+import { BENCH, CHAIR2, DECOR_AT, FARM, LOOKOUT, OUT_SPOTS, PALMS, PARK_SWING, PIER, SAND_MOUND, SEAT_TOP, SLIDE, TOWEL, TREE, findOutsidePath, nearestFree, onPier, outsideBlocked, treeAt, type OutActivity } from './outside'
 
 /**
  * 遊びに来た友達（LuRu など）が、お店の中と外でする遊びと、その場所の選び方。
@@ -53,6 +53,14 @@ export const FRIEND_WITH: Partial<Record<OutActivity, FriendOutPlay>> = {
   // ブランコのとなりで、かわりばんこを待っておどる / 本を読む LaRa を、横からのぞきこむ
   swing: { at: treeAt(TREE.swing[0] + 0.85, TREE.swing[1] + 0.75), face: 'camera', pose: 'dance', stay: [9, 13] },
   treebench: { at: treeAt(TREE.bench[0] - 0.95, TREE.bench[1] + 0.35), face: 'lara', pose: 'peek', stay: [7, 10] },
+  // 公園: ブランコのとなりで、かわりばんこを待っておどる / すべり台の横で、すべってくる LaRa にとびはねる / 砂の山の向かいにしゃがむ
+  parkswing: { at: [PARK_SWING.x + PARK_SWING.w / 2 + 0.35, PARK_SWING.z + 1.0], face: 'camera', pose: 'dance', stay: [9, 13] },
+  slide: { at: [SLIDE.x - 1.15, -0.6], face: 'lara', pose: 'hop', stay: [7, 10] },
+  sandbox: { at: [SAND_MOUND[0] + 0.75, SAND_MOUND[1] + 0.55], face: 'lara', pose: 'crouch', stay: [8, 12] },
+  // 畑: 水やりのとなりにしゃがんで、葉っぱをのぞく
+  farm: { at: [FARM.watch[0] + 1.05, FARM.watch[1]], face: 0, pose: 'crouch', stay: [8, 12] },
+  // 見はらし台: 入口の手前で、とびはねる（背のびしても見えないので）
+  lookout: { at: [LOOKOUT.x0 - 0.5, LOOKOUT.z1 + 0.35], face: Math.PI, pose: 'hop', stay: [7, 10] },
 }
 /** LaRa のそばで、ひとりでする遊び（場所は、そのつど LaRa のまわりから選ぶ）。run: 着くまで LaRa のまわりを走りまわる */
 export const FRIEND_NEAR: (Omit<FriendOutPlay, 'at'> & { run?: boolean })[] = [

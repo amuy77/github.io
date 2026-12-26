@@ -77,7 +77,7 @@ select t.as_user('club_member', 'c0000000-0000-4000-8000-000000000001');
 -- お店の表は、どれも読めない・書けない・消せない（表ごとの決まりではなく、役割に許可が無い）
 do $$ declare r record; n int := 0; begin
   -- 公開メニュー（menu_items）は、見せる列だけ読める（くわしくは menu_access.sql）
-  for r in select tablename from pg_tables where schemaname = 'public' and tablename not in ('club_members', 'club_member_secrets', 'club_visits', 'club_play', 'club_family_play', 'club_kids', 'club_trees', 'club_rewards', 'menu_items') loop
+  for r in select tablename from pg_tables where schemaname = 'public' and tablename not in ('club_members', 'club_member_secrets', 'club_visits', 'club_play', 'club_family_play', 'club_kids', 'club_trees', 'club_rewards', 'club_taste_share', 'menu_items') loop
     perform t.fails(format('select 1 from public.%I limit 1', r.tablename), '42501');
     perform t.fails(format('insert into public.%I default values', r.tablename), '42501');
     perform t.fails(format('delete from public.%I', r.tablename), '42501');
@@ -673,7 +673,7 @@ reset role;
 -- ===== LuRu と話す（20270104000000_club_luru_talk.sql）: LuRu の返事は、LaRa の返事とは別の表。さわれるのはサーバーだけ =====
 delete from public.luru_replies;
 insert into public.luru_replies (shop_id, topic, say) values (:'tshop', 'おはよう', 'おはよ！') returning id as lreply1 \gset
-insert into public.luru_replies (shop_id, topic, say) values (:'tshop', 'ララってだれ？', 'おれの友だちやとよ。');
+insert into public.luru_replies (shop_id, topic, say) values (:'tshop', 'ララってだれ？', 'オレの友だちやとよ。');
 insert into public.luru_replies (shop_id, topic, say) values ('99999999-9999-4999-8999-999999999997', 'よその話', 'よそやじ。') returning id as lreply9 \gset
 select t.as_user('club_member', 'c0000000-0000-4000-8000-000000000001');
 select t.fails('select 1 from public.luru_replies', '42501');
@@ -720,6 +720,135 @@ select t.eq('the one who stays keeps only their own count', (public.club_talk_st
 reset role;
 rollback to talk;
 reset role;
+
+-- ===== 「お店の人に教えてもいいよ」（20270107000000_club_taste_share.sql）: えらんだ人の分だけ・会員証を読んだ日だけ・名前 3 つだけ =====
+savepoint taste;
+delete from public.club_visits;
+delete from public.club_taste_share;
+insert into public.recipes (user_id, title) values ('a0000000-0000-4000-8000-000000000001', 'このみ1') returning id as tr1 \gset
+insert into public.recipes (user_id, title) values ('a0000000-0000-4000-8000-000000000001', 'このみ2') returning id as tr2 \gset
+insert into public.recipes (user_id, title) values ('a0000000-0000-4000-8000-000000000001', 'このみ3') returning id as tr3 \gset
+insert into public.recipes (user_id, title) values ('a0000000-0000-4000-8000-000000000001', 'このみ4') returning id as tr4 \gset
+insert into public.menu_items (shop_id, recipe_id, name, section) values (:'tshop', :'tr1', 'プリン', 'sweets') returning id as tm1 \gset
+insert into public.menu_items (shop_id, recipe_id, name, section) values (:'tshop', :'tr2', 'ホットサンド', 'sandwich') returning id as tm2 \gset
+insert into public.menu_items (shop_id, recipe_id, name, section) values (:'tshop', :'tr3', 'ココア', 'drink') returning id as tm3 \gset
+insert into public.menu_items (shop_id, recipe_id, name, section) values (:'tshop', :'tr4', 'クッキー', 'sweets') returning id as tm4 \gset
+select to_char((now() at time zone 'Asia/Tokyo')::date - n, 'YYYY-MM-DD') as d from generate_series(0, 0) n \gset
+select to_char((now() at time zone 'Asia/Tokyo')::date - 1, 'YYYY-MM-DD') as d1, to_char((now() at time zone 'Asia/Tokyo')::date - 2, 'YYYY-MM-DD') as d2,
+       to_char((now() at time zone 'Asia/Tokyo')::date - 3, 'YYYY-MM-DD') as d3, to_char((now() at time zone 'Asia/Tokyo')::date - 200, 'YYYY-MM-DD') as dold \gset
+-- 1 の人のノート: プリン 3 日・ココア 2 日・ホットサンド 1 日・クッキー 1 日（さいきん）・メニューに無い品 5 日・古い日ばかりの品
+delete from public.club_play where user_id = 'c0000000-0000-4000-8000-000000000001';
+insert into public.club_play (user_id, data) values ('c0000000-0000-4000-8000-000000000001', jsonb_build_object('v', 1, 'menu', jsonb_build_object('ate', jsonb_build_object(
+  :'tm1', jsonb_build_object('name', 'ひみつ', 'section', 'sweets', 'days', jsonb_build_array(:'d1', :'d2', :'d3', :'dold')),
+  :'tm3', jsonb_build_object('name', 'x', 'section', 'drink', 'days', jsonb_build_array(:'d2', :'d3')),
+  :'tm2', jsonb_build_object('name', 'x', 'section', 'sandwich', 'days', jsonb_build_array(:'d3')),
+  :'tm4', jsonb_build_object('name', 'x', 'section', 'sweets', 'days', jsonb_build_array(:'d1')),
+  'ffffffff-ffff-4fff-8fff-ffffffffffff', jsonb_build_object('name', 'メニューに無い品', 'section', 'other', 'days', jsonb_build_array(:'d', :'d1', :'d2', :'d3', '2026-01-01'))))));
+-- 1 の人の、スマホのない子が 2 人（ぽぽ・るる）。よその家族の人（e…01）を 1 人つくる
+insert into public.club_signup_tickets (email) values ('line-taste@club.example');
+insert into auth.users (id, email, role) values ('e0000000-0000-4000-8000-000000000001', 'line-taste@club.example', 'club_member');
+insert into public.club_members (user_id, shop_id) select 'e0000000-0000-4000-8000-000000000001', shop_id from public.club_members where user_id = 'c0000000-0000-4000-8000-000000000001';
+update public.club_members set family_id = null where user_id = 'c0000000-0000-4000-8000-000000000001';
+insert into public.club_kids (user_id, name, data) values ('c0000000-0000-4000-8000-000000000001', 'ぽぽ',
+  jsonb_build_object('v', 1, 'menu', jsonb_build_object('ate', jsonb_build_object(:'tm3', jsonb_build_object('name', 'x', 'section', 'drink', 'days', jsonb_build_array(:'d1')))))) returning id as tkid1 \gset
+insert into public.club_kids (user_id, name) values ('c0000000-0000-4000-8000-000000000001', 'るる') returning id as tkid2 \gset
+insert into public.club_kids (user_id, name) values ('e0000000-0000-4000-8000-000000000001', 'よその子') returning id as tkid3 \gset
+-- お客さん: 自分の分と、自分の家族の子の分だけ、付けたり消したりできる
+select t.as_user('club_member', 'c0000000-0000-4000-8000-000000000001');
+select t.fails('select public.club_taste(1)', '42501');
+select t.fails($$select public.club_taste_top('{}'::jsonb, gen_random_uuid())$$, '42501');
+select t.fails($$insert into public.club_taste_share (user_id) values ('e0000000-0000-4000-8000-000000000001')$$, '42501');
+select t.fails(format($$insert into public.club_taste_share (user_id, kid_id) values ('c0000000-0000-4000-8000-000000000001', %L)$$, :'tkid3'), '42501');
+insert into public.club_taste_share (user_id, kid_id) values ('c0000000-0000-4000-8000-000000000001', :'tkid1');
+select t.fails(format($$insert into public.club_taste_share (user_id, kid_id) values ('c0000000-0000-4000-8000-000000000001', %L)$$, :'tkid1'), '23505');
+select t.fails($$update public.club_taste_share set created_at = now()$$, '42501');
+select t.eq('sees the marks of the family', (select count(*) from public.club_taste_share), 1::bigint);
+reset role;
+select t.as_user('club_member', 'e0000000-0000-4000-8000-000000000001');
+select t.eq('another family sees no mark', (select count(*) from public.club_taste_share), 0::bigint);
+delete from public.club_taste_share;
+reset role;
+select t.eq('another family cannot take a mark away', (select count(*) from public.club_taste_share), 1::bigint);
+-- お店: 表は読めない。会員証を今日読んでいなければ、関数も答えない
+select t.as_user('authenticated', 'a0000000-0000-4000-8000-000000000001');
+select t.fails('select 1 from public.club_taste_share', '42501');
+select t.fails($$select public.club_taste_top('{}'::jsonb, gen_random_uuid())$$, '42501');
+select t.eq('not read today: nothing', public.club_taste(:no1), '{"ok":false,"reason":"not_today"}'::jsonb);
+select t.eq('no such card', public.club_taste(999999), '{"ok":false,"reason":"no_member"}'::jsonb);
+reset role;
+insert into public.club_visits (user_id, shop_id, day) select user_id, shop_id, (now() at time zone 'Asia/Tokyo')::date from public.club_members where member_no = :no1;
+select t.as_user('authenticated', 'a0000000-0000-4000-8000-000000000001');
+-- 本人は選んでいない → null。子は、選ばれた子（ぽぽ）だけ
+select t.eq('the member did not choose: only the chosen child', public.club_taste(:no1), jsonb_build_object('ok', true, 'me', null, 'kids', jsonb_build_array(jsonb_build_object('name', 'ぽぽ', 'top', jsonb_build_array('ココア')))));
+reset role;
+select t.as_user('club_member', 'c0000000-0000-4000-8000-000000000001');
+insert into public.club_taste_share (user_id) values ('c0000000-0000-4000-8000-000000000001');
+insert into public.club_taste_share (user_id, kid_id) values ('c0000000-0000-4000-8000-000000000001', :'tkid2');
+reset role;
+select t.as_user('authenticated', 'a0000000-0000-4000-8000-000000000001');
+-- 上位 3 つ・お店の名前・多い順（同じ数なら、さいきんのほう）。古い日・メニューに無い品は数えない。まだ何も食べていない子（るる）は出ない
+select t.eq('top three by the shop''s names, and nothing else', public.club_taste(:no1), jsonb_build_object('ok', true, 'me', jsonb_build_array('プリン', 'ココア', 'クッキー'), 'kids', jsonb_build_array(jsonb_build_object('name', 'ぽぽ', 'top', jsonb_build_array('ココア')))));
+select t.eq('no day, no count, no id comes out', public.club_taste(:no1)::text ~ '(\d{4}-\d{2}-\d{2}|ひみつ|メニューに無い|c0000000|"days"|\d 回)', false);
+reset role;
+-- よそのお店の人には、答えない
+select t.as_user('authenticated', 'b0000000-0000-4000-8000-000000000009');
+select t.fails(format('select public.club_taste(%s)', :no1), '42501');
+reset role;
+-- やめる: 本人の分を消すと、すぐ見えなくなる。子を消すと、印も消える
+select t.as_user('club_member', 'c0000000-0000-4000-8000-000000000001');
+delete from public.club_taste_share where kid_id is null;
+delete from public.club_kids where id = :'tkid1';
+reset role;
+select t.eq('the child''s mark goes with the child', (select count(*) from public.club_taste_share), 1::bigint);
+select t.as_user('authenticated', 'a0000000-0000-4000-8000-000000000001');
+select t.eq('taken back: nothing of the member, nothing of the child', public.club_taste(:no1), '{"ok":true,"me":null,"kids":[]}'::jsonb);
+reset role;
+rollback to taste;
+
+-- ===== 上限の知らせ（20270106000000_club_talk_alert.sql）: サーバーだけ。お店・月・段階ごとに 1 回だけ返る =====
+select t.as_user('club_member', 'c0000000-0000-4000-8000-000000000001');
+select t.fails('select 1 from public.club_talk_alerts', '42501');
+select t.fails('select * from public.club_talk_alert_claim(1, 2)', '42501');
+reset role;
+select t.as_user('authenticated', 'a0000000-0000-4000-8000-000000000001');
+select t.fails('select 1 from public.club_talk_alerts', '42501');
+select t.fails('select * from public.club_talk_alert_claim(1, 2)', '42501');
+reset role;
+select t.as_user('anon', null);
+select t.fails('select * from public.club_talk_alert_claim(1, 2)', '42501');
+reset role;
+savepoint alert;
+delete from public.club_talk_alerts;
+delete from public.club_talk_usage;
+-- 今月 20 ドル・先月 100 ドル（先月の分は数えない）
+insert into public.club_talk_usage (shop_id, user_id, model, rounds, input_tokens, cache_write_tokens, cache_read_tokens, output_tokens, cost_usd)
+  values (:'tshop', 'c0000000-0000-4000-8000-000000000001', 'm', 1, 0, 0, 0, 0, 20);
+insert into public.club_talk_usage (shop_id, user_id, day, model, rounds, input_tokens, cache_write_tokens, cache_read_tokens, output_tokens, cost_usd)
+  values (:'tshop', 'c0000000-0000-4000-8000-000000000001', (date_trunc('month', (now() at time zone 'Asia/Tokyo')::date) - interval '1 day')::date, 'm', 1, 0, 0, 0, 0, 100);
+set local role service_role;
+select t.eq('under the warning line: nothing to tell', (select count(*) from public.club_talk_alert_claim(26.6, 33.3)), 0::bigint);
+select t.eq('odd amounts tell nothing', (select count(*) from public.club_talk_alert_claim(0, 33.3)) + (select count(*) from public.club_talk_alert_claim(40, 33.3)) + (select count(*) from public.club_talk_alert_claim(null, 33.3)), 0::bigint);
+reset role;
+insert into public.club_talk_usage (shop_id, user_id, model, rounds, input_tokens, cache_write_tokens, cache_read_tokens, output_tokens, cost_usd)
+  values (:'tshop', null, 'm', 1, 0, 0, 0, 0, 7);
+set local role service_role;
+select t.eq('past 80%: told once, as near', (select jsonb_agg(jsonb_build_object('shop', c.shop_id, 'level', c.level)) from public.club_talk_alert_claim(26.6, 33.3) c), jsonb_build_array(jsonb_build_object('shop', :'tshop', 'level', 'near')));
+select t.eq('the same month is not told twice', (select count(*) from public.club_talk_alert_claim(26.6, 33.3)), 0::bigint);
+reset role;
+insert into public.club_talk_usage (shop_id, user_id, model, rounds, input_tokens, cache_write_tokens, cache_read_tokens, output_tokens, cost_usd)
+  values (:'tshop', null, 'm', 1, 0, 0, 0, 0, 7);
+set local role service_role;
+select t.eq('past the cap: told once more, as over', (select jsonb_agg(c.level) from public.club_talk_alert_claim(26.6, 33.3) c), '["over"]'::jsonb);
+select t.eq('and then no more this month', (select count(*) from public.club_talk_alert_claim(26.6, 33.3)), 0::bigint);
+reset role;
+-- いきなり上限をこえた月: 「こえた」だけを知らせる。あとから「もうすぐ」は来ない
+delete from public.club_talk_alerts;
+set local role service_role;
+select t.eq('straight past the cap: only over', (select jsonb_agg(c.level) from public.club_talk_alert_claim(26.6, 33.3) c), '["over"]'::jsonb);
+select t.eq('near is marked too, so it never follows', (select count(*) from public.club_talk_alert_claim(26.6, 33.3)), 0::bigint);
+reset role;
+select t.eq('two marks for the month', (select count(*) from public.club_talk_alerts where shop_id = :'tshop'), 2::bigint);
+rollback to alert;
 
 -- ===== お店に見せる「名前なしの人気」（20270105000000_club_menu_popular.sql）: 出るのは家族の数だけ。5 家族から =====
 select t.as_user('club_member', 'c0000000-0000-4000-8000-000000000001');
@@ -789,19 +918,388 @@ reset role;
 select t.as_user('authenticated', 'b0000000-0000-4000-8000-000000000009');
 select t.eq('nothing for someone outside the shop', public.club_menu_popular(), '{"families":0,"min":5,"days":90,"items":[],"pairs":[]}'::jsonb);
 reset role;
+
+-- ===== 「お客さんのようす」（20270108000000_club_stats.sql）: 数だけ。家族で数える。「食べたよ」からの数は 5 家族から =====
+-- 上の 6 人（家族は 5 つ: 1・2・3・4 と 5・6）を、そのまま使う。来店は、いったん空にしてから入れる
+delete from public.club_visits;
+select (now() at time zone 'Asia/Tokyo')::date as sday \gset
+-- 1: 今日・きのう・7 日前（3 日）。2: 今日。4 と 5（同じ家族）: おととい（10 時と 15 時 → 家族で 1 回・早いほうの時刻）。3: 40 日前。6: 100 日前（数えない）
+insert into public.club_visits (user_id, shop_id, day, created_at)
+  select ('d0000000-0000-4000-8000-00000000000' || x.i)::uuid, :'tshop', :'sday'::date - x.ago, ((:'sday'::date - x.ago) + make_time(x.h, 30, 0)) at time zone 'Asia/Tokyo'
+  from (values (1, 0, 14), (1, 1, 14), (1, 7, 14), (2, 0, 14), (4, 2, 10), (5, 2, 15), (3, 40, 14), (6, 100, 14)) as x(i, ago, h);
+select t.as_user('club_member', 'c0000000-0000-4000-8000-000000000001');
+select t.fails('select public.club_stats()', '42501');
+reset role;
+select t.as_user('anon', null);
+select t.fails('select public.club_stats()', '42501');
+reset role;
+select count(distinct coalesce(family_id, user_id)) as sfam from public.club_members where shop_id = :'tshop' \gset
+select t.as_user('authenticated', 'a0000000-0000-4000-8000-000000000001');
+select t.eq('how many families, and how many joined lately', public.club_stats() -> 'families', to_jsonb(:sfam));
+select t.eq('all of them joined in the last 30 days', public.club_stats() -> 'joined', to_jsonb(:sfam));
+select t.eq('the last 30 days: five visits by three families (a family counts once a day)', public.club_stats() -> 'recent', '{"visits":5,"families":3}'::jsonb);
+select t.eq('the 30 days before', public.club_stats() -> 'before', '{"visits":1,"families":1}'::jsonb);
+select t.eq('came again: one family of four', public.club_stats() -> 'again', '{"families":4,"twice":1}'::jsonb);
+select t.eq('seven weekdays, six visits in twelve weeks', (select jsonb_build_array(jsonb_array_length(public.club_stats() -> 'weekday'), (select sum(v::int) from jsonb_array_elements_text(public.club_stats() -> 'weekday') v))), '[7,6]'::jsonb);
+select t.eq('today''s weekday has three (today twice, and a week ago)', (public.club_stats() -> 'weekday' ->> (extract(isodow from :'sday'::date)::int - 1))::int, 3);
+select t.eq('by the hour in Japan: the family''s earlier stamp counts', (select jsonb_build_array(jsonb_array_length(public.club_stats() -> 'hours'), public.club_stats() -> 'hours' -> 10, public.club_stats() -> 'hours' -> 14, public.club_stats() -> 'hours' -> 15)), '[24,1,5,0]'::jsonb);
+-- 「食べたよ」: スイーツは 5 家族。ドリンクは 4 家族なので、出ない
+select t.eq('sections from five families only', public.club_stats() -> 'sections', '[{"section":"sweets","families":5}]'::jsonb);
+select t.eq('families who marked something', public.club_stats() -> 'ate_families', '5'::jsonb);
+select t.eq('what days it covers', public.club_stats() -> 'days', '{"recent":30,"week":84,"again":90,"ate":90}'::jsonb);
+select t.eq('no member, no name and no day comes out', public.club_stats()::text ~ '(d0000000|c0000000|ひみつ|わるい|ぽぽ|\d{4}-\d{2}-\d{2})', false);
+reset role;
+-- よそのお店の人には、0 だけ
+select t.as_user('authenticated', 'b0000000-0000-4000-8000-000000000009');
+select t.eq('nothing for someone outside the shop', public.club_stats(),
+  jsonb_build_object('min', 5, 'days', '{"recent":30,"week":84,"again":90,"ate":90}'::jsonb, 'families', 0, 'joined', 0, 'recent', '{"visits":0,"families":0}'::jsonb, 'before', '{"visits":0,"families":0}'::jsonb,
+    'weekday', '[0,0,0,0,0,0,0]'::jsonb, 'hours', (select jsonb_agg(0) from generate_series(1, 24)), 'again', '{"families":0,"twice":0}'::jsonb, 'ate_families', 0, 'sections', '[]'::jsonb));
+reset role;
 rollback to popular;
+
+-- ===== お店でできた友だち ①（20270109000000_club_friends）: 合言葉で友だちになる =====
+savepoint friends;
+delete from public.club_visits;
+-- よその 3 家族: g1（はな・子: ぽぽ）、g2（けん・子: るる）、g3（今日は来ていない）。g4 は g1 の家族
+insert into public.club_signup_tickets (email) values ('line-f1@club.example'), ('line-f2@club.example'), ('line-f3@club.example'), ('line-f4@club.example');
+insert into auth.users (id, email, role) values
+  ('f0000000-0000-4000-8000-000000000001', 'line-f1@club.example', 'club_member'), ('f0000000-0000-4000-8000-000000000002', 'line-f2@club.example', 'club_member'),
+  ('f0000000-0000-4000-8000-000000000003', 'line-f3@club.example', 'club_member'), ('f0000000-0000-4000-8000-000000000004', 'line-f4@club.example', 'club_member');
+insert into public.club_members (user_id, shop_id, display_name) values
+  ('f0000000-0000-4000-8000-000000000001', :'tshop', 'はな'), ('f0000000-0000-4000-8000-000000000002', :'tshop', 'けん'),
+  ('f0000000-0000-4000-8000-000000000003', :'tshop', 'そと'), ('f0000000-0000-4000-8000-000000000004', :'tshop', 'パパ');
+insert into public.club_families (shop_id) values (:'tshop') returning id as ffam \gset
+update public.club_members set family_id = :'ffam' where user_id in ('f0000000-0000-4000-8000-000000000001', 'f0000000-0000-4000-8000-000000000004');
+insert into public.club_kids (user_id, name) values ('f0000000-0000-4000-8000-000000000001', 'ぽぽ') returning id as fk1 \gset
+insert into public.club_kids (user_id, name) values ('f0000000-0000-4000-8000-000000000002', 'るる') returning id as fk2 \gset
+insert into public.club_kids (user_id, name) values ('f0000000-0000-4000-8000-000000000003', 'よそ') returning id as fk3 \gset
+-- お客さんも、お店のメンバーも、ログインしていない人も: 表は読めない・関数は呼べない
+select t.as_user('club_member', 'f0000000-0000-4000-8000-000000000001');
+select t.fails('select 1 from public.club_friends', '42501');
+select t.fails('select 1 from public.club_friend_codes', '42501');
+select t.fails('select 1 from public.club_friend_tries', '42501');
+select t.fails($$select public.club_friend_code('f0000000-0000-4000-8000-000000000001')$$, '42501');
+select t.fails($$select public.club_friend_join('f0000000-0000-4000-8000-000000000001', '000000')$$, '42501');
+select t.fails($$select public.club_friend_list('f0000000-0000-4000-8000-000000000002')$$, '42501');
+select t.fails($$select public.club_friend_remove('f0000000-0000-4000-8000-000000000001', gen_random_uuid())$$, '42501');
+select t.fails($$select public.club_friend_here('f0000000-0000-4000-8000-000000000001')$$, '42501');
+select t.fails($$select public.club_friend_count('f0000000-0000-4000-8000-000000000001')$$, '42501');
+select t.fails('select 1 from public.club_friend_notes', '42501');
+select t.fails($$select public.club_friend_note('f0000000-0000-4000-8000-000000000001', gen_random_uuid(), '{"w":["hi"]}')$$, '42501');
+select t.fails($$select public.club_friend_note_ok('{"w":["hi"]}')$$, '42501');
+select t.fails('select 1 from public.club_friend_shows', '42501');
+select t.fails('select 1 from public.club_friend_signs', '42501');
+select t.fails($$select public.club_friend_show('f0000000-0000-4000-8000-000000000001', gen_random_uuid(), true)$$, '42501');
+select t.fails($$select public.club_friend_sign('f0000000-0000-4000-8000-000000000001', 'here')$$, '42501');
+select t.fails($$select public.club_friend_side('f0000000-0000-4000-8000-000000000001', gen_random_uuid())$$, '42501');
+select t.eq('friends: a member may read their own list (empty at first)', public.club_friends(), '{"ok":true,"friends":[]}'::jsonb);
+reset role;
+select t.as_user('authenticated', 'a0000000-0000-4000-8000-000000000001');
+select t.fails('select 1 from public.club_friends', '42501');
+select t.fails('select 1 from public.club_friend_codes', '42501');
+select t.fails($$select public.club_friend_list('f0000000-0000-4000-8000-000000000001')$$, '42501');
+select t.fails($$select public.club_friend_code('f0000000-0000-4000-8000-000000000001')$$, '42501');
+select t.fails('select public.club_friends()', '42501');
+select t.fails('select 1 from public.club_friend_notes', '42501');
+select t.fails($$select public.club_friend_note('f0000000-0000-4000-8000-000000000001', gen_random_uuid(), '{"w":["hi"]}')$$, '42501');
+select t.fails('select 1 from public.club_friend_shows', '42501');
+select t.fails('select 1 from public.club_friend_signs', '42501');
+select t.fails($$select public.club_friend_sign('f0000000-0000-4000-8000-000000000001', 'here')$$, '42501');
+reset role;
+select t.as_user('anon', null);
+select t.fails('select 1 from public.club_friend_signs', '42501');
+select t.fails($$select public.club_friend_sign('f0000000-0000-4000-8000-000000000001', 'here')$$, '42501');
+select t.fails($$select public.club_friend_show('f0000000-0000-4000-8000-000000000001', gen_random_uuid(), true)$$, '42501');
+select t.fails('select 1 from public.club_friends', '42501');
+select t.fails('select 1 from public.club_friend_notes', '42501');
+select t.fails($$select public.club_friend_note('f0000000-0000-4000-8000-000000000001', gen_random_uuid(), '{"w":["hi"]}')$$, '42501');
+select t.fails('select public.club_friends()', '42501');
+select t.fails($$select public.club_friend_join('f0000000-0000-4000-8000-000000000001', '000000')$$, '42501');
+reset role;
+set role service_role;
+-- 今日お店に来ていないうちは、合言葉を作れない
+select t.eq('friends: no code before today''s stamp', public.club_friend_code('f0000000-0000-4000-8000-000000000001') ->> 'reason', 'not_today');
+select t.eq('friends: a stranger gets nothing', public.club_friend_code('c0000000-0000-4000-8000-000000000009') ->> 'reason', 'no_member');
+reset role;
+-- g1 の家族は「パパ」の会員証で、g2 は本人の会員証で、今日スタンプをもらった（g3 は、きのう）
+insert into public.club_visits (user_id, shop_id, day) values
+  ('f0000000-0000-4000-8000-000000000004', :'tshop', (now() at time zone 'Asia/Tokyo')::date),
+  ('f0000000-0000-4000-8000-000000000002', :'tshop', (now() at time zone 'Asia/Tokyo')::date),
+  ('f0000000-0000-4000-8000-000000000003', :'tshop', (now() at time zone 'Asia/Tokyo')::date - 1);
+set role service_role;
+select public.club_friend_code('f0000000-0000-4000-8000-000000000001') as fc \gset
+select t.eq('friends: the family''s stamp today is enough (whoever showed the card)', :'fc'::jsonb ->> 'ok', 'true');
+select t.eq('friends: a code is six digits', (:'fc'::jsonb ->> 'code') ~ '^[0-9]{6}$', true);
+select t.eq('friends: a code lasts ten minutes', (:'fc'::jsonb ->> 'expires_at')::timestamptz between now() + interval '9 minutes' and now() + interval '11 minutes', true);
+select :'fc'::jsonb ->> 'code' as fcode \gset
+select t.eq('friends: someone else''s kid cannot be used', public.club_friend_code('f0000000-0000-4000-8000-000000000001', :'fk2') ->> 'reason', 'no_kid');
+select t.eq('friends: the maker''s own family cannot use the code', public.club_friend_join('f0000000-0000-4000-8000-000000000004', :'fcode') ->> 'reason', 'own_code');
+select t.eq('friends: the maker cannot use the code', public.club_friend_join('f0000000-0000-4000-8000-000000000001', :'fcode') ->> 'reason', 'own_code');
+select t.eq('friends: not from home — the one who types must have a stamp today too', public.club_friend_join('f0000000-0000-4000-8000-000000000003', :'fcode') ->> 'reason', 'not_today');
+select t.eq('friends: a grown-up''s code is not for a child', public.club_friend_join('f0000000-0000-4000-8000-000000000002', :'fcode', :'fk2') ->> 'reason', 'mismatch');
+select t.eq('friends: nor may the typist use another family''s kid', public.club_friend_join('f0000000-0000-4000-8000-000000000002', :'fcode', :'fk1') ->> 'reason', 'no_kid');
+select t.eq('friends: nothing is made by a refusal', (select count(*) from public.club_friends), 0::bigint);
+select public.club_friend_join('f0000000-0000-4000-8000-000000000002', :'fcode') as fj \gset
+select t.eq('friends: grown-ups become friends, and the typist is told the maker''s name only', :'fj'::jsonb, '{"ok":true,"name":"はな","already":false}'::jsonb);
+select t.eq('friends: a code works once', public.club_friend_join('f0000000-0000-4000-8000-000000000002', :'fcode') ->> 'reason', 'bad_code');
+select t.eq('friends: one row', (select count(*) from public.club_friends), 1::bigint);
+-- 子どもどうし: けん のスマホで るる の合言葉を作り、はな の家族の パパ のスマホで ぽぽ の分として入れる
+select public.club_friend_code('f0000000-0000-4000-8000-000000000002', :'fk2') ->> 'code' as kcode \gset
+select t.eq('friends: a child''s code is not for a grown-up', public.club_friend_join('f0000000-0000-4000-8000-000000000004', :'kcode') ->> 'reason', 'mismatch');
+select t.eq('friends: children become friends through their grown-ups'' phones (any grown-up of the family card)',
+  public.club_friend_join('f0000000-0000-4000-8000-000000000004', :'kcode', :'fk1'), '{"ok":true,"name":"るる","already":false}'::jsonb);
+select t.eq('friends: the row keeps the child and the grown-up who looks after them',
+  (select jsonb_build_array(a_user, a_kid, b_user, b_kid) from public.club_friends where a_kid is not null),
+  jsonb_build_array('f0000000-0000-4000-8000-000000000002', :'fk2', 'f0000000-0000-4000-8000-000000000001', :'fk1'));
+-- もう友だちの 2 人が、もう一度つないでも、増えない
+select public.club_friend_code('f0000000-0000-4000-8000-000000000002') ->> 'code' as fcode2 \gset
+select t.eq('friends: already friends', public.club_friend_join('f0000000-0000-4000-8000-000000000001', :'fcode2'), '{"ok":true,"name":"けん","already":true}'::jsonb);
+select t.eq('friends: still two rows', (select count(*) from public.club_friends), 2::bigint);
+select t.eq('friends: used codes are gone', (select count(*) from public.club_friend_codes), 0::bigint);
+-- 見えるもの: 自分と、家族のカードにいる子の友だち。相手は、呼び名だけ
+select t.eq('friends: はな sees her friend and her child''s friend — names only',
+  (select jsonb_agg(jsonb_build_object('mine', x -> 'mine', 'name', x -> 'name') order by x ->> 'name') from jsonb_array_elements(public.club_friend_list('f0000000-0000-4000-8000-000000000001') -> 'friends') x),
+  jsonb_build_array(jsonb_build_object('mine', null, 'name', 'けん'), jsonb_build_object('mine', :'fk1', 'name', 'るる')));
+select t.eq('friends: パパ (same family card) sees the child''s friend, not はな''s own friend',
+  (select jsonb_agg(jsonb_build_object('mine', x -> 'mine', 'name', x -> 'name')) from jsonb_array_elements(public.club_friend_list('f0000000-0000-4000-8000-000000000004') -> 'friends') x),
+  jsonb_build_array(jsonb_build_object('mine', :'fk1', 'name', 'るる')));
+select t.eq('friends: けん sees both from his side', jsonb_array_length(public.club_friend_list('f0000000-0000-4000-8000-000000000002') -> 'friends'), 2);
+select t.eq('friends: a third family sees none', public.club_friend_list('f0000000-0000-4000-8000-000000000003'), '{"ok":true,"friends":[]}'::jsonb);
+reset role;
+-- お客さんが自分で読むと、同じものが返る（だれの分かは、ログインの証明で決まる。ほかの人の分は読めない）
+select t.as_user('club_member', 'f0000000-0000-4000-8000-000000000004');
+select t.eq('friends: read by the member — パパ gets パパ''s view',
+  (select jsonb_agg(x -> 'name') from jsonb_array_elements(public.club_friends() -> 'friends') x), '["るる"]'::jsonb);
+reset role;
+select t.as_user('club_member', 'f0000000-0000-4000-8000-000000000003');
+select t.eq('friends: read by the member — a third family gets none', public.club_friends(), '{"ok":true,"friends":[]}'::jsonb);
+reset role;
+set role service_role;
+select t.eq('friends: the answer carries no number, date or id of the other side',
+  public.club_friend_list('f0000000-0000-4000-8000-000000000001')::text ~ 'f0000000-0000-4000-8000-000000000002|member_no|20[0-9]{2}-', false);
+-- ===== お店でできた友だち ②: 伝言（20270110000000_club_friend_notes）=====
+-- ここまでで: はな（H1）と けん（H2）が友だち。ぽぽ（はな の家族の子）と るる（けん の子）が友だち。はな の家族と けん は、今日スタンプをもらっている
+select id as na from public.club_friends where a_kid is null \gset
+select id as nk from public.club_friends where a_kid is not null \gset
+-- 形: 言葉の番号が 1〜3 個（番号には、〇〇 に入るものの番号を付けられる）。文は入れられない
+select t.eq('notes: only word numbers pass — no text, no extra field, one to three',
+  (select jsonb_agg(public.club_friend_note_ok(x) order by i) from jsonb_array_elements('[{"w":["hi"]},{"w":["hi","ate:0a1b2c3d-0000-4000-8000-00000000000a","play"],"m":true},{"w":[]},{"w":["a","b","c","d"]},{"w":["こんにちは"]},{"w":["hi there"]},{"w":["Hi"]},{"w":["hi"],"text":"090"},{"w":"hi"},{"w":[1]},{"w":["hi"],"m":"yes"},"hi",null,[]]'::jsonb) with ordinality as e(x, i)),
+  '[true,true,false,false,false,false,false,false,false,false,false,false,false,false]'::jsonb);
+select t.eq('notes: nor a missing note', public.club_friend_note_ok(null), false);
+-- 絵（20270112000000_club_friend_stamps）: 番号を 1 つだけ。絵だけでもいい。言葉も絵も無いもの・番号でないもの・2 つは、だめ
+select t.eq('stamps: one picture number may ride along, or stand alone — never a text, never two',
+  (select jsonb_agg(public.club_friend_note_ok(x) order by i) from jsonb_array_elements('[{"w":["hi"],"s":"smile"},{"w":[],"s":"banzai"},{"w":["a","b","c"],"m":true,"s":"bow"},{"w":[]},{"s":"smile"},{"w":[],"s":"にこにこ"},{"w":[],"s":"Smile"},{"w":[],"s":"smile now"},{"w":[],"s":"ate:1"},{"w":[],"s":["smile","bow"]},{"w":[],"s":1},{"w":[],"s":null},{"w":[],"s":""},{"w":["a","b","c","d"],"s":"smile"},{"w":["hi"],"s":"smile","text":"090"}]'::jsonb) with ordinality as e(x, i)),
+  '[true,true,true,false,false,false,false,false,false,false,false,false,false,false,false]'::jsonb);
+select t.eq('notes: a stranger cannot leave one', public.club_friend_note('c0000000-0000-4000-8000-000000000009', :'na', '{"w":["hi"]}') ->> 'reason', 'no_member');
+select t.eq('notes: not on someone else''s friendship', public.club_friend_note('f0000000-0000-4000-8000-000000000003', :'na', '{"w":["hi"]}') ->> 'reason', 'no_friend');
+select t.eq('notes: the other grown-up of the family cannot write as はな', public.club_friend_note('f0000000-0000-4000-8000-000000000004', :'na', '{"w":["hi"]}') ->> 'reason', 'no_friend');
+select t.eq('notes: nor on a friendship that does not exist', public.club_friend_note('f0000000-0000-4000-8000-000000000001', gen_random_uuid(), '{"w":["hi"]}') ->> 'reason', 'no_friend');
+select t.eq('notes: text is refused', public.club_friend_note('f0000000-0000-4000-8000-000000000001', :'na', '{"w":["hi"],"text":"でんわして"}') ->> 'reason', 'bad_note');
+select t.eq('notes: four words are refused', public.club_friend_note('f0000000-0000-4000-8000-000000000001', :'na', '{"w":["a","b","c","d"]}') ->> 'reason', 'bad_note');
+select t.eq('stamps: a picture that is not a number is refused', public.club_friend_note('f0000000-0000-4000-8000-000000000001', :'na', '{"w":[],"s":"でんわして"}') ->> 'reason', 'bad_note');
+select t.eq('stamps: an empty note is refused', public.club_friend_note('f0000000-0000-4000-8000-000000000001', :'na', '{"w":[]}') ->> 'reason', 'bad_note');
+select t.eq('notes: nothing is kept by a refusal', (select count(*) from public.club_friend_notes), 0::bigint);
+-- はな が けん に残す
+select t.eq('notes: left on a day at the shop', public.club_friend_note('f0000000-0000-4000-8000-000000000001', :'na', '{"w":["hi","play"],"m":true}'), '{"ok":true}'::jsonb);
+select t.eq('notes: the one who left it sees what is kept for the friend',
+  (select x -> 'sent' from jsonb_array_elements(public.club_friend_list('f0000000-0000-4000-8000-000000000001') -> 'friends') x where x ->> 'id' = :'na'), '{"w":["hi","play"],"m":true}'::jsonb);
+select t.eq('notes: … and nothing about whether it was read',
+  (select (x - 'id' - 'mine' - 'name' - 'sent') from jsonb_array_elements(public.club_friend_list('f0000000-0000-4000-8000-000000000001') -> 'friends') x where x ->> 'id' = :'na'), '{}'::jsonb);
+select t.eq('notes: パパ does not see はな''s note (a grown-up''s friend is their own)', public.club_friend_list('f0000000-0000-4000-8000-000000000004')::text ~ 'hi', false);
+-- けん は、伝言より前にスタンプをもらっていた（同じ日に、先に来ていた）→ まだ、わたさない
+select t.eq('notes: not handed over to someone who came before it was left',
+  (select x ? 'got' from jsonb_array_elements(public.club_friend_list('f0000000-0000-4000-8000-000000000002') -> 'friends') x where x ->> 'id' = :'na'), false);
+reset role;
+-- 伝言が 1 時間前のものだったら = けん は、伝言のあとにスタンプをもらった
+update public.club_friend_notes set created_at = now() - interval '1 hour';
+set role service_role;
+select t.eq('notes: handed over once the friend''s family gets a stamp after it',
+  (select x -> 'got' from jsonb_array_elements(public.club_friend_list('f0000000-0000-4000-8000-000000000002') -> 'friends') x where x ->> 'id' = :'na'), '{"w":["hi","play"],"m":true}'::jsonb);
+select t.eq('notes: the answer says nothing about when (the day would give a visit away)', public.club_friend_list('f0000000-0000-4000-8000-000000000002')::text ~ '20[0-9]{2}-|created|seen', false);
+reset role;
+select t.as_user('club_member', 'f0000000-0000-4000-8000-000000000002');
+select t.eq('notes: read by the member — けん gets the note',
+  (select x -> 'got' -> 'w' from jsonb_array_elements(public.club_friends() -> 'friends') x where x ? 'got'), '["hi","play"]'::jsonb);
+reset role;
+set role service_role;
+-- 出し直すと、入れかわる（たまらない）。新しいものは、また次に来た日まで待つ
+select t.eq('notes: leaving again replaces', public.club_friend_note('f0000000-0000-4000-8000-000000000001', :'na', '{"w":["thanks"]}'), '{"ok":true}'::jsonb);
+select t.eq('notes: one is kept per friend', (select jsonb_agg(note) from public.club_friend_notes), '[{"w":["thanks"]}]'::jsonb);
+select t.eq('notes: the new one waits for the next visit',
+  (select x ? 'got' from jsonb_array_elements(public.club_friend_list('f0000000-0000-4000-8000-000000000002') -> 'friends') x where x ->> 'id' = :'na'), false);
+-- 絵だけの伝言（字の読めない子のため）。覚えるのは、番号だけ
+select t.eq('stamps: a picture alone can be left', public.club_friend_note('f0000000-0000-4000-8000-000000000001', :'na', '{"w":[],"s":"banzai"}'), '{"ok":true}'::jsonb);
+select t.eq('stamps: kept as its number, in place of the note before', (select jsonb_agg(note) from public.club_friend_notes), '[{"w":[],"s":"banzai"}]'::jsonb);
+select t.eq('stamps: words and a picture together', public.club_friend_note('f0000000-0000-4000-8000-000000000001', :'na', '{"w":["thanks"],"s":"bow"}'), '{"ok":true}'::jsonb);
+select t.eq('stamps: the one who left it sees the picture number too',
+  (select x -> 'sent' from jsonb_array_elements(public.club_friend_list('f0000000-0000-4000-8000-000000000001') -> 'friends') x where x ->> 'id' = :'na'), '{"w":["thanks"],"s":"bow"}'::jsonb);
+select t.eq('stamps: back to words only', public.club_friend_note('f0000000-0000-4000-8000-000000000001', :'na', '{"w":["thanks"]}'), '{"ok":true}'::jsonb);
+-- けん からも 1 通（向きごとに 1 通）
+select t.eq('notes: the friend can leave one back', public.club_friend_note('f0000000-0000-4000-8000-000000000002', :'na', '{"w":["metoo"]}'), '{"ok":true}'::jsonb);
+select t.eq('notes: one each way', (select count(*) from public.club_friend_notes where friend_id = :'na'), 2::bigint);
+-- 子どもの分: おうちの人のスマホで（家族のカードのだれでも）。同じ家族のおとなには、見える
+select t.eq('notes: a child''s note goes through the family''s phones', public.club_friend_note('f0000000-0000-4000-8000-000000000004', :'nk', '{"w":["play","ate:0a1b2c3d-0000-4000-8000-00000000000a"]}'), '{"ok":true}'::jsonb);
+select t.eq('notes: kept on the child''s side', (select from_a from public.club_friend_notes where friend_id = :'nk'), (select a_kid = :'fk1' from public.club_friends where id = :'nk'));
+select t.eq('notes: はな (same family card) sees the child''s note as kept',
+  (select x -> 'sent' -> 'w' -> 0 from jsonb_array_elements(public.club_friend_list('f0000000-0000-4000-8000-000000000001') -> 'friends') x where x ->> 'id' = :'nk'), '"play"'::jsonb);
+select t.eq('notes: an outsider cannot write for the children', public.club_friend_note('f0000000-0000-4000-8000-000000000003', :'nk', '{"w":["hi"]}') ->> 'reason', 'no_friend');
+-- 家からは、残せない（取り消すのは、いつでも）
+reset role;
+savepoint notes_home;
+delete from public.club_visits where user_id = 'f0000000-0000-4000-8000-000000000004';
+set role service_role;
+select t.eq('notes: not from home', public.club_friend_note('f0000000-0000-4000-8000-000000000001', :'na', '{"w":["hi"]}') ->> 'reason', 'not_today');
+select t.eq('notes: … and the one kept stays as it was', (select note from public.club_friend_notes where friend_id = :'na' and from_a = (select a_user = 'f0000000-0000-4000-8000-000000000001' from public.club_friends where id = :'na')), '{"w":["thanks"]}'::jsonb);
+select t.eq('notes: taking one back works from anywhere', public.club_friend_note('f0000000-0000-4000-8000-000000000001', :'na'), '{"ok":true}'::jsonb);
+select t.eq('notes: only one''s own is taken back', (select jsonb_agg(note) from public.club_friend_notes where friend_id = :'na'), '[{"w":["metoo"]}]'::jsonb);
+reset role;
+rollback to notes_home;
+-- 表の決まり: 形のちがうものは、じかに入れても入らない
+select t.fails($$update public.club_friend_notes set note = '{"w":["hi"],"text":"x"}'$$, '23514');
+-- 友だちをはずすと、伝言も消える
+savepoint notes_gone;
+set role service_role;
+select public.club_friend_remove('f0000000-0000-4000-8000-000000000002', :'na');
+reset role;
+select t.eq('notes: ending the friendship removes its notes', (select count(*) from public.club_friend_notes where friend_id = :'na'), 0::bigint);
+select t.eq('notes: … and leaves the others', (select count(*) from public.club_friend_notes), 1::bigint);
+rollback to notes_gone;
+set role service_role;
+-- ===== お店でできた友だち ③: 「今いるよ」「行くよ」（20270111000000_club_friend_signs）=====
+-- はじめは、だれにも見えない。見せる友だちを選んでから
+select t.eq('signs: はな says she is here', public.club_friend_sign('f0000000-0000-4000-8000-000000000001', 'here'), '{"ok":true}'::jsonb);
+select t.eq('signs: she sees her own, with when it goes away (two hours, never past the day)',
+  (select (x ->> 'here')::timestamptz from jsonb_array_elements(public.club_friend_list('f0000000-0000-4000-8000-000000000001') -> 'signs') x where x -> 'mine' = 'null'::jsonb),
+  least(now() + interval '2 hours', ((now() at time zone 'Asia/Tokyo')::date + 1)::timestamp at time zone 'Asia/Tokyo'));
+select t.eq('signs: not shown to a friend she has not chosen', (select x ? 'here' from jsonb_array_elements(public.club_friend_list('f0000000-0000-4000-8000-000000000002') -> 'friends') x where x ->> 'id' = :'na'), false);
+select t.eq('signs: an outsider cannot choose for someone else''s friendship', public.club_friend_show('f0000000-0000-4000-8000-000000000003', :'na', true) ->> 'reason', 'no_friend');
+select t.eq('signs: nor the other grown-up of the family', public.club_friend_show('f0000000-0000-4000-8000-000000000004', :'na', true) ->> 'reason', 'no_friend');
+select t.eq('signs: choosing the friend', public.club_friend_show('f0000000-0000-4000-8000-000000000001', :'na', true), '{"ok":true}'::jsonb);
+select t.eq('signs: choosing twice is fine', public.club_friend_show('f0000000-0000-4000-8000-000000000001', :'na', true), '{"ok":true}'::jsonb);
+select t.eq('signs: now けん sees it', (select x -> 'here' from jsonb_array_elements(public.club_friend_list('f0000000-0000-4000-8000-000000000002') -> 'friends') x where x ->> 'id' = :'na'), 'true'::jsonb);
+select t.eq('signs: はな sees that she shows hers to けん', (select x -> 'show' from jsonb_array_elements(public.club_friend_list('f0000000-0000-4000-8000-000000000001') -> 'friends') x where x ->> 'id' = :'na'), 'true'::jsonb);
+select t.eq('signs: … which does not make けん show his (each side chooses)', (select x ? 'show' from jsonb_array_elements(public.club_friend_list('f0000000-0000-4000-8000-000000000002') -> 'friends') x where x ->> 'id' = :'na'), false);
+select t.eq('signs: what けん gets has no clock time in it', public.club_friend_list('f0000000-0000-4000-8000-000000000002')::text ~ 'until|T[0-9]{2}:', false);
+-- 行くよ: 今日から 14 日先まで。日にちだけ
+select t.eq('signs: a day too far', public.club_friend_sign('f0000000-0000-4000-8000-000000000001', 'coming', true, (now() at time zone 'Asia/Tokyo')::date + 15) ->> 'reason', 'bad_day');
+select t.eq('signs: a day gone by', public.club_friend_sign('f0000000-0000-4000-8000-000000000001', 'coming', true, (now() at time zone 'Asia/Tokyo')::date - 1) ->> 'reason', 'bad_day');
+select t.eq('signs: no day', public.club_friend_sign('f0000000-0000-4000-8000-000000000001', 'coming') ->> 'reason', 'bad_day');
+select t.eq('signs: no other kind', public.club_friend_sign('f0000000-0000-4000-8000-000000000001', 'leaving') ->> 'reason', 'bad_sign');
+select t.eq('signs: coming in three days', public.club_friend_sign('f0000000-0000-4000-8000-000000000001', 'coming', true, (now() at time zone 'Asia/Tokyo')::date + 3), '{"ok":true}'::jsonb);
+select t.eq('signs: saying another day replaces it', public.club_friend_sign('f0000000-0000-4000-8000-000000000001', 'coming', true, (now() at time zone 'Asia/Tokyo')::date + 14), '{"ok":true}'::jsonb);
+select t.eq('signs: けん sees the day', (select (x ->> 'coming')::date from jsonb_array_elements(public.club_friend_list('f0000000-0000-4000-8000-000000000002') -> 'friends') x where x ->> 'id' = :'na'), (now() at time zone 'Asia/Tokyo')::date + 14);
+select t.eq('signs: one of each kind per person', (select count(*) from public.club_friend_signs where person = 'f0000000-0000-4000-8000-000000000001'), 2::bigint);
+select t.eq('signs: it lasts until that day is over', (select until from public.club_friend_signs where person = 'f0000000-0000-4000-8000-000000000001' and kind = 'coming'), ((now() at time zone 'Asia/Tokyo')::date + 15)::timestamp at time zone 'Asia/Tokyo');
+-- 家からは「今いるよ」は言えない（「行くよ」は言える）
+select t.eq('signs: here needs today''s stamp', public.club_friend_sign('f0000000-0000-4000-8000-000000000003', 'here') ->> 'reason', 'not_today');
+select t.eq('signs: coming can be said from home', public.club_friend_sign('f0000000-0000-4000-8000-000000000003', 'coming', true, (now() at time zone 'Asia/Tokyo')::date) ->> 'ok', 'true');
+select t.eq('signs: a stranger cannot', public.club_friend_sign('c0000000-0000-4000-8000-000000000009', 'coming', true, (now() at time zone 'Asia/Tokyo')::date) ->> 'reason', 'no_member');
+-- 子どもの分: おうちの人のスマホで。見せる相手も、おうちの人が選ぶ
+select t.eq('signs: not for someone else''s child', public.club_friend_sign('f0000000-0000-4000-8000-000000000001', 'here', true, null, :'fk2') ->> 'reason', 'no_kid');
+select t.eq('signs: a child''s, through the family''s phone', public.club_friend_sign('f0000000-0000-4000-8000-000000000004', 'here', true, null, :'fk1'), '{"ok":true}'::jsonb);
+select t.eq('signs: the friend''s family does not see it until the child''s family chose them', (select x ? 'here' from jsonb_array_elements(public.club_friend_list('f0000000-0000-4000-8000-000000000002') -> 'friends') x where x ->> 'id' = :'nk'), false);
+select t.eq('signs: the family chooses', public.club_friend_show('f0000000-0000-4000-8000-000000000004', :'nk', true), '{"ok":true}'::jsonb);
+select t.eq('signs: … then the friend''s family sees it', (select x -> 'here' from jsonb_array_elements(public.club_friend_list('f0000000-0000-4000-8000-000000000002') -> 'friends') x where x ->> 'id' = :'nk'), 'true'::jsonb);
+select t.eq('signs: はな sees her own and the child''s (same family card)',
+  (select jsonb_agg(jsonb_build_array(x -> 'mine', x ? 'here', x ? 'coming')) from jsonb_array_elements(public.club_friend_list('f0000000-0000-4000-8000-000000000001') -> 'signs') x),
+  jsonb_build_array(jsonb_build_array(null, true, true), jsonb_build_array(:'fk1', true, false)));
+select t.eq('signs: パパ sees the child''s, not はな''s own', (select jsonb_agg(x -> 'mine') from jsonb_array_elements(public.club_friend_list('f0000000-0000-4000-8000-000000000004') -> 'signs') x), jsonb_build_array(:'fk1'));
+select t.eq('signs: a third family sees nobody''s', public.club_friend_list('f0000000-0000-4000-8000-000000000003') -> 'friends', '[]'::jsonb);
+reset role;
+select t.as_user('club_member', 'f0000000-0000-4000-8000-000000000002');
+select t.eq('signs: read by the member — けん gets what he is shown',
+  (select jsonb_agg(jsonb_build_array(x ->> 'name', x ? 'here', x ? 'coming') order by x ->> 'name') from jsonb_array_elements(public.club_friends() -> 'friends') x),
+  '[["はな",true,true],["ぽぽ",true,false]]'::jsonb);
+reset role;
+set role service_role;
+-- 取り消す・見せるのをやめる
+select t.eq('signs: taking back', public.club_friend_sign('f0000000-0000-4000-8000-000000000001', 'here', false), '{"ok":true}'::jsonb);
+select t.eq('signs: gone for the friend', (select x ? 'here' from jsonb_array_elements(public.club_friend_list('f0000000-0000-4000-8000-000000000002') -> 'friends') x where x ->> 'id' = :'na'), false);
+select t.eq('signs: no longer showing to the child''s friend', public.club_friend_show('f0000000-0000-4000-8000-000000000004', :'nk', false), '{"ok":true}'::jsonb);
+select t.eq('signs: hidden again', (select x ? 'here' from jsonb_array_elements(public.club_friend_list('f0000000-0000-4000-8000-000000000002') -> 'friends') x where x ->> 'id' = :'nk'), false);
+-- 時間がすぎたら、見えない。読んだときに、データベースからも消える（記録を残さない）
+reset role;
+update public.club_friend_signs set until = now() - interval '1 second' where person = 'f0000000-0000-4000-8000-000000000001';
+set role service_role;
+select t.eq('signs: over when the day is over', (select x ? 'coming' from jsonb_array_elements(public.club_friend_list('f0000000-0000-4000-8000-000000000002') -> 'friends') x where x ->> 'id' = :'na'), false);
+select t.eq('signs: … and wiped on that read', (select count(*) from public.club_friend_signs where person = 'f0000000-0000-4000-8000-000000000001'), 0::bigint);
+select t.eq('signs: the others stay', (select count(*) from public.club_friend_signs), 2::bigint);
+reset role;
+-- 表の決まり・友だちをはずすと、見せる印も消える
+select t.fails($$insert into public.club_friend_signs (person, user_id, kind, day, until) values (gen_random_uuid(), 'f0000000-0000-4000-8000-000000000001', 'here', current_date, now())$$, '23514');
+select t.fails($$insert into public.club_friend_signs (person, user_id, kind, day, until) values ('f0000000-0000-4000-8000-000000000001', 'f0000000-0000-4000-8000-000000000001', 'gone', current_date, now())$$, '23514');
+savepoint signs_gone;
+set role service_role;
+select public.club_friend_remove('f0000000-0000-4000-8000-000000000002', :'na');
+reset role;
+select t.eq('signs: ending the friendship removes the choice to show', (select count(*) from public.club_friend_shows), 0::bigint);
+rollback to signs_gone;
+set role service_role;
+-- 当てずっぽうは 5 回まで。6 回目は、正しい合言葉でも、10 分たつまで入れない
+insert into public.club_visits (user_id, shop_id, day) values ('f0000000-0000-4000-8000-000000000003', :'tshop', (now() at time zone 'Asia/Tokyo')::date);
+select public.club_friend_code('f0000000-0000-4000-8000-000000000001') ->> 'code' as fcode3 \gset
+do $$ declare c text := lpad((((select code from public.club_friend_codes limit 1)::integer + 1) % 1000000)::text, 6, '0'); begin
+  for i in 1..5 loop
+    if public.club_friend_join('f0000000-0000-4000-8000-000000000003', c) ->> 'reason' <> 'bad_code' then raise exception 'a wrong code must be refused'; end if;
+  end loop;
+end $$;
+select t.eq('friends: after five wrong guesses, even the right code waits', public.club_friend_join('f0000000-0000-4000-8000-000000000003', :'fcode3') ->> 'reason', 'wait');
+update public.club_friend_tries set since = now() - interval '11 minutes';
+select t.eq('friends: ten minutes later it works', public.club_friend_join('f0000000-0000-4000-8000-000000000003', :'fcode3') ->> 'ok', 'true');
+-- 古い合言葉は、使えない
+select public.club_friend_code('f0000000-0000-4000-8000-000000000002') ->> 'code' as fcode4 \gset
+update public.club_friend_codes set expires_at = now() - interval '1 second';
+select t.eq('friends: an old code is refused', public.club_friend_join('f0000000-0000-4000-8000-000000000003', :'fcode4') ->> 'reason', 'bad_code');
+-- やめる: 自分の分と、家族のカードにいる子の分だけ。よその人のつながりは、消せない
+select id as fadult from public.club_friends where a_kid is null and a_user = 'f0000000-0000-4000-8000-000000000001' and b_user = 'f0000000-0000-4000-8000-000000000002' \gset
+select id as fkids from public.club_friends where a_kid is not null \gset
+select public.club_friend_remove('f0000000-0000-4000-8000-000000000003', :'fadult');
+select public.club_friend_remove('f0000000-0000-4000-8000-000000000003', :'fkids');
+select public.club_friend_remove('f0000000-0000-4000-8000-000000000004', :'fadult');
+select t.eq('friends: outsiders, and the other grown-up of the family, cannot end a grown-up''s friendship', (select count(*) from public.club_friends where id in (:'fadult', :'fkids')), 2::bigint);
+select t.eq('friends: any grown-up of the family card can end the child''s', public.club_friend_remove('f0000000-0000-4000-8000-000000000004', :'fkids'), '{"ok":true}'::jsonb);
+select t.eq('friends: the child''s is gone', (select count(*) from public.club_friends where id = :'fkids'), 0::bigint);
+select t.eq('friends: either side can end it', public.club_friend_remove('f0000000-0000-4000-8000-000000000002', :'fadult'), '{"ok":true}'::jsonb);
+select t.eq('friends: ending twice is fine', public.club_friend_remove('f0000000-0000-4000-8000-000000000002', :'fadult'), '{"ok":true}'::jsonb);
+select t.eq('friends: one left (はな and そと)', (select count(*) from public.club_friends), 1::bigint);
+reset role;
+-- 表の決まり: おとなと子どもは、つなげない。自分とも、つなげない。同じ 2 人は、逆向きでも 1 つ
+select t.fails($$insert into public.club_friends (shop_id, a_user, b_user, b_kid) select shop_id, 'f0000000-0000-4000-8000-000000000001', user_id, id from (select m.shop_id, k.user_id, k.id from public.club_kids k join public.club_members m on m.user_id = k.user_id where k.name = 'るる') x$$, '23514');
+select t.fails($$insert into public.club_friends (shop_id, a_user, b_user) select shop_id, user_id, user_id from public.club_members where user_id = 'f0000000-0000-4000-8000-000000000002'$$, '23514');
+select t.fails($$insert into public.club_friends (shop_id, a_user, b_user) select shop_id, 'f0000000-0000-4000-8000-000000000003', 'f0000000-0000-4000-8000-000000000001' from public.club_members where user_id = 'f0000000-0000-4000-8000-000000000001'$$, '23505');
+-- 30 人まで
+insert into public.club_signup_tickets (email) select 'line-many' || n || '@club.example' from generate_series(1, 30) n;
+insert into auth.users (id, email, role) select ('f1000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid, 'line-many' || n || '@club.example', 'club_member' from generate_series(1, 30) n;
+insert into public.club_members (user_id, shop_id) select ('f1000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid, :'tshop' from generate_series(1, 30) n;
+insert into public.club_friends (shop_id, a_user, b_user) select :'tshop', 'f0000000-0000-4000-8000-000000000002', ('f1000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid from generate_series(1, 30) n;
+set role service_role;
+select t.eq('friends: thirty is the most', public.club_friend_code('f0000000-0000-4000-8000-000000000002') ->> 'reason', 'full');
+select public.club_friend_code('f0000000-0000-4000-8000-000000000004') ->> 'code' as fcode5 \gset
+select t.eq('friends: nor can a full person join one more', public.club_friend_join('f0000000-0000-4000-8000-000000000002', :'fcode5') ->> 'reason', 'full');
+reset role;
+-- 退会・子どもを消すと、つながりも合言葉も消える
+set role service_role;
+select public.club_friend_code('f0000000-0000-4000-8000-000000000003', :'fk3') ->> 'code' as fcode6 \gset
+select t.eq('friends: るる and よそ', public.club_friend_join('f0000000-0000-4000-8000-000000000002', :'fcode6', :'fk2') ->> 'ok', 'true');
+reset role;
+delete from public.club_kids where id = :'fk3';
+select t.eq('friends: removing the child removes their friendships', (select count(*) from public.club_friends where a_kid is not null), 0::bigint);
+delete from auth.users where id = 'f0000000-0000-4000-8000-000000000003';
+select t.eq('friends: leaving removes the friendships', (select count(*) from public.club_friends where 'f0000000-0000-4000-8000-000000000003' in (a_user, b_user)), 0::bigint);
+select t.eq('friends: and leaves the others alone', (select count(*) from public.club_friends), 30::bigint);
+rollback to friends;
 
 -- ===== 全体の点検: お客さんの役割に許可されているものは、決めたものだけ =====
 -- 列ごとの許可（公開メニューの「見せる列」）も数えるために、表ごとではなく「どれか 1 列でも読めるか」で見る
 select t.eq('tables a member may read',
   (select string_agg(n.nspname || '.' || c.relname, ',' order by c.relname) from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where c.relkind in ('r', 'v', 'm', 'p') and n.nspname not in ('pg_catalog', 'information_schema') and has_schema_privilege('club_member', n.oid, 'usage') and has_any_column_privilege('club_member', c.oid, 'select')),
-  'public.club_family_play,public.club_kids,public.club_member_secrets,public.club_members,public.club_play,public.club_rewards,public.club_trees,public.club_visits,public.menu_items');
+  'public.club_family_play,public.club_kids,public.club_member_secrets,public.club_members,public.club_play,public.club_rewards,public.club_taste_share,public.club_trees,public.club_visits,public.menu_items');
 select t.eq('tables a member may write',
   (select string_agg(n.nspname || '.' || c.relname, ',' order by c.relname) from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where c.relkind in ('r', 'v', 'm', 'p') and n.nspname not in ('pg_catalog', 'information_schema') and has_schema_privilege('club_member', n.oid, 'usage')
       and (has_table_privilege('club_member', c.oid, 'insert') or has_table_privilege('club_member', c.oid, 'delete') or has_table_privilege('club_member', c.oid, 'truncate') or has_any_column_privilege('club_member', c.oid, 'update') or has_any_column_privilege('club_member', c.oid, 'insert'))),
-  'public.club_family_play,public.club_kids,public.club_members,public.club_play');
+  'public.club_family_play,public.club_kids,public.club_members,public.club_play,public.club_taste_share');
 select t.eq('columns a member may change',
   (select string_agg(a.attname, ',' order by a.attname) from pg_attribute a where a.attrelid = 'public.club_members'::regclass and a.attnum > 0 and not a.attisdropped and has_column_privilege('club_member', a.attrelid, a.attnum, 'update')),
   'display_name');
@@ -811,25 +1309,31 @@ select t.eq('play columns a member may change',
 select t.eq('kid columns a member may change',
   (select string_agg(a.attname, ',' order by a.attname) from pg_attribute a where a.attrelid = 'public.club_kids'::regclass and a.attnum > 0 and not a.attisdropped and has_column_privilege('club_member', a.attrelid, a.attnum, 'update')),
   'data,name');
+select t.eq('taste-share columns a member may change (none: a mark is put or taken away, never edited)',
+  (select count(*) from pg_attribute a where a.attrelid = 'public.club_taste_share'::regclass and a.attnum > 0 and not a.attisdropped and has_column_privilege('club_member', a.attrelid, a.attnum, 'update')),
+  0::bigint);
+select t.eq('taste-share columns a member may fill in',
+  (select string_agg(a.attname, ',' order by a.attname) from pg_attribute a where a.attrelid = 'public.club_taste_share'::regclass and a.attnum > 0 and not a.attisdropped and has_column_privilege('club_member', a.attrelid, a.attnum, 'insert')),
+  'kid_id,user_id');
 select t.eq('kid columns a member may fill in',
   (select string_agg(a.attname, ',' order by a.attname) from pg_attribute a where a.attrelid = 'public.club_kids'::regclass and a.attnum > 0 and not a.attisdropped and has_column_privilege('club_member', a.attrelid, a.attnum, 'insert')),
   'name,user_id');
--- 持ち主の権限で動く関数（security definer）で、お客さんが呼べるのは 1 つだけ（自分の家族の id を返すだけのもの。受け取るものは無い）
+-- 持ち主の権限で動く関数（security definer）で、お客さんが呼べるのは 2 つだけ（自分の家族の id を返すものと、自分の友だちを返すもの。どちらも、受け取るものは無い）
 select t.eq('security definer functions a member may call',
-  (select string_agg(n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')', ',') from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname not in ('pg_catalog', 'information_schema') and p.prosecdef and has_schema_privilege('club_member', n.oid, 'usage') and has_function_privilege('club_member', p.oid, 'execute')),
-  'public.club_household()');
+  (select string_agg(n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')', ',' order by p.proname) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname not in ('pg_catalog', 'information_schema') and p.prosecdef and has_schema_privilege('club_member', n.oid, 'usage') and has_function_privilege('club_member', p.oid, 'execute')),
+  'public.club_friends(),public.club_household()');
 -- お客さんが呼べる関数は、名指しで許したものだけ（「だれでも呼べる」のまま残っているお店側の関数が無いこと）
 select t.eq('functions a member may call',
   (select string_agg(n.nspname || '.' || p.proname, ',' order by p.proname) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     -- t は、このテストの道具（本番には無い）
     where n.nspname not in ('pg_catalog', 'information_schema', 't') and has_schema_privilege('club_member', n.oid, 'usage') and has_function_privilege('club_member', p.oid, 'execute')),
-  'public.club_household,public.club_uid');
+  'public.club_friends,public.club_household,public.club_uid');
 -- お店のメンバーは、今まで通りお店側の関数を呼べる（「だれでも」を外しても）
 select t.eq('functions staff may still call',
   (select count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace
-    and p.proname in ('activity_days', 'save_menu_log', 'set_main_recipe', 'delete_recipe', 'delete_clip_category', 'reorder_genres', 'reorder_clip_categories', 'my_shop_ids', 'club_checkin', 'club_checkin_undo', 'club_reward_give', 'club_reward_undo')
+    and p.proname in ('activity_days', 'save_menu_log', 'set_main_recipe', 'delete_recipe', 'delete_clip_category', 'reorder_genres', 'reorder_clip_categories', 'my_shop_ids', 'club_checkin', 'club_checkin_undo', 'club_reward_give', 'club_reward_undo', 'club_taste', 'club_stats')
     and has_function_privilege('authenticated', p.oid, 'execute')),
-  12::bigint);
+  14::bigint);
 
 -- ===== 退会: アカウントを消すと、会員・ひみつ・来店も消える =====
 delete from auth.users where id = 'c0000000-0000-4000-8000-000000000001';

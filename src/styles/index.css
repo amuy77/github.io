@@ -97,6 +97,9 @@ body { overflow-wrap: break-word; }
   opacity: 0.35;
 }
 
+/* 日本語が、言葉の途中で折れないように。折ってよいところには、見えないしるしが入っている（components/ui/Soft.tsx） */
+.soft { word-break: keep-all; overflow-wrap: anywhere; }
+
 /* 指では要らないボタン（3D の絵をタップすれば済むこと）: 見せずに、キーボードと読み上げのために残す。キーボードで選んだときだけ見える */
 .key-only:not(:focus-visible) {
   position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0;

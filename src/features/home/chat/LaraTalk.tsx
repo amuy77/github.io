@@ -1,4 +1,5 @@
 import { Fragment, useMemo, useState, type RefObject } from 'react'
+import { soft } from '@/lib/phrases'
 import { IconChat, IconX } from '@/components/ui/icons'
 import type { LaraTalk } from './useLaraTalk'
 import { suggestions, type LaraAct } from './acts'
@@ -21,12 +22,12 @@ const isExternal = (to: string) => /^https?:\/\//.test(to)
 
 /** 会話の吹き出しの 1 行に入る文字数（14px・幅 300px） */
 const TALK_LINE = 19
-/** 短いひとことが 2 行になるときは、句読点で折る（「つり、し / よ？」にならないように）。長い返事は、そのまま */
+/** 短いひとことが 2 行になるときは、句読点で折る（「つり、し / よ？」にならないように）。長い返事は、文のまとまりで折る */
 export function TalkText({ text }: { text: string }) {
   return text.split('\n').map((row, i) => {
     // 電話番号のある行は、決まった所で折らない（番号のまん中で折れてしまうので。番号は、下で 1 かたまりにする）
-    const parts = [...row].length <= TALK_LINE * 2 && !/\d-\d/.test(row) ? bubbleLines(row, TALK_LINE) : [row]
-    return <Fragment key={i}>{i > 0 && '\n'}{parts.map((p, j) => <Fragment key={j}>{j > 0 && <br />}<NoBreakNumbers text={p} /></Fragment>)}</Fragment>
+    const parts = [...row].length <= TALK_LINE * 2 && !/\d-\d/.test(row) ? bubbleLines(row, TALK_LINE) : [soft(row)]
+    return <span key={i} className="soft">{i > 0 && '\n'}{parts.map((p, j) => <Fragment key={j}>{j > 0 && <br />}<NoBreakNumbers text={p} /></Fragment>)}</span>
   })
 }
 /** 電話番号（0120-0-78310）は、ハイフンのところで折らない（「0 / 120-0-78310」にならないように） */
@@ -107,7 +108,7 @@ export function TalkBar({ talk, onClose, hideClose, focus = true, can = [], onTo
         <input value={text} onChange={(e) => write(e.target.value)} placeholder="LaRa に話しかける" aria-label="LaRa に話しかける" enterKeyHint="send" autoFocus={focus}
           className="h-10 min-w-0 flex-1 rounded-chip border border-line bg-paper px-4 text-[16px] focus:border-green-600 focus:outline-none" />
         <button type="submit" disabled={!text.trim() || talk.busy} className="h-10 shrink-0 rounded-chip bg-green-600 px-4 text-[14px] font-bold text-white disabled:opacity-40">送る</button>
-        {!hideClose && <button type="button" onClick={onClose} aria-label="話すのをやめる" className="grid size-10 shrink-0 place-items-center rounded-full text-muted"><IconX /></button>}
+        {!hideClose && <button type="button" onClick={onClose} aria-label="話すのをやめる" className="hit grid size-10 shrink-0 place-items-center rounded-full text-muted"><IconX /></button>}
       </form>
     </div>
   )

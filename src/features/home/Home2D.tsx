@@ -12,6 +12,8 @@ import { AgendaChip } from '@/features/planner/AgendaChip'
 import { Card } from '@/components/ui/Card'
 import { MascotSays } from '@/components/mascot/Mascot'
 import { paths } from '@/app/routes'
+import { clubConfigured } from '@/club/config'
+import { IconCard } from '@/components/ui/icons'
 import { formatMD, today } from '@/lib/dates'
 import type { HomeCounts } from './useCounts'
 import { CountBadge } from '@/components/ui/Chip'
@@ -105,6 +107,7 @@ export function Home2D({ counts, streak, loading, worried }: { counts: HomeCount
           </Link>
         ))}
       </div>
+      {clubConfigured && <Link to={paths.settingsClub} state={{ from: 'home' }} className="flex min-h-11 items-center justify-center gap-2 rounded-card border border-line bg-paper px-4 py-3 text-center font-bold shadow-card"><IconCard size={20} /> 会員証を読む</Link>}
       <Link to={paths.menuDay(today())} className="block rounded-card bg-green-600 px-4 py-3 text-center font-bold text-white shadow-card">今日を記録 →</Link>
     </div>
   )

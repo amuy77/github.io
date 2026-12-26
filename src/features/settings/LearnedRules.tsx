@@ -10,6 +10,7 @@ import { usePreferenceActions, usePreferences } from '@/features/ai/hooks'
 import { cx } from '@/lib/cx'
 import { Toggle } from '@/components/ui/Toggle'
 import { Confirm } from '@/components/ui/Sheet'
+import { Soft } from '@/components/ui/Soft'
 
 /** 「LaRa が覚えたこと」の下半分、写真を読むときのルール — 直してほしいと伝えたことから覚えたルール。写真を読むときに毎回守る */
 export function LearnedRules() {
@@ -21,10 +22,10 @@ export function LearnedRules() {
 
   return (
     <Card className="flex flex-col gap-3">
-      <h2 className="text-[16px] font-bold">写真を読むときのルール</h2>
-      <p className="text-[13px] leading-relaxed text-muted">直してほしいと伝えたことを、LaRa は次から守るよ。違うと思ったら、スイッチで止めたり書き直したりしてね。</p>
+      <Soft as="h2" className="text-[16px] font-bold">写真を読むときのルール</Soft>
+      <Soft as="p" className="text-[13px] leading-relaxed text-muted">直してほしいと伝えたことを、LaRa は次から守るよ。違うと思ったら、スイッチで止めたり書き直したりしてね。</Soft>
       {list.length === 0 ? (
-        <p className="rounded-[10px] bg-oat-50 px-3 py-3 text-center text-sm text-muted">まだ何も覚えてないよ</p>
+        <Soft as="p" className="rounded-[10px] bg-oat-50 px-3 py-3 text-center text-sm text-muted">まだ何も覚えてないよ</Soft>
       ) : (
         <ul className="flex flex-col gap-2">{list.map((p) => <Rule key={p.id} pref={p} />)}</ul>
       )}

@@ -3,18 +3,19 @@
  * - **貝がら**は、ゲームの中だけのお金。釣り（catchShells）・浜辺のたからもの（FIND_SHELLS）・
  *   来た日のおまけ（VISIT_SHELLS。LaRa Club ではお店でスタンプを押した日、お店側では今日の記録をつけた日）でたまる。
  *   本物のお金では買えない・減るのは自分で使ったときだけ・期限は無い
- * - **カタログ**は毎日、島とつりのもの 4 つ（dailyCatalog）と、お店の中のもの 4 つ（dailyRoomCatalog）。日付だけで決まるので、だれが見ても同じ。
- *   島とつりは 4 日、お店の中は 6 日あれば、ぜんぶの品がいちどは並ぶ
+ * - **カタログ**は毎日、島とつりのもの 4 つ（dailyCatalog）・お店の中のもの 4 つ（dailyRoomCatalog）・原っぱのもの 4 つ（dailyYardCatalog）。
+ *   日付だけで決まるので、だれが見ても同じ。島とつりは 4 日、お店の中は 6 日、原っぱは 3 日あれば、ぜんぶの品がいちどは並ぶ
  * - 買ったもの（owned）は無くならない。飾り（decor）は島の決まった場所に置かれて、しまうこともできる。うき（float）は釣りのうきが替わる。
- *   お店の中のもの（家具 furn・かべ飾り art・かべ紙 wall・ゆか floor・ラグ rug）は、模様替え（room.ts）で自分で置く
+ *   お店の中のもの（家具 furn・かべ飾り art・かべ紙 wall・ゆか floor・ラグ rug）は、模様替え（room.ts）で自分で置く。
+ *   原っぱのもの（yard）は、原っぱの好きなマスに自分で置く（yard.ts。1 回買えば、いくつも置ける）
  * - えさのおかわり（BAIT_PACK）は 1 日 1 回
- * - 島のお客さんのお礼（gift）と、来店ガチャのもの（gacha）は買えない。もらったら、同じ owned に入る（receive）
- * この端末に覚える（サーバーには送らない）。絵は ShopArt.tsx、3D は shop3d/shopScene.ts（setDecor / setFloat）、画面は ShellsUI.tsx
+ * - 前に配ったお礼の品（gift。いまは手に入らない）と、来店ガチャのもの（gacha）は買えない。もらったら、同じ owned に入る（receive）
+ * この端末に覚える（サーバーには送らない）。絵は ShopArt.tsx、3D は shop3d/shopScene.ts（setDecor / setFloat / setYard）、画面は ShellsUI.tsx
  */
 import { isBig, type Fish, type FishRarity } from './fishing'
 
-/** decor: 島に置く飾り / float: 釣りのうき / wear: LaRa と LuRu が身につけるもの / song: LaRa のうた / お店の中（模様替え）: furn 家具・art かべ飾り・wall かべ紙・floor ゆか・rug ラグ */
-export type ItemKind = 'decor' | 'float' | 'wear' | 'song' | RoomKind
+/** decor: 島に置く飾り / float: 釣りのうき / wear: LaRa と LuRu が身につけるもの / song: LaRa のうた / お店の中（模様替え）: furn 家具・art かべ飾り・wall かべ紙・floor ゆか・rug ラグ / yard: 原っぱに置くもの */
+export type ItemKind = 'decor' | 'float' | 'wear' | 'song' | 'yard' | RoomKind
 export type RoomKind = 'furn' | 'art' | 'wall' | 'floor' | 'rug'
 const ROOM_KINDS: readonly ItemKind[] = ['furn', 'art', 'wall', 'floor', 'rug']
 /** お店の中に置くもの（模様替えで使うもの）か */
@@ -25,18 +26,20 @@ export interface ShopItem {
   kind: ItemKind
   /** 貝がらの数 */
   price: number
-  /** 置かれる場所（「桟橋」「砂浜」「海」「つりのうき」「お店の中」「かべ」「かべ紙」「ゆか」「ラグ」） */
+  /** 置かれる場所（「桟橋」「砂浜」「海」「つりのうき」「お店の中」「かべ」「かべ紙」「ゆか」「ラグ」「原っぱ」） */
   where: string
   /** 買ったときの LaRa のひとこと（吹き出し 1 つ。22 文字まで） */
   line: string
   note: string
-  /** 島のお客さんからのお礼の品（guests.ts の id）。カタログには並ばず、買えない */
-  gift?: string
+  /** 前に、お礼として配った品。いまは手に入らないけれど、もらった人の手もとには残す。カタログには並ばず、買えない */
+  gift?: true
   /** 来店ガチャ（gacha.ts）から出てくるもの。カタログには並ばず、買えない */
   gacha?: true
+  /** はじめから、みんな持っているもの（yard.ts の STARTER）。カタログには並ばず、買えない */
+  starter?: true
 }
 /** 貝がらで買えるもの（カタログに並ぶもの）か */
-export const isForSale = (i: ShopItem) => !i.gift && !i.gacha
+export const isForSale = (i: ShopItem) => !i.gift && !i.gacha && !i.starter
 
 export const ITEMS: readonly ShopItem[] = [
   // ---------- 釣りのうき ----------
@@ -81,14 +84,28 @@ export const ITEMS: readonly ShopItem[] = [
   { id: 'rug-wave', name: '波のラグ', kind: 'rug', price: 20, where: 'ラグ', line: '波のラグを、しいたよ', note: '青い波がぐるりと回る、まるいラグ。' },
   { id: 'rug-hyuganatsu', name: '日向夏のラグ', kind: 'rug', price: 25, where: 'ラグ', line: '日向夏みたいな、まるいラグ', note: '輪切りの日向夏のかたち。' },
   { id: 'rug-moon', name: '三日月のラグ', kind: 'rug', price: 35, where: 'ラグ', line: 'ララのしるしのラグだよ', note: '紺色に、からし色の三日月。' },
-  // ---------- 島のお客さんからのお礼（なかよくなると、もらえる。カタログには並ばない） ----------
-  { id: 'turtle-stool', name: 'ウミガメのいす', kind: 'furn', price: 0, where: 'お店の中', line: 'ナギさんのいす。大事にするね', note: 'ナギがくれた、甲羅のかたちの小さないす。', gift: 'nagi' },
-  { id: 'imo-basket', name: 'おいものかご', kind: 'furn', price: 0, where: 'お店の中', line: 'おいも、いいにおいがする', note: 'コウがくれた、海で洗ったおいものかご。', gift: 'kou' },
-  { id: 'cape-art', name: '岬の夕やけの絵', kind: 'art', price: 0, where: 'かべ', line: 'ミサキちゃんの好きな夕やけ', note: 'ミサキがくれた、都井岬の夕やけと馬の絵。', gift: 'misaki' },
+  // ---------- 原っぱに置くもの（好きなマスに、自分で置く。いくつまで置けるかは yard.ts の YARD_SPECS） ----------
+  { id: 'yard-hibiscus', name: 'ハイビスカスのなえ', kind: 'yard', price: 0, where: '原っぱ', line: 'お花、うえていいの？やった', note: 'はじめから持っている、赤いハイビスカス。原っぱに 12 こまで。', starter: true },
+  { id: 'yard-himawari', name: 'ひまわり', kind: 'yard', price: 15, where: '原っぱ', line: 'ララより、せが高い', note: '夏の花。原っぱに 12 こまで置ける。' },
+  { id: 'yard-fence', name: '木のさく', kind: 'yard', price: 20, where: '原っぱ', line: 'ならべると、おうちみたい', note: 'ならべると、つながる白いさく。原っぱに 40 こまで。' },
+  { id: 'yard-stone', name: '飛び石', kind: 'yard', price: 15, where: '原っぱ', line: 'ぴょんぴょんする石だよ', note: '上を歩ける、丸い石。原っぱに 30 こまで。' },
+  { id: 'yard-brick', name: 'れんがの道', kind: 'yard', price: 25, where: '原っぱ', line: '道ができた。どこ行こう', note: 'ならべると、道になる。原っぱに 40 こまで。' },
+  { id: 'yard-hyuganatsu', name: '日向夏のなえ木', kind: 'yard', price: 40, where: '原っぱ', line: '実がなるまで、まってる', note: '黄色い実がなる、小さな木。原っぱに 6 こまで。' },
+  { id: 'yard-palm', name: 'ヤシの木', kind: 'yard', price: 35, where: '原っぱ', line: 'これ、ルルじゃないよ', note: '宮崎らしい、小さめのヤシの木。原っぱに 6 こまで。' },
+  { id: 'yard-bench', name: '木のベンチ', kind: 'yard', price: 30, where: '原っぱ', line: 'すわるの、とくいだよ', note: 'LaRa が、ときどき座りに来る。原っぱに 4 つまで。' },
+  { id: 'yard-lantern', name: 'ランタン', kind: 'yard', price: 30, where: '原っぱ', line: '夜になったら、つくからね', note: '暗くなると、ぽっと灯る。原っぱに 8 つまで。' },
+  { id: 'yard-pond', name: '小さな池', kind: 'yard', price: 60, where: '原っぱ', line: '池に、ララがもうひとりいる', note: 'はすの葉がうかぶ、まるい池。原っぱに 2 つまで。' },
+  { id: 'yard-picnic', name: 'ピクニックテーブル', kind: 'yard', price: 50, where: '原っぱ', line: 'おやつ、のせていい？', note: '木のテーブルと、長いいす。原っぱに 2 つまで。' },
+  { id: 'yard-tent', name: 'しましまのテント', kind: 'yard', price: 80, where: '原っぱ', line: 'ここ、ララのへやにする', note: 'ミントと白の、三角のテント。原っぱに 1 つ。' },
+  { id: 'yard-windmill', name: '風車', kind: 'yard', price: 100, where: '原っぱ', line: '目がまわるまで見てた', note: 'はねが、ゆっくり回る。原っぱに 1 つ。' },
+  // ---------- 前に、お礼として配った品（いまは手に入らない。持っている人は、そのまま使える） ----------
+  { id: 'turtle-stool', name: 'ウミガメのいす', kind: 'furn', price: 0, where: 'お店の中', line: 'こうらのいす。大事にするね', note: '甲羅のかたちの、小さないす。', gift: true },
+  { id: 'imo-basket', name: 'おいものかご', kind: 'furn', price: 0, where: 'お店の中', line: 'おいも、いいにおいがする', note: '海で洗ったおいもの、かご。', gift: true },
+  { id: 'cape-art', name: '岬の夕やけの絵', kind: 'art', price: 0, where: 'かべ', line: '岬の夕やけ。ずっと見てられる', note: '都井岬の夕やけと、馬の絵。', gift: true },
   // ---------- 来店ガチャ（お店に来た日に 1 回まわせる。カタログには並ばない） ----------
   { id: 'wear-ribbon', name: 'しっぽのリボン', kind: 'wear', price: 0, where: 'LaRa のしっぽ', line: 'しっぽがおしゃれになった', note: 'LaRa のしっぽにむすぶ、赤いリボン。', gacha: true },
   { id: 'wear-pochette', name: '日向夏のポシェット', kind: 'wear', price: 0, where: 'LaRa のかた', line: 'なに入れよう。おやつかな', note: 'まるい日向夏のかたちの、ななめがけ。', gacha: true },
-  { id: 'wear-kazaguruma', name: 'かざぐるま', kind: 'wear', price: 0, where: 'LuRu のぼうし', line: 'LuRu のぼうし、まわってる', note: 'LuRu が遊びに来ると、ぼうしでくるくる回る。', gacha: true },
+  { id: 'wear-kazaguruma', name: 'かざぐるま', kind: 'wear', price: 0, where: 'LuRu のぼうし', line: 'ルルのぼうし、まわってる', note: 'LuRu が遊びに来ると、ぼうしでくるくる回る。', gacha: true },
   { id: 'haniwa', name: 'はにわ', kind: 'decor', price: 0, where: 'お店の前', line: 'この人、ずっと口あいてる', note: '宮崎といえば、はにわ。お店の前に立っている。', gacha: true },
   { id: 'bubbles', name: 'しゃぼん玉', kind: 'decor', price: 0, where: 'お店の前', line: 'つかまえると、なくなるよ', note: 'ふわふわ、しゃぼん玉がとんでいく。', gacha: true },
   { id: 'fireflies', name: 'ほたるのあかり', kind: 'decor', price: 0, where: '花だんのそば', line: 'おしりが光ってる。いいな', note: '夜になると、花だんのまわりをほたるがとぶ。', gacha: true },
@@ -98,6 +115,10 @@ export const ITEMS: readonly ShopItem[] = [
   { id: 'rug-palm', name: 'ヤシの葉のラグ', kind: 'rug', price: 0, where: 'ラグ', line: 'はっぱの上で、ねれる', note: 'ヤシの葉を、まるくならべたラグ。', gacha: true },
   { id: 'song-umi', name: 'なみのうた', kind: 'song', price: 0, where: 'LaRa のうた', line: 'なみの音を、まねしたの', note: 'LaRa がウクレレで作った、ゆっくりのうた。', gacha: true },
   { id: 'song-oyatsu', name: 'おやつのうた', kind: 'song', price: 0, where: 'LaRa のうた', line: '3時になると、うたいます', note: 'おなかがすくと出てくる、はずんだうた。', gacha: true },
+  { id: 'yard-fountain', name: 'ふんすい', kind: 'yard', price: 0, where: '原っぱ', line: 'お水が、ずっとジャンプしてる', note: 'お水がはねる、白い石のふんすい。原っぱに 1 つ。', gacha: true },
+  { id: 'yard-moonlamp', name: '三日月のランプ', kind: 'yard', price: 0, where: '原っぱ', line: 'お月さま、つかまえた', note: '夜になると光る、三日月のあかり。原っぱに 4 つまで。', gacha: true },
+  { id: 'yard-kinoko', name: 'きのこのいす', kind: 'yard', price: 0, where: '原っぱ', line: '食べちゃだめなきのこ', note: 'LaRa が座りに来る、赤いきのこ。原っぱに 4 つまで。', gacha: true },
+  { id: 'yard-kakashi', name: 'LuRu のかかし', kind: 'yard', price: 0, where: '原っぱ', line: '鳥さんも、だまされてる', note: 'LuRu にそっくりの、わらのかかし。原っぱに 1 つ。', gacha: true },
 ] as const
 
 export const itemById = (id: string): ShopItem | undefined => ITEMS.find((i) => i.id === id)
@@ -129,6 +150,10 @@ export const ROOM_ORDER = [
   'sidetable', 'wall-mint', 'art-sea', 'rug-wave', 'cushion', 'floor-white', 'wreath', 'lamp', 'plant', 'wall-sunset', 'clock', 'record',
   'plush', 'floor-check', 'rug-hyuganatsu', 'aquarium', 'wall-wave', 'gyotaku', 'stove', 'floor-herring', 'rug-moon', 'neon', 'wall-star', 'telescope',
 ] as const
+/** 原っぱのものが並ぶ順（安いものと高いものが、毎日まざるように。4 つずつ 3 日でひとまわり） */
+export const YARD_ORDER = [
+  'yard-himawari', 'yard-bench', 'yard-stone', 'yard-windmill', 'yard-fence', 'yard-hyuganatsu', 'yard-lantern', 'yard-pond', 'yard-brick', 'yard-palm', 'yard-picnic', 'yard-tent',
+] as const
 const daily = (order: readonly string[], date: string): ShopItem[] => {
   const n = order.length, start = (((dayNo(date) * CATALOG_SIZE) % n) + n) % n
   return Array.from({ length: CATALOG_SIZE }, (_, k) => itemById(order[(start + k) % n])!)
@@ -137,6 +162,8 @@ const daily = (order: readonly string[], date: string): ShopItem[] => {
 export const dailyCatalog = (date: string): ShopItem[] => daily(CATALOG_ORDER, date)
 /** その日のカタログ（お店の中のもの 4 つ）。6 日あれば、ぜんぶの品がいちどは並ぶ */
 export const dailyRoomCatalog = (date: string): ShopItem[] => daily(ROOM_ORDER, date)
+/** その日のカタログ（原っぱのもの 4 つ）。3 日あれば、ぜんぶの品がいちどは並ぶ */
+export const dailyYardCatalog = (date: string): ShopItem[] => daily(YARD_ORDER, date)
 
 // ---------- 持ちもの（端末に覚える） ----------
 export interface ShellBook {
@@ -204,7 +231,7 @@ export const baitOpen = (b: ShellBook, day: string) => !onDay(b, day).bait
 /** 買えないものをもらう（島のお客さんのお礼・来店ガチャ）。もう持っていれば、そのまま */
 export function receive(b: ShellBook, id: string, day: string): ShellBook {
   const item = itemById(id)
-  if (!item || isForSale(item) || b.owned[id]) return b
+  if (!item || isForSale(item) || item.starter || b.owned[id]) return b
   return { ...b, owned: { ...b.owned, [id]: day }, off: b.off.filter((x) => x !== id) }
 }
 /** えさのおかわり（1 日 1 回）。今日はもうした・貝がらが足りないときは null */
@@ -233,4 +260,4 @@ export const floatShown = (b: ShellBook): string | null => (b.float && b.owned[b
 /** 持っているもの（カタログの順） */
 export const ownedItems = (b: ShellBook): ShopItem[] => ITEMS.filter((i) => b.owned[i.id])
 /** カタログがどこまでそろったか（ガチャのものは、ガチャの図鑑で数える: gacha.ts の gachaCount） */
-export const ownedCount = (b: ShellBook) => ({ got: ownedItems(b).filter((i) => !i.gacha).length, all: ITEMS.filter((i) => !i.gacha).length })
+export const ownedCount = (b: ShellBook) => ({ got: ownedItems(b).filter((i) => !i.gacha).length, all: ITEMS.filter((i) => !i.gacha && !i.starter).length })

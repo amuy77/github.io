@@ -2,7 +2,7 @@ import type { LaraPose, LaraProp } from './laraFigure'
 import type { LifePart } from './shopLayout'
 
 /**
- * お店のまわりの島（庭・テラス・花壇・浜辺）の間取りと、LaRa が外で歩く道。
+ * お店のまわりの島（庭・テラス・花壇・浜辺・公園・原っぱ）の間取りと、LaRa が外で歩く道。
  * 座標はお店の中と同じ（x: 右、z: 手前＝正面の浜辺の方、y: 上。地面は y = 0）。お店の中と外はひとつながりで、
  * 玄関マット（shopLayout の door）からドアを出ると、そのまま庭に出る。
  * 外で歩く道は、地面を細かいマス目に区切って、建物・花壇・ヤシの木などを避ける最短の道を探す（A*）。
@@ -16,18 +16,28 @@ export const DOOR_X = 3.0
 /** ドアを出たところ（外の道はここから始まり、ここへ帰ってくる） */
 export const DOOR_SPOT: [number, number] = [DOOR_X, ROOM.z1 + 0.75]
 
-/** 島: 草地の端・砂浜の端（角の丸い長方形）。草地と砂浜の境目（正面）/ 波打ちぎわ（正面。ここから先は海） */
+/**
+ * 島: 草地の端・砂浜の端（角の丸い長方形）。草地と砂浜の境目（正面）/ 波打ちぎわ（正面。ここから先は海）。
+ * お店は島の左寄りにあって、右（東）へ公園と原っぱが広がる。奥（北）は森。原っぱには、自分で物を置ける（下の YARD）
+ */
 export const SAND_Z = 8.7
 export const SHORE_Z = 11.4
-export const GRASS = { x0: -12.5, x1: 14.5, z0: -7.8, z1: SAND_Z }
-export const SAND = { x0: -14.4, x1: 16.4, z0: -9.6, z1: SHORE_Z + 0.4 }
+export const GRASS = { x0: -12.5, x1: 39.5, z0: -10.8, z1: SAND_Z }
+export const SAND = { x0: -14.4, x1: 41.4, z0: -12.6, z1: SHORE_Z + 0.4 }
 /** 歩ける範囲（この外は波打ちぎわと海） */
-export const FIELD = { x0: -11.4, x1: 13.4, z0: -6.4, z1: SHORE_Z - 0.4 }
+export const FIELD = { x0: -11.4, x1: 38.4, z0: -9.4, z1: SHORE_Z - 0.4 }
+/** 外を歩く LaRa を、カメラが追いかける範囲（島のふちまで行っても、画面が海ばかりにならないように） */
+export const FOLLOW = { x0: -7.5, x1: FIELD.x1 - 2.9, z0: FIELD.z0 + 3.9, z1: 9.2 }
 
 /** 外の郵便受け（ドアの左）・ドアの両脇の鉢植え・黒板の立て看板 */
 export const MAILBOX: [number, number] = [1.9, ROOM.z1 + 0.55]
 export const DOOR_POTS: [number, number][] = [[DOOR_X - 0.85, ROOM.z1 + 0.5], [DOOR_X + 0.85, ROOM.z1 + 0.5]]
 export const SIGNBOARD: [number, number] = [4.4, ROOM.z1 + 1.2]
+/**
+ * 友だちの旗（お客さんのお店だけ。friendFlags.ts）が立つところ。先の 2 本は、ガチャと郵便受けの間（スマホで開いてすぐ見えるところ）、
+ * あとは、ガチャの左。face: いつものカメラの方へ、すこし向ける
+ */
+export const FRIEND_FLAGS = { x: [1.22, 0.74, -1.35, -1.82, -2.29], z: ROOM.z1 + 0.4, face: 0.35 }
 /** テラス（ウッドデッキ。お店の右どなり）と、テーブル・椅子 */
 export const DECK = { x0: ROOM.x1 + 0.14, x1: 9.6, z0: -2.4, z1: 2.4, h: 0.1 }
 export const TABLE: [number, number] = [7.2, -0.1]
@@ -58,11 +68,15 @@ export const TERRACE_LOOK: [number, number][] = [[6.2, 1.5], [8.5, -0.95], [BENC
 /** 花壇（お店の正面、飛び石の左どなり。育つのが楽しみな場所なので、スマホでお店の中を見ているときも全体が見える位置に） */
 export const BED = { x0: -1.3, x1: 1.5, z0: 6.8, z1: 8.1, h: 0.28 }
 /** ヤシの木（x, z, 高さ）。お店の裏のものは、壁の上から葉がのぞく */
-export const PALMS: [number, number, number][] = [[-7.2, 9.6, 3.2], [10.8, 8.9, 3.4], [11.8, 1.6, 3.0], [-8.4, 6.4, 2.8], [-1.4, -5.2, 3.3], [3.4, -6.0, 3.8], [-6.2, -4.2, 3.4], [8.6, -5.9, 3.6]]
+export const PALMS: [number, number, number][] = [
+  [-7.2, 9.6, 3.2], [10.8, 8.9, 3.4], [11.8, 1.6, 3.0], [-8.4, 6.4, 2.8], [-1.4, -5.2, 3.3], [3.4, -6.0, 3.8], [-6.2, -4.2, 3.4], [8.6, -5.9, 3.6],
+  // 東の浜辺と原っぱ・奥の森（物を置く原っぱの手前には立てない: 置く画面で、マスが葉っぱに隠れる）
+  [19.4, 9.3, 3.1], [24.0, 9.6, 3.4], [37.7, -2.4, 3.0], [27.6, -8.5, 3.5], [38.0, 8.7, 3.2], [15.2, -8.6, 3.3], [-9.6, -8.4, 3.2], [1.0, -9.2, 3.6],
+]
 /** ビーチパラソル / タオル / 岩（x, z, 半径） */
 export const UMBRELLA: [number, number] = [6.6, 9.7]
 export const TOWEL: [number, number] = [5.7, 10.15]
-export const ROCKS: [number, number, number][] = [[-5.2, 10.7, 0.5], [9.4, 10.8, 0.42], [-0.9, 10.95, 0.3]]
+export const ROCKS: [number, number, number][] = [[-5.2, 10.7, 0.5], [9.4, 10.8, 0.42], [-0.9, 10.95, 0.3], [17.6, 10.85, 0.44], [26.4, 10.6, 0.5], [34.2, 10.8, 0.4]]
 
 /**
  * 桟橋（砂浜のまんなかから海へのびる板の道。高さ h）。先っぽに置き竿があって、ここで釣りをする（features/home/fishing.ts）。
@@ -117,15 +131,99 @@ export const treeAt = (x: number, z: number): [number, number] => {
 }
 /** 育った木を見せるときに、LaRa が立つ場所（木の正面） */
 export const TREE_LOOK = treeAt(1.2, 1.15)
+/**
+ * 公園（お店の右どなりの原っぱ。本物のお店にある、子どもの遊び場）。ブランコ・すべり台・砂場と、おうちの人が見ているベンチ。
+ * 絵は parkPieces.ts、動き（ブランコのゆれ・すべり台をすべる）は shopScene.ts の stepPark・rideSlide
+ */
+export const PARK = { x0: 14.4, x1: 24.8, z0: -4.9, z1: 5.7 }
+/** 公園のブランコ（2 つならび。柱は x の向きにならび、z の向きにゆれる）。x・z: まん中 / w: 柱の間 / h: 横木の高さ / seats: 座る板（まん中からの x）/ seat: 板の高さ */
+export const PARK_SWING = { x: 16.7, z: -1.7, w: 2.9, h: 2.15, seats: [-0.62, 0.62] as [number, number], seat: 0.42 }
+/** すべり台（はしごは奥、すべる向きは手前）。x: まん中 / ladder: はしごの足元 / top0・top1: 台の奥と手前 / end: すべり終わり（どれも z）/ h: 台の高さ / endH: すべり終わりの高さ / w: 幅 */
+export const SLIDE = { x: 21.3, ladder: -3.05, top0: -2.75, top1: -1.95, end: 0.95, h: 1.2, endH: 0.2, w: 0.66 }
+/**
+ * すべり台で LaRa が通る場所（x, 足元の高さ, z）: はしごの足元 → 台の上に座る → すべり終わりに座る → 降りたところ → わきを通って、はしごへ戻る（lane）。
+ * 座るときの高さは、椅子と同じく座面から 0.14 下
+ */
+export const SLIDE_AT = {
+  foot: [SLIDE.x, 0, SLIDE.ladder - 0.5] as [number, number, number],
+  top: [SLIDE.x, SLIDE.h - 0.14, (SLIDE.top0 + SLIDE.top1) / 2 + 0.12] as [number, number, number],
+  end: [SLIDE.x, SLIDE.endH - 0.14, SLIDE.end - 0.2] as [number, number, number],
+  off: [SLIDE.x, 0, SLIDE.end + 0.5] as [number, number, number],
+  lane: [[SLIDE.x + 1.0, 0, SLIDE.end + 0.5], [SLIDE.x + 1.0, 0, SLIDE.ladder - 0.5]] as [number, number, number][],
+}
+/** 砂場（まわりは低い丸太。中も歩ける）と、中の砂の山・バケツ */
+export const SANDBOX = { x0: 17.4, x1: 20.2, z0: 2.2, z1: 4.4 }
+export const SAND_MOUND: [number, number] = [19.05, 3.4]
+export const SAND_BUCKET: [number, number] = [19.75, 2.75]
+/** 公園のベンチ（遊び場の方＝西を向く。x・z は真ん中、w は奥行き、d は幅）・あかり・丸い木（x, z, 大きさ）・入口の柱・さく */
+export const PARK_BENCH = { x: 23.75, z: 2.4, w: 0.5, d: 1.6 }
+export const PARK_LAMP: [number, number] = [23.8, 0.9]
+export const PARK_TREES: [number, number, number][] = [[14.9, -4.1, 1.0], [24.4, -4.3, 1.15], [24.3, 5.3, 0.95], [24.9, -7.2, 1.0], [9.9, -8.3, 1.1]]
+export const PARK_GATE: [number, number][] = [[14.5, 3.7], [14.5, 5.3]]
+export const PARK_FENCE: { x0: number; x1: number; z0: number; z1: number }[] = [
+  // 奥のさくは、まん中が空いている（おかの上の、見はらし台へ）
+  { x0: 15.7, x1: 18.5, z0: -4.84, z1: -4.68 },
+  { x0: 20.3, x1: 23.6, z0: -4.84, z1: -4.68 },
+  { x0: 24.52, x1: 24.68, z0: -3.5, z1: 3.6 },
+]
+/** 原っぱと森のはずれの、丸い茂み（x, z, 半径）。LaRa はよけて歩く */
+export const BUSHES: [number, number, number][] = [[6.4, -6.9, 0.7], [10.9, -6.9, 0.6], [13.0, -9.1, 0.7], [25.0, -9.1, 0.75], [37.9, 4.4, 0.65], [13.2, 0.2, 0.55], [37.8, -6.4, 0.6], [32.6, -9.2, 0.7], [7.0, -9.2, 0.65]]
+/**
+ * 原っぱの、物を置けるところ（決まりは features/home/yard.ts、絵は yardPieces.ts）。1 マス = 1。x0・z0 は左奥のかど、cols は右へ、rows は手前へ。
+ * まわりは、何を置いても歩けるように空けてある（ヤシの木・茂み・さくは、この外）。sign: 立て札（タップすると、物を置く画面になる）
+ */
+export const YARD = { x0: 26, z0: -7, cols: 10, rows: 14 }
+export const YARD_SIGN: [number, number] = [26.6, 7.75]
+/**
+ * はたけ（決まりは features/home/farm.ts、絵は farmPieces.ts）: テラスと公園の間、公園へ行く飛び石の手前。横 4 × 奥行き 2 のうね。
+ * w・d: うね 1 つ分の幅と奥行き。watch: LaRa が水をやる・見ている所（畑の奥。海の方を向くと、顔が見える）。sign: 立て札
+ */
+export const FARM = { x0: 11.7, z0: 6.35, cols: 4, rows: 2, w: 0.74, d: 0.84, watch: [13.18, 5.85] as [number, number], sign: [11.92, 6.12] as [number, number] }
+/** うねの番号の順（ふえる順）→ [列, 行]。はじめの 4 つは手前の 1 列、次は奥のまん中 2 つ、さいごに奥の両はし */
+const FARM_ORDER: readonly [number, number][] = [[0, 1], [1, 1], [2, 1], [3, 1], [1, 0], [2, 0], [0, 0], [3, 0]]
+/** うねの真ん中 */
+export const bedAt = (bed: number): [number, number] => [FARM.x0 + (FARM_ORDER[bed][0] + 0.5) * FARM.w, FARM.z0 + (FARM_ORDER[bed][1] + 0.5) * FARM.d]
+/** その点に、いちばん近いうね（畑の外なら -1） */
+export function bedNear(x: number, z: number, open: number): number {
+  const c = Math.floor((x - FARM.x0) / FARM.w), r = Math.floor((z - FARM.z0) / FARM.d)
+  const i = FARM_ORDER.findIndex(([a, b]) => a === c && b === r)
+  return i < open ? i : -1
+}
+
+/**
+ * おか（公園の奥）。だ円の、なだらかな丘。手前（rs）は LaRa がのぼるのでゆるやか、奥（rn）は海側で少し急。
+ * h: いちばん高いところ / flat: 上の平らなところ（まん中からふちまでを 1 としたときの割合）
+ */
+export const HILL = { x: 19.4, z: -8.2, rx: 4.6, rs: 3.6, rn: 2.6, h: 1.3, flat: 0.28 }
+/** おかの高さ（おかの外は 0） */
+export function hillY(x: number, z: number): number {
+  const dx = (x - HILL.x) / HILL.rx, dz = (z - HILL.z) / (z > HILL.z ? HILL.rs : HILL.rn), d = Math.hypot(dx, dz)
+  if (d >= 1) return 0
+  const k = Math.min(1, (1 - d) / (1 - HILL.flat))
+  return HILL.h * k * k * (3 - 2 * k)
+}
+/**
+ * 見はらし台（おかの上の、木の台。決まりは features/home/scope.ts、絵は hillPieces.ts）。手前が入口で、奥と両わきに低いさく。
+ * ぼうえんきょうは、奥の海を向く（ヤシの木も家もなくて、水平線まで見える）。
+ * h: おかの上からの台の高さ / scope: ぼうえんきょうの足 / watch: LaRa が海をながめるところ / eye: ぼうえんきょうをのぞくカメラ（x, y, z。さくの、すぐ向こう）
+ */
+export const LOOKOUT = {
+  x0: 18.4, x1: 20.4, z0: -8.85, z1: -7.4, h: 0.12,
+  scope: [19.88, -8.4] as [number, number], watch: [19.08, -8.28] as [number, number], eye: [19.88, 2.7, -9.0] as [number, number, number],
+}
+/** 見はらし台の床の高さ */
+export const LOOKOUT_TOP = HILL.h + LOOKOUT.h
+const onLookout = (x: number, z: number) => x >= LOOKOUT.x0 && x <= LOOKOUT.x1 && z >= LOOKOUT.z0 && z <= LOOKOUT.z1
+
+/** マスの真ん中（w: 物の大きさ。2 なら 2 × 2 マスの真ん中） */
+export const yardAt = (c: number, r: number, w = 1): [number, number] => [YARD.x0 + c + w / 2, YARD.z0 + r + w / 2]
+/** その点のマス。原っぱの外なら null */
+export function yardCell(x: number, z: number): [number, number] | null {
+  const c = Math.floor(x - YARD.x0), r = Math.floor(z - YARD.z0)
+  return c >= 0 && r >= 0 && c < YARD.cols && r < YARD.rows ? [c, r] : null
+}
 /** デッキチェアの大きさ（幅・奥行き）と、寝ころぶ高さ */
 export const DECKCHAIR = { w: 0.62, d: 1.2, seat: 0.3 }
-/**
- * 島のお客さん（features/home/guests.ts）が立つ場所の候補（お店の前の草地。x, z）。スマホの縦長では飛び石の右、パソコンの横長では花壇の左が
- * 見えているので、両方に用意して、画面に見えていてボタンの下にならない候補の最初のものを使う（useGuest）。LaRa は、ここをいつもよけて歩く
- */
-export const GUEST_SPOTS: [number, number][] = [[3.95, 7.45], [-2.75, 7.3], [-3.3, 8.1]]
-/** LaRa があいさつに行くときに立つ場所（お客さんの手前の、島の真ん中寄り） */
-export function guestStand(at: [number, number]): [number, number] { return [at[0] + (at[0] < 0 ? 1 : -1), at[1] + 0.45] }
 /** 桟橋の上で歩ける範囲（ふちから落ちないよう、体の太さぶん内側） */
 const PIER_WALK = { x0: PIER.x0 + 0.24, x1: PIER.x1 - 0.24, z1: PIER.z1 - 0.28 }
 
@@ -163,16 +261,51 @@ export const OBSTACLES: Obstacle[] = [
   { kind: 'circle', x: TREE.at[0], z: TREE.at[1], r: 0.46 },
   ...([[...TREE.swing, 0.34], [TREE.bench[0] - 0.3, TREE.bench[1], 0.26], [TREE.bench[0] + 0.3, TREE.bench[1], 0.26], [TREE.sign[0], TREE.sign[2], 0.16], [TREE.basket[0], TREE.basket[2], 0.2]] as const)
     .map(([x, z, r]) => { const [wx, wz] = treeAt(x, z); return { kind: 'circle' as const, x: wx, z: wz, r } }),
-  // 島のお客さんが立つ場所（来ていない日も、よけて歩く）
-  ...GUEST_SPOTS.map(([x, z]) => ({ kind: 'circle' as const, x, z, r: 0.45 })),
+  // 公園: ブランコの柱の足（4 本）と座る板・すべり台・砂場のおもちゃ・ベンチ・あかり・丸い木・入口の柱・さく
+  ...[-1, 1].flatMap((sx) => [-1, 1].map((sz) => ({ kind: 'circle' as const, x: PARK_SWING.x + (sx * PARK_SWING.w) / 2, z: PARK_SWING.z + sz * 0.55, r: 0.1 }))),
+  ...PARK_SWING.seats.map((dx) => ({ kind: 'circle' as const, x: PARK_SWING.x + dx, z: PARK_SWING.z, r: 0.34 })),
+  { kind: 'rect', x0: SLIDE.x - SLIDE.w / 2 - 0.08, x1: SLIDE.x + SLIDE.w / 2 + 0.08, z0: SLIDE.ladder - 0.05, z1: SLIDE.end + 0.05 },
+  { kind: 'circle', x: SAND_MOUND[0], z: SAND_MOUND[1], r: 0.3 },
+  { kind: 'circle', x: SAND_BUCKET[0], z: SAND_BUCKET[1], r: 0.14 },
+  { kind: 'rect', x0: PARK_BENCH.x - PARK_BENCH.w / 2, x1: PARK_BENCH.x + PARK_BENCH.w / 2, z0: PARK_BENCH.z - PARK_BENCH.d / 2, z1: PARK_BENCH.z + PARK_BENCH.d / 2 },
+  { kind: 'circle', x: PARK_LAMP[0], z: PARK_LAMP[1], r: 0.12 },
+  ...PARK_TREES.map(([x, z]) => ({ kind: 'circle' as const, x, z, r: 0.32 })),
+  ...PARK_GATE.map(([x, z]) => ({ kind: 'circle' as const, x, z, r: 0.12 })),
+  ...PARK_FENCE.map((f) => ({ kind: 'rect' as const, ...f })),
+  ...BUSHES.map(([x, z, r]) => ({ kind: 'circle' as const, x, z, r: r * 0.8 })),
+  // 原っぱの立て札
+  { kind: 'circle', x: YARD_SIGN[0], z: YARD_SIGN[1], r: 0.14 },
+  // 友だちの旗が立つところ（立っていない日も、よけて歩く）
+  ...FRIEND_FLAGS.x.map((x) => ({ kind: 'circle' as const, x, z: FRIEND_FLAGS.z, r: 0.08 })),
+  // はたけ（うねがふえる前から、全体をよけて歩く）と、その立て札
+  { kind: 'rect', x0: FARM.x0, x1: FARM.x0 + FARM.cols * FARM.w, z0: FARM.z0, z1: FARM.z0 + FARM.rows * FARM.d },
+  { kind: 'circle', x: FARM.sign[0], z: FARM.sign[1], r: 0.14 },
+  // 見はらし台のさく（奥と両わき）と、ぼうえんきょう
+  { kind: 'rect', x0: LOOKOUT.x0, x1: LOOKOUT.x1, z0: LOOKOUT.z0, z1: LOOKOUT.z0 + 0.06 },
+  ...[LOOKOUT.x0, LOOKOUT.x1 - 0.06].map((x) => ({ kind: 'rect' as const, x0: x, x1: x + 0.06, z0: LOOKOUT.z0, z1: LOOKOUT.z1 })),
+  { kind: 'circle', x: LOOKOUT.scope[0], z: LOOKOUT.scope[1], r: 0.16 },
 ]
+/** 原っぱに置いてある、よけて歩く物（setYardBlocks） */
+let yardBlocks: { x: number; z: number; h: number }[] = []
+/** 置いた物の足元は、マスのふちからこれだけ内側（となりどうしの間を 1 マス空ければ、LaRa が通れる） */
+const YARD_INSET = 0.14
+/** 物のそばに立つときの、物の真ん中からの距離（w: 物の大きさ） */
+export const yardStand = (w: number) => w / 2 - YARD_INSET + BODY + 0.06
+/** 原っぱに置いてある、よけて歩く物を替える（c・r: 左奥のマス、w: 大きさ）。道のマス目は、次に使うときに作り直す */
+export function setYardBlocks(list: readonly { c: number; r: number; w: number }[]) {
+  yardBlocks = list.map(({ c, r, w }) => { const [x, z] = yardAt(c, r, w); return { x, z, h: w / 2 - YARD_INSET } })
+  blockedGrid = null
+}
 /** LaRa の体の太さ（障害物からこれだけ離れて歩く） */
 const BODY = 0.3
 
 /** その点が桟橋の板の上か */
 export const onPier = (x: number, z: number) => x >= PIER.x0 && x <= PIER.x1 && z >= PIER.z0 && z <= PIER.z1
-/** その場所の地面の高さ（デッキと桟橋の上は少し高い） */
-export const groundY = (x: number, z: number) => (x >= DECK.x0 && x <= DECK.x1 && z >= DECK.z0 && z <= DECK.z1 ? DECK.h : onPier(x, z) ? PIER.h : 0)
+const onDeck = (x: number, z: number) => x >= DECK.x0 && x <= DECK.x1 && z >= DECK.z0 && z <= DECK.z1
+/** その場所の地面の高さ（デッキと桟橋の上は少し高い。おかと、その上の見はらし台は、もっと高い） */
+export const groundY = (x: number, z: number) => (onDeck(x, z) ? DECK.h : onPier(x, z) ? PIER.h : onLookout(x, z) ? LOOKOUT_TOP : hillY(x, z))
+/** その場所は何の上か（足音） */
+export const groundKind = (x: number, z: number): 'wood' | 'sand' | 'grass' => (onDeck(x, z) || onPier(x, z) || onLookout(x, z) ? 'wood' : z > SAND_Z ? 'sand' : 'grass')
 
 /** その点がお店の建物の足元か（外の地面のタップと区別するのに使う） */
 export const inRoom = (x: number, z: number) => x > ROOM.x0 && x < ROOM.x1 && z > ROOM.z0 && z < ROOM.z1
@@ -190,6 +323,7 @@ export function outsideBlocked(x: number, z: number): boolean {
     if (o.kind === 'circle') { if (Math.hypot(x - o.x, z - o.z) < o.r + BODY) return true }
     else if (x > o.x0 - BODY && x < o.x1 + BODY && z > o.z0 - BODY && z < o.z1 + BODY) return true
   }
+  for (const b of yardBlocks) if (Math.abs(x - b.x) < b.h + BODY && Math.abs(z - b.z) < b.h + BODY) return true
   return false
 }
 
@@ -203,15 +337,27 @@ const cellOf = (x: number, z: number) => {
   const c = Math.round((x - FIELD.x0) / CELL), r = Math.round((z - FIELD.z0) / CELL)
   return Math.min(ROWS - 1, Math.max(0, r)) * COLS + Math.min(COLS - 1, Math.max(0, c))
 }
+/** マスごとに 0 = 歩ける / 1 = 立てない / 2 = 立てるけれど、ドアから歩いて行けない（原っぱで、さくなどにすっかり囲まれたところ） */
 let blockedGrid: Uint8Array | null = null
 const grid = () => {
-  if (!blockedGrid) { blockedGrid = new Uint8Array(COLS * ROWS); for (let i = 0; i < COLS * ROWS; i++) blockedGrid[i] = outsideBlocked(cx(i), cz(i)) ? 1 : 0 }
-  return blockedGrid
+  if (blockedGrid) return blockedGrid
+  const g = new Uint8Array(COLS * ROWS)
+  for (let i = 0; i < g.length; i++) g[i] = outsideBlocked(cx(i), cz(i)) ? 1 : 2
+  // ドアの前から、となりのマスへ広げていく（斜めは両隣が通れるときだけなので、4 方向でたどれば同じ）
+  const todo = [cellOf(...DOOR_SPOT)]
+  g[todo[0]] = 0
+  while (todo.length) {
+    const u = todo.pop()!, c = u % COLS
+    for (const v of [c > 0 ? u - 1 : -1, c < COLS - 1 ? u + 1 : -1, u - COLS, u + COLS]) if (v >= 0 && v < g.length && g[v] === 2) { g[v] = 0; todo.push(v) }
+  }
+  return (blockedGrid = g)
 }
+/** そこまで歩いて行けて、立てるか */
+export const canStand = (x: number, z: number) => !outsideBlocked(x, z) && grid()[cellOf(x, z)] !== 2
 
-/** 立てない点なら、いちばん近い立てる点へずらす */
+/** 立てない点（囲まれていて行けない点も）なら、いちばん近い立てる点へずらす */
 export function nearestFree(x: number, z: number): [number, number] {
-  if (!outsideBlocked(x, z)) return [x, z]
+  if (canStand(x, z)) return [x, z]
   const g = grid()
   let best = -1, bestD = Infinity
   for (let i = 0; i < g.length; i++) {
@@ -235,8 +381,10 @@ function clear(a: [number, number], b: [number, number]) {
  */
 export function findOutsidePath(from: [number, number], to: [number, number]): [number, number][] {
   const goal = nearestFree(to[0], to[1])
-  const start = outsideBlocked(from[0], from[1]) ? nearestFree(from[0], from[1]) : from
-  if (clear(start, goal)) return [goal]
+  const start = canStand(from[0], from[1]) ? from : nearestFree(from[0], from[1])
+  // 物の上や、囲まれたところにいたら、まず近くの立てる所へ出る
+  const first: [number, number][] = start === from ? [] : [start]
+  if (clear(start, goal)) return [...first, goal]
   const g = grid(), s = cellOf(start[0], start[1]), e = cellOf(goal[0], goal[1])
   const cost = new Float64Array(COLS * ROWS).fill(Infinity), prev = new Int32Array(COLS * ROWS).fill(-1), done = new Uint8Array(COLS * ROWS)
   const h = (i: number) => Math.hypot(cx(i) - cx(e), cz(i) - cz(e))
@@ -285,7 +433,7 @@ export function findOutsidePath(from: [number, number], to: [number, number]): [
   const pts: [number, number][] = cells.map((i) => [cx(i), cz(i)])
   pts[pts.length - 1] = goal
   // 見通せるところは一気に進む（ひもを引っぱるように曲がり角を減らす）
-  const out: [number, number][] = []
+  const out: [number, number][] = first
   let at = start, i = 0
   while (i < pts.length) {
     let j = pts.length - 1
@@ -297,6 +445,7 @@ export function findOutsidePath(from: [number, number], to: [number, number]): [
 
 // ---------- 外ですること ----------
 export type OutActivity = 'garden' | 'flowers' | 'shells' | 'sea' | 'terrace' | 'sunbathe' | 'dance' | 'stretch' | 'stroll' | 'bench' | 'hammock' | 'pier' | 'deckchair' | 'campfire' | 'gacha' | 'swing' | 'treebench'
+  | 'parkswing' | 'slide' | 'sandbox' | 'farm' | 'lookout'
 export interface OutSpot {
   id: OutActivity
   /** 立つ場所（座るときは座る前に立つ場所） */
@@ -336,6 +485,14 @@ export const OUT_SPOTS: Record<OutActivity, OutSpot> = {
   // LaRa の木に届いたもので（届くまでは、しない。OUT_TREE）: ブランコ（ゆれる動きは shopScene の stepTree）/ 木かげのベンチで本を読む
   swing: { id: 'swing', at: treeAt(TREE.swing[0], TREE.swing[1] + 0.72), face: TREE.face, pose: 'swing', emote: '♪', stay: [14, 22], seat: [treeAt(...TREE.swing)[0], TREE.swingSeat - 0.14, treeAt(...TREE.swing)[1]] },
   treebench: { id: 'treebench', at: treeAt(TREE.bench[0], TREE.bench[1] + 0.68), face: TREE.face, pose: 'read', prop: 'book', emote: '♪', stay: [14, 22], seat: [treeAt(...TREE.bench)[0], TREE.benchSeat - 0.14, treeAt(...TREE.bench)[1]] },
+  // 公園: ブランコ（ゆれる動きは shopScene の stepPark）/ すべり台（はしごを上って、すべって、また上る。rideSlide）/ 砂場で砂の山を作る
+  parkswing: { id: 'parkswing', at: [PARK_SWING.x + PARK_SWING.seats[0], PARK_SWING.z + 0.74], face: 0, pose: 'swing', emote: '♪', stay: [14, 22], seat: [PARK_SWING.x + PARK_SWING.seats[0], PARK_SWING.seat - 0.14, PARK_SWING.z] },
+  slide: { id: 'slide', at: [SLIDE_AT.foot[0], SLIDE_AT.foot[2]], face: 0, pose: 'swing', emote: '♪', stay: [15, 21], seat: SLIDE_AT.top },
+  sandbox: { id: 'sandbox', at: [SAND_MOUND[0] - 0.7, SAND_MOUND[1] - 0.6], face: Math.atan2(0.7, 0.6), pose: 'crouch', emote: '♡', stay: [9, 13] },
+  // はたけに水をやる（何か植わっているときだけ。shopScene の pickOutside）。畑の画面の間は、ここで見ている
+  farm: { id: 'farm', at: FARM.watch, face: 0, pose: 'water', prop: 'watering', emote: '♪', stay: [8, 12] },
+  // おかの上の見はらし台で、奥の海をながめる
+  lookout: { id: 'lookout', at: LOOKOUT.watch, face: Math.PI, pose: 'gaze', emote: '♪', stay: [10, 15] },
 }
 /** テラスの家具がいくつ届いていると、できるようになるか（features/home/terrace.ts の数。書いていない行動は、はじめからできる） */
 export const OUT_NEEDS: Partial<Record<OutActivity, number>> = { bench: 3, hammock: 5 }
@@ -345,15 +502,18 @@ export const OUT_TREE: Partial<Record<OutActivity, number>> = { treebench: 2, sw
 export const OUT_DECOR: Partial<Record<OutActivity, keyof typeof DECOR_AT>> = { deckchair: 'deckchair', campfire: 'campfire' }
 /** 外にいるときの、時間帯ごとの選ばれやすさ（朝は花壇、夕方は海） */
 export const OUT_PLAN: Record<LifePart, [OutActivity, number][]> = {
-  morning: [['garden', 3], ['flowers', 2], ['stretch', 2], ['sea', 1], ['stroll', 1], ['swing', 1]],
-  day: [['sea', 2], ['shells', 2], ['terrace', 2], ['sunbathe', 1], ['dance', 1], ['garden', 1], ['flowers', 1], ['stroll', 2], ['hammock', 2], ['bench', 1], ['pier', 2], ['deckchair', 2], ['swing', 3], ['treebench', 2]],
-  evening: [['sea', 3], ['terrace', 2], ['shells', 1], ['stroll', 1], ['bench', 2], ['hammock', 1], ['pier', 2], ['deckchair', 1], ['campfire', 3], ['swing', 2]],
-  late: [['sea', 2], ['terrace', 1], ['stroll', 1], ['bench', 1], ['pier', 1], ['campfire', 2]],
+  morning: [['garden', 3], ['farm', 3], ['flowers', 2], ['stretch', 2], ['sea', 1], ['stroll', 1], ['swing', 1], ['parkswing', 1], ['slide', 1], ['lookout', 1]],
+  day: [['sea', 2], ['shells', 2], ['terrace', 2], ['sunbathe', 1], ['dance', 1], ['garden', 1], ['farm', 2], ['flowers', 1], ['stroll', 2], ['hammock', 2], ['bench', 1], ['pier', 2], ['deckchair', 2], ['swing', 3], ['treebench', 2], ['parkswing', 2], ['slide', 3], ['sandbox', 2], ['lookout', 2]],
+  evening: [['sea', 3], ['terrace', 2], ['shells', 1], ['stroll', 1], ['bench', 2], ['hammock', 1], ['pier', 2], ['deckchair', 1], ['campfire', 3], ['swing', 2], ['parkswing', 2], ['slide', 1], ['lookout', 2]],
+  late: [['sea', 2], ['terrace', 1], ['stroll', 1], ['bench', 1], ['pier', 1], ['campfire', 2], ['parkswing', 1]],
   sleep: [['stroll', 1]],
 }
 /** 雨の日に外ですること（傘をさしたまま立っていられることだけ）: 海を眺める・ふらふら散歩・桟橋の先で海を見る */
 export const OUT_PLAN_RAIN: [OutActivity, number][] = [['sea', 2], ['stroll', 3], ['pier', 1]]
 /** 雪の日に外ですること: 眺める・散歩・うれしくて踊る */
 export const OUT_PLAN_SNOW: [OutActivity, number][] = [['sea', 2], ['stroll', 3], ['dance', 2]]
-/** ふらふら散歩の行き先の候補（庭・浜辺・テラスのまわり） */
-export const STROLL_POINTS: [number, number][] = [[-4.9, 8.1], [-4.4, 9.2], [0.6, 9.9], [4.6, 7.9], [7.8, 7.4], [9.8, 4.6], [6.4, 3.8], [10.6, -0.8], [7.4, -4.2], [8.6, 10.0]]
+/** ふらふら散歩の行き先の候補（庭・浜辺・テラスのまわり・公園・東の原っぱ・おかの上・奥の森のはずれ） */
+export const STROLL_POINTS: [number, number][] = [
+  [-4.9, 8.1], [-4.4, 9.2], [0.6, 9.9], [4.6, 7.9], [7.8, 7.4], [9.8, 4.6], [6.4, 3.8], [10.6, -0.8], [7.4, -4.2], [8.6, 10.0],
+  [15.6, 7.6], [21.5, 7.9], [27.8, 8.0], [16.2, 10.1], [25.5, 10.2], [22.6, 4.9], [17.0, 0.9], [25.3, 1.2], [37.1, 1.4], [33.4, 8.6], [31.0, -7.9], [19.5, -7.2], [12.8, -6.6],
+]

@@ -2,10 +2,10 @@ import { useCallback, useState, type RefObject } from 'react'
 import type { ShopScene } from './shop3d/shopScene'
 import { useFirstHint, type FirstHintOptions } from './useFirstHint'
 
-export type LookAroundOptions = Omit<FirstHintOptions, 'after'>
+export type LookAroundOptions = Omit<FirstHintOptions, 'after' | 'lesson'>
 
 /** はじめのひとことを言うまで待つ時間（あいさつ・花壇・浜辺・テラスの話が先） */
-const HINT_AFTER_MS = 14_000
+const HINT_AFTER_MS = 20_000
 
 /**
  * 指でお店と島を見まわす（shop3d/lookAround.ts）ための、画面側の部品（お店側のホームと LaRa Club の「LaRa のお店」で同じ）。
@@ -17,7 +17,7 @@ const HINT_AFTER_MS = 14_000
 export function useLookAround(sceneRef: RefObject<ShopScene | null>, opts: LookAroundOptions) {
   const [turned, setTurned] = useState(false)
   // まだ回したことがない人には、LaRa がはじめの 1 回だけ教える。自分で回せた人には言わない
-  const learn = useFirstHint(sceneRef, { ...opts, after: HINT_AFTER_MS })
+  const learn = useFirstHint(sceneRef, { ...opts, lesson: 'look', after: HINT_AFTER_MS })
   const onLook = useCallback((t: boolean) => { setTurned(t); if (t) learn() }, [learn])
   const reset = useCallback(() => sceneRef.current?.resetLook(), [sceneRef])
 
