@@ -70,7 +70,11 @@ const chosen = <T>(l: T, b: T, r: T): T => (same(l, b) ? r : l)
 const dayOf = (l: unknown, r: unknown) => { const day = late(l, r); return { day, l: str(l) === day, r: str(r) === day } }
 
 const MERGE: Record<PlayPart, (t: Three) => Obj> = {
-  finds: (t) => ({ treasures: counts(at(t, 'treasures')), pickedOn: late(t[0].pickedOn, t[2].pickedOn) }),
+  // お店側は、服の図かん（見た服と、はじめて見た日）もここに入る（features/home/album.ts）
+  finds: (t) => ({
+    treasures: counts(at(t, 'treasures')), pickedOn: late(t[0].pickedOn, t[2].pickedOn),
+    ...(t[0].outfits || t[2].outfits ? { outfits: dates(obj(t[0].outfits), obj(t[2].outfits), early) } : {}),
+  }),
   fish: (t) => {
     const [l, , r] = t, [cl, cb, cr] = at(t, 'caught'), d = dayOf(l.day, r.day)
     const caught = Object.fromEntries(keysOf(cl, cr).map((id) => {
@@ -161,6 +165,22 @@ export function mergePlay(local: Omit<PlayData, 'v'>, base: PlayData | null, rem
   const ball = Math.max(num(local.ball), num(remote?.ball))
   if (ball) out.ball = ball
   return out
+}
+
+/**
+ * べつべつに遊んでいた島を、はじめてひとつにするときの「前の姿」。
+ * 数や図鑑は両方の分を足せばよいけれど、置き方は 1 つしか選べない。先にあったほう（サーバー）の部屋・かざり・うきを残して、
+ * 原っぱと畑は、サーバーで空いているところにだけ、このスマホの分を足す（持ちものは、どちらの分も無くならない）
+ */
+export function joinBase(local: Omit<PlayData, 'v'>, remote: PlayData): PlayData {
+  const taken = (l: unknown, r: unknown) => Object.fromEntries(Object.entries(obj(l)).filter(([k]) => obj(r)[k] !== undefined))
+  const base: PlayData = { v: 1 }
+  const room = obj(remote.room), mine = obj(local.shells), theirs = obj(remote.shells)
+  if (['wall', 'floor', 'rug'].some((k) => str(room[k])) || Object.keys(obj(room.spots)).length) base.room = obj(local.room)
+  base.shells = { ...(list(theirs.off).length ? { off: mine.off } : {}), ...(str(theirs.float) ? { float: mine.float } : {}) }
+  base.yard = { put: taken(obj(local.yard).put, obj(remote.yard).put) }
+  base.farm = { beds: taken(obj(local.farm).beds, obj(remote.farm).beds) }
+  return base
 }
 
 /** 中身だけを比べる（だれの何回目の保存か、は見ない） */

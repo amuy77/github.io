@@ -37,10 +37,14 @@ const BOOK_KEYS: BookKeys = { fish: 'lara.fish', farm: 'lara.farm', scope: 'lara
 
 type Tab = 'letters' | 'outfits' | 'sayings' | 'treasures' | 'events'
 
-/** アルバムの中身が変わったら（服を見た・言った・拾った）読み直す */
+/** アルバムの中身が変わったら（服を見た・言った・拾った・ほかの人の分と合わせた）読み直す */
 function useAlbum(): Album {
   const [a, setA] = useState(readAlbum)
-  useEffect(() => { const on = () => setA(readAlbum()); window.addEventListener('lara-album', on); return () => window.removeEventListener('lara-album', on) }, [])
+  useEffect(() => {
+    const on = () => setA(readAlbum()), names = ['lara-album', 'lara-finds']
+    for (const n of names) window.addEventListener(n, on)
+    return () => { for (const n of names) window.removeEventListener(n, on) }
+  }, [])
   return a
 }
 

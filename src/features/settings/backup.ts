@@ -15,7 +15,7 @@ export const BACKUP_TABLES = {
 } as const
 /** わざと入れない表と、そのわけ */
 export const NOT_IN_BACKUP: Record<string, string> = {
-  allowed_emails: 'ログインできる人の一覧（管理の表）', shops: 'お店の名前だけ', shop_members: 'だれがお店の人か（管理の表）',
+  shop_play: 'LaRa の島で遊んだ記録（スマホにも同じものがあって、つながると合わさる）', allowed_emails: 'ログインできる人の一覧（管理の表）', shops: 'お店の名前だけ', shop_members: 'だれがお店の人か（管理の表）',
   ai_jobs: '読み取りの順番待ち（終わったものは、ネタ帳やレシピに入っている）', ai_worker_wakes: '裏方の記録', push_subscriptions: 'お知らせの宛先（端末ごと）', push_log: 'お知らせの記録',
   lara_chat_usage: '話した分の費用の記録', lara_topics: '返事の題名の一覧（SQL で入れたもの）',
   club_signup_tickets: '登録の通行証（数分で消える）', club_members: 'お客さんの情報（スマホに書き出さない）', club_member_secrets: 'お客さんの情報（スマホに書き出さない）',

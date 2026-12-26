@@ -175,8 +175,13 @@ type StubWeather = keyof typeof JMA_NOW
 const CHARACTER_IDS = [...(readFileSync(new URL('../src/characters/types.ts', import.meta.url), 'utf8').match(/export type CharacterId = ([^\n]+)/)?.[1] ?? '').matchAll(/'([\w-]+)'/g)].map((m) => m[1])
 if (!CHARACTER_IDS.includes('luru')) throw new Error('smoke: could not read the character ids from src/characters/types.ts')
 
-async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean; agenda?: (date: string) => object; weather?: StubWeather; rpc?: Record<string, (args: unknown) => unknown>; freshGarden?: boolean; freshTerrace?: boolean; freshLook?: boolean; freshTaps?: boolean; freshQuiz?: boolean; freshAsk?: boolean; freshFish?: boolean; freshGacha?: boolean; freshShells?: boolean; freshFarm?: boolean; freshScope?: boolean; freshSeasons?: boolean } = {}) {
+/** お店の LaRa の島（shop_play）。row が 'missing' なら、データベースの更新の前（表が無い）。reads / writes = 読んだ・書いた回数 */
+interface ShopPlay { row: { data: Record<string, unknown>; rev: number } | null | 'missing'; reads?: number; writes: number }
+
+async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean; agenda?: (date: string) => object; weather?: StubWeather; rpc?: Record<string, (args: unknown) => unknown>; freshGarden?: boolean; freshTerrace?: boolean; freshLook?: boolean; freshTaps?: boolean; freshQuiz?: boolean; freshAsk?: boolean; freshFish?: boolean; freshGacha?: boolean; freshShells?: boolean; freshFarm?: boolean; freshScope?: boolean; freshSeasons?: boolean; shopPlay?: ShopPlay } = {}) {
   const s = session()
+  // LaRa の島の記録（お店の人みんなで 1 行）。テストが渡さなければ、まだ何も無いところから
+  const shopPlay: ShopPlay = opts.shopPlay ?? { row: null, writes: 0 }
   // お客さんのメニューは、直した分（並べ替えなど）を覚えておく（読み直したときに、もとに戻らないように）。テストごとに別の写し
   const menuItems = structuredClone(fixtures.menu_items) as { id: string }[]
   // 天気（気象庁）は外に取りに行かず、決まった空を返す（ふだんは晴れ）
@@ -273,7 +278,8 @@ async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean
       if (target.includes('maps.app.goo.gl')) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ final_url: 'https://www.google.com/maps/place/%E3%83%91%E3%83%B3%E5%B1%8B+A/@35.66,139.70,17z/data=!3d35.6612!4d139.7012', title: 'パン屋 A · 〒150-0001 東京都渋谷区神宮前4-5-6' }) })
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ title: '' }) })
     }
-    if (p.includes('/rest/v1/rpc/activity_days')) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(opts.rpc?.activity_days ? opts.rpc.activity_days(req.postDataJSON()) : [iso(daysAgo(2)), iso(daysAgo(1)), iso(daysAgo(0))]) })
+    // 記録した日: 自分の分も、お店のみんなの分（shop_activity_days）も、同じ日を返す
+    if (/\/rest\/v1\/rpc\/(shop_)?activity_days/.test(p)) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(opts.rpc?.activity_days ? opts.rpc.activity_days(req.postDataJSON()) : [iso(daysAgo(2)), iso(daysAgo(1)), iso(daysAgo(0))]) })
     // DB 関数（RPC）: save_menu_log はその日の記録の id（無ければ新しい id）、それ以外は null
     const rpc = p.match(/\/rest\/v1\/rpc\/([a-z_]+)/)
     if (rpc) {
@@ -290,6 +296,22 @@ async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean
         return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(log?.id ?? crypto.randomUUID()) })
       }
       return route.fulfill({ status: 200, contentType: 'application/json', body: 'null' })
+    }
+    // お店の LaRa の島（お店で 1 行）。rev が読んだときのままなら書ける
+    if (p.endsWith('/rest/v1/shop_play')) {
+      const json = (body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
+      if (req.method() === 'GET') shopPlay.reads = (shopPlay.reads ?? 0) + 1
+      if (shopPlay.row === 'missing') return json({ code: 'PGRST205', message: "Could not find the table 'public.shop_play' in the schema cache" }, 404)
+      if (req.method() === 'GET') return json(shopPlay.row ? [shopPlay.row] : [])
+      const { data } = req.postDataJSON() as { data: Record<string, unknown> }
+      if (req.method() === 'POST') {
+        if (shopPlay.row) return json({ code: '23505', message: 'duplicate key value violates unique constraint' }, 409)
+        shopPlay.row = { data, rev: 1 }; shopPlay.writes++
+        return route.fulfill({ status: 201, body: '' })
+      }
+      if (!shopPlay.row || url.searchParams.get('rev') !== `eq.${shopPlay.row.rev}`) return json([])
+      shopPlay.row = { data, rev: shopPlay.row.rev + 1 }; shopPlay.writes++
+      return json([{ rev: shopPlay.row.rev }])
     }
     const m = p.match(/\/rest\/v1\/([a-z_]+)/)
     if (m) {
@@ -1636,6 +1658,76 @@ test('shells: the chip opens the catalog — four things a day, a thin purse is 
   await page.evaluate(() => { const l = (window as unknown as W).__lara!; l.debugSetHour(12); l.debugGoto('mailbox') })
   await page.getByRole('button', { name: 'つりをする' }).click()
   await expect(page.getByTestId('fishing-bait')).toHaveText('えさ あと 13 こ')
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
+test('shared island: what the other owner did shows up here, mine reaches them, neither loses anything — and what LaRa said stays on this phone', async ({ page }, info) => {
+  test.setTimeout(180_000)
+  type W = { __lara?: { debugState(): { figure: boolean; room: { spots: Record<string, string>; wall: string | null }; decorOn: string[] }; debugSetHour(h: number | null): void; debugGoto(a: string | null): void } }
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  // もうひとりのスマホの島が、先にサーバーにある: 貝がら 50 こ・うきわ・ゴムの木を置いて、つりも 1 匹
+  const book = { off: [], float: null, day: null, find: false, visit: false, bait: false, seen: true }
+  const shopPlay: ShopPlay = { writes: 0, row: { rev: 4, data: { v: 1, by: { other: 4 },
+    shells: { ...book, n: 50, owned: { ring: '2026-12-21', plant: '2026-12-22' } }, room: { wall: null, floor: null, rug: null, spots: { right: 'plant' } },
+    fish: { caught: { [FISH[0].id]: { n: 2, best: 20, first: '2026-12-22' } }, day: null, used: 0, more: 0, taught: true } } } }
+  await stubSupabase(page, { shopPlay })
+  // このスマホの島: 貝がら 30 こ・クッションを同じ場所に置いてある・LaRa が言ったこと
+  await page.addInitScript((shells) => {
+    if (localStorage.getItem('lara.shells')) return
+    localStorage.setItem('lara.shells', JSON.stringify(shells))
+    localStorage.setItem('lara.room', JSON.stringify({ wall: null, floor: null, rug: null, spots: { right: 'cushion' } }))
+    const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    localStorage.setItem('lara.album', JSON.stringify({ outfits: {}, sayings: [{ text: 'ないしょの予定、がんばってね', date: day }], treasures: { acorn: 1 }, pickedOn: day }))
+  }, { ...book, n: 30, owned: { cushion: '2026-12-23' } })
+  await page.goto('#/')
+  await page.waitForFunction(() => (window as unknown as W).__lara?.debugState().figure, null, { timeout: 20_000 })
+  await page.evaluate(() => { const l = (window as unknown as W).__lara!; l.debugSetHour(12); l.debugGoto('mailbox') })
+  const chip = page.getByTestId('shell-chip')
+  const state = () => page.evaluate(() => (window as unknown as W).__lara!.debugState())
+  const row = () => shopPlay.row as { data: { shells: { n: number; owned: Record<string, string> }; finds: Record<string, unknown> }; rev: number }
+
+  // はじめてひとつになったら、知らせる。貝がらは 50 + 30（+ 今日の記録のおまけ 10）。同じ場所の家具は、先にあったほう
+  await expect(page.getByText('ふたりの島が、ひとつになったよ〜')).toBeVisible({ timeout: 15_000 })
+  await expect(chip).toHaveAttribute('data-shells', '90')
+  await expect.poll(async () => (await state()).room.spots).toEqual({ right: 'plant' })
+  await expect.poll(async () => (await state()).decorOn).toEqual(['ring'])
+  await page.screenshot({ path: `screenshots/${info.project.name}-shared-island.png` })
+  // 相手にも、こっちの分が届く。LaRa が言ったことは、送らない
+  await expect.poll(() => row().data.shells.n, { timeout: 15_000 }).toBe(90)
+  expect(Object.keys(row().data.shells.owned).sort()).toEqual(['cushion', 'plant', 'ring'])
+  expect(row().data.finds).toMatchObject({ treasures: { acorn: 1 } })
+  expect(JSON.stringify(row().data)).not.toContain('ないしょ')
+
+  // 相手が続きを遊んだ（貝がら +5・ゴムの木をクッションに置きかえ）。こっちが開いたままでも、そのうち出てくる（電波が戻ったときにも見に行く）
+  const now = row()
+  shopPlay.row = { rev: now.rev + 1, data: { ...now.data, shells: { ...now.data.shells, n: 95 }, room: { wall: null, floor: null, rug: null, spots: { right: 'cushion' } } } }
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await expect(chip).toHaveAttribute('data-shells', '95')
+  await expect.poll(async () => (await state()).room.spots).toEqual({ right: 'cushion' })
+  // 2 回目からは、いちいち知らせない。語録は、このスマホに残っている
+  await page.reload()
+  await page.waitForFunction(() => (window as unknown as W).__lara?.debugState().figure, null, { timeout: 20_000 })
+  await expect(chip).toHaveAttribute('data-shells', '95')
+  await page.waitForTimeout(1500)
+  await expect(page.getByText('ふたりの島が、ひとつになったよ〜')).toHaveCount(0)
+  expect(await page.evaluate(() => localStorage.getItem('lara.album'))).toContain('ないしょの予定')
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
+test('shared island: before the database is updated everything works as it did, on this phone only, and the app asks just once', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const shopPlay: ShopPlay = { row: 'missing', reads: 0, writes: 0 }
+  await stubSupabase(page, { shopPlay })
+  await page.goto('#/settings')
+  await expect(page.getByRole('heading', { name: '設定' }).first()).toBeVisible()
+  await expect.poll(() => shopPlay.reads).toBe(1)
+  await page.evaluate(() => { localStorage.setItem('lara.shells', JSON.stringify({ n: 7, owned: {} })); window.dispatchEvent(new Event('lara-shells')); window.dispatchEvent(new Event('online')) })
+  await page.waitForTimeout(5000)   // 遊んで 4 秒たっても、もう聞かない
+  expect(shopPlay).toMatchObject({ reads: 1, writes: 0 })
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('lara.shells')!).n)).toBe(7)
+  await expect(page.getByRole('alert')).toHaveCount(0)
   expect(errors, errors.join('\n')).toEqual([])
 })
 

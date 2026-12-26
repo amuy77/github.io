@@ -23,6 +23,7 @@ export const qk = {
   clubTaste: (memberNo: number, day: string) => ['club-taste', memberNo, day] as const,
   clubTasteShare: ['club-taste-share'] as const,
   activityDays: (since: string) => ['activity-days', since] as const,
+  shopActivityDays: (since: string) => ['activity-days', 'shop', since] as const,
   aiJobs: ['ai-jobs'] as const,
   aiWake: ['ai-wake'] as const,
   aiInsights: ['ai-insights'] as const,

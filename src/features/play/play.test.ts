@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest'
 import { mergePlay, samePlay, settle, stampBy, type PlayData } from './playBook'
-import { onlyParts, playLocal, sharedLocal, syncPlay, type PlayKeys, type PlayStore } from './playSync'
+import { onlyParts, playLocal, sharedLocal, shopLocal, syncPlay, type PlayKeys, type PlayStore } from './playSync'
 import { buy, earn, readShells, writeShells } from '@/features/home/shells'
 import { baitLeft, readFishBook, recordCatch, writeFishBook, FISH } from '@/features/home/fishing'
 import { emptyEvents, readEvents, stamp, writeEvents } from '@/features/home/events'
@@ -309,5 +309,75 @@ describe('スマホのない子の「食べたよ」', () => {
     expect(JSON.parse(localStorage.getItem(playKeys('kabc').menu)!)).toEqual({ ate: { a: e('プリン', '2027-04-02', '2027-04-05'), b: e('タルト', '2027-04-05') } })
     // 会員の「食べたよ」には、まざらない
     expect(localStorage.getItem(playKeys(1001).menu)).toBeNull()
+  })
+})
+
+describe('お店側の島（お店の人みんなで 1 つ）', () => {
+  const D2 = '2026-12-25'
+  const play = (k: PlayKeys) => shopLocal(playLocal(k))
+  const album = (k: PlayKeys, v: object) => localStorage.setItem(k.finds, JSON.stringify(v))
+
+  it('べつべつに遊んでいた 2 人の分が、どちらも残る。部屋の置き方は、先につないだほう', async () => {
+    const a = phone('a'), b = phone('b'), { store } = server()
+    give(a, 100); give(b, 40)
+    writeFishBook(a.fish, recordCatch(readFishBook(a.fish), FISH[0], 20, D).book)
+    writeFishBook(b.fish, recordCatch(readFishBook(b.fish), FISH[1], 30, D2).book)
+    writeRoom(a.room, { ...readRoom(a.room), wall: 'wall-mint' }); writeRoom(b.room, { ...readRoom(b.room), wall: 'wall-sky' })
+    localStorage.setItem(a.yard, JSON.stringify({ put: { '1,1': ['bench', 0], '3,3': ['lamp', 0] } }))
+    localStorage.setItem(b.yard, JSON.stringify({ put: { '1,1': ['swing', 0], '5,5': ['lamp', 1] } }))
+    localStorage.setItem(b.farm, JSON.stringify({ beds: { 0: ['carrot', D] }, got: {}, odd: {} }))
+    await syncPlay(play(a), store); await syncPlay(play(b), store); await syncPlay(play(a), store)
+    for (const k of [a, b]) {
+      expect(shells(k)).toBe(140)
+      expect(Object.keys(readFishBook(k.fish).caught).sort()).toEqual([FISH[0].id, FISH[1].id].sort())
+      expect(readRoom(k.room).wall).toBe('wall-mint')
+      expect(JSON.parse(localStorage.getItem(k.yard)!).put).toEqual({ '1,1': ['bench', 0], '3,3': ['lamp', 0], '5,5': ['lamp', 1] })
+      expect(JSON.parse(localStorage.getItem(k.farm)!).beds).toEqual({ 0: ['carrot', D] })
+    }
+    // ひとつになったあとは、変えたほうが残る
+    writeRoom(b.room, { ...readRoom(b.room), wall: 'wall-sky' })
+    await syncPlay(play(b), store); await syncPlay(play(a), store)
+    expect(readRoom(a.room).wall).toBe('wall-sky')
+  })
+
+  it('相手がまだ部屋をいじっていなければ、自分の置き方が残る', async () => {
+    const a = phone('a'), b = phone('b'), { store } = server()
+    give(a, 10)
+    writeRoom(b.room, { ...readRoom(b.room), wall: 'wall-sky' })
+    await syncPlay(play(a), store); await syncPlay(play(b), store); await syncPlay(play(a), store)
+    expect(readRoom(a.room).wall).toBe('wall-sky')
+  })
+
+  it('たからものと服の図かんは、みんなのもの。LaRa が言ったことは、送らない・消えない', async () => {
+    const a = phone('a'), b = phone('b'), { s, store } = server()
+    album(a, { outfits: { moon: '2026-12-02', frog: D }, sayings: [{ text: '歯医者さん、がんばってね', date: D }], treasures: { acorn: 2 }, pickedOn: D })
+    album(b, { outfits: { moon: '2026-12-01' }, sayings: [{ text: 'おはよう！', date: D }], treasures: { acorn: 1, star: 1 }, pickedOn: '2026-12-23' })
+    await syncPlay(play(a), store)
+    expect(JSON.stringify(s.row)).not.toContain('歯医者')
+    await syncPlay(play(b), store); await syncPlay(play(a), store)
+    const [x, y] = [a, b].map((k) => JSON.parse(localStorage.getItem(k.finds)!))
+    for (const v of [x, y]) expect(v).toMatchObject({ outfits: { moon: '2026-12-01', frog: D }, treasures: { acorn: 3, star: 1 }, pickedOn: D })
+    expect(x.sayings).toEqual([{ text: '歯医者さん、がんばってね', date: D }])
+    expect(y.sayings).toEqual([{ text: 'おはよう！', date: D }])
+    // 何も変わっていなければ、もう送らない
+    const n = s.saves
+    for (let i = 0; i < 3; i++) { await syncPlay(play(a), store); await syncPlay(play(b), store) }
+    expect(s.saves).toBe(n)
+  })
+
+  it('新しいスマホには、島がまるごと出てくる。つりのえさは 1 台ごと', async () => {
+    const a = phone('a'), b = phone('b'), { store } = server()
+    give(a, 55)
+    writeFishBook(a.fish, recordCatch(readFishBook(a.fish), FISH[0], 20, D).book)
+    album(a, { outfits: { moon: D }, sayings: [], treasures: { shell: 1 }, pickedOn: D })
+    await syncPlay(play(a), store); await syncPlay(play(b), store)
+    expect(shells(b)).toBe(55)
+    expect(JSON.parse(localStorage.getItem(b.finds)!)).toMatchObject({ outfits: { moon: D }, treasures: { shell: 1 } })
+    expect(baitLeft(readFishBook(b.fish), D, false)).toBe(6)
+  })
+
+  it('LaRa Club の記録には、服の図かんは入らない', () => {
+    const m = mergePlay({ finds: { treasures: { acorn: 1 }, pickedOn: D } }, null, { v: 1, finds: { treasures: { star: 1 }, pickedOn: null } })
+    expect(m.finds).toEqual({ treasures: { acorn: 1, star: 1 }, pickedOn: D })
   })
 })

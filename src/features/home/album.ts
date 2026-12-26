@@ -79,5 +79,6 @@ export function pickTreasure(date = today()) {
   if (a.pickedOn === date) return null
   const t = treasureOf(date)
   write({ ...a, pickedOn: date, treasures: { ...a.treasures, [t.id]: (a.treasures[t.id] ?? 0) + 1 } })
+  window.dispatchEvent(new Event('lara-finds'))   // お店のみんなの島にも（features/play）
   return t
 }

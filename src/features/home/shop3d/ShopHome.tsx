@@ -162,6 +162,8 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
   useEffect(() => { dayRef.current = day })
   // 浜辺のたからものを最後に拾った日（今日なら、もう落ちていない）
   const [foundOn, setFoundOn] = useState(() => readAlbum().pickedOn)
+  // お店のほかの人が、もう拾っていた（お店の島は、みんなで 1 つ。features/play/useShopPlaySync.ts）
+  useEffect(() => { const on = () => setFoundOn(readAlbum().pickedOn); window.addEventListener('lara-finds', on); return () => window.removeEventListener('lara-finds', on) }, [])
   const menuToday = (useMenuLogs(day, day).data?.length ?? 0) > 0
   const dataRef = useRef({ counts, streak, leaves, decor, menuToday })
   // 最初のあいさつをもう済ませたか（先にタップしたり話しかけたりしたら、それをあいさつ代わりにする）
