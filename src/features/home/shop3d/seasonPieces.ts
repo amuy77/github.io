@@ -102,6 +102,24 @@ export function seasonVeg(k: RoomKit, g: THREE.Object3D, s: Season, col: number)
   }
 }
 
+/** 花束の花を 1 輪（花びんにさすので、花のところだけ。どの向きから見ても花に見えるように、上を向かせる） */
+export function posy(k: RoomKit, g: THREE.Object3D, s: Season, color: number, x: number, y: number, z: number) {
+  const f = new THREE.Group(); f.position.set(x, y, z); f.rotation.set(-Math.PI / 2 + 0.55 + z * 2.2, 0, -x * 1.5); g.add(f)
+  if (s === 'spring') {
+    // チューリップ: 上がすぼまった、ころんとした花
+    k.sph(g, 0.046, color, x, y, z, { seg: 8, sy: 1.25 })
+    for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2 + 0.5; k.place(g, new THREE.Mesh(new THREE.ConeGeometry(0.023, 0.06, 5), k.M(color)), x + Math.cos(a) * 0.026, y + 0.054, z + Math.sin(a) * 0.026, {}) }
+    return
+  }
+  const n = s === 'winter' ? 5 : s === 'summer' ? 9 : 8, r = s === 'winter' ? 0.032 : 0.027, long = s === 'winter' ? 0.95 : 1.7
+  const core = s === 'summer' && color === P.yellow ? P.brown : s === 'winter' ? P.violetD : P.yellow
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2
+    k.sph(f, r, color, Math.cos(a) * r * long, Math.sin(a) * r * long, 0, { seg: 6, sx: 1.15, sy: 0.66, sz: 0.34 }).rotation.z = a
+  }
+  k.sph(f, s === 'summer' && color === P.yellow ? 0.032 : 0.02, core, 0, 0, 0.012, { seg: 8, sz: 0.55 })
+}
+
 /** 木の葉のかたまり 3 つの色（[大きいかたまり, 上の明るいところ, 手前]。i は木の番号で、少しずつ変える） */
 export function treeColors(look: TreeLook, i: number): [number, number, number] {
   if (look === 'blossom') return i % 2 ? [0xf3b4c6, 0xfbdbe4, 0xf6c5d3] : [0xefa6bc, 0xfad3de, 0xf4bccc]

@@ -3,6 +3,7 @@ import { getSettings } from '@/features/settings/useSettings'
 import { readAlbum, treasureOf } from '@/features/home/album'
 import { fishById, readFishBook, sizeText } from '@/features/home/fishing'
 import { GARDEN_FULL, GARDEN_PLOTS, readGardenSeen } from '@/features/home/garden'
+import { readBouquetSeen } from '@/features/home/bouquets'
 import { cropById, farmView, readFarm } from '@/features/home/farm'
 import { readScope, thingById } from '@/features/home/scope'
 import { readShells } from '@/features/home/shells'
@@ -35,6 +36,8 @@ export function lifeNotes(day = today()): string[] {
 
   const grown = readGardenSeen('lara.home.gardenSeen')?.filter((s) => s >= GARDEN_FULL).length
   if (grown !== undefined) out.push(`花壇: ${GARDEN_PLOTS} か所のうち ${grown} か所が、花や実まで育った`)
+  const bouquets = readBouquetSeen('lara.home.bouquetSeen')
+  if (bouquets) out.push(`花壇の花で作って、お店に飾った花束: これまでに ${bouquets} こ`)
   const farm = readFarm('lara.farm'), beds = farmView(farm, day).flatMap((b) => (b ? [b] : []))
   const names = (ripe: boolean) => [...new Set(beds.filter((b) => (b.stage === 3) === ripe).map((b) => cropById(b.crop)!.name))].join('・')
   if (beds.length) out.push(`はたけ: ${[names(true) && `${names(true)}が、もうとれる`, names(false) && `${names(false)}が、そだっているところ`].filter(Boolean).join('。')}`)

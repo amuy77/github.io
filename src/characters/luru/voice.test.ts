@@ -15,8 +15,8 @@ import type { Weather } from '@/features/weather/jma'
 import { LURU_ITEM_LINES, LURU_VOICE_LINES } from './voiceLines'
 import { LURU_LINES } from './lines'
 
-/** LuRu には無くてよい場面: お店の人にだけ言うこと・お店側の花壇とテラス・LaRa の着せ替え・お客さんには使わない時間ごとのあいさつ */
-const NOT_FOR_LURU = /^(data\.|worried$|family\.|garden\.|terrace\.new\.|outfit\.|talk\.hint$|greet\.(morning|day|evening|late)$)/
+/** LuRu には無くてよい場面: お店の人にだけ言うこと・お店側の花壇と花束とテラス・LaRa の着せ替え・お客さんには使わない時間ごとのあいさつ */
+const NOT_FOR_LURU = /^(data\.|worried$|family\.|garden\.|bouquet\.|terrace\.new\.|outfit\.|talk\.hint$|greet\.(morning|day|evening|late)$)/
 const all = Object.entries(LURU_VOICE_LINES)
 const bubbles = all.flatMap(([key, list]) => list.flat().map((b) => [key, b] as const))
 

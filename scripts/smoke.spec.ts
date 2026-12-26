@@ -5,6 +5,7 @@ import qrcode from 'qrcode-generator'
 import { GARDEN_PLANTED, shopGarden } from '../src/features/home/garden'
 import { dayPart } from '../src/lib/dates'
 import { SHOP_TERRACE_AT } from '../src/features/home/terrace'
+import { SHOP_BOUQUET_EVERY, SHOP_GARDEN_FULL_AT } from '../src/features/home/bouquets'
 import { PARK_SWING, SANDBOX, SLIDE, TERRACE_LOOK, yardAt } from '../src/features/home/shop3d/outside'
 import { TREE_AT } from '../src/features/home/tree'
 import { LOOK, shopHides, wrapAngle } from '../src/features/home/shop3d/lookAround'
@@ -186,7 +187,7 @@ interface ShopPlay { row: { data: Record<string, unknown>; rev: number } | null 
  */
 const alone = (): ShopPlay => ({ row: 'missing', writes: 0 })
 
-async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean; agenda?: (date: string) => object; weather?: StubWeather; rpc?: Record<string, (args: unknown) => unknown>; freshGarden?: boolean; freshTerrace?: boolean; freshLook?: boolean; freshTaps?: boolean; freshQuiz?: boolean; freshAsk?: boolean; freshFish?: boolean; freshGacha?: boolean; freshShells?: boolean; freshFarm?: boolean; freshScope?: boolean; freshSeasons?: boolean; shopPlay?: ShopPlay; shopCal?: ShopCal } = {}) {
+async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean; agenda?: (date: string) => object; weather?: StubWeather; rpc?: Record<string, (args: unknown) => unknown>; freshGarden?: boolean; freshTerrace?: boolean; freshBouquets?: boolean; freshLook?: boolean; freshTaps?: boolean; freshQuiz?: boolean; freshAsk?: boolean; freshFish?: boolean; freshGacha?: boolean; freshShells?: boolean; freshFarm?: boolean; freshScope?: boolean; freshSeasons?: boolean; shopPlay?: ShopPlay; shopCal?: ShopCal } = {}) {
   const s = session()
   // LaRa の島の記録（お店の人みんなで 1 行）。テストが渡さなければ、まだ何も無いところから
   const shopPlay: ShopPlay = opts.shopPlay ?? { row: null, writes: 0 }
@@ -225,6 +226,8 @@ async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean
   // テラスの家具も、もう見たことにしておく（届いた家具があると、LaRa が教えに立ち止まったり、外で案内したりする）。
   // テラスのテスト（freshTerrace）では、覚えていないところから始める
   if (!opts.freshTerrace) await page.addInitScript(() => localStorage.setItem('lara.home.terraceSeen', '5'))
+  // 花束（花壇がいっぱいになったあと）も、もう見たことにしておく。そのテスト（freshBouquets）では、覚えていないところから
+  if (!opts.freshBouquets) await page.addInitScript(() => localStorage.setItem('lara.home.bouquetSeen', '999'))
   // 指で見まわせることも、もう知っていることにしておく（知らないと、LaRa が手のあいたときに 1 回教えてくれて、ほかのテストのセリフとぶつかる）。
   // 見まわすテスト（freshLook）では、まだ知らないところから始める
   if (!opts.freshLook) await page.addInitScript(() => localStorage.setItem('lara.home.lookHint', '1'))
@@ -1347,6 +1350,59 @@ test('terrace: furniture arrives as the recorded days add up — LaRa says so, l
   expect(five).toContain('bench')
   expect(five).toContain('hammock')
   expect((await state()).terrace).toBe(5)
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
+test('bouquets: once every flower is out, going on brings a bouquet every few recorded days — LaRa puts it where you can see it, says so once, and the oldest vase is refilled when all five are full', async ({ page }, info) => {
+  test.setTimeout(150_000)
+  type L = { debugState(): { figure: boolean; bouquets: number[] }; debugSetHour(h: number | null): void; debugGoto(a: string | null): void; setCounts(c: { bouquets: number }): void; bouquetInView(n: number): boolean }
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  // 花壇がいっぱいになった日（22 日）から始めて、テストの中で 3 日ふやす
+  let recorded = SHOP_GARDEN_FULL_AT + SHOP_BOUQUET_EVERY - 1
+  await stubSupabase(page, { freshBouquets: true, rpc: { activity_days: (args) => ((args as { since: string }).since === GARDEN_PLANTED ? Array.from({ length: recorded }, (_, i) => iso(daysAgo(i))) : [iso(daysAgo(2)), iso(daysAgo(1)), iso(daysAgo(0))]) } })
+  await page.addInitScript((seen: string) => localStorage.setItem('lara.home.gardenSeen', seen), JSON.stringify(shopGarden(SHOP_GARDEN_FULL_AT)))
+  const ready = async () => {
+    await page.waitForFunction(() => (window as unknown as { __lara?: L }).__lara?.debugState().figure, null, { timeout: 40_000 })
+    await page.evaluate(() => { const l = (window as unknown as { __lara: L }).__lara; l.debugSetHour(14); l.debugGoto('wipe') })
+  }
+  const vases = () => page.evaluate(() => (window as unknown as { __lara: L }).__lara.debugState().bouquets)
+  const seen = () => page.evaluate(() => localStorage.getItem('lara.home.bouquetSeen'))
+  const bubble = page.getByRole('status', { name: 'LaRa のひとこと' }).last()
+  const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const oneOf = (key: string) => new RegExp(`^(${VOICE_LINES[key].flat().map(esc).join('|')})$`)
+
+  // 花壇はいっぱいだけど、まだ 2 日: 花びんは無い
+  await page.goto('#/')
+  await ready()
+  await expect.poll(seen, { timeout: 20_000 }).toBe('0')
+  expect(await vases()).toEqual([0, 0, 0, 0, 0])
+
+  // もう 1 日記録して、開き直す: まず前に見た姿で出て、LaRa の手があいたら、カウンターに飾って、どうするとふえるかを教える
+  recorded++
+  await page.reload()
+  await ready()
+  expect(await vases(), 'first shown as it was last time').toEqual([0, 0, 0, 0, 0])
+  expect(await page.evaluate(() => [1, 2, 3, 4, 5].map((n) => (window as unknown as { __lara: L }).__lara.bouquetInView(n))), 'every place can be seen from the usual view').toEqual([true, true, true, true, true])
+  await expect.poll(vases, { timeout: 60_000 }).toEqual([1, 0, 0, 0, 0])
+  await expect(bubble).toHaveText(oneOf('bouquet.intro'), { timeout: 15_000 })
+  expect(await seen()).toBe('1')
+
+  // もう一度開くと、はじめから飾ってあって、同じことは言わない
+  await page.reload()
+  await ready()
+  expect(await vases()).toEqual([1, 0, 0, 0, 0])
+  await page.waitForTimeout(8_000)
+  expect((await bubble.count()) ? plain(await bubble.textContent()) : '', 'not told twice').not.toMatch(/花束/)
+
+  // 5 つぜんぶ飾ったあとは、いちばん前の花びんが新しくなる（空になる花びんは無い）
+  const put = (n: number) => page.evaluate((k) => (window as unknown as { __lara: L }).__lara.setCounts({ bouquets: k }), n)
+  await put(5)
+  expect(await vases()).toEqual([1, 2, 3, 4, 5])
+  await page.waitForTimeout(1500)
+  await page.screenshot({ path: `screenshots/${info.project.name}-bouquets.png` })
+  await put(7)
+  expect(await vases()).toEqual([6, 7, 3, 4, 5])
   expect(errors, errors.join('\n')).toEqual([])
 })
 

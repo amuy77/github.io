@@ -178,7 +178,7 @@ async function untilReopened(page: Page, act: () => Promise<unknown>) {
   await expect.poll(() => page.evaluate(() => !(window as unknown as { smokeOld?: boolean }).smokeOld).catch(() => false), { timeout: 30_000 }).toBe(true)
 }
 
-async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[]; name?: string; menu?: object[] | 'missing'; calendar?: ClubDb['calendar']; play?: ClubDb['play']; freshGarden?: boolean; freshFinds?: boolean; freshTerrace?: boolean; freshLook?: boolean; freshTaps?: boolean; freshFish?: boolean; freshGacha?: boolean; freshShells?: boolean; freshFarm?: boolean; freshScope?: boolean; freshSeasons?: boolean; freshFriend?: boolean; freshBuddy?: boolean } = {}): Promise<ClubDb> {
+async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[]; name?: string; menu?: object[] | 'missing'; calendar?: ClubDb['calendar']; play?: ClubDb['play']; freshGarden?: boolean; freshFinds?: boolean; freshTerrace?: boolean; freshBouquets?: boolean; freshLook?: boolean; freshTaps?: boolean; freshFish?: boolean; freshGacha?: boolean; freshShells?: boolean; freshFarm?: boolean; freshScope?: boolean; freshSeasons?: boolean; freshFriend?: boolean; freshBuddy?: boolean } = {}): Promise<ClubDb> {
   const s = session()
   const now = new Date().toISOString()
   const db: ClubDb = {
@@ -190,6 +190,8 @@ async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[];
   if (!opts.freshGarden) await page.addInitScript((seen: string) => { if (!localStorage.getItem('lara.club.gardenSeen')) localStorage.setItem('lara.club.gardenSeen', seen) }, JSON.stringify(clubGarden(db.days.length)))
   // テラスの家具も、もう見たことにしておく（届いた家具があると、LaRa が教えに立ち止まったり、外で案内したりする）。そのテスト（freshTerrace）では、覚えていないところから
   if (!opts.freshTerrace) await page.addInitScript(() => localStorage.setItem('lara.club.terraceSeen', '5'))
+  // 花束（花壇がいっぱいになったあと）も、もう見たことにしておく。そのテスト（freshBouquets）では、覚えていないところから
+  if (!opts.freshBouquets) await page.addInitScript(() => localStorage.setItem('lara.club.bouquetSeen', '999'))
   // 指で見まわせることも、もう知っていることにしておく（知らないと、LaRa が手のあいたときに 1 回教えてくれる）。そのテスト（freshLook）では、まだ知らないところから
   if (!opts.freshLook) await page.addInitScript(() => localStorage.setItem('lara.club.lookHint', '1'))
   // 外をタップするとおでかけすることも（同じ理由）。そのテスト（freshTaps）では、まだ知らないところから
@@ -2864,6 +2866,38 @@ test("club world: the terrace fills up with the customer's visits — LaRa says 
   await page.screenshot({ path: `screenshots/${info.project.name}-club-terrace-new.png` })
   // お客さんの役割で読めないお店の表は、読もうともしない
   expect(db.strays).toEqual([])
+})
+
+test("club world: after the flowerbed is full, every visit brings a bouquet — thanked by name, and tapping the flowerbed tells how many there have been", async ({ page }) => {
+  test.setTimeout(150_000)
+  type L = { debugState(): { bouquets: number[] }; debugHotspotScreenPos(h: string): { x: number; y: number } | null }
+  const vases = () => page.evaluate(() => (window as unknown as { __lara: L }).__lara.debugState().bouquets)
+  // 花壇がいっぱいになる 12 個で始めて、2 回来てもらう
+  const db = await stubClub(page, { days: Array.from({ length: 12 }, (_, i) => jstDay(5 + i)), freshBouquets: true })
+  await stubWeather(page)
+  await page.addInitScript((seen: string) => localStorage.setItem('lara.club.gardenSeen', seen), JSON.stringify(clubGarden(12)))
+  // 花壇をタップしたときに、いつも花束の話が出るように（ふだんは 3 回に 1 回くらい）
+  await page.addInitScript(() => { Math.random = () => 0.2 })
+  const bubble = page.getByRole('status', { name: 'LaRa のひとこと' }).last()
+  const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const anyOf = (key: string, n = 0) => new RegExp(`^(${VOICE_LINES[key].flat().map((b) => esc(b.replaceAll('{you}', 'はなさん').replaceAll('{n}', String(n)))).join('|')})$`)
+
+  await page.goto(`${CLUB}#/world`)
+  await worldReady(page)
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('lara.club.bouquetSeen')), { timeout: 20_000 }).toBe('0')
+  expect(await vases()).toEqual([0, 0, 0, 0, 0])
+
+  db.days.push(jstDay(1), jstDay(0))
+  await page.reload()
+  await worldReady(page)
+  await expect.poll(vases, { timeout: 60_000 }).toEqual([1, 2, 0, 0, 0])
+  await expect(bubble).toHaveText(anyOf('guest.bouquet.intro'), { timeout: 15_000 })
+  expect(await page.evaluate(() => localStorage.getItem('lara.club.bouquetSeen'))).toBe('2')
+  await expect(bubble).toHaveCount(0, { timeout: 30_000 })
+
+  const at = await page.evaluate(() => (window as unknown as { __lara: L }).__lara.debugHotspotScreenPos('garden'))
+  await page.mouse.click(at!.x, at!.y)
+  await expect(bubble).toHaveText(anyOf('guest.bouquet.tap', 2), { timeout: 15_000 })
 })
 
 test("club world: LaRa's tree grows with everyone's visits — it is shown growing in front of you, brings a swing for everybody, and never shrinks", async ({ page }, info) => {

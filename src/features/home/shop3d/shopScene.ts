@@ -18,7 +18,7 @@ export type ShopArea = 'inside' | 'outside' | 'going-out' | 'going-in'
  * garden: 花壇の 12 マスの段階（育つ順。0 土だけ・1 芽・2 つぼみ / 若い葉・3 花 / 実。features/home/garden.ts）。渡さなければ、ぜんぶ咲いた花壇。
  * tree: LaRa の木の、みんなの来店の合計（features/home/tree.ts）。渡すまでは、木は出さない
  */
-export interface ShopCounts { books: number; cards: number; leaves: number; chalk: number; inbox: number; decor?: number; garden?: number[]; terrace?: number; tree?: number }
+export interface ShopCounts { books: number; cards: number; leaves: number; chalk: number; inbox: number; decor?: number; garden?: number[]; terrace?: number; tree?: number; bouquets?: number }
 export interface ShopSceneOptions {
   onTap: (h: Hotspot) => void
   /** 話しかけられている間に、LaRa 以外の所がタップされた（会話をしまって、そっちへ） */
@@ -193,6 +193,8 @@ import { LOOK, LOOK_HOME, ROOM_PIVOT, WALLS_ALL, WALLS_HOME, WALL_NAMES, clampPi
 import { GARDEN_FULL, GARDEN_PLOTS, gardenPlotAt } from '@/features/home/garden'
 import { seasonOf, treeLookOf } from '@/features/home/fourSeasons'
 import { flowerColor, seasonFlower, seasonVeg, wildColors } from './seasonPieces'
+import { BOUQUET_AT, buildBouquet } from './bouquetPieces'
+import { BOUQUET_SPOTS, bouquetAt, bouquetSpot } from '@/features/home/bouquets'
 import { lifePart, NODES, SPOTS, SEATED_POSES, WANDER, PLAN, FURN_ACTIVITIES, shortestPath, pathLength, BALL_X, BALL_Z, BALL_FACE, type FurnActivity, type ResidentActivity, type ResidentEvent, type LifePart, type Spot } from './shopLayout'
 import { AT_FOOT, AT_YOU, ballAt, HOME_SPEED, HOP_SEC, hopAt, inTheWay, KICK_AT, KICK_SEC, LEGS, ROLL_SEC, rollAt, WAIT_SEC } from './ballPlay'
 import { FLOOR_SLOTS, FURN_USE, SLOTS, type FloorSlot, type RoomSlot, type RoomState } from '@/features/home/room'
@@ -348,6 +350,9 @@ export class ShopScene {
   private terracePieces: THREE.Group[] = []
   private terraceShown = 0
   private terraceSet = false
+  /** 花束の花びん（BOUQUET_SPOTS の順）。n = いま飾ってある花束が何こめか（0 = まだ無い）。bouquetSet = いちど数を受け取ったか */
+  private bouquets: { g: THREE.Group; n: number }[] = []
+  private bouquetSet = false
   /** カタログで買える飾り（features/home/shells.ts の id → まとまり）。decorOn = いま島に置いてあるもの、decorSet = いちど受け取ったか（はじめの 1 回は、ぽんと出さずに置く） */
   private decorPieces = new Map<string, THREE.Group>()
   private decorOn = new Set<string>()
@@ -642,6 +647,7 @@ export class ShopScene {
     this.showGarden()
     this.showTerrace()
     this.showTree()
+    this.showBouquets()
     if (this.opts.badgeEl) { this.opts.badgeEl.textContent = String(this.counts.inbox); this.opts.badgeEl.style.display = this.counts.inbox > 0 ? 'block' : 'none' }
     this.updateResidentState()
     this.invalidate()
@@ -933,7 +939,7 @@ export class ShopScene {
   }
 
   /** デバッグ用の状態 */
-  debugState() { return { petals: !!this.petals?.pts.visible, flags: this.flagsHot?.visible ? this.flags!.list.map((f) => `${f.initial}:${f.open ? 'here' : 'today'}`) : [], farm: { on: this.farmOn, size: this.farm?.size ?? 0, beds: this.farmList.map((b) => b && `${b.crop}:${b.stage}`), watching: this.out.spot?.id === 'farm' && this.arrivedAt >= 0 }, yard: { n: this.yardList.length, put: this.yardList.map((p) => `${p.id}@${p.c},${p.r},${p.turn}`), edit: !!this.yardEdit, visiting: this.yardVisiting }, tree: this.tree && { level: this.tree.level, size: this.tree.size, gifts: this.tree.gifts.filter((g) => g.visible).length, riding: this.onSwing() }, park: this.park && { swing: this.onParkSwing(), slide: this.onSlide(), high: this.park.high, sway: this.park.a.map((a) => +a.toFixed(3)) }, lively: this.lively, gacha: this.gachaState(), softwareGl: this.softwareGl, pixels: this.el.width * this.el.height, resident: this.resident ? this.resident.position.toArray() : null, state: this.residentState, arrived: this.arrivedAt >= 0, ball: { phase: this.ballMove?.phase ?? 'rest', at: this.ballDecor?.position.toArray() ?? null, shown: !!this.ballDecor?.visible, rally: this.rally }, path: this.residentNodes, target: this.residentTarget.toArray(), counts: this.counts, mode: this.mode, figure: !!this.figure, residentKind: this.residentKind, outfit: this.residentOutfit, life: lifePart(this.hourNow()), mailSeen: this.mailSeen, forced: this.forcedActivity(), gesture: this.gesture?.pose ?? null, listening: this.listening, radius: this.radius, look: { yaw: this.yaw, home: this.yawBase, pitch: this.pitch, zoom: this.look.zoom, pan: [this.look.panX, this.look.panZ], turned: this.lookWasTurned, back: this.lookBack, face: this.faceYaw, target: this.target.toArray(), cam: this.camera.position.toArray() }, walls: { ...this.wallK }, roomBox: [this.roomBox.min.toArray(), this.roomBox.max.toArray()], friend: this.friend ? { kind: this.friend.kind, phase: this.friend.phase, at: this.friend.at, area: this.friend.area, pos: this.friend.group.position.toArray(), walking: this.friend.path.length > 0, pose: this.friend.pose, doing: this.friend.last, invited: this.friend.invited, prop: this.friend.fig.prop() } : null, ballDecor: this.ballDecor?.visible ?? null, season: this.season, decor: this.decorTiers.filter((o) => o.visible).length, garden: this.gardenPlots.map((p) => p.stage), gardenGrew: this.gardenGrew, gardenInView: this.gardenInView(), terrace: this.terraceShown, dayEvent: this.dayEventOn, drift: [...this.driftItems].filter(([, d]) => d.g.visible && d.goneAt < 0).map(([id]) => id), sky: { watch: this.skyWatch, show: this.skyShow ? { moon: this.skyShow.moon ? +this.skyShow.moon.lit.toFixed(3) : null, meteors: this.skyShow.meteors, fireworks: this.skyShow.fireworks, milkyWay: this.skyShow.milkyWay, stars: this.skyShow.stars } : null, meteors: this.skyFx?.activeMeteors() ?? 0, bursts: this.skyFx?.activeBursts() ?? 0, mode: this.camMode() }, treasure: this.treasure?.at ? { at: this.treasure.at, going: this.findGoing, gone: this.treasure.goneAt >= 0 } : null, fishing: this.fishingState(), decorOn: [...this.decorOn], decorSeen: [...this.decorPieces].filter(([, g]) => g.visible).map(([id]) => id), focus: !!this.focus, decorShows: this.decorShows, float: this.floatId, room: { ...this.roomLook, seen: [...this.furnPieces].filter(([, g]) => g.visible).map(([id]) => id), edit: this.roomEdit, peek: this.roomView(), skins: { wall: this.roomSkins.wall[0]?.visible ?? false, floor: this.roomSkins.floor[0]?.visible ?? false, rug: this.roomSkins.rug[0]?.visible ?? false }, use: this.furnUse?.slot.id ?? null }, area: this.currentArea(), shell: this.shellK, out: { spot: this.out.spot?.id ?? null, dest: this.out.dest, left: this.out.left, home: this.out.home, then: this.out.then }, weather: { ...this.wx, lamp: this.lampNow, drops: this.fall && (this.fall.rain.visible || this.fall.snow.visible) ? this.fall.n : 0 }, prop: this.figure?.prop() ?? null } }
+  debugState() { return { petals: !!this.petals?.pts.visible, flags: this.flagsHot?.visible ? this.flags!.list.map((f) => `${f.initial}:${f.open ? 'here' : 'today'}`) : [], farm: { on: this.farmOn, size: this.farm?.size ?? 0, beds: this.farmList.map((b) => b && `${b.crop}:${b.stage}`), watching: this.out.spot?.id === 'farm' && this.arrivedAt >= 0 }, yard: { n: this.yardList.length, put: this.yardList.map((p) => `${p.id}@${p.c},${p.r},${p.turn}`), edit: !!this.yardEdit, visiting: this.yardVisiting }, tree: this.tree && { level: this.tree.level, size: this.tree.size, gifts: this.tree.gifts.filter((g) => g.visible).length, riding: this.onSwing() }, park: this.park && { swing: this.onParkSwing(), slide: this.onSlide(), high: this.park.high, sway: this.park.a.map((a) => +a.toFixed(3)) }, lively: this.lively, gacha: this.gachaState(), softwareGl: this.softwareGl, pixels: this.el.width * this.el.height, resident: this.resident ? this.resident.position.toArray() : null, state: this.residentState, arrived: this.arrivedAt >= 0, ball: { phase: this.ballMove?.phase ?? 'rest', at: this.ballDecor?.position.toArray() ?? null, shown: !!this.ballDecor?.visible, rally: this.rally }, path: this.residentNodes, target: this.residentTarget.toArray(), counts: this.counts, mode: this.mode, figure: !!this.figure, residentKind: this.residentKind, outfit: this.residentOutfit, life: lifePart(this.hourNow()), mailSeen: this.mailSeen, forced: this.forcedActivity(), gesture: this.gesture?.pose ?? null, listening: this.listening, radius: this.radius, look: { yaw: this.yaw, home: this.yawBase, pitch: this.pitch, zoom: this.look.zoom, pan: [this.look.panX, this.look.panZ], turned: this.lookWasTurned, back: this.lookBack, face: this.faceYaw, target: this.target.toArray(), cam: this.camera.position.toArray() }, walls: { ...this.wallK }, roomBox: [this.roomBox.min.toArray(), this.roomBox.max.toArray()], friend: this.friend ? { kind: this.friend.kind, phase: this.friend.phase, at: this.friend.at, area: this.friend.area, pos: this.friend.group.position.toArray(), walking: this.friend.path.length > 0, pose: this.friend.pose, doing: this.friend.last, invited: this.friend.invited, prop: this.friend.fig.prop() } : null, ballDecor: this.ballDecor?.visible ?? null, season: this.season, decor: this.decorTiers.filter((o) => o.visible).length, garden: this.gardenPlots.map((p) => p.stage), gardenGrew: this.gardenGrew, gardenInView: this.gardenInView(), terrace: this.terraceShown, bouquets: this.bouquets.map((b) => b.n), dayEvent: this.dayEventOn, drift: [...this.driftItems].filter(([, d]) => d.g.visible && d.goneAt < 0).map(([id]) => id), sky: { watch: this.skyWatch, show: this.skyShow ? { moon: this.skyShow.moon ? +this.skyShow.moon.lit.toFixed(3) : null, meteors: this.skyShow.meteors, fireworks: this.skyShow.fireworks, milkyWay: this.skyShow.milkyWay, stars: this.skyShow.stars } : null, meteors: this.skyFx?.activeMeteors() ?? 0, bursts: this.skyFx?.activeBursts() ?? 0, mode: this.camMode() }, treasure: this.treasure?.at ? { at: this.treasure.at, going: this.findGoing, gone: this.treasure.goneAt >= 0 } : null, fishing: this.fishingState(), decorOn: [...this.decorOn], decorSeen: [...this.decorPieces].filter(([, g]) => g.visible).map(([id]) => id), focus: !!this.focus, decorShows: this.decorShows, float: this.floatId, room: { ...this.roomLook, seen: [...this.furnPieces].filter(([, g]) => g.visible).map(([id]) => id), edit: this.roomEdit, peek: this.roomView(), skins: { wall: this.roomSkins.wall[0]?.visible ?? false, floor: this.roomSkins.floor[0]?.visible ?? false, rug: this.roomSkins.rug[0]?.visible ?? false }, use: this.furnUse?.slot.id ?? null }, area: this.currentArea(), shell: this.shellK, out: { spot: this.out.spot?.id ?? null, dest: this.out.dest, left: this.out.left, home: this.out.home, then: this.out.then }, weather: { ...this.wx, lamp: this.lampNow, drops: this.fall && (this.fall.rain.visible || this.fall.snow.visible) ? this.fall.n : 0 }, prop: this.figure?.prop() ?? null } }
   /** 確認用（見せる画像を撮るとき）: CPU で描いている環境でも、画面のままの細かさで描く */
   debugSharp(on = true) { this.sharp = on; this.fit() }
   /** デバッグ用: 時刻を固定する（null で今の時刻に戻す） */
@@ -1271,6 +1277,37 @@ export class ShopScene {
     if (came) this.opts.onSound?.({ kind: 'emote', ch: '☆' })
     this.terraceShown = n
     this.shadowDirty = true
+  }
+  /**
+   * 花束を今の数（counts.bouquets）だけ飾る（features/home/bouquets.ts）。あとからふえたものは、ぽんと大きくなって、きらっと音がする。
+   * 新しい花束に替わる花びんは、中身を作り直す
+   */
+  private showBouquets() {
+    if (this.counts.bouquets === undefined) return
+    const count = Math.max(0, Math.floor(this.counts.bouquets) || 0)
+    const pop = this.bouquetSet && !this.opts.reducedMotion
+    this.bouquetSet = true
+    let came = 0
+    this.bouquets.forEach((b, i) => {
+      const n = bouquetAt(i, count)
+      if (n === b.n) return
+      for (const c of [...b.g.children]) { c.removeFromParent(); c.traverse((o) => (o as THREE.Mesh).geometry?.dispose()) }
+      if (n) { buildBouquet(this.kit(), b.g, seasonOf(today()), n); this.mergeStatic(b.g) }
+      b.g.visible = n > 0
+      if (n > b.n && pop) { this.bounces.push({ g: b.g, t: -came * 0.3, grow: true }); b.g.scale.setScalar(GROW_FROM); came++ }
+      b.n = n
+    })
+    if (came) this.opts.onSound?.({ kind: 'emote', ch: '☆' })
+    this.shadowDirty = true
+  }
+  /** n こめの花束を飾る場所が、画面に見えているか（飾るのは、見えているときだけ） */
+  bouquetInView(n: number): boolean {
+    const b = this.bouquets[BOUQUET_SPOTS.indexOf(bouquetSpot(n))]
+    if (!b || !this.shown(b.g.parent)) return false
+    b.g.getWorldPosition(this.tmp).y += 0.2
+    if (this.behindShop(this.tmp)) return false
+    this.tmp.project(this.camera)
+    return Math.abs(this.tmp.x) < 0.92 && this.tmp.y > -0.62 && this.tmp.y < 0.85 && this.tmp.z < 1
   }
   /** LaRa の木を植える（形は treePieces.ts。姿を決めるのは showTree） */
   private buildTree(out: THREE.Group) {
@@ -1843,6 +1880,13 @@ export class ShopScene {
     this.hibiscus(mailbox, -0.18, 1.3, 0.17, C.hibiscus, 0.05)
     this.badgeAnchor.position.set(0, 1.55, 0); mailbox.add(this.badgeAnchor)
     this.finishHot(mailbox)
+
+    // 花束を飾る花びん 5 つ（はじめは空。数だけ飾るのは showBouquets）
+    this.bouquets = BOUQUET_SPOTS.map((id) => {
+      const g = new THREE.Group(), { at, size } = BOUQUET_AT[id], holder = new THREE.Group()
+      holder.position.set(...at); holder.scale.setScalar(size); room.add(holder); holder.add(g); g.visible = false
+      return { g, n: 0 }
+    })
 
     // カウンター裏の踏み板（住人が立つと顔がカウンター越しに見える高さ）と両端の段
     box(S, 3.0, 0.6, 0.85, C.oakD, -0.7, 0.3, -0.475, { rough: 1 })
