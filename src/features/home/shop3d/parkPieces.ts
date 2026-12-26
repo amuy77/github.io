@@ -1,5 +1,7 @@
 import * as THREE from 'three'
 import { crescentShape, type RoomKit } from './roomPieces'
+import { treeColors } from './seasonPieces'
+import type { TreeLook } from '@/features/home/fourSeasons'
 import { PARK_BENCH, PARK_FENCE, PARK_GATE, PARK_LAMP, PARK_SWING, PARK_TREES, SANDBOX, SAND_BUCKET, SAND_MOUND, SLIDE } from './outside'
 
 /**
@@ -26,7 +28,8 @@ export interface Park {
   lamp: THREE.Mesh
 }
 
-export function buildPark(k: RoomKit): Park {
+/** look: 木の様子（桜・若葉・紅葉。features/home/fourSeasons.ts） */
+export function buildPark(k: RoomKit, look: TreeLook): Park {
   const { box, cyl, sph, M, place } = k
   const g = new THREE.Group()
   const off = <T extends THREE.Mesh>(m: T) => { m.castShadow = false; return m }
@@ -38,12 +41,18 @@ export function buildPark(k: RoomKit): Park {
     m.quaternion.setFromUnitVectors(up, d.normalize())
     return m
   }
-  /** 丸い木: 幹と、葉のかたまり 3 つ */
+  /** 丸い木: 幹と、葉のかたまり 3 つ（色は季節で変わる） */
   const tree = (x: number, z: number, s: number, i: number) => {
     cyl(g, 0.1 * s, 0.14 * s, 1.1 * s, P.trunk, x, 0.55 * s, z, { seg: 8 })
-    sph(g, 0.78 * s, i % 2 ? P.leaf : P.leafD, x, 1.6 * s, z, { seg: 9, sy: 0.9 })
-    sph(g, 0.55 * s, P.leafL, x + 0.42 * s, 1.95 * s, z + 0.2 * s, { seg: 8, sy: 0.85 })
-    sph(g, 0.5 * s, i % 2 ? P.leafD : P.leaf, x - 0.45 * s, 1.4 * s, z + 0.3 * s, { seg: 8, sy: 0.85 })
+    const [main, top, front] = treeColors(look, i)
+    sph(g, 0.78 * s, main, x, 1.6 * s, z, { seg: 9, sy: 0.9 })
+    sph(g, 0.55 * s, top, x + 0.42 * s, 1.95 * s, z + 0.2 * s, { seg: 8, sy: 0.85 })
+    sph(g, 0.5 * s, front, x - 0.45 * s, 1.4 * s, z + 0.3 * s, { seg: 8, sy: 0.85 })
+    // 散った花びら・落ち葉: 木のまわりの草の上に
+    if (look === 'blossom' || look === 'red') for (let n = 0; n < 13; n++) {
+      const a = n * 2.4 + i, r = (0.35 + ((n * 7) % 13) * 0.09) * s
+      off(cyl(g, 0.085, 0.085, 0.008, n % 2 ? main : front, x + Math.cos(a) * r, 0.012, z + Math.sin(a) * r, { seg: 6, sx: 1.3, ry: a }))
+    }
   }
 
   // ---------- ブランコ（白い木の柱に、ミントの横木。板はコーラルとからし色） ----------

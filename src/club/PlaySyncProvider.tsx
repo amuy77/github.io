@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useQueryClient } from '@tanstack/react-query'
 import { getSupabase } from '@/lib/supabase/client'
 import { qk } from '@/lib/supabase/queryKeys'
-import { onlyParts, PLAY_EVENTS, playLocal, sharedLocal, syncPlay, type PlayStore } from '@/features/play/playSync'
+import { startPlayLoop } from '@/features/play/playLoop'
+import { onlyParts, playLocal, sharedLocal, syncPlay, type PlayStore } from '@/features/play/playSync'
 import { isMissingTable } from '@/features/publicMenu/api'
 import { useClubMember } from './api'
 import { forgetFamilyPlay, forgetKidPlay, playKeys, type ShopId } from './finds'
@@ -10,13 +11,8 @@ import { useKids } from './kids'
 import { PlaySyncContext } from './playSyncContext'
 import { useClubPreview } from './preview'
 
-/** 遊んでから、サーバーに送るまで（続けて遊んでいる間は、まとめて 1 回） */
-const REST_MS = 4000
 /** はじめてのスマホで、サーバーの記録を待つ長さ */
 const WAIT_MS = 3000
-/** 戻ってきたとき、読み直すまであける時間 */
-const AGAIN_MS = 60_000
-
 /** 家族でいっしょのお店: 開いている間、だれかが遊んだ分を読みに行く間（ママが置いたソファが、子どものスマホにも出る） */
 const FAMILY_MS = 60_000
 
@@ -105,7 +101,7 @@ export function PlaySyncProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (no === null || !userId || at === null) return
-    let alive = true, timer = 0, running: Promise<void> | null = null, again = false, last = 0, gone = false
+    let alive = true, gone = false
     const isAlive = () => alive
     const pairs: { name: 'own' | 'family' | 'kid'; local: ReturnType<typeof playLocal>; store: PlayStore; lost?: () => boolean }[] = [{ name: 'own', local: playLocal(playKeys(no), isAlive), store: storeOf(userId) }]
     if (familyId) {
@@ -134,36 +130,17 @@ export function PlaySyncProvider({ children }: { children: ReactNode }) {
           await inTurn(async () => { if (alive) { const done = (await syncPlay(local, store, pull)) === 'ok'; if (name === 'kid') ok.kid &&= done; else ok[name] = done } })
         } catch { if (name === 'kid') ok.kid = false /* 圏外・表がまだ無い: 次の機会に */ }
       }
-      if (pull && pairs.every((p) => ok[p.name])) last = Date.now()
       if (alive) setDone({ at, own: ok.own, family: ok.family })
+      return pairs.every((p) => ok[p.name])
     }
-    const run = (pull: boolean, watching = false) => {
-      window.clearTimeout(timer); timer = 0
-      if (running) { again = true; return running }
-      running = once(pull, watching).finally(() => { running = null; if (alive && again) { again = false; later() } })
-      return running
-    }
-    const later = () => { window.clearTimeout(timer); timer = window.setTimeout(() => void run(false), REST_MS) }
-    const changed = (e: Event) => { if (!(e instanceof CustomEvent && (e.detail as { quiet?: boolean } | null)?.quiet)) later() }
-    const seen = () => {
-      if (document.visibilityState === 'hidden') { if (timer) void run(false) } else if (Date.now() - last > AGAIN_MS) void run(true)
-    }
-    const online = () => void run(true)
-    flushRef.current = () => Promise.race([(async () => { await running; await run(false) })(), new Promise<void>((ok) => window.setTimeout(ok, WAIT_MS))])
-    void run(true)
+    const loop = startPlayLoop(once, familyId ? FAMILY_MS : 0)
+    flushRef.current = () => Promise.race([loop.flush(), new Promise<void>((ok) => window.setTimeout(ok, WAIT_MS))])
     const wait = window.setTimeout(() => setDone((d) => (d?.at === at ? d : { at, own: false, family: false })), WAIT_MS)
-    const watch = familyId ? window.setInterval(() => { if (document.visibilityState === 'visible') void run(true, true) }, FAMILY_MS) : 0
-    for (const n of PLAY_EVENTS) window.addEventListener(n, changed)
-    document.addEventListener('visibilitychange', seen)
-    window.addEventListener('online', online)
     return () => {
       alive = false
       flushRef.current = async () => {}
       if (gone && familyId) forgetFamilyPlay(familyId)   // 読み直しを待つ間に遊んだ分も、残さない
-      window.clearTimeout(timer); window.clearTimeout(wait); window.clearInterval(watch)
-      for (const n of PLAY_EVENTS) window.removeEventListener(n, changed)
-      document.removeEventListener('visibilitychange', seen)
-      window.removeEventListener('online', online)
+      loop.stop(); window.clearTimeout(wait)
     }
   }, [no, userId, familyId, at, kidIds, qc])
 

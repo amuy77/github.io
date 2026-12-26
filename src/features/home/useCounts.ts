@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { getSupabase, isSupabaseConfigured } from '@/lib/supabase/client'
 import { qk } from '@/lib/supabase/queryKeys'
+import { callRpc } from '@/lib/supabase/rpc'
 import { addDays, today } from '@/lib/dates'
 import { GARDEN_PLANTED } from './garden'
 
@@ -27,6 +28,13 @@ export function useCounts() {
   return useQuery({ queryKey: qk.counts, queryFn: fetchCounts, enabled: isSupabaseConfigured, placeholderData: ZERO })
 }
 
+/** 自分が記録した日 */
+async function activityDays(since: string): Promise<string[]> {
+  const { data, error } = await getSupabase().rpc('activity_days', { since })
+  if (error) throw error
+  return (data ?? []) as string[]
+}
+
 /** 直近 60 日の活動日から連続記録日数（今日か昨日で終わる連続） */
 export function computeStreak(days: string[], base = today()): number {
   const set = new Set(days)
@@ -36,15 +44,12 @@ export function computeStreak(days: string[], base = today()): number {
   return n
 }
 
-/** 花壇を植えた日からの、記録した日の数（この数で花壇が育つ。garden.ts）。まだ読めていない間は undefined */
+/** 花壇を植えた日からの、記録した日の数（この数で花壇が育つ。garden.ts）。お店の島は 1 つなので、お店のみんなの分を合わせる。まだ読めていない間は undefined */
 export function useGardenDays() {
   return useQuery({
-    queryKey: qk.activityDays(GARDEN_PLANTED),
-    queryFn: async () => {
-      const { data, error } = await getSupabase().rpc('activity_days', { since: GARDEN_PLANTED })
-      if (error) throw error
-      return (data ?? []) as string[]
-    },
+    queryKey: qk.shopActivityDays(GARDEN_PLANTED),
+    // データベースの更新の前は、今まで通り、自分の記録した日だけで数える
+    queryFn: async () => (await callRpc('shop_activity_days', { since: GARDEN_PLANTED }, () => activityDays(GARDEN_PLANTED))) ?? [],
     enabled: isSupabaseConfigured,
     select: (days) => days.length,
   })
@@ -54,11 +59,7 @@ export function useStreak() {
   const since = addDays(today(), -60)
   return useQuery({
     queryKey: qk.activityDays(since),
-    queryFn: async () => {
-      const { data, error } = await getSupabase().rpc('activity_days', { since })
-      if (error) throw error
-      return (data ?? []) as string[]
-    },
+    queryFn: () => activityDays(since),
     enabled: isSupabaseConfigured,
     select: (days) => ({ days, streak: computeStreak(days) }),
     placeholderData: [] as string[],

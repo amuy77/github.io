@@ -16,6 +16,7 @@ import { PLANNER_URL } from '@/features/planner/api'
 import { AskSheet } from '@/features/home/chat/AskSheet'
 import { useUnseenAnswers } from '@/features/home/chat/unseenAnswers'
 import { useDayWeatherSync } from '@/features/weather/dayWeather'
+import { useShopPlaySync } from '@/features/play/useShopPlaySync'
 
 // 下のタブ: ホーム / ノート（ネタ帳・図鑑・メニュー。最後に見たものを開く）/ ＋ / きろく（日々のメニュー記録と分析）/ Planner（別アプリ）
 type TabDef = { key: string; label: string; Icon: typeof IconHome; to: (pathname: string) => string; active: (pathname: string) => boolean; external?: boolean }
@@ -35,6 +36,8 @@ export function AppShell() {
   useScrollMemory()
   // 日ごとの天気を、記録に付けるために残す（画面には何も出さない）
   useDayWeatherSync()
+  // LaRa の島は、お店の人みんなで 1 つ（画面には、はじめてひとつになったときの知らせだけ）
+  useShopPlaySync()
   // 「話す」のシート。開いた画面を覚えておき、画面を移ったら閉じたことにする（シートの中のリンクで移ったときなど）
   const [askAt, setAskAt] = useState<string | null>(null)
   const asking = askAt === loc.pathname

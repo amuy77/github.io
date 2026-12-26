@@ -145,6 +145,8 @@ export type ClubMemberRow = Timestamps & { user_id: string; shop_id: string; mem
 export type ClubMemberSecretRow = { user_id: string; line_sub: string; qr_secret: string }
 /** 来店（スタンプ 1 個 = 1 行。1 人 1 日 1 個まで） */
 export type ClubVisitRow = { id: string; user_id: string; shop_id: string; day: string; staff_id: string | null; created_at: string }
+/** お店側の LaRa の島の記録（お店で 1 行。20270115000000 を当てたあと）。中身の形は features/play/playBook.ts */
+export type ShopPlayRow = { shop_id: string; data: object; rev: number; updated_at: string }
 /** 遊んだ記録（1 人 1 行。本人だけ）。中身の形は features/play/playBook.ts。rev は書くたびに 1 ふえる */
 export type ClubPlayRow = { user_id: string; data: object; rev: number; updated_at: string }
 /** 家族でいっしょの「LaRa のお店」の記録（家族で 1 行。20261231010000 を当てたあと）。「食べたよ」は入らない */
@@ -210,6 +212,7 @@ export type Database = {
       shops: Table<ShopRow, 'name'>
       ingredient_prices: Table<IngredientPriceRow, 'name' | 'buy_amount' | 'buy_unit' | 'buy_price'>
       shop_members: Table<ShopMemberRow, 'shop_id'>
+      shop_play: Table<ShopPlayRow, 'shop_id' | 'data'>
       places: Table<PlaceRow, 'name'>
       day_weather: Table<DayWeatherRow, 'day' | 'sky'>
       push_subscriptions: Table<PushSubscriptionRow, 'endpoint' | 'p256dh' | 'auth'>
@@ -227,6 +230,7 @@ export type Database = {
     Views: { [_ in never]: never }
     Functions: {
       activity_days: { Args: { since: string }; Returns: string[] }
+      shop_activity_days: { Args: { since: string }; Returns: string[] }
       club_checkin: { Args: { p_member_no: number; p_code: string }; Returns: ClubCheckinResult }
       club_checkin_undo: { Args: { p_member_no: number }; Returns: ClubUndoResult }
       club_reward_give: { Args: { p_member_no: number; p_card_no: number }; Returns: ClubRewardResult }

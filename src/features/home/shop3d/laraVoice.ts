@@ -5,6 +5,7 @@ import { addDays, dateOf, dayPart, dayPartOfHour, today } from '@/lib/dates'
 import type { LaraLineRow } from '@/lib/supabase/database.types'
 import type { Weather } from '@/features/weather/jma'
 import type { GardenLook, GardenNews } from '@/features/home/garden'
+import { seasonOf, type SeasonNews } from '@/features/home/fourSeasons'
 import type { TerraceItem } from '@/features/home/terrace'
 import type { TreeStage } from '@/features/home/tree'
 import type { DayEventId, SkyKind } from '@/features/home/events'
@@ -317,9 +318,15 @@ export function gardenGrewLine(news: GardenNews | 'intro'): Say {
   const base = guest ? 'guest.garden' : 'garden'
   return pickFrom(lines(news === 'intro' ? `${base}.intro` : `${base}.grew.${news}`)) ?? ['花壇、育ったよ']
 }
+/** 季節が変わったのに気づいたとき（花壇の植えかえ・桜・紅葉。features/home/fourSeasons.ts。お店側もお客さん側も同じ） */
+export function seasonLine(news: SeasonNews): Say {
+  return pickFrom(lines(`season.${news}`)) ?? ['花壇、うえかえたよ']
+}
 /** 花壇をタップされたとき: いまの花壇の様子（まだ芽だけ / 育っている途中 / ぜんぶ咲いた）で、ひとこと */
 export function gardenTapLine(look: GardenLook): Say {
   const base = guest ? 'guest.garden.tap' : 'garden.tap'
+  // 花が咲いていれば、半分くらいは季節の花のこと
+  if (look !== 'bare' && Math.random() < 0.5) { const s = pickFrom(lines(`season.tap.${seasonOf(today())}`)); if (s) return s }
   return pickFrom(lines(`${base}.${look}`)) ?? pickFrom(lines(`${base}.growing`)) ?? ['花壇だよ']
 }
 /** 浜辺に何か落ちているのに気づいたとき（まだ拾っていない日に 1 回だけ。お店側もお客さん側も同じ） */

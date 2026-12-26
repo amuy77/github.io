@@ -1,4 +1,4 @@
-import { isPlay, mergePlay, newMark, PARTS, same, samePlay, settle, stampBy, type PlayData, type PlayMark, type PlayPart } from './playBook'
+import { isPlay, joinBase, mergePlay, newMark, PARTS, same, samePlay, settle, stampBy, type PlayData, type PlayMark, type PlayPart } from './playBook'
 
 /** サーバーの 1 行。save は「rev が読んだときのままなら書く」。先にだれかが書いていたら false */
 export interface PlayStore {
@@ -12,6 +12,8 @@ export interface PlayLocal {
   write(next: PlayData, was: Omit<PlayData, 'v'>): void
   mark(): PlayMark
   setMark(m: PlayMark): void
+  /** はじめて合わせるときの「前の姿」。無ければ、空っぽからここまで遊んだものとして足す */
+  joinBase?(mine: Omit<PlayData, 'v'>, remote: PlayData): PlayData
 }
 
 /** 書きかえが重なったときに、読み直してやり直す回数 */
@@ -31,7 +33,7 @@ export async function syncPlay(local: PlayLocal, store: PlayStore, pull = true):
     const remote = row ? (row.data as PlayData) : null, rev = row?.rev ?? 0
     const mark = settle(local.mark(), remote), mine = local.read()
     // サーバーに 1 行も無いときは、前に合わせた姿も無かったことにする（この端末の分を、まるごと送る）
-    const merged = mergePlay(mine, remote ? mark.base : null, remote)
+    const merged = mergePlay(mine, remote ? mark.base ?? local.joinBase?.(mine, remote) ?? null : null, remote)
     // ここから setMark までは、とちゅうで待たない（合わせた中身と「前に合わせた姿」が、ずれないように）
     local.write(merged, mine)
     if (samePlay(merged, remote ?? { v: 1 })) { local.setMark({ ...mark, base: remote, rev, sent: [] }); return 'ok' }
@@ -64,6 +66,29 @@ export function sharedLocal(local: PlayLocal): PlayLocal {
       const mine = local.read().fish ?? {}, own = Object.fromEntries(DAILY.filter((k) => mine[k] !== undefined).map((k) => [k, mine[k]]))
       const bare = drop(next)
       local.write(bare.fish ? { ...bare, fish: { ...bare.fish, ...own } } : bare, was.fish ? { ...was, fish: { ...was.fish, ...own } } : was)
+    },
+  }
+}
+
+/**
+ * お店側のホーム（お店の人みんなで 1 つの島）。えさの数を 1 台ごとに数えるのは、家族のお店と同じ。
+ * LaRa が言ったこと（アルバムの語録）は、送らない・サーバーから来ても入れない: その人の予定から作った言葉がまじることがあるので、スマホごとのまま
+ */
+export function shopLocal(base: PlayLocal): PlayLocal {
+  const local = sharedLocal(base)
+  const quiet = <T extends Omit<PlayData, 'v'>>(d: T): T => {
+    if (!d.finds || !('sayings' in d.finds)) return d
+    const { sayings: _sayings, ...finds } = d.finds
+    return { ...d, finds }
+  }
+  return {
+    ...local,
+    joinBase,
+    read: () => quiet(local.read()),
+    write(next, was) {
+      const sayings = base.read().finds?.sayings, bare = quiet(next)
+      const keep = <T extends Omit<PlayData, 'v'>>(d: T): T => (d.finds && sayings !== undefined ? { ...d, finds: { ...d.finds, sayings } } : d)
+      local.write(keep(bare), keep(was))
     },
   }
 }

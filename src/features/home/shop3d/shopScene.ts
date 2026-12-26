@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import type { DayPart } from '@/lib/dates'
+import { today, type DayPart } from '@/lib/dates'
 import type { SoundEvent, Surface } from '@/features/home/sound/engine'
 import { isSheetMoving } from '@/lib/sheetMotion'
 import { BALL_R, buildBalanceBall, buildLaraFigure, type FigureKind, type LaraFigure, type LaraOutfit, type LaraPose, type LaraProp } from './laraFigure'
@@ -191,6 +191,8 @@ import { DOOR_WAIT, FRIEND_DOOR, FRIEND_PLAY, friendPath, palmSpot, pickOutPlay,
 import { isSoftwareRenderer, MAX_FRAME_DT, renderPixelRatio } from './renderBudget'
 import { LOOK, LOOK_HOME, ROOM_PIVOT, WALLS_ALL, WALLS_HOME, WALL_NAMES, clampPitch, clampTarget, clampZoom, lookTurned, pitchPerPx, shopHides, turnAbout, wallsCrossed, wallsFor, wrapAngle, yawPerPx, type Look, type WallName, type Walls } from './lookAround'
 import { GARDEN_FULL, GARDEN_PLOTS, gardenPlotAt } from '@/features/home/garden'
+import { seasonOf, treeLookOf } from '@/features/home/fourSeasons'
+import { flowerColor, seasonFlower, seasonVeg, wildColors } from './seasonPieces'
 import { lifePart, NODES, SPOTS, SEATED_POSES, WANDER, PLAN, FURN_ACTIVITIES, shortestPath, pathLength, BALL_X, BALL_Z, BALL_FACE, type FurnActivity, type ResidentActivity, type ResidentEvent, type LifePart, type Spot } from './shopLayout'
 import { AT_FOOT, AT_YOU, ballAt, HOME_SPEED, HOP_SEC, hopAt, inTheWay, KICK_AT, KICK_SEC, LEGS, ROLL_SEC, rollAt, WAIT_SEC } from './ballPlay'
 import { FLOOR_SLOTS, FURN_USE, SLOTS, type FloorSlot, type RoomSlot, type RoomState } from '@/features/home/room'
@@ -580,6 +582,8 @@ export class ShopScene {
   private decorShows = 0
   /** 季節の飾りのグループ（玄関の角。壁がかぶさっている間は隠す） */
   private seasonGroup: THREE.Group | null = null
+  /** 舞っている桜の花びら・落ち葉（そのころだけ作る） */
+  private petals: { pts: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial>; seeds: Float32Array; n: number } | null = null
   /** 音のきっかけ用: 足音・くり返す仕草（ウクレレ・ボール・ほうき）の、最後に鳴らした拍 */
   private beat = { step: -1, friend: -1, act: -1, strum: 0 }
   private shellGoal = 0
@@ -929,7 +933,7 @@ export class ShopScene {
   }
 
   /** デバッグ用の状態 */
-  debugState() { return { flags: this.flagsHot?.visible ? this.flags!.list.map((f) => `${f.initial}:${f.open ? 'here' : 'today'}`) : [], farm: { on: this.farmOn, size: this.farm?.size ?? 0, beds: this.farmList.map((b) => b && `${b.crop}:${b.stage}`), watching: this.out.spot?.id === 'farm' && this.arrivedAt >= 0 }, yard: { n: this.yardList.length, put: this.yardList.map((p) => `${p.id}@${p.c},${p.r},${p.turn}`), edit: !!this.yardEdit, visiting: this.yardVisiting }, tree: this.tree && { level: this.tree.level, size: this.tree.size, gifts: this.tree.gifts.filter((g) => g.visible).length, riding: this.onSwing() }, park: this.park && { swing: this.onParkSwing(), slide: this.onSlide(), high: this.park.high, sway: this.park.a.map((a) => +a.toFixed(3)) }, lively: this.lively, gacha: this.gachaState(), softwareGl: this.softwareGl, pixels: this.el.width * this.el.height, resident: this.resident ? this.resident.position.toArray() : null, state: this.residentState, arrived: this.arrivedAt >= 0, ball: { phase: this.ballMove?.phase ?? 'rest', at: this.ballDecor?.position.toArray() ?? null, shown: !!this.ballDecor?.visible, rally: this.rally }, path: this.residentNodes, target: this.residentTarget.toArray(), counts: this.counts, mode: this.mode, figure: !!this.figure, residentKind: this.residentKind, outfit: this.residentOutfit, life: lifePart(this.hourNow()), mailSeen: this.mailSeen, forced: this.forcedActivity(), gesture: this.gesture?.pose ?? null, listening: this.listening, radius: this.radius, look: { yaw: this.yaw, home: this.yawBase, pitch: this.pitch, zoom: this.look.zoom, pan: [this.look.panX, this.look.panZ], turned: this.lookWasTurned, back: this.lookBack, face: this.faceYaw, target: this.target.toArray(), cam: this.camera.position.toArray() }, walls: { ...this.wallK }, roomBox: [this.roomBox.min.toArray(), this.roomBox.max.toArray()], friend: this.friend ? { kind: this.friend.kind, phase: this.friend.phase, at: this.friend.at, area: this.friend.area, pos: this.friend.group.position.toArray(), walking: this.friend.path.length > 0, pose: this.friend.pose, doing: this.friend.last, invited: this.friend.invited, prop: this.friend.fig.prop() } : null, ballDecor: this.ballDecor?.visible ?? null, season: this.season, decor: this.decorTiers.filter((o) => o.visible).length, garden: this.gardenPlots.map((p) => p.stage), gardenGrew: this.gardenGrew, gardenInView: this.gardenInView(), terrace: this.terraceShown, dayEvent: this.dayEventOn, drift: [...this.driftItems].filter(([, d]) => d.g.visible && d.goneAt < 0).map(([id]) => id), sky: { watch: this.skyWatch, show: this.skyShow ? { moon: this.skyShow.moon ? +this.skyShow.moon.lit.toFixed(3) : null, meteors: this.skyShow.meteors, fireworks: this.skyShow.fireworks, milkyWay: this.skyShow.milkyWay, stars: this.skyShow.stars } : null, meteors: this.skyFx?.activeMeteors() ?? 0, bursts: this.skyFx?.activeBursts() ?? 0, mode: this.camMode() }, treasure: this.treasure?.at ? { at: this.treasure.at, going: this.findGoing, gone: this.treasure.goneAt >= 0 } : null, fishing: this.fishingState(), decorOn: [...this.decorOn], decorSeen: [...this.decorPieces].filter(([, g]) => g.visible).map(([id]) => id), focus: !!this.focus, decorShows: this.decorShows, float: this.floatId, room: { ...this.roomLook, seen: [...this.furnPieces].filter(([, g]) => g.visible).map(([id]) => id), edit: this.roomEdit, peek: this.roomView(), skins: { wall: this.roomSkins.wall[0]?.visible ?? false, floor: this.roomSkins.floor[0]?.visible ?? false, rug: this.roomSkins.rug[0]?.visible ?? false }, use: this.furnUse?.slot.id ?? null }, area: this.currentArea(), shell: this.shellK, out: { spot: this.out.spot?.id ?? null, dest: this.out.dest, left: this.out.left, home: this.out.home, then: this.out.then }, weather: { ...this.wx, lamp: this.lampNow, drops: this.fall && (this.fall.rain.visible || this.fall.snow.visible) ? this.fall.n : 0 }, prop: this.figure?.prop() ?? null } }
+  debugState() { return { petals: !!this.petals?.pts.visible, flags: this.flagsHot?.visible ? this.flags!.list.map((f) => `${f.initial}:${f.open ? 'here' : 'today'}`) : [], farm: { on: this.farmOn, size: this.farm?.size ?? 0, beds: this.farmList.map((b) => b && `${b.crop}:${b.stage}`), watching: this.out.spot?.id === 'farm' && this.arrivedAt >= 0 }, yard: { n: this.yardList.length, put: this.yardList.map((p) => `${p.id}@${p.c},${p.r},${p.turn}`), edit: !!this.yardEdit, visiting: this.yardVisiting }, tree: this.tree && { level: this.tree.level, size: this.tree.size, gifts: this.tree.gifts.filter((g) => g.visible).length, riding: this.onSwing() }, park: this.park && { swing: this.onParkSwing(), slide: this.onSlide(), high: this.park.high, sway: this.park.a.map((a) => +a.toFixed(3)) }, lively: this.lively, gacha: this.gachaState(), softwareGl: this.softwareGl, pixels: this.el.width * this.el.height, resident: this.resident ? this.resident.position.toArray() : null, state: this.residentState, arrived: this.arrivedAt >= 0, ball: { phase: this.ballMove?.phase ?? 'rest', at: this.ballDecor?.position.toArray() ?? null, shown: !!this.ballDecor?.visible, rally: this.rally }, path: this.residentNodes, target: this.residentTarget.toArray(), counts: this.counts, mode: this.mode, figure: !!this.figure, residentKind: this.residentKind, outfit: this.residentOutfit, life: lifePart(this.hourNow()), mailSeen: this.mailSeen, forced: this.forcedActivity(), gesture: this.gesture?.pose ?? null, listening: this.listening, radius: this.radius, look: { yaw: this.yaw, home: this.yawBase, pitch: this.pitch, zoom: this.look.zoom, pan: [this.look.panX, this.look.panZ], turned: this.lookWasTurned, back: this.lookBack, face: this.faceYaw, target: this.target.toArray(), cam: this.camera.position.toArray() }, walls: { ...this.wallK }, roomBox: [this.roomBox.min.toArray(), this.roomBox.max.toArray()], friend: this.friend ? { kind: this.friend.kind, phase: this.friend.phase, at: this.friend.at, area: this.friend.area, pos: this.friend.group.position.toArray(), walking: this.friend.path.length > 0, pose: this.friend.pose, doing: this.friend.last, invited: this.friend.invited, prop: this.friend.fig.prop() } : null, ballDecor: this.ballDecor?.visible ?? null, season: this.season, decor: this.decorTiers.filter((o) => o.visible).length, garden: this.gardenPlots.map((p) => p.stage), gardenGrew: this.gardenGrew, gardenInView: this.gardenInView(), terrace: this.terraceShown, dayEvent: this.dayEventOn, drift: [...this.driftItems].filter(([, d]) => d.g.visible && d.goneAt < 0).map(([id]) => id), sky: { watch: this.skyWatch, show: this.skyShow ? { moon: this.skyShow.moon ? +this.skyShow.moon.lit.toFixed(3) : null, meteors: this.skyShow.meteors, fireworks: this.skyShow.fireworks, milkyWay: this.skyShow.milkyWay, stars: this.skyShow.stars } : null, meteors: this.skyFx?.activeMeteors() ?? 0, bursts: this.skyFx?.activeBursts() ?? 0, mode: this.camMode() }, treasure: this.treasure?.at ? { at: this.treasure.at, going: this.findGoing, gone: this.treasure.goneAt >= 0 } : null, fishing: this.fishingState(), decorOn: [...this.decorOn], decorSeen: [...this.decorPieces].filter(([, g]) => g.visible).map(([id]) => id), focus: !!this.focus, decorShows: this.decorShows, float: this.floatId, room: { ...this.roomLook, seen: [...this.furnPieces].filter(([, g]) => g.visible).map(([id]) => id), edit: this.roomEdit, peek: this.roomView(), skins: { wall: this.roomSkins.wall[0]?.visible ?? false, floor: this.roomSkins.floor[0]?.visible ?? false, rug: this.roomSkins.rug[0]?.visible ?? false }, use: this.furnUse?.slot.id ?? null }, area: this.currentArea(), shell: this.shellK, out: { spot: this.out.spot?.id ?? null, dest: this.out.dest, left: this.out.left, home: this.out.home, then: this.out.then }, weather: { ...this.wx, lamp: this.lampNow, drops: this.fall && (this.fall.rain.visible || this.fall.snow.visible) ? this.fall.n : 0 }, prop: this.figure?.prop() ?? null } }
   /** 確認用（見せる画像を撮るとき）: CPU で描いている環境でも、画面のままの細かさで描く */
   debugSharp(on = true) { this.sharp = on; this.fit() }
   /** デバッグ用: 時刻を固定する（null で今の時刻に戻す） */
@@ -3045,9 +3049,10 @@ export class ShopScene {
       if (built(x, z, 0.2) || (Math.abs(x - DOOR_X) < 0.7 && z > ROOM.z1 && z < ROOM.z1 + 1.6) || onSteps(x, z)) continue
       this.place(S, new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.16, 4), this.M(C.grassD)), x, 0.08 + hillY(x, z), z, { ry })
     }
+    const wild = wildColors(seasonOf(today()))
     for (let i = 0; i < 78; i++) {
       const x = GRASS.x0 + 1 + rand() * (GRASS.x1 - GRASS.x0 - 2), z = GRASS.z0 + 1 + rand() * (SAND_Z - GRASS.z0 - 1.8)
-      if (!built(x, z, 0.2) && !onSteps(x, z)) sph(S, 0.035, [C.white, C.mustard, C.coral][i % 3], x, 0.05 + hillY(x, z), z, { seg: 5 })
+      if (!built(x, z, 0.2) && !onSteps(x, z)) sph(S, 0.035, wild[i % 3], x, 0.05 + hillY(x, z), z, { seg: 5 })
     }
     // 飛び石: ドアの前から砂浜へ
     for (let i = 0; i < 7; i++) {
@@ -3091,7 +3096,7 @@ export class ShopScene {
 
     // ---------- 花壇: 木の枠・土・小さな札。タップすると、LaRa が花壇のことを話す ----------
     // 育つ 12 マス（右の列から左へ、列ごとに 手前の花 → 奥の野菜）。マスごとに 芽 → つぼみ / 若い葉 → 花 / 実 の絵を作っておいて、今の段階だけ見せる（showGarden）
-    const bw = BED.x1 - BED.x0, bd = BED.z1 - BED.z0
+    const bw = BED.x1 - BED.x0, bd = BED.z1 - BED.z0, season = seasonOf(today())
     const bed = this.hot('garden'); bed.position.set((BED.x0 + BED.x1) / 2, 0, (BED.z0 + BED.z1) / 2)
     box(bed, bw, BED.h, bd, C.oakD, 0, BED.h / 2, 0)
     flat(box(bed, bw - 0.16, 0.04, bd - 0.16, C.soil, 0, BED.h + 0.01, 0))
@@ -3109,17 +3114,15 @@ export class ShopScene {
       part(sprout, new THREE.CylinderGeometry(0.01, 0.014, 0.08, 5), C.banana, 0, 0.06, 0)
       for (const sgn of [-1, 1]) part(sprout, new THREE.SphereGeometry(0.046, 6, 5), C.pothos, sgn * 0.04, 0.108, 0, { sy: 0.36, rz: sgn * 0.45 })
       if (flower) {
-        // 花: 短い茎につぼみ → ハイビスカス
-        const color = [C.hibiscus, C.hibiscusB, C.coral, C.mustard][col % 4]
+        // 花: 短い茎につぼみ → 季節の花（チューリップ・ひまわりとハイビスカス・コスモス・パンジー。seasonPieces.ts）
+        const color = flowerColor(season, col)
         part(young, new THREE.ConeGeometry(0.046, 0.16, 5), C.leafD, 0, 0.1, 0)
         part(young, new THREE.SphereGeometry(0.04, 6, 5), color, 0, 0.2, 0, { sy: 1.3 })
-        part(grown, new THREE.ConeGeometry(0.06, 0.22, 5), C.leafD, 0, 0.12, 0)
-        this.hibiscus(grown, 0, 0.26, 0, color, 0.07)
+        seasonFlower(this.kit(), grown, season, col)
       } else {
-        // 野菜: 若い葉 → 大きな葉（ひとつおきに、トマトの実）
+        // 野菜: 若い葉 → 季節の野菜（いちご・トマト・かぼちゃ・だいこん）
         part(young, new THREE.SphereGeometry(0.085, 7, 7), C.leaf, 0, 0.085, 0)
-        sph(grown, 0.13, C.leaf, 0, 0.12, 0, { seg: 7 })
-        if (col % 2 === 0) sph(grown, 0.055, C.tomato, 0.06, 0.12, 0.08, { seg: 6 })
+        seasonVeg(this.kit(), grown, season, col)
       }
       sprout.visible = young.visible = false
       this.gardenPlots.push({ plot, stages: [sprout, young, grown], stage: GARDEN_FULL })
@@ -3162,7 +3165,7 @@ export class ShopScene {
     }
 
     // ---------- 公園（ブランコ・すべり台・砂場）と、奥の森（parkPieces.ts。ゆれ・すべる動きは stepPark・rideSlide） ----------
-    const park = buildPark(this.kit()); out.add(park.g)
+    const park = buildPark(this.kit(), treeLookOf(today())); out.add(park.g)
     this.park = { ...park, a: park.swings.map(() => 0), u: 0, high: false }
 
     // ---------- 桟橋と置き竿（釣り: features/home/fishing.ts。うきの動きは stepFishing） ----------
@@ -4122,6 +4125,7 @@ export class ShopScene {
       if (this.shellK < 1 && t - this.seaDrawnAt > (this.lively ? 0.12 : 0.25)) { this.seaDrawnAt = t; this.drawSea(this.mode, t) }
       this.animateOutside(t, dt)
       if (this.wx.fall > 0) this.stepFall(t)
+      else this.stepPetals(t)
       this.needsRender = true
     }
     this.stepFishing(t, dt)
@@ -4432,9 +4436,63 @@ export class ShopScene {
     this.outLamp.intensity = this.lampNow * 1.2 * k
     this.invalidate()
   }
+  /**
+   * 桜の花びら（桜のころ）・落ち葉（紅葉のころ）を、風にのせてゆっくり舞わせる。雨と雪の日・動きを減らす設定では出さない。
+   * つぶの置き方は雪と同じ（世界に対して動かず、舞わせる箱だけがカメラについていく。お店の中には入れない）
+   */
+  private syncPetals() {
+    const look = treeLookOf(today())
+    const on = (look === 'blossom' || look === 'red') && this.wx.fall === 0 && !this.opts.reducedMotion
+    if (!on) { if (this.petals) this.petals.pts.visible = false; return }
+    if (!this.petals) {
+      const n = look === 'blossom' ? 130 : 46, r = makeRand(41)
+      const seeds = Float32Array.from({ length: n * 4 }, () => r()), color = new Float32Array(n * 3), tone = new THREE.Color()
+      for (let i = 0; i < n; i++) { tone.set(look === 'blossom' ? [0xf4a9bf, 0xffd3df, 0xee8fac][i % 3] : [0xd9653b, 0xf0a24a, 0xb8443a][i % 3]); tone.toArray(color, i * 3) }
+      const geo = new THREE.BufferGeometry()
+      geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); geo.setAttribute('color', new THREE.BufferAttribute(color, 3))
+      // 花びらの形（先のとがった、だ円）
+      const cv = document.createElement('canvas'); cv.width = cv.height = 32
+      const g = cv.getContext('2d')
+      if (g) { g.fillStyle = '#fff'; g.beginPath(); g.moveTo(5, 27); g.quadraticCurveTo(3, 9, 26, 5); g.quadraticCurveTo(27, 25, 5, 27); g.fill() }
+      const pts = new THREE.Points(geo, new THREE.PointsMaterial({ map: new THREE.CanvasTexture(cv), size: look === 'blossom' ? 0.3 : 0.36, vertexColors: true, transparent: true, alphaTest: 0.3, depthWrite: false }))
+      pts.frustumCulled = false; pts.raycast = () => {}; pts.renderOrder = 5; this.scene.add(pts)
+      this.petals = { pts, seeds, n }
+    }
+    this.petals.pts.visible = true
+    this.stepPetals(this.lastT)
+  }
+  private stepPetals(t: number) {
+    const f = this.petals
+    if (!f?.pts.visible) return
+    const cam = this.camera.position, { w: W, d: D, back } = FALL_BOX, H = 5.2, open = this.shellK < 0.5
+    const ox = this.target.x - W / 2, oz = this.target.z - back
+    const wrap = (v: number, size: number) => v - Math.floor(v / size) * size
+    const pos = f.pts.geometry.attributes.position as THREE.BufferAttribute, a = pos.array as Float32Array
+    for (let i = 0; i < f.n; i++) {
+      const s = i * 4, y = H - wrap(f.seeds[s + 1] * H + t * (0.28 + f.seeds[s + 3] * 0.26), H)
+      const x = ox + wrap(f.seeds[s] * W + t * 0.42 + Math.sin(t * 0.9 + i) * 0.5 - ox, W)
+      const z = oz + wrap(f.seeds[s + 2] * D + Math.cos(t * 0.7 + i * 1.7) * 0.45 - oz, D)
+      const hide = (open && this.overRoom(x, y, z)) || cam.distanceToSquared(this.tmp.set(x, y, z)) < 9
+      a[i * 3] = x; a[i * 3 + 1] = hide ? -50 : y; a[i * 3 + 2] = z
+    }
+    pos.needsUpdate = true
+  }
+  /** カメラから見て、点 (x, y, z) の向こうにお店の中（部屋の箱）があるか */
+  private overRoom(x: number, y: number, z: number): boolean {
+    const cam = this.camera.position, dx = x - cam.x, dy = y - cam.y, dz = z - cam.z
+    let t0 = 0, t1 = Infinity
+    for (const [p, d, lo, hi] of [[x, dx, ROOM.x0, ROOM.x1], [y, dy, 0, ROOM.wallH], [z, dz, ROOM.z0, ROOM.z1]]) {
+      if (Math.abs(d) < 1e-6) { if (p < lo || p > hi) return false; continue }
+      const a = (lo - p) / d, b = (hi - p) / d
+      t0 = Math.max(t0, Math.min(a, b)); t1 = Math.min(t1, Math.max(a, b))
+      if (t0 > t1) return false
+    }
+    return true
+  }
   /** 雨・雪のつぶを、今の天気に合わせて出す・しまう（省エネ設定のときは降らせない: 空の色と灯りだけ変わる） */
   private syncFall() {
     const { sky, fall } = this.wx
+    this.syncPetals()
     const on = fall > 0 && !this.opts.reducedMotion
     if (!on) { if (this.fall) { this.fall.rain.visible = false; this.fall.snow.visible = false } return }
     if (!this.fall) {
@@ -4478,18 +4536,6 @@ export class ShopScene {
     const ox = this.target.x - W / 2, oz = this.target.z - back
     const open = this.shellK < 0.5
     const wrap = (v: number, size: number) => v - Math.floor(v / size) * size
-    // カメラから見て、点 (x, y, z) の向こうにお店の中（部屋の箱）があるか
-    const overRoom = (x: number, y: number, z: number) => {
-      const dx = x - cam.x, dy = y - cam.y, dz = z - cam.z
-      let t0 = 0, t1 = Infinity
-      for (const [p, d, lo, hi] of [[x, dx, ROOM.x0, ROOM.x1], [y, dy, 0, ROOM.wallH], [z, dz, ROOM.z0, ROOM.z1]]) {
-        if (Math.abs(d) < 1e-6) { if (p < lo || p > hi) return false; continue }
-        const a = (lo - p) / d, b = (hi - p) / d
-        t0 = Math.max(t0, Math.min(a, b)); t1 = Math.min(t1, Math.max(a, b))
-        if (t0 > t1) return false
-      }
-      return true
-    }
     if (snowing) {
       const pos = f.snow.geometry.attributes.position as THREE.BufferAttribute, a = pos.array as Float32Array
       for (let i = 0; i < f.n; i++) {
@@ -4497,7 +4543,7 @@ export class ShopScene {
         const y = H - wrap(f.seeds[s + 1] * H + t * sp, H)
         const x = ox + wrap(f.seeds[s] * W + Math.sin(t * 0.7 + i) * 0.35 + t * 0.25 - ox, W)
         const z = oz + wrap(f.seeds[s + 2] * D + Math.cos(t * 0.6 + i * 1.7) * 0.3 - oz, D)
-        const hide = (open && overRoom(x, y, z)) || cam.distanceToSquared(this.tmp.set(x, y, z)) < 16
+        const hide = (open && this.overRoom(x, y, z)) || cam.distanceToSquared(this.tmp.set(x, y, z)) < 16
         a[i * 3] = x; a[i * 3 + 1] = hide ? -50 : y; a[i * 3 + 2] = z
       }
       pos.needsUpdate = true
@@ -4517,7 +4563,7 @@ export class ShopScene {
       const y = H - wrap(fallen, H)
       const x = ox + wrap(f.seeds[s] * W + fallen * sx - ox, W), z = oz + wrap(f.seeds[s + 2] * D + fallen * sz - oz, D)
       const o = i * 12
-      if ((open && overRoom(x, y, z)) || (x - cam.x) ** 2 + (y - cam.y) ** 2 + (z - cam.z) ** 2 < 16) { a.fill(0, o, o + 12); continue }
+      if ((open && this.overRoom(x, y, z)) || (x - cam.x) ** 2 + (y - cam.y) ** 2 + (z - cam.z) ** 2 < 16) { a.fill(0, o, o + 12); continue }
       const tx = x - sx * len, ty = y + len, tz = z - sz * len
       a[o] = x - rx; a[o + 1] = y - ry; a[o + 2] = z - rz
       a[o + 3] = x + rx; a[o + 4] = y + ry; a[o + 5] = z + rz

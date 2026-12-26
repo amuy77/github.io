@@ -2,9 +2,12 @@ import { describe, expect, it, vi } from 'vitest'
 import { CHAT_LINES, chatLine } from './chat/chatVoice'
 import { LARA_ACTS } from './chat/acts'
 import { VOICE_LINES } from './shop3d/voiceLines'
-import { SUNSET, eventLine, findHintLine, gardenGrewLine, gardenTapLine, greetLine, lookHintLine, monologue, petLine, placeLine, setLearnedLines, setVoiceFamily, setVoiceGuest, tapLine, terraceHintLine, terraceNewLine, treeHintLine, treeNewLine, treeTapLine, weatherReport, youName, type VoiceCtx } from './shop3d/laraVoice'
+import { SUNSET, eventLine, findHintLine, gardenGrewLine, gardenTapLine, greetLine, lookHintLine, monologue, petLine, placeLine, seasonLine, setLearnedLines, setVoiceFamily, setVoiceGuest, tapLine, terraceHintLine, terraceNewLine, treeHintLine, treeNewLine, treeTapLine, weatherReport, youName, type VoiceCtx } from './shop3d/laraVoice'
 import { TERRACE_ITEMS } from './terrace'
 import { TREE_STAGES } from './tree'
+import { seasonOf } from './fourSeasons'
+import { today } from '@/lib/dates'
+import { LURU_VOICE_LINES } from '@/characters/luru/voiceLines'
 import { SHOP_PLACE, buildWeather } from '@/features/weather/jma'
 import forecast from '@/features/weather/fixtures/forecast-450000.json'
 import point from '@/features/weather/fixtures/point-87376.json'
@@ -248,8 +251,10 @@ describe('LaRa のセリフ', () => {
       // はじめて見せるときは、どうすると育つかを言う
       expect(gardenGrewLine('intro').join('')).toContain('記録した日')
       for (const news of ['grow', 'flower', 'veg', 'full'] as const) expect(of(`garden.grew.${news}`)).toContain(gardenGrewLine(news).join('/'))
-      expect(of('garden.tap.growing')).toContain(gardenTapLine('growing').join('/'))
-      expect(of('garden.tap.full')).toContain(gardenTapLine('full').join('/'))
+      // 花が咲いていれば、ときどき季節の花のことも言う
+      const now = of(`season.tap.${seasonOf(today())}`)
+      expect([...of('garden.tap.growing'), ...now]).toContain(gardenTapLine('growing').join('/'))
+      expect([...of('garden.tap.full'), ...now]).toContain(gardenTapLine('full').join('/'))
       // お店側の花壇は、はじめからひとつ咲いている（「まだ芽だけ」のセリフは無い）ので、育っている途中の話をする
       expect(of('garden.tap.growing')).toContain(gardenTapLine('bare').join('/'))
     }
@@ -258,6 +263,15 @@ describe('LaRa のセリフ', () => {
     // お客さん向けは、記録の話をしない。育ち方（来てくれた日に咲く）は、はじめのひとことで言う
     for (const key of Object.keys(VOICE_LINES).filter((k) => k.startsWith('guest.garden.'))) for (const b of VOICE_LINES[key].flat()) expect(b, `${key}: 「${b}」`).not.toMatch(/記録|店主/)
     for (const l of VOICE_LINES['guest.garden.intro']) expect(l.join('')).toMatch(/来た日に、ひとつ咲く/)
+  })
+
+  it('LaRa voice: the seasons — each has its own words, the same for the owner and the guests, and only the flowers are talked about (the vegetables may not have grown yet)', () => {
+    for (const news of ['spring', 'summer', 'autumn', 'winter', 'blossom', 'red'] as const) {
+      const of = VOICE_LINES[`season.${news}`].map((l) => l.join('/'))
+      for (let i = 0; i < 20; i++) expect(of).toContain(seasonLine(news).join('/'))
+    }
+    for (const lines of [VOICE_LINES, LURU_VOICE_LINES]) for (const key of Object.keys(lines).filter((k) => k.startsWith('season.')))
+      for (const b of lines[key].flat()) expect(b, `${key}: 「${b}」`).not.toMatch(/記録|店主|スタンプ|いちご|トマト|かぼちゃ|だいこん|いも/)
   })
 
   it('LaRa voice: the shared tree — every stage has its own words, and nobody is ranked', () => {
