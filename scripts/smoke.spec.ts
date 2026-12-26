@@ -178,6 +178,11 @@ if (!CHARACTER_IDS.includes('luru')) throw new Error('smoke: could not read the 
 
 /** お店の LaRa の島（shop_play）。row が 'missing' なら、データベースの更新の前（表が無い）。reads / writes = 読んだ・書いた回数 */
 interface ShopPlay { row: { data: Record<string, unknown>; rev: number } | null | 'missing'; reads?: number; writes: number }
+/**
+ * このスマホだけの島（サーバーの島とは合わせない）。開いたあとで、覚えた中身（localStorage の lara.shells など）を書きかえて読み直すテストは、これを渡す。
+ * 渡さないと、書きかえる前の中身がもうサーバーにあって、読み直したあとに合わさる（きょうのおまけは、もうもらったことになる など）。どちらが先かは、そのときしだい
+ */
+const alone = (): ShopPlay => ({ row: 'missing', writes: 0 })
 
 async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean; agenda?: (date: string) => object; weather?: StubWeather; rpc?: Record<string, (args: unknown) => unknown>; freshGarden?: boolean; freshTerrace?: boolean; freshLook?: boolean; freshTaps?: boolean; freshQuiz?: boolean; freshAsk?: boolean; freshFish?: boolean; freshGacha?: boolean; freshShells?: boolean; freshFarm?: boolean; freshScope?: boolean; freshSeasons?: boolean; shopPlay?: ShopPlay } = {}) {
   const s = session()
@@ -833,7 +838,7 @@ test('yard: things bought from the catalog go on the meadow, tapped cells place,
   type W = { __lara: { debugState(): S; debugSetHour(h: number | null): void; debugGoto(a: string | null): void; debugArea(a: 'inside' | 'outside'): void; debugOutWalk(x: number, z: number): void; debugVisitYard(): boolean; debugYardScreenPos(c: number, r: number): { x: number; y: number }; debugHotspotScreenPos(h: string): { x: number; y: number } | null } }
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
-  await stubSupabase(page)
+  await stubSupabase(page, { shopPlay: alone() })
   await page.goto('#/')
   const ready = async () => {
     await page.waitForFunction(() => (window as unknown as Partial<W>).__lara?.debugState().figure, null, { timeout: 20_000 })
@@ -954,7 +959,7 @@ test('farm: the field between the terrace and the park — tapping it brings the
   type W = { __lara: { debugState(): { figure: boolean; area: string; farm: F }; debugSetHour(h: number | null): void; debugGoto(a: string | null): void; debugArea(a: 'inside' | 'outside'): void; debugOutGoto(a: string, stay?: number): void; debugHotspotScreenPos(id: string): { x: number; y: number } | null; debugFarmScreenPos(bed: number): { x: number; y: number } } }
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
-  await stubSupabase(page)
+  await stubSupabase(page, { shopPlay: alone() })
   await page.goto('#/')
   const ready = async () => {
     await page.waitForFunction(() => (window as unknown as Partial<W>).__lara?.debugState().figure, null, { timeout: 20_000 })
@@ -1762,7 +1767,7 @@ test('room: bought furniture lands in the shop, 模様替え moves it between ma
   type W = { __lara?: { debugState(): { figure: boolean; state: string; room: Room }; debugSetHour(h: number | null): void; debugGoto(a: string | null): void } }
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
-  await stubSupabase(page)
+  await stubSupabase(page, { shopPlay: alone() })
   await page.goto('#/')
   await page.waitForFunction(() => !!(window as unknown as W).__lara, null, { timeout: 20_000 })
   // 今日のカタログ（お店の中のもの 4 つ）は日付で決まる: 今日買う家具とかべ紙（か、ゆか・ラグ）と、前から持っているもの（今日の棚に無いもの）を決める
@@ -5018,7 +5023,7 @@ test('ask: every 話す opens the same LaRa talk as the home, and くわしく�
 // ---- 段階 3（お店側）: LaRa のアルバム（服の図鑑・語録・たからもの） ----
 
 test('stage3: pick today\'s treasure on the home, and the album shows treasures, outfits and sayings', async ({ page }, info) => {
-  await stubSupabase(page)
+  await stubSupabase(page, { shopPlay: alone() })
   // 最初の 1 回だけアルバムを空に（スタブが「拾ったこと」にしているのを消す。開き直したときは残す）
   await page.addInitScript(() => { if (!sessionStorage.getItem('lara.smoke.keepTreasure')) { sessionStorage.setItem('lara.smoke.keepTreasure', '1'); localStorage.removeItem('lara.album') } localStorage.setItem('lara.settings', JSON.stringify({ home3d: false, outfit: 'moon' })) })
   await page.goto('#/')
