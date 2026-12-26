@@ -13,6 +13,7 @@ import { cx } from '@/lib/cx'
 import { today } from '@/lib/dates'
 import { isUnreadable } from '@/lib/query'
 import { useClubMember } from './api'
+import { CalendarLink } from './CalendarLink'
 import { EatenList } from './EatenList'
 import { useTasteShare } from './tasteShare'
 import { usePlayer } from './kids'
@@ -84,6 +85,7 @@ export function MenuPage({ guest = false }: { guest?: boolean }) {
           </p>
         </>
       )}
+      {!showAte && <CalendarLink />}
     </div>
   )
 }

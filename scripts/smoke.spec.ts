@@ -176,6 +176,8 @@ type StubWeather = keyof typeof JMA_NOW
 const CHARACTER_IDS = [...(readFileSync(new URL('../src/characters/types.ts', import.meta.url), 'utf8').match(/export type CharacterId = ([^\n]+)/)?.[1] ?? '').matchAll(/'([\w-]+)'/g)].map((m) => m[1])
 if (!CHARACTER_IDS.includes('luru')) throw new Error('smoke: could not read the character ids from src/characters/types.ts')
 
+/** お店のカレンダー（shop_hours / shop_days）。missing: データベースの更新の前（表が無い）。writes = 届いた書きこみ */
+interface ShopCal { missing?: boolean; hours: Record<string, unknown> | null; days: Record<string, unknown>[]; writes: { what: string; body: Record<string, unknown> | null }[] }
 /** お店の LaRa の島（shop_play）。row が 'missing' なら、データベースの更新の前（表が無い）。reads / writes = 読んだ・書いた回数 */
 interface ShopPlay { row: { data: Record<string, unknown>; rev: number } | null | 'missing'; reads?: number; writes: number }
 /**
@@ -184,10 +186,11 @@ interface ShopPlay { row: { data: Record<string, unknown>; rev: number } | null 
  */
 const alone = (): ShopPlay => ({ row: 'missing', writes: 0 })
 
-async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean; agenda?: (date: string) => object; weather?: StubWeather; rpc?: Record<string, (args: unknown) => unknown>; freshGarden?: boolean; freshTerrace?: boolean; freshLook?: boolean; freshTaps?: boolean; freshQuiz?: boolean; freshAsk?: boolean; freshFish?: boolean; freshGacha?: boolean; freshShells?: boolean; freshFarm?: boolean; freshScope?: boolean; freshSeasons?: boolean; shopPlay?: ShopPlay } = {}) {
+async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean; agenda?: (date: string) => object; weather?: StubWeather; rpc?: Record<string, (args: unknown) => unknown>; freshGarden?: boolean; freshTerrace?: boolean; freshLook?: boolean; freshTaps?: boolean; freshQuiz?: boolean; freshAsk?: boolean; freshFish?: boolean; freshGacha?: boolean; freshShells?: boolean; freshFarm?: boolean; freshScope?: boolean; freshSeasons?: boolean; shopPlay?: ShopPlay; shopCal?: ShopCal } = {}) {
   const s = session()
   // LaRa の島の記録（お店の人みんなで 1 行）。テストが渡さなければ、まだ何も無いところから
   const shopPlay: ShopPlay = opts.shopPlay ?? { row: null, writes: 0 }
+  const shopCal: ShopCal = opts.shopCal ?? { hours: null, days: [], writes: [] }
   // お客さんのメニューは、直した分（並べ替えなど）を覚えておく（読み直したときに、もとに戻らないように）。テストごとに別の写し
   const menuItems = structuredClone(fixtures.menu_items) as { id: string }[]
   // 天気（気象庁）は外に取りに行かず、決まった空を返す（ふだんは晴れ）
@@ -319,6 +322,21 @@ async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean
       shopPlay.row = { data, rev: shopPlay.row.rev + 1 }; shopPlay.writes++
       return json([{ rev: shopPlay.row.rev }])
     }
+    // お店のカレンダー: いつもの時間（お店で 1 行）と、お休み・時間がちがう日・イベント
+    const calTable = p.match(/\/rest\/v1\/shop_(hours|days)$/)?.[1]
+    if (calTable) {
+      const json = (body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
+      if (shopCal.missing) return json({ code: 'PGRST205', message: `Could not find the table 'public.shop_${calTable}' in the schema cache` }, 404)
+      if (req.method() === 'GET') return json(calTable === 'hours' ? (shopCal.hours ? [shopCal.hours] : []) : shopCal.days.filter((d) => `gte.${d.last_day}` >= (url.searchParams.get('last_day') ?? '')))
+      const body = (req.method() === 'DELETE' ? null : req.postDataJSON()) as Record<string, unknown> | null
+      const id = url.searchParams.get('id')?.replace('eq.', '')
+      shopCal.writes.push({ what: `${req.method()} ${calTable}`, body })
+      if (calTable === 'hours') shopCal.hours = { ...shopCal.hours, ...body, updated_at: new Date().toISOString() }
+      else if (req.method() === 'DELETE') shopCal.days = shopCal.days.filter((d) => d.id !== id)
+      else if (req.method() === 'PATCH') shopCal.days = shopCal.days.map((d) => (d.id === id ? { ...d, ...body } : d))
+      else shopCal.days = [...shopCal.days, { id: crypto.randomUUID(), title: '', note: '', opens: null, closes: null, updated_at: new Date().toISOString(), ...body }]
+      return route.fulfill({ status: req.method() === 'POST' ? 201 : 204, body: '' })
+    }
     const m = p.match(/\/rest\/v1\/([a-z_]+)/)
     if (m) {
       const table = m[1]
@@ -353,7 +371,7 @@ async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean
   })
 }
 
-const routes = ['/', '/clips', '/clips/c1000000-0000-4000-8000-000000000001', '/add', '/recipes', '/shop-menu', '/shop-menu/public', '/recipes/d1000000-0000-4000-8000-000000000001', '/recipes/new', '/menu', `/menu/${iso(daysAgo(0))}`, '/menu/stats', '/inbox', '/settings', '/settings/club', '/ask', '/recipes/d1000000-0000-4000-8000-000000000005/compare']
+const routes = ['/', '/clips', '/clips/c1000000-0000-4000-8000-000000000001', '/add', '/recipes', '/shop-menu', '/shop-menu/public', '/recipes/d1000000-0000-4000-8000-000000000001', '/recipes/new', '/menu', `/menu/${iso(daysAgo(0))}`, '/menu/stats', '/inbox', '/settings', '/settings/calendar', '/settings/club', '/ask', '/recipes/d1000000-0000-4000-8000-000000000005/compare']
 
 /**
  * ログアウト・退会をすると、アプリは画面ごと開きなおす（features/auth/AuthProvider）。開きなおす前の画面にも
@@ -6716,4 +6734,112 @@ test('public menu: the card for the tables is saved as a picture whose QR opens 
     await expect(page.getByRole('status').filter({ hasText: '画像を保存したよ' })).toBeVisible()
   } else await expect.poll(() => page.evaluate(() => (window as unknown as { __shared: string[] }).__shared)).toEqual(['lara-menu-card-a4.png image/png true'])
   expect(errors, errors.join('\n')).toEqual([])
+})
+
+/** お店のカレンダーで、その日のマスを押す（来月なら、月を送ってから） */
+async function tapDay(page: Page, day: string) {
+  const cell = page.locator(`[data-testid="shop-month"] [data-day="${day}"]`)
+  if (!(await cell.count())) await page.getByRole('button', { name: '次の月' }).click()
+  await cell.click()
+}
+
+test('shop calendar: the usual hours come first, then a day off, a day with other hours and an event — all by tapping a day, and a deleted one can be brought back', async ({ page }, info) => {
+  test.setTimeout(120_000)
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const shopCal: ShopCal = { hours: null, days: [], writes: [] }
+  await stubSupabase(page, { shopCal })
+  await page.goto('#/settings')
+  await page.getByRole('link', { name: loose(/お店のカレンダー/) }).click()
+  await expect(page.getByRole('heading', { name: 'お店のカレンダー' })).toBeVisible()
+  // はじめは、いつもの時間から。月の表は、まだ出さない
+  await expect(page.getByTestId('shop-month')).toHaveCount(0)
+  await page.getByRole('button', { name: 'いつもの時間を入れる' }).click()
+  const week = page.getByRole('dialog', { name: 'いつもの時間' })
+  await expect(week.getByTestId('shop-week-row')).toHaveCount(7)
+  // 火曜は定休日。月曜の時間を変えると、ほかの日にも 1 回でそろえられる
+  await week.locator('label').filter({ has: page.getByRole('switch', { name: '火曜にあける' }) }).click()
+  await expect(week.getByLabel('火曜のあける時間')).toHaveCount(0)
+  await week.getByLabel('月曜のあける時間').fill('09:30')
+  await week.getByRole('button', { name: loose(/月曜と同じ時間にする/) }).click()
+  await expect(week.getByLabel('日曜のあける時間')).toHaveValue('09:30')
+  // しめる時間が先だと、保存できない
+  await week.getByLabel('水曜のしめる時間').fill('09:00')
+  await expect(week.getByRole('alert')).toHaveText('水曜の時間を、たしかめてね')
+  await expect(week.getByRole('button', { name: '保存する' })).toBeDisabled()
+  await week.getByLabel('水曜のしめる時間').fill('18:00')
+  await week.getByLabel('オープンの日').fill(iso(daysAgo(20)))
+  await page.screenshot({ path: `screenshots/${info.project.name}-shop-calendar-hours.png` })
+  await week.getByRole('button', { name: '保存する' }).click()
+  await expect(week).toHaveCount(0)
+  const day = { o: '09:30', c: '18:00' }
+  expect(shopCal.writes).toEqual([{ what: 'POST hours', body: { shop_id: (fixtures.shop_members[0] as { shop_id: string }).shop_id, week: [day, day, null, day, day, day, day], since: iso(daysAgo(20)), note: '' } }])
+  await expect(page.getByTestId('shop-usual')).toHaveText(loose(/月・水・木・金・土・日.*09:30〜18:00.*火.*お休み/))
+
+  // お休み: 2 日間。火曜でない日から
+  const at = [9, 10, 11].map((n) => iso(daysAgo(-n))).find((d) => ![1, 2].includes(new Date(`${d}T00:00:00`).getDay()))!
+  const next = iso(new Date(new Date(`${at}T00:00:00`).getTime() + 30 * 3_600_000))
+  await tapDay(page, at)
+  const sheet = page.getByRole('dialog')
+  await expect(sheet.getByTestId('shop-day-time')).toContainText('09:30〜18:00')
+  await sheet.getByRole('button', { name: 'お休み' }).click()
+  await sheet.getByLabel('何日まで').fill(next)
+  await sheet.getByLabel('わけ').fill('連休のお休み')
+  await sheet.getByRole('button', { name: '保存する' }).click()
+  await expect(sheet).toHaveCount(0)
+  expect(shopCal.writes.at(-1)).toMatchObject({ what: 'POST days', body: { kind: 'closed', day: at, last_day: next, opens: null, closes: null, title: '連休のお休み', note: '' } })
+  await expect(page.locator(`[data-day="${at}"]`)).toHaveAttribute('data-state', 'closed')
+  await expect(page.getByTestId('shop-day-row')).toHaveText(loose(/お休み（連休のお休み）/))
+
+  // 同じ日に、イベントも。名前を入れるまでは保存できない
+  await tapDay(page, at)
+  await sheet.getByRole('button', { name: 'この日に、ほかのことも入れる' }).click()
+  await sheet.getByRole('button', { name: 'イベント・お知らせ' }).click()
+  await expect(sheet).toContainText('お店の時間は変わらないよ')
+  await expect(sheet.getByRole('button', { name: '保存する' })).toBeDisabled()
+  await sheet.getByLabel('名前').fill('クッキーづくり')
+  await sheet.getByLabel('はじまる時間').fill('14:00')
+  await sheet.getByLabel('くわしく').fill('材料がなくなったら、おしまい')
+  await page.screenshot({ path: `screenshots/${info.project.name}-shop-calendar-event.png` })
+  await sheet.getByRole('button', { name: '保存する' }).click()
+  await expect(sheet).toHaveCount(0)
+  await expect(page.getByTestId('shop-day-row')).toHaveCount(2)
+  await expect(page.getByTestId('shop-day-row').filter({ hasText: 'クッキーづくり' })).toContainText('14:00 から')
+  expect(await mismatchedLabels(page)).toEqual([])
+  await page.screenshot({ path: `screenshots/${info.project.name}-shop-calendar.png`, fullPage: true })
+
+  // 直す: 一覧の「直す」から。変えなければ「変更なし」
+  await page.getByRole('button', { name: '直す: クッキーづくり' }).click()
+  await expect(sheet.getByRole('button', { name: '変更なし' })).toBeVisible()
+  await sheet.getByLabel('おわる時間').fill('16:00')
+  await sheet.getByRole('button', { name: '保存する' }).click()
+  await expect(page.getByTestId('shop-day-row').filter({ hasText: 'クッキーづくり' })).toContainText('14:00〜16:00')
+
+  // 削除: すぐ消えて、6 秒は元に戻せる
+  await page.getByRole('button', { name: '直す: クッキーづくり' }).click()
+  await sheet.getByRole('button', { name: 'カレンダーから削除する' }).click()
+  await expect(page.getByTestId('shop-day-row')).toHaveCount(1)
+  await page.getByRole('button', { name: '元に戻す' }).click()
+  await expect(page.getByTestId('shop-day-row')).toHaveCount(2)
+  expect(shopCal.writes.some((w) => w.what === 'DELETE days')).toBe(false)
+  await page.getByRole('button', { name: '直す: 連休のお休み' }).click()
+  await sheet.getByRole('button', { name: 'カレンダーから削除する' }).click()
+  await expect.poll(() => shopCal.writes.at(-1)?.what, { timeout: 12_000 }).toBe('DELETE days')
+  await expect(page.locator(`[data-day="${at}"]`)).toHaveAttribute('data-state', 'open')
+
+  // お客さんの画面で見る: 見本の会員証で、同じカレンダーが開く。「お店にもどる」で帰ってくる
+  await page.getByTestId('shop-calendar-open-club').click()
+  await expect(page.getByTestId('club-staff-bar')).toContainText('お客さんに見えているカレンダーだよ')
+  await expect(page.getByTestId('shop-day-row')).toContainText(['クッキーづくり'])
+  await page.getByRole('button', { name: 'お店にもどる' }).click()
+  await expect(page).toHaveURL(/#\/settings\/calendar$/)
+  await expect(page.getByTestId('shop-usual')).toBeVisible()
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
+test('shop calendar: before the database has the tables, the page says it is coming', async ({ page }) => {
+  await stubSupabase(page, { shopCal: { missing: true, hours: null, days: [], writes: [] } })
+  await page.goto('#/settings/calendar')
+  await expect(page.getByText('もうすぐ使えるようになるよ')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'いつもの時間を入れる' })).toHaveCount(0)
 })

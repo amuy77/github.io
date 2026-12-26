@@ -79,6 +79,7 @@ export function SettingsPage() {
           <SettingsRow icon="👀" title="お客さんの画面を見る" sub="LaRa Club（会員証・3D のお店）"
             onClick={() => { startPreview(me?.display_name || 'わたし'); window.location.assign(`${import.meta.env.BASE_URL}club/#/`) }} />
           <SettingsRow icon="🍽️" title="お客さんのメニュー" sub="LaRa Club に出す品・値段・アレルギー" to={paths.publicMenu} />
+          <SettingsRow icon="🗓️" title="お店のカレンダー" sub="いつもの時間・お休み・イベント" to={paths.shopCalendar} />
           {clubConfigured && <SettingsRow icon="🎫" title="会員証を読む" to={paths.settingsClub} />}
           {clubStats && <SettingsRow icon="📊" title="お客さんのようす" sub="来店と「食べたよ」を、名前なしの数で" to={paths.settingsClubStats} />}
           {/* お客さんの会話の準備ができてから出る（データベースの関数が無い間は、出さない）。見えるのは合計だけ */}

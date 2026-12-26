@@ -3,8 +3,7 @@ import type { Session, User } from '@supabase/supabase-js'
 import { useIsRestoring, useQueryClient, onlineManager } from '@tanstack/react-query'
 import { authKey, forgetSession, getSupabase, isSupabaseConfigured, renewSession, storedSession } from '@/lib/supabase/client'
 import { forgetPush } from '@/features/push/client'
-import { CLUB_CACHE_KEY, forgetKept, SHOP_CACHE_KEY } from '@/lib/queryCache'
-import { PUBLIC_MENU_KEY } from '@/features/publicMenu/api'
+import { CLUB_CACHE_KEY, forgetKept, OPEN_TO_ALL, SHOP_CACHE_KEY } from '@/lib/queryCache'
 
 interface AuthState {
   configured: boolean
@@ -59,7 +58,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const change = useCallback((next: Session | null) => {
     const id = next?.user.id ?? null, left = who.current !== null && who.current !== id
     who.current = id
-    if (left && CLUB) forgetKept(qc, CLUB_CACHE_KEY, PUBLIC_MENU_KEY[0])
+    if (left && CLUB) forgetKept(qc, CLUB_CACHE_KEY, OPEN_TO_ALL)
     else if (left) {
       forgetKept(qc, SHOP_CACHE_KEY)
       // sessionStorage には、LaRa との会話がある

@@ -146,6 +146,13 @@ export type ClubMemberSecretRow = { user_id: string; line_sub: string; qr_secret
 /** 来店（スタンプ 1 個 = 1 行。1 人 1 日 1 個まで） */
 export type ClubVisitRow = { id: string; user_id: string; shop_id: string; day: string; staff_id: string | null; created_at: string }
 /** お店側の LaRa の島の記録（お店で 1 行。20270115000000 を当てたあと）。中身の形は features/play/playBook.ts */
+/** あける時間・しめる時間（'10:00' の形） */
+export type OpenHours = { o: string; c: string }
+/** いつもの営業時間（お店 1 つに 1 行。20270116000000 を当てたあと）。week は日曜から土曜まで 7 つ。null は定休日。since はオープンの日（null は、まだ決まっていない） */
+export type ShopHoursRow = { shop_id: string; week: (OpenHours | null)[]; since: string | null; note: string; created_at: string; updated_at: string }
+/** その日だけのこと。closed: お休み / hours: 時間がちがう日 / event: イベント・お知らせ。last_day は、その日もふくむ */
+export type ShopDayKind = 'closed' | 'hours' | 'event'
+export type ShopDayRow = { id: string; shop_id: string; kind: ShopDayKind; day: string; last_day: string; opens: string | null; closes: string | null; title: string; note: string; created_at: string; updated_at: string }
 export type ShopPlayRow = { shop_id: string; data: object; rev: number; updated_at: string }
 /** 遊んだ記録（1 人 1 行。本人だけ）。中身の形は features/play/playBook.ts。rev は書くたびに 1 ふえる */
 export type ClubPlayRow = { user_id: string; data: object; rev: number; updated_at: string }
@@ -226,6 +233,8 @@ export type Database = {
       club_trees: Table<ClubTreeRow, never>
       club_rewards: Table<ClubRewardRow, never>
       menu_items: Table<MenuItemRow, 'shop_id' | 'recipe_id' | 'name'>
+      shop_hours: Table<ShopHoursRow, 'shop_id' | 'week'>
+      shop_days: Table<ShopDayRow, 'shop_id' | 'kind' | 'day' | 'last_day'>
     }
     Views: { [_ in never]: never }
     Functions: {

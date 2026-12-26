@@ -6,6 +6,9 @@ import { Mascot, MascotSays } from '@/components/mascot/Mascot'
 import { clubConfigured } from './config'
 import { startLineLogin, type LineReturn } from './line'
 import { MenuLink } from './MenuLink'
+import { CalendarLink } from './CalendarLink'
+import { usePublicCalendar } from '@/features/shopCalendar/api'
+import { longDay, shopNow } from '@/features/shopCalendar/calendar'
 import { SHOP_INFO } from './terms'
 import { Phrases } from '@/components/ui/Phrases'
 import { Soft } from '@/components/ui/Soft'
@@ -20,10 +23,13 @@ const POINTS = [
 /** ログインする前の画面。何のアプリか・何を受け取るかを先に言ってから、LINE でログインしてもらう */
 export function WelcomePage({ back }: { back: LineReturn | 'working' }) {
   const [going, setGoing] = useState(false)
+  // オープンの日が決まって、お店のカレンダーに入ったら、その日を言う
+  const since = usePublicCalendar().calendar?.hours.since
+  const opened = !!since && since <= shopNow().day
   const says = back === 'working' ? 'LINE から戻ってきたね。いま、会員証を用意してるよ。'
     : back === 'cancelled' ? 'ログインをやめたんだね。また、いつでもどうぞ。'
     : back === 'failed' ? 'うまくログインできなかったみたい。もう一度ためしてね。'
-    : clubConfigured ? 'いらっしゃい。ここは LaRa の会員証だよ。' : 'いらっしゃい。LaRa は 2027 年 4 月、宮崎にオープンするよ。'
+    : clubConfigured ? 'いらっしゃい。ここは LaRa の会員証だよ。' : opened ? 'いらっしゃい。LaRa Cafe & Sweets Lab へようこそ。' : `いらっしゃい。LaRa は ${since ? longDay(since) : '2027 年 4 月'}、宮崎にオープンするよ。`
   return (
     <div className="flex flex-col gap-6 pt-[calc(32px+var(--safe-top))]">
       <header className="flex flex-col items-center gap-2 text-center">
@@ -43,7 +49,7 @@ export function WelcomePage({ back }: { back: LineReturn | 'working' }) {
       </ul>
 
       {/* メニューは、会員でなくても見られる（オープン前から、どんなお店か分かるように） */}
-      {back !== 'working' && <MenuLink sub="会員でなくても|見られるよ" />}
+      {back !== 'working' && <div className="flex flex-col gap-3"><MenuLink sub="会員でなくても|見られるよ" /><CalendarLink /></div>}
 
       {clubConfigured ? (
         back !== 'working' && (
@@ -57,7 +63,7 @@ export function WelcomePage({ back }: { back: LineReturn | 'working' }) {
           </div>
         )
       ) : (
-        <Soft as="p" className="rounded-card border border-line bg-paper px-4 py-3.5 text-[15px] font-bold leading-relaxed shadow-card" data-testid="club-soon">会員証は、もうすぐ使えるようになるよ。オープンまで、もう少し待っててね。</Soft>
+        <Soft as="p" className="rounded-card border border-line bg-paper px-4 py-3.5 text-[15px] font-bold leading-relaxed shadow-card" data-testid="club-soon">{opened ? '会員証は、もうすぐ使えるようになるよ。もう少し待っててね。' : '会員証は、もうすぐ使えるようになるよ。オープンまで、もう少し待っててね。'}</Soft>
       )}
     </div>
   )

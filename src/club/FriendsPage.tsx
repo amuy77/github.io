@@ -17,6 +17,8 @@ import { stampById, stampLabel } from './friendStamps'
 import { linesOf, type FriendNote } from './friendWords'
 import { clearNote, COMING_DAYS, comingText, FRIEND_MAX, friendName, friendProblemText, joinFriend, makeFriendCode, noteProblemText, removeFriend, setSign, showFriend, signProblemText, useFriends, useFriendsChanged, useMySigns, type Friend, type FriendCode, type SignKind } from './friends'
 import { usePlayer } from './kids'
+import { usePublicCalendar } from '@/features/shopCalendar/api'
+import { dayPlan, hoursText, visitProblem } from '@/features/shopCalendar/calendar'
 import { useClubPreview } from './preview'
 import { jstDay } from './stamps'
 import { useNoteThings } from './useNoteThings'
@@ -56,6 +58,7 @@ export function FriendsPage() {
   const [showing, setShowing] = useState<{ id: string; on: boolean } | null>(null)
   const [day, setDay] = useState('')
   const [signProblem, setSignProblem] = useState<string | null>(null)
+  const { calendar } = usePublicCalendar()
 
   // 合言葉の残り時間（古くなったら、しまう）
   const [now, setNow] = useState(() => Date.now())
@@ -94,6 +97,9 @@ export function FriendsPage() {
   const list = friends.filter((f) => f.mine === who)
   const pick = (id: string | null) => { setPicked(id); setCode(null); setProblem(null); setSignProblem(null); setDay('') }
   const today = jstDay(now)
+  // 行く日に、お店があいているか（お店のカレンダー）。お休みの日には「行くよ」を出せない
+  const shut = calendar && day ? visitProblem(calendar, day) : null
+  const openOn = calendar && day ? dayPlan(calendar, day).hours : null
   const mySign = signs.find((s) => s.mine === who)
   const hereOn = mySign?.here != null && mySign.here > now
   const comingOn = mySign?.coming && mySign.coming >= today ? mySign.coming : null
@@ -263,8 +269,9 @@ export function FriendsPage() {
             </div>
           ) : (
             <form onSubmit={(e) => void sign('coming', true, e)} aria-label="行く日を知らせる" className="flex flex-col gap-3">
-              <Input label={`行く日（今日から ${COMING_DAYS} 日先まで）`} type="date" min={today} max={jstDay(now + COMING_DAYS * 86_400_000)} value={day} onChange={(e) => { setDay(e.target.value); setSignProblem(null) }} />
-              <Button type="submit" variant="secondary" full loading={signing === 'coming'} disabled={signing !== null}>「行くよ」を出す</Button>
+              <Input label={`行く日（今日から ${COMING_DAYS} 日先まで）`} type="date" min={today} max={jstDay(now + COMING_DAYS * 86_400_000)} value={day} onChange={(e) => { setDay(e.target.value); setSignProblem(null) }} hint={openOn ? `その日のお店は、${hoursText(openOn)}だよ` : undefined} />
+              {shut && <p role="alert" className="text-[14px] font-bold text-brick-500" data-testid="sign-shut">{shut}</p>}
+              <Button type="submit" variant="secondary" full loading={signing === 'coming'} disabled={signing !== null || !!shut}>「行くよ」を出す</Button>
             </form>
           )}
           {signProblem && <p role="alert" className="text-[14px] font-bold text-brick-500">{signProblem}</p>}

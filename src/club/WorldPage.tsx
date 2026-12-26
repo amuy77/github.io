@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { ShopScene, skyColor, type ScopeSign, type ShopArea, type ShopWeather } from '@/features/home/shop3d/shopScene'
 import { noteRally } from '@/features/home/shop3d/ballPlay'
-import { seasonLine, ballLine, eventLine, findHintLine, fishHintLine, gachaHintLine, farmHintLine, farmReadyLine, scopeHintLine, shellHintLine, roomHintLine, yardHintLine, lookHintLine, outHintLine, petLine, terraceHintLine, terraceNewLine, treeHintLine, treeNewLine, treeTapLine, gardenGrewLine, gardenTapLine, greetLine, itemLine, monologue, placeLine, setTasteLines, setVoiceGuest, setVoiceSpeaker, tapLine, voicePitch, weatherReport, type Say, type Speaker, type VoiceCtx } from '@/features/home/shop3d/laraVoice'
+import { seasonLine, ballLine, eventLine, findHintLine, fishHintLine, gachaHintLine, farmHintLine, farmReadyLine, scopeHintLine, shellHintLine, roomHintLine, yardHintLine, lookHintLine, outHintLine, petLine, terraceHintLine, terraceNewLine, treeHintLine, treeNewLine, treeTapLine, gardenGrewLine, gardenTapLine, greetLine, itemLine, monologue, placeLine, setTasteLines, setVoiceGuest, setVoiceSpeaker, voiceSpeaker, tapLine, voicePitch, weatherReport, type Say, type Speaker, type VoiceCtx } from '@/features/home/shop3d/laraVoice'
 import { bubbleLines, bubbleMs } from '@/features/home/shop3d/bubbleLines'
 import { outfitFor } from '@/features/home/shop3d/outfit'
 import { sound } from '@/features/home/sound'
@@ -54,6 +54,8 @@ import { findings } from './menuBook'
 import { useMenuBook } from './useMenuBook'
 import { usePlayer } from './kids'
 import { useBuddy } from './buddy'
+import { usePublicCalendar } from '@/features/shopCalendar/api'
+import { boardSay } from '@/features/shopCalendar/calendar'
 import { BuddySheet } from './BuddyPicker'
 import { useSeasons } from '@/features/home/useSeasons'
 import { SkyButton, SkyPanel } from '@/features/home/SeasonUI'
@@ -251,6 +253,11 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
   const talkOn = !!member && (preview ? talker === 'lara' : CLUB_TALK)
   const talkOnRef = useRef(talkOn)
   talkOnRef.current = talkOn
+  // 黒板: タップすると、お店の時間を言う（お店のカレンダー。つづけてタップしたら、いつものひとことと、かわりばんこ）
+  const { calendar } = usePublicCalendar()
+  const boardTaps = useRef(0)
+  const boardRef = useRef<() => Say | null>(() => null)
+  boardRef.current = () => (calendar && boardTaps.current++ % 2 === 0 ? boardSay(calendar, voiceSpeaker()) : null)
   const talk = useClubTalk({ who: player.kid?.id ?? null, can: canDo, preview: !!preview, speaker: talker })
   const talkUi = useTalkScene({
     talk, sceneRef, boxRef: ref, doAct,
@@ -338,7 +345,7 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
           return
         }
         // 家具と花壇: ページは開かない。LaRa がそのことをひとこと（寝ているときは起こさない）
-        if (!st.sleeping && !st.waking) say(scene, h === 'garden' ? gardenTapLine(gardenLook(garden())) : h === 'tree' ? treeTapLine(treeStage(tree.shown() ?? 0)) : placeLine(h))
+        if (!st.sleeping && !st.waking) say(scene, h === 'garden' ? gardenTapLine(gardenLook(garden())) : h === 'tree' ? treeTapLine(treeStage(tree.shown() ?? 0)) : (h === 'menu' && boardRef.current()) || placeLine(h))
       },
       // 話している間に、ほかの所をタップ: 会話をしまう（書きかけ・考え中なら、しまわない）
       onAway: () => talkRef.current.away(),

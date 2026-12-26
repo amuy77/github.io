@@ -29,10 +29,10 @@ begin
   execute format('set role %I', r);
 end $$;
 
--- ===== 1) 表: 公開メニューのほかは、どの権限も無い =====
-select t.eq('公開メニューのほかに、さわれる表', (
+-- ===== 1) 表: 公開メニューと、お店のカレンダーのほかは、どの権限も無い =====
+select t.eq('公開メニューとカレンダーのほかに、さわれる表', (
   select coalesce(string_agg(c.relname, ',' order by c.relname), '') from pg_class c
-  where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'v', 'm', 'p') and c.relname <> 'menu_items'
+  where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'v', 'm', 'p') and c.relname not in ('menu_items', 'shop_hours', 'shop_days')
     and (has_table_privilege('anon', c.oid, 'select,insert,update,delete,truncate,references,trigger') or has_any_column_privilege('anon', c.oid, 'select,insert,update,references'))
 ), '');
 select t.eq('公開メニューに、書ける', has_table_privilege('anon', 'public.menu_items', 'insert,update,delete,truncate') or has_any_column_privilege('anon', 'public.menu_items', 'insert,update'), false);
@@ -40,6 +40,10 @@ select t.eq('公開メニューの、読める列', (
   select string_agg(a.attname, ',' order by a.attname) from pg_attribute a
   where a.attrelid = 'public.menu_items'::regclass and a.attnum > 0 and not a.attisdropped and has_column_privilege('anon', a.attrelid, a.attnum, 'select')
 ), 'allergens,blurb,id,name,photo,price,section,shop_id,sort,updated_at');
+select t.eq('カレンダーに、書ける', (
+  select coalesce(string_agg(x, ','), '') from unnest(array['public.shop_hours', 'public.shop_days']) x
+  where has_table_privilege('anon', x, 'insert,update,delete,truncate') or has_any_column_privilege('anon', x, 'insert,update')
+), '');
 
 -- ===== 2) 連番・関数 =====
 select t.eq('使える連番', (
