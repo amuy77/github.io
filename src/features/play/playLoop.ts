@@ -21,11 +21,18 @@ export interface PlayLoop {
  * watchMs: 見に行く間（ママが置いたソファが、子どものスマホにも出る）。0 なら見に行かない
  */
 export function startPlayLoop(once: (pull: boolean, watching: boolean) => Promise<boolean>, watchMs = 0): PlayLoop {
-  let alive = true, timer = 0, running: Promise<void> | null = null, again = false, last = 0
+  let alive = true, timer = 0, running: Promise<void> | null = null, again = false, pullNext = false, last = 0
   const run = (pull: boolean, watching = false) => {
     window.clearTimeout(timer); timer = 0
-    if (running) { again = true; return running }
-    running = once(pull, watching).then((ok) => { if (ok && pull) last = Date.now() }).finally(() => { running = null; if (alive && again) { again = false; later() } })
+    // 合わせている最中に来たら、終わってから。読みに行きたいとき（電波が戻った・戻ってきた）は、送るだけの回にすりかえない
+    if (running) { again = true; pullNext ||= pull && !watching; return running }
+    running = once(pull, watching).then((ok) => { if (ok && pull) last = Date.now() }).finally(() => {
+      running = null
+      if (!alive || !again) return
+      const read = pullNext
+      again = pullNext = false
+      if (read) void run(true); else later()
+    })
     return running
   }
   const later = () => { window.clearTimeout(timer); timer = window.setTimeout(() => void run(false), REST_MS) }

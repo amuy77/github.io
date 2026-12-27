@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BENCH, CHAIR, CHAIR2, DECK, DOOR_SPOT, FLOAT_AT, HAMMOCK, LANTERNS, OUT_NEEDS, OUT_PLAN, OUT_PLAN_RAIN, OUT_PLAN_SNOW, OUT_SPOTS, PALMS, PIER, PIER_WATCH, ROD_BASE, ROOM, SHORE_Z, STOOLS, STROLL_POINTS, TABLE, TABLE2, TERRACE_LOOK, TERRACE_PLANT, findOutsidePath, groundY, inRoom, nearestFree, onPier, outsideBlocked, type OutActivity, BUSHES, FIELD, FOLLOW, GRASS, PARK, PARK_BENCH, PARK_FENCE, PARK_GATE, PARK_LAMP, PARK_SWING, PARK_TREES, SAND, SANDBOX, SAND_BUCKET, SAND_MOUND, SLIDE, SLIDE_AT } from './outside'
-import { FRIEND_FLAGS, HILL, LOOKOUT, LOOKOUT_TOP, groundKind, hillY } from './outside'
+import { BRIDGE, DIG, FIELD as LAND, FRIEND_FLAGS, HILL, ISLET, ISLET_PALMS, ISLET_SIGN, LOOKOUT, LOOKOUT_TOP, SHIP, digStand, followAt, groundKind, hillY, inDig, onBridge, onIslet } from './outside'
 import { FRIEND_WITH } from './friendPlay'
 import { TERRACE_ITEMS } from '../terrace'
 import { NODES } from './shopLayout'
@@ -256,6 +256,48 @@ describe('outside', () => {
       expect(OUT_SPOTS.lookout.at).toEqual(LOOKOUT.watch)
       for (const plan of [OUT_PLAN_RAIN, OUT_PLAN_SNOW, OUT_PLAN.sleep]) expect(plan.map(([a]) => a)).not.toContain('lookout')
       expect(OUT_PLAN.day.map(([a]) => a)).toContain('lookout')
+    })
+  })
+
+  describe('もうひとつの小島', () => {
+    it('お店の前から、浜と橋を通って、歩いて行って帰ってこられる。橋は、まん中が高い', () => {
+      const go = findOutsidePath(DOOR_SPOT, OUT_SPOTS.islet.at), back = findOutsidePath(OUT_SPOTS.islet.at, DOOR_SPOT)
+      expect(go[go.length - 1]).toEqual(OUT_SPOTS.islet.at); expect(walkable(DOOR_SPOT, go)).toBe(true)
+      expect(back[back.length - 1]).toEqual(DOOR_SPOT); expect(walkable(OUT_SPOTS.islet.at, back)).toBe(true)
+      const mid = (BRIDGE.x0 + BRIDGE.x1) / 2
+      expect(groundY(mid, BRIDGE.z)).toBeCloseTo(BRIDGE.h + BRIDGE.arch); expect(groundY(BRIDGE.x0, BRIDGE.z)).toBeCloseTo(BRIDGE.h); expect(groundY(BRIDGE.x1, BRIDGE.z)).toBeCloseTo(BRIDGE.h)
+      expect(groundKind(mid, BRIDGE.z)).toBe('wood'); expect(groundKind(DIG.x, DIG.z)).toBe('sand'); expect(groundY(DIG.x, DIG.z)).toBe(0)
+    })
+    it('海の上は歩けない（橋の外・小島のまわり）。船・木・立て札も通りぬけない', () => {
+      const mid = (BRIDGE.x0 + BRIDGE.x1) / 2
+      for (const z of [BRIDGE.z - 1, BRIDGE.z + 1]) { expect(onBridge(mid, z)).toBe(false); expect(outsideBlocked(mid, z), `sea ${z}`).toBe(true) }
+      for (const [x, z] of [[ISLET.x - ISLET.rx - 0.2, ISLET.z], [ISLET.x, ISLET.z + ISLET.rz + 0.2], [ISLET.x, ISLET.z - ISLET.rz - 0.2], [SHIP.x, SHIP.z], ISLET_SIGN, ...ISLET_PALMS.map(([x, z]) => [x, z])] as [number, number][]) expect(outsideBlocked(x, z), `${x},${z}`).toBe(true)
+    })
+    it('砂のどこをほるときも、LaRa は砂の上のとなりに立てて、小島の中だけを歩いて行ける', () => {
+      let from: [number, number] = [...OUT_SPOTS.islet.at]
+      for (let a = 0; a < 24; a++) for (const d of [0, 0.5, 0.98]) {
+        const x = DIG.x + Math.cos((a * Math.PI) / 12) * DIG.rx * d, z = DIG.z + Math.sin((a * Math.PI) / 12) * DIG.rz * d
+        expect(inDig(x, z)).toBe(true); expect(onIslet(x, z)).toBe(true)
+        const at = digStand(x, z), path = findOutsidePath(from, at)
+        expect(outsideBlocked(...at), `stand ${at}`).toBe(false)
+        const gap = Math.hypot(at[0] - x, at[1] - z); expect(gap).toBeGreaterThan(0.3); expect(gap).toBeLessThan(0.75)
+        expect(path[path.length - 1]).toEqual(at); expect(walkable(from, path)).toBe(true)
+        from = at
+      }
+    })
+    it('LuRu がとなりにいる所は、LaRa と重ならない。寝る時間・雨や雪の日には、行かない', () => {
+      for (const k of ['islet', 'ship'] as const) {
+        const f = FRIEND_WITH[k]!.at
+        expect(outsideBlocked(...f), k).toBe(false)
+        expect(Math.hypot(f[0] - OUT_SPOTS[k].at[0], f[1] - OUT_SPOTS[k].at[1]), k).toBeGreaterThan(0.7)
+        for (const plan of [OUT_PLAN_RAIN, OUT_PLAN_SNOW, OUT_PLAN.sleep]) expect(plan.map(([a]) => a)).not.toContain(k)
+        expect(OUT_PLAN.day.map(([a]) => a)).toContain(k)
+      }
+    })
+    it('カメラは、小島へ行くと小島を、もどるとお店の前を、とぎれずに追いかける', () => {
+      expect(Math.abs(followAt(DIG.x, DIG.z)[0] - ISLET.x)).toBeLessThan(1.5)
+      let was = followAt(LAND.x0 + 2, BRIDGE.z)
+      for (let x = LAND.x0 + 2; x > ISLET.x; x -= 0.1) { const at = followAt(x, BRIDGE.z); expect(Math.hypot(at[0] - was[0], at[1] - was[1]), `x ${x}`).toBeLessThan(0.6); was = at }
     })
   })
 })

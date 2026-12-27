@@ -140,6 +140,9 @@ export function useFriend(sceneRef: RefObject<ShopScene | null>, boxRef: RefObje
     else markVisited(id, today(), optsRef.current.visitKey)
   }, [sceneRef])
 
+  /** かくれんぼに来た友達（3D の世界が呼んだ）を、セリフの係も覚える。その日に「遊びに来た」とは数えない */
+  const join = useCallback((id: CharacterId) => { const c = getCharacter(id); if (!friendRef.current && c.lines) friendRef.current = c; hush() }, [hush])
+
   useEffect(() => clear, [clear])
-  return { bubble, visit, onEvent, tap, saying, here, hush, forget }
+  return { bubble, visit, join, onEvent, tap, saying, here, hush, forget }
 }

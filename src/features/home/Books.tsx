@@ -1,8 +1,10 @@
 import { Suspense, lazy, useEffect, useState, type ReactNode } from 'react'
-import { IconChevronRight, IconFish, IconScope, IconSprout } from '@/components/ui/icons'
+import { IconChevronRight, IconFish, IconPeek, IconScope, IconShovel, IconSprout } from '@/components/ui/icons'
 import { cx } from '@/lib/cx'
 import { bookCount, readFishBook } from './fishing'
 import { farmCount, readFarm } from './farm'
+import { hideCount, readHide } from './hide'
+import { isleCount, readIsle } from './isle'
 import { readScope, scopeCount } from './scope'
 import { webglAvailable } from './webgl'
 import { Soft } from '@/components/ui/Soft'
@@ -11,36 +13,40 @@ import { Soft } from '@/components/ui/Soft'
 const FishBookSheet = lazy(() => import('./FishBookSheet').then((m) => ({ default: m.FishBookSheet })))
 const FarmBookSheet = lazy(() => import('./FarmBookSheet').then((m) => ({ default: m.FarmBookSheet })))
 const ScopeBookSheet = lazy(() => import('./ScopeBookSheet').then((m) => ({ default: m.ScopeBookSheet })))
+const IsleBookSheet = lazy(() => import('./IsleBookSheet').then((m) => ({ default: m.IsleBookSheet })))
+const HideBookSheet = lazy(() => import('./HideBookSheet').then((m) => ({ default: m.HideBookSheet })))
 
-type Which = 'fish' | 'farm' | 'scope'
+type Which = 'fish' | 'farm' | 'scope' | 'isle' | 'hide'
 /** 覚えてある場所（お店側と、LaRa Club のお店ごとで別） */
 export type BookKeys = Record<Which, string>
-const EVENTS: Record<Which, string> = { fish: 'lara-fish', farm: 'lara-farm', scope: 'lara-scope' }
-const read = (k: BookKeys) => ({ fish: readFishBook(k.fish), farm: readFarm(k.farm), scope: readScope(k.scope) })
+const EVENTS: Record<Which, string> = { fish: 'lara-fish', farm: 'lara-farm', scope: 'lara-scope', isle: 'lara-isle', hide: 'lara-hide' }
+const read = (k: BookKeys) => ({ fish: readFishBook(k.fish), farm: readFarm(k.farm), scope: readScope(k.scope), isle: readIsle(k.isle), hide: readHide(k.hide) })
 
 /**
- * 島であつめたもの: つり図鑑・やさい図かん・ぼうえんきょうで見つけたもの。いくつ会えたかと、押すとその図かん。
+ * 島であつめたもの: つり図鑑・やさい図かん・ぼうえんきょうで見つけたもの・小島のたから・かくれんぼで見つけた場所。いくつ会えたかと、押すとその図かん。
  * 会員証のページと、お店側の「LaRa のアルバム」で同じ（そこまで行かなくても、見られるように）。
  * 数は減らない・しめ切りも無い。3D を出せない端末では集められないので、何も無ければ出さない（children = まわりの枠も）
  * guest: お客さん（LaRa Club）。手がかりの「来た日」の言い方が変わる
  */
 export function Books({ keys, guest, frame }: { keys: BookKeys; guest: boolean; frame: (rows: ReactNode) => ReactNode }) {
-  const { fish, farm, scope } = keys
+  const { fish, farm, scope, isle, hide } = keys
   const [books, setBooks] = useState(() => read(keys))
   const [open, setOpen] = useState<Which | null>(null)
   /** 一度開いたものは、置いておく（しまう動きが、とちゅうで消えないように） */
   const [made, setMade] = useState<Partial<Record<Which, true>>>({})
-  const at = `${fish}|${farm}|${scope}`, [was, setWas] = useState(at)
+  const at = `${fish}|${farm}|${scope}|${isle}|${hide}`, [was, setWas] = useState(at)
   if (was !== at) { setWas(at); setBooks(read(keys)) }
   useEffect(() => {
-    const on = () => setBooks(read({ fish, farm, scope }))
+    const on = () => setBooks(read({ fish, farm, scope, isle, hide }))
     for (const e of Object.values(EVENTS)) window.addEventListener(e, on)
     return () => { for (const e of Object.values(EVENTS)) window.removeEventListener(e, on) }
-  }, [fish, farm, scope])
+  }, [fish, farm, scope, isle, hide])
   const rows: { id: Which; name: string; icon: ReactNode; tint: string; got: number; all: number; how: string }[] = [
     { id: 'fish', name: 'つり図鑑', icon: <IconFish size={24} />, tint: 'bg-[#dcecf1] text-[#2f6272]', ...bookCount(books.fish), how: 'さんばしで、つりができるよ' },
     { id: 'farm', name: 'やさい図かん', icon: <IconSprout size={24} />, tint: 'bg-[#e6efd3] text-[#4a6a24]', ...farmCount(books.farm), how: 'はたけに、たねをまけるよ' },
     { id: 'scope', name: 'ぼうえんきょう', icon: <IconScope size={24} />, tint: 'bg-[#fbe3da] text-[#a14a35]', ...scopeCount(books.scope), how: 'おかの上から、のぞけるよ' },
+    { id: 'isle', name: '島のたから', icon: <IconShovel size={24} />, tint: 'bg-[#f7e6bd] text-[#7a5514]', ...isleCount(books.isle), how: '小島の砂に、うまっているよ' },
+    { id: 'hide', name: 'かくれんぼ', icon: <IconPeek size={24} />, tint: 'bg-[#ebe3f2] text-[#6a4a80]', ...hideCount(books.hide), how: 'お店の前の切りかぶで、できるよ' },
   ]
   if (!rows.some((r) => r.got) && !webglAvailable()) return null
   const show = (id: Which) => { setMade((m) => ({ ...m, [id]: true })); setOpen(id) }
@@ -72,6 +78,8 @@ export function Books({ keys, guest, frame }: { keys: BookKeys; guest: boolean; 
         {made.fish && <FishBookSheet open={open === 'fish'} onClose={close} book={books.fish} guest={guest} />}
         {made.farm && <FarmBookSheet open={open === 'farm'} onClose={close} book={books.farm} />}
         {made.scope && <ScopeBookSheet open={open === 'scope'} onClose={close} book={books.scope} />}
+        {made.isle && <IsleBookSheet open={open === 'isle'} onClose={close} book={books.isle} />}
+        {made.hide && <HideBookSheet open={open === 'hide'} onClose={close} book={books.hide} />}
       </Suspense>
     </>
   )

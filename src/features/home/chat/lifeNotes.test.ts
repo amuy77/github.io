@@ -41,6 +41,18 @@ describe('lifeNotes: 島であったこと', () => {
     localStorage.setItem('lara.scope', JSON.stringify({ seen: { iruka: { n: 2, first: Y }, niji: { n: 1, first: '2026-12-01' } }, last: { at: `${Y}.2`, id: 'iruka' } }))
     expect(lifeNotes(D)).toContain('見はらし台のぼうえんきょうで、はじめて見つけたもの: 昨日「イルカ」')
   })
+  it('小島: はじめてほり出したものと、船がどこまで直ったか', () => {
+    expect(lifeNotes(D).join()).not.toContain('小島')
+    localStorage.setItem('lara.isle', JSON.stringify({ day: Y, found: [0], got: { coin: { n: 2, first: '2026-12-01' }, haniwa: { n: 1, first: Y }, nope: { n: 1, first: Y } } }))
+    expect(lifeNotes(D)).toContain('小島: はじめてほり出したもの、昨日「はにわ」。こわれた船は、10 のうち 2 つまで直した')
+    localStorage.setItem('lara.isle', JSON.stringify({ day: null, found: [], got: { coin: { n: 40, first: '2026-12-01' } } }))
+    expect(lifeNotes(D)).toContain('小島: 船は、ぜんぶ直った')
+  })
+  it('かくれんぼ: はじめて見つかった場所', () => {
+    expect(lifeNotes(D).join()).not.toContain('かくれんぼ')
+    localStorage.setItem('lara.hide', JSON.stringify({ day: Y, n: 2, got: { taru: { n: 4, first: '2026-12-01' }, fune: { n: 1, first: Y }, nope: { n: 1, first: Y } } }))
+    expect(lifeNotes(D)).toContain('かくれんぼで、はじめて見つかった場所: 昨日「ぼろ船の中」')
+  })
   it('LuRu が来た日は、そのことも。来ていなければ言わない', () => {
     expect(lifeNotes(D).join()).not.toContain('LuRu')
     markVisited('luru', D)
@@ -57,7 +69,7 @@ describe('lifeNotes: 島であったこと', () => {
     expect(lifeNotes(D)[0]).toContain(outfitInfo(outfitFor('auto', D)).label)
   })
   it('こわれた記録があっても落ちない', () => {
-    for (const k of ['lara.farm', 'lara.scope', 'lara.album', 'lara.fish', 'lara.home.gardenSeen', 'lara.shells']) localStorage.setItem(k, '{broken')
+    for (const k of ['lara.farm', 'lara.scope', 'lara.isle', 'lara.hide', 'lara.album', 'lara.fish', 'lara.home.gardenSeen', 'lara.shells']) localStorage.setItem(k, '{broken')
     expect(lifeNotes(D).length).toBeGreaterThan(0)
   })
 })

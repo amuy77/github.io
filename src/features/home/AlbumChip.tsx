@@ -33,7 +33,7 @@ function useWeeklyLetter() {
 }
 
 /** 図かんを覚えてある場所（3D のホームと同じ） */
-const BOOK_KEYS: BookKeys = { fish: 'lara.fish', farm: 'lara.farm', scope: 'lara.scope' }
+const BOOK_KEYS: BookKeys = { fish: 'lara.fish', farm: 'lara.farm', scope: 'lara.scope', isle: 'lara.isle', hide: 'lara.hide' }
 
 type Tab = 'letters' | 'outfits' | 'sayings' | 'treasures' | 'events'
 

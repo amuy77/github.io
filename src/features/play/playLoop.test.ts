@@ -49,4 +49,20 @@ describe('遊んだ記録を、いつ合わせるか', () => {
     window.dispatchEvent(new Event('lara-room')); await tick(200_000)
     expect(once).toHaveBeenCalledTimes(n)
   })
+  it('送っている途中に電波が戻ったら、終わってすぐ読みに行く（送るだけの回にすりかえない）', async () => {
+    let done = (_: boolean) => {}
+    const once = vi.fn((_pull: boolean, _watching: boolean) => new Promise<boolean>((ok) => { done = ok }))
+    loop = startPlayLoop(once)
+    done(true); await tick(0)
+    window.dispatchEvent(new Event('lara-room')); await tick(4000)
+    expect(once.mock.calls).toEqual([[true, false], [false, false]])
+    window.dispatchEvent(new Event('online')); await tick(0)
+    expect(once).toHaveBeenCalledTimes(2)
+    done(true); await tick(0)
+    expect(once.mock.calls.at(-1)).toEqual([true, false])
+    expect(once).toHaveBeenCalledTimes(3)
+    // 1 回だけ。続けて読みには行かない
+    done(true); await tick(30_000)
+    expect(once).toHaveBeenCalledTimes(3)
+  })
 })

@@ -13,10 +13,14 @@ import { VOICE_LINES } from '../src/features/home/shop3d/voiceLines'
 import { TREASURES } from '../src/features/home/album'
 import { FISH } from '../src/features/home/fishing'
 import { seasonOf, treeLookOf } from '../src/features/home/fourSeasons'
-import { ITEMS, catchShells, dailyCatalog, dailyRoomCatalog, dailyYardCatalog } from '../src/features/home/shells'
+import { ITEMS, NEW_BONUS, catchShells, dailyCatalog, dailyRoomCatalog, dailyYardCatalog } from '../src/features/home/shells'
 import { FURN_USE } from '../src/features/home/room'
 import { CROPS, cropById, cropShells, isOdd } from '../src/features/home/farm'
 import { THINGS, foundShells, thingById } from '../src/features/home/scope'
+import { EMPTY_ISLE, RELICS, SHIP_PARTS, buriedOn, digAt, relicById, relicShells } from '../src/features/home/isle'
+import { DIG, inDig } from '../src/features/home/shop3d/outside'
+import { ROUND_SHELLS, SPOTS, placeById, type HideId } from '../src/features/home/hide'
+import { HIDE_PALMS, HIDE_SPOTS, HIDE_X, camOf } from '../src/features/home/shop3d/hideSpots'
 import { loose, plain } from './loose'
 import { tapOutside } from './tapOutside'
 
@@ -187,7 +191,7 @@ interface ShopPlay { row: { data: Record<string, unknown>; rev: number } | null 
  */
 const alone = (): ShopPlay => ({ row: 'missing', writes: 0 })
 
-async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean; agenda?: (date: string) => object; weather?: StubWeather; rpc?: Record<string, (args: unknown) => unknown>; freshGarden?: boolean; freshTerrace?: boolean; freshBouquets?: boolean; freshLook?: boolean; freshTaps?: boolean; freshQuiz?: boolean; freshAsk?: boolean; freshFish?: boolean; freshGacha?: boolean; freshShells?: boolean; freshFarm?: boolean; freshScope?: boolean; freshSeasons?: boolean; shopPlay?: ShopPlay; shopCal?: ShopCal } = {}) {
+async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean; agenda?: (date: string) => object; weather?: StubWeather; rpc?: Record<string, (args: unknown) => unknown>; freshGarden?: boolean; freshTerrace?: boolean; freshBouquets?: boolean; freshLook?: boolean; freshTaps?: boolean; freshQuiz?: boolean; freshAsk?: boolean; freshFish?: boolean; freshGacha?: boolean; freshShells?: boolean; freshFarm?: boolean; freshScope?: boolean; freshIsle?: boolean; freshHide?: boolean; freshSeasons?: boolean; shopPlay?: ShopPlay; shopCal?: ShopCal } = {}) {
   const s = session()
   // LaRa の島の記録（お店の人みんなで 1 行）。テストが渡さなければ、まだ何も無いところから
   const shopPlay: ShopPlay = opts.shopPlay ?? { row: null, writes: 0 }
@@ -253,6 +257,10 @@ async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean
   if (!opts.freshFarm) await page.addInitScript(() => { if (!sessionStorage.getItem('smoke.farm')) { sessionStorage.setItem('smoke.farm', '1'); localStorage.setItem('lara.home.farmHint', '1') } })
   // 見はらし台のことも（同じ理由）
   if (!opts.freshScope) await page.addInitScript(() => localStorage.setItem('lara.home.scopeHint', '1'))
+  // もうひとつの小島のことも（同じ理由）
+  if (!opts.freshIsle) await page.addInitScript(() => localStorage.setItem('lara.home.isleHint', '1'))
+  // かくれんぼのことも（同じ理由）
+  if (!opts.freshHide) await page.addInitScript(() => localStorage.setItem('lara.home.hideHint', '1'))
   // 季節と行事は、今日（今夜）の分はもう教わったことにしておく（行事の日・特別な夜だと、LaRa が手のあいたときに 1 回教えてくれて、
   // おくりものの知らせも出る。関係のないテストが、走る日しだいでたまに落ちないように）。季節のテスト（freshSeasons）では、覚えていないところから
   if (!opts.freshSeasons) await page.addInitScript(() => {
@@ -1159,6 +1167,249 @@ test('lookout: the hill behind the park — tapping the telescope opens the roun
   await expect(got).toContainText('見つけた！', { timeout: 20_000 })
   await expect(page.getByTestId('scope-shells')).toHaveCount(0)
   expect(await kept()).toEqual(after)
+  expect(errors).toEqual([])
+})
+
+test('islet: over the bridge — tapping the little island starts the hunt, LaRa digs where you tap, the balls say how close it is, a find gives shells, a page in the book and a part for the wrecked ship, and it is still there after a reload', async ({ page }, info) => {
+  test.setTimeout(300_000)
+  type W = { __lara: { debugState(): { figure: boolean; area: string }; debugIsle(): { on: boolean; parts: number; here: boolean; relic: boolean }; debugSetHour(h: number | null): void; debugGoto(a: string | null): void; debugArea(a: 'inside' | 'outside'): void; debugOutGoto(a: string, stay?: number): void; resident: { position: { set(x: number, y: number, z: number): void } }; camera: { position: { clone(): { set(x: number, y: number, z: number): { project(c: unknown): { x: number; y: number } } } } }; renderer: { domElement: HTMLCanvasElement } } }
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await stubSupabase(page, { freshIsle: true })
+  await page.goto('#/')
+  const ready = async () => {
+    await page.waitForFunction(() => (window as unknown as Partial<W>).__lara?.debugState().figure, null, { timeout: 20_000 })
+    await page.evaluate(() => { const l = (window as unknown as W).__lara; l.debugSetHour(14); l.debugGoto('mailbox') })
+  }
+  await ready()
+  const isle = () => page.evaluate(() => (window as unknown as W).__lara.debugIsle())
+  const kept = () => page.evaluate(() => ({ isle: JSON.parse(localStorage.getItem('lara.isle') ?? '{}') as { day?: string; found?: number[]; got?: Record<string, { n: number }> }, shells: (JSON.parse(localStorage.getItem('lara.shells') ?? '{}') as { n?: number }).n ?? 0 }))
+
+  // 小島で遊んでいる LaRa のそばで、小島（立て札か船）をタップすると、たからさがしが始まる
+  await page.evaluate(() => (window as unknown as W).__lara.debugArea('outside'))
+  await expect.poll(() => page.evaluate(() => (window as unknown as W).__lara.debugState().area)).toBe('outside')
+  await page.evaluate(() => { const l = (window as unknown as W).__lara; l.resident.position.set(-20, 0, 6.3); l.debugOutGoto('islet', 60) })
+  await tapHot(page, 'isle', 'the little island comes into view')
+  const panel = page.getByTestId('isle-panel'), got = page.getByTestId('isle-got')
+  await expect(panel).toBeVisible()
+  await expect(panel).toContainText('砂の中に、3 つうまってるよ')
+  expect(await page.evaluate(() => localStorage.getItem('lara.home.isleHint')), 'no need to be told any more').toBe('1')
+  await expect(page.getByRole('button', { name: 'つりをする' })).toHaveCount(0)
+  expect(await isle()).toMatchObject({ on: true, parts: 0, here: true })
+
+  // カメラが落ち着いてから、砂の場所を、画面の位置に直してタップする
+  const today = await page.evaluate(() => { const d = new Date(), z = (n: number) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}` })
+  const at = (x: number, z: number) => page.evaluate(([x, z]) => {
+    const l = (window as unknown as W).__lara, p = l.camera.position.clone().set(x, 0, z).project(l.camera), r = l.renderer.domElement.getBoundingClientRect()
+    return { x: r.left + ((p.x + 1) / 2) * r.width, y: r.top + ((1 - p.y) / 2) * r.height }
+  }, [x, z] as const)
+  let was = await at(DIG.x, DIG.z)
+  await expect.poll(async () => { const p = await at(DIG.x, DIG.z), moved = Math.hypot(p.x - was.x, p.y - was.y); was = p; return moved }, { timeout: 30_000, intervals: [400] }).toBeLessThan(0.3)
+  const digHere = async (x: number, z: number) => { const p = await at(x, z); await page.mouse.click(p.x, p.y); await expect(panel).not.toHaveAttribute('data-note', 'digging', { timeout: 60_000 }) }
+  // はじめは、いちばん遠いところ。何も出ないけれど、どれくらい近いか分かる（玉の数）
+  const spots = Array.from({ length: 48 }, (_, k): [number, number] => [DIG.x + Math.cos(k) * DIG.rx * 0.8, DIG.z + Math.sin(k) * DIG.rz * 0.8]).filter(([x, z]) => inDig(x, z))
+  const miss = spots.map(([x, z]) => ({ x, z, r: digAt(EMPTY_ISLE, today, 'shop', x, z), d: Math.min(...buriedOn(today, 'shop').map((o) => Math.hypot(o.x - x, o.z - z))) })).sort((a, b) => b.d - a.d)[0]
+  const before = await kept()
+  await digHere(miss.x, miss.z)
+  await expect(panel).toHaveAttribute('data-note', 'near')
+  await expect(panel).toHaveAttribute('data-near', String('near' in miss.r ? miss.r.near : ''))
+  await expect(page.getByTestId('isle-balls').locator('span')).toHaveCount('near' in miss.r ? miss.r.near : 0)
+  expect(await kept(), 'nothing is lost by digging in the wrong place').toEqual(before)
+  await page.screenshot({ path: `screenshots/${info.project.name}-islet-near.png` })
+  // 宝の真上: 出てくる
+  const [gold] = buriedOn(today, 'shop'), relic = relicById(gold.relic)!
+  await digHere(gold.x, gold.z)
+  await expect(got).toBeVisible()
+  await expect(got).toHaveAttribute('data-relic', relic.id)
+  await expect(got).toContainText(`「${relic.line}」`)
+  await expect(got).toContainText('はじめて！')
+  await expect(page.getByTestId('isle-shells')).toHaveText(`貝がら +${relicShells(relic, true)}`)
+  // はじめのひとつといっしょに、船の「木の板」
+  await expect(page.getByTestId('isle-part')).toContainText(plain('船の「木の板」も出てきたよ！'))
+  expect(await kept()).toMatchObject({ isle: { day: today, found: [0], got: { [relic.id]: { n: 1 } } }, shells: before.shells + relicShells(relic, true) })
+  await expect.poll(isle).toMatchObject({ parts: 1, here: true, relic: true })
+  await page.waitForTimeout(700)
+  await page.screenshot({ path: `screenshots/${info.project.name}-islet-got.png` })
+
+  // 図かん: まだのものは、名前を出さない。船のぶひんは、ついた分だけ
+  await page.getByTestId('isle-book-open').click()
+  const book = page.getByTestId('isle-book')
+  await expect(book).toContainText(plain(`${RELICS.length} このうち、1 こ見つけたよ`))
+  await expect(book.locator('button[data-relic]')).toHaveCount(RELICS.length)
+  await expect(book.locator('button[data-got]')).toHaveCount(1)
+  await expect(book.locator(`button[data-relic="${RELICS.find((r) => r.id !== relic.id)!.id}"]`)).toContainText('？？？')
+  await expect(page.getByTestId('isle-parts')).toHaveAttribute('data-on', '1')
+  await expect(page.getByTestId('isle-parts')).toContainText('木の板')
+  await expect(page.getByTestId('isle-parts')).not.toContainText(SHIP_PARTS[1].name)
+  await page.waitForTimeout(400)
+  await page.screenshot({ path: `screenshots/${info.project.name}-islet-book.png` })
+  await book.locator(`button[data-relic="${relic.id}"]`).click()
+  await expect(page.getByTestId('isle-detail')).toContainText(plain(relic.note))
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('isle-detail')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(book).toHaveCount(0)
+
+  // つづける → おわる。いつもの画面へもどる。開き直しても、見つけたことと、船のぶひんは、そのまま
+  await page.getByTestId('isle-more').click()
+  await expect(got).toHaveCount(0)
+  await expect(panel).toContainText(plain('あと 2 つ、うまってるよ'))
+  await panel.getByRole('button', { name: 'おわる' }).click()
+  await expect(panel).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'つりをする' })).toBeVisible()
+  expect(await isle()).toMatchObject({ on: false, parts: 1 })
+  const after = await kept()
+  await page.reload()
+  await ready()
+  await expect.poll(isle).toMatchObject({ parts: 1 })
+  await page.getByRole('button', { name: '小島のたからさがし', exact: true }).press('Enter')
+  await expect(panel).toHaveAttribute('data-left', '2')
+  await panel.getByRole('button', { name: 'おわる' }).click()
+  expect(await kept()).toEqual(after)
+  expect(errors).toEqual([])
+})
+
+test('hide and seek: tapping the stump by the door starts it — you shut your eyes while they hide, a wrong place says which way to look, LaRa jumps out where you tap, the arrow leads to LuRu beside a palm, and the place goes in the book', async ({ page }, info) => {
+  test.setTimeout(300_000)
+  type H = { on: boolean; x: number; spot: HideId | null; palm: number | null; hint: number; lara: boolean; luru: boolean; still: boolean }
+  type W = { __lara: { debugState(): { figure: boolean; area: string }; debugHide(): H; hideTo(x: number): void; debugSetHour(h: number | null): void; debugGoto(a: string | null): void; camera: { position: { clone(): { set(x: number, y: number, z: number): { project(c: unknown): { x: number; y: number } } } } }; renderer: { domElement: HTMLCanvasElement } } }
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await stubSupabase(page, { freshHide: true })
+  await page.goto('#/')
+  const ready = async () => {
+    await page.waitForFunction(() => (window as unknown as Partial<W>).__lara?.debugState().figure, null, { timeout: 20_000 })
+    await page.evaluate(() => { const l = (window as unknown as W).__lara; l.debugSetHour(14); l.debugGoto('counter') })
+  }
+  await ready()
+  const hide = () => page.evaluate(() => (window as unknown as W).__lara.debugHide())
+  const kept = () => page.evaluate(() => ({ hide: JSON.parse(localStorage.getItem('lara.hide') ?? '{}') as { day?: string; n?: number; got?: Record<string, { n: number; first: string }> }, shells: (JSON.parse(localStorage.getItem('lara.shells') ?? '{}') as { n?: number }).n ?? 0 }))
+  const at = ([x, y, z]: readonly [number, number, number]) => page.evaluate(([x, y, z]) => {
+    const l = (window as unknown as W).__lara, p = l.camera.position.clone().set(x, y, z).project(l.camera), r = l.renderer.domElement.getBoundingClientRect()
+    return { x: r.left + ((p.x + 1) / 2) * r.width, y: r.top + ((1 - p.y) / 2) * r.height }
+  }, [x, y, z] as const)
+  /** その場所まで島をすべらせて、カメラが落ち着いてから、タップする */
+  const tapAt = async (x: number, p: readonly [number, number, number]) => {
+    await page.evaluate((x) => (window as unknown as W).__lara.hideTo(x), x)
+    await expect.poll(async () => (await hide()).still, { timeout: 30_000 }).toBe(true)
+    const s = await at(p)
+    await page.mouse.click(s.x, s.y)
+  }
+  const count = page.getByTestId('hide-count'), panel = page.getByTestId('hide-panel'), found = page.getByTestId('hide-found')
+
+  // お店の中にいるときの、いつもの画面からも、玄関のすぐ前の切りかぶが見える。タップすると、目をつぶって「もういいかーい？」
+  // （かけ声は 1 秒ずつなので、写真を撮っている間に過ぎてもいいように、出た順に書きとめておく）
+  await page.evaluate(() => {
+    const said: string[] = (window as unknown as { __said: string[] }).__said = []
+    new MutationObserver(() => { const t = document.querySelector('[data-testid="hide-count"] [role="status"]')?.textContent; if (t && t !== said.at(-1)) said.push(t) }).observe(document.body, { childList: true, subtree: true, characterData: true })
+  })
+  await tapHot(page, 'hide', 'the stump by the door comes into view')
+  await expect(count).toBeVisible()
+  await expect(panel).toHaveCount(0)
+  await page.screenshot({ path: `screenshots/${info.project.name}-hide-count.png` })
+  // 目をあけると、LaRa も LuRu もいない（はじめは、お店のすぐ前のどこか）
+  await expect(panel).toHaveAttribute('data-phase', 'seek')
+  await expect(panel).toContainText(plain('もういいよ〜。さがしてね'))
+  await expect(count).toHaveCount(0)
+  expect(await page.evaluate(() => (window as unknown as { __said: string[] }).__said)).toEqual(['もういいかーい？', 'まーだだよ〜', 'もういいよ〜'])
+  expect(await page.evaluate(() => localStorage.getItem('lara.home.hideHint')), 'no need to be told any more').toBe('1')
+  await expect(page.getByRole('button', { name: 'つりをする' })).toHaveCount(0)
+  const run = await hide(), spot = run.spot!, palm = HIDE_PALMS[run.palm!], place = placeById(spot)!
+  expect(run).toMatchObject({ on: true, lara: false, luru: false })
+  expect(['kanban', 'taru', 'gacha', 'shigemi']).toContain(spot)
+
+  // 指で横にすべらせると、島がついてくる
+  const box = (await page.locator('canvas').first().boundingBox())!, y = box.y + box.height * 0.45
+  await page.mouse.move(box.x + box.width * 0.7, y)
+  await page.mouse.down()
+  for (let i = 1; i <= 6; i++) await page.mouse.move(box.x + box.width * (0.7 - i * 0.07), y)
+  await page.mouse.up()
+  await expect.poll(async () => (await hide()).x, { message: 'dragging to the left shows more of the right' }).toBeGreaterThan(run.x + 1)
+  expect(await hide(), 'dragging is not a tap').toMatchObject({ lara: false, luru: false })
+  await expect(panel).toHaveAttribute('data-note', '')
+
+  // ちがう所: 何もなくさない。どっちにいるかを教えてくれる
+  const before = await kept()
+  await tapAt(camOf('hako'), HIDE_SPOTS.hako.at)
+  await expect(panel).toHaveAttribute('data-note', 'miss')
+  await expect(panel).toContainText(plain('ここには、いないみたい'))
+  await expect(panel).toContainText(loose(/LaRa は、(もっと|ずーっと)右/))
+  const other = HIDE_PALMS.find((p) => p.i !== palm.i && Math.abs(p.at[0] - HIDE_SPOTS[spot].at[0]) > 6)!
+  await tapAt(other.at[0], [other.at[0], 1.2, other.at[1]])
+  await expect(panel).toContainText(plain('ただの、ヤシの木だったよ'))
+  expect(await kept(), 'nothing is lost by looking in the wrong place').toEqual(before)
+
+  // かくれている所をタップすると、とび出してくる
+  const today = await page.evaluate(() => { const d = new Date(), z = (n: number) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}` })
+  await tapAt(camOf(spot), HIDE_SPOTS[spot].at)
+  await expect(found).toHaveAttribute('data-who', 'lara')
+  await expect(found).toHaveAttribute('data-place', spot)
+  await expect(found).toContainText(plain('LaRa、みーつけた！'))
+  await expect(found).toContainText(plain(`「${place.line}」`))
+  await expect(found).toContainText('はじめての場所！')
+  await expect(page.getByTestId('hide-shells')).toHaveText(`貝がら +${ROUND_SHELLS + NEW_BONUS}`)
+  expect(await kept()).toEqual({ hide: expect.objectContaining({ day: today, n: 1, got: { [spot]: { n: 1, first: today } } }), shells: before.shells + ROUND_SHELLS + NEW_BONUS })
+  expect(await hide()).toMatchObject({ lara: true, luru: false })
+  await page.waitForTimeout(1200)
+  await page.screenshot({ path: `screenshots/${info.project.name}-hide-found.png` })
+
+  // あとは LuRu だけ: 画面の外にいるなら、矢じるしが教えてくれる。押すと、そこまで動く
+  const far = palm.stand[0] > 1 ? -22 : 24, arrow = page.getByTestId('hide-arrow')
+  await page.evaluate((x) => (window as unknown as W).__lara.hideTo(x), far)
+  await expect(arrow).toHaveAttribute('data-side', far < 0 ? 'right' : 'left')
+  await expect.poll(async () => (await hide()).still, { timeout: 30_000 }).toBe(true)
+  await page.screenshot({ path: `screenshots/${info.project.name}-hide-arrow.png` })
+  await arrow.click()
+  await expect(arrow).toHaveCount(0, { timeout: 30_000 })
+  expect((await hide()).x).toBeCloseTo(Math.min(HIDE_X[1], Math.max(HIDE_X[0], palm.stand[0])), 1)
+  await tapAt(palm.stand[0], [palm.stand[0], 0.6, palm.stand[1]])
+  await expect(found).toHaveAttribute('data-who', 'luru')
+  await expect(found).toContainText(plain('LuRu、みーつけた！'))
+  await expect(panel).toHaveAttribute('data-phase', 'done')
+  await page.waitForTimeout(1200)
+  await page.screenshot({ path: `screenshots/${info.project.name}-hide-done.png` })
+
+  // 図かん: まだの場所は、名前を出さない（どのあたりかだけ）
+  await page.getByTestId('hide-book-open').click()
+  const book = page.getByTestId('hide-book')
+  await expect(book).toContainText(plain(`${SPOTS.length} かしょのうち、1 かしょで見つけたよ`))
+  await expect(book.locator('button[data-place]')).toHaveCount(SPOTS.length)
+  await expect(book.locator('button[data-got]')).toHaveCount(1)
+  await expect(book.locator('button[data-place="fune"]')).toContainText('？？？')
+  await expect(book.locator('button[data-place="fune"]')).not.toContainText(placeById('fune')!.name)
+  await page.waitForTimeout(400)
+  await page.screenshot({ path: `screenshots/${info.project.name}-hide-book.png` })
+  await book.locator(`button[data-place="${spot}"]`).click()
+  await expect(page.getByTestId('hide-detail')).toContainText(plain(place.line))
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('hide-detail')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(book).toHaveCount(0)
+
+  // もういっかい: 待たずに、タップで目をあけられる。さっきとはちがう所。見つからないと、だんだん手がかりが出る（せかさない・おわらない）
+  await page.getByTestId('hide-again').click()
+  await expect(count).toBeVisible()
+  await count.click()
+  await expect(panel).toHaveAttribute('data-phase', 'seek')
+  const next = await hide()
+  expect(next).toMatchObject({ lara: false, luru: false })
+  expect(next.spot).not.toBe(spot)
+  await expect(panel).toContainText(plain('どこかから、耳が出てるかも'), { timeout: 20_000 })
+  await expect(panel).toContainText(plain('くすくすって、聞こえるよ'), { timeout: 20_000 })
+  await expect(panel).toContainText(plain('あ、手をふってる！'), { timeout: 30_000 })
+  expect(await hide()).toMatchObject({ hint: 3, lara: false })
+  const after = await kept()
+
+  // 途中でおわっても、何もなくさない。いつもの画面へもどって、LaRa は外にいる
+  await panel.getByRole('button', { name: 'おわる' }).click()
+  await expect(panel).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'つりをする' })).toBeVisible()
+  expect((await hide()).on).toBe(false)
+  expect(await page.evaluate(() => (window as unknown as W).__lara.debugState().area)).toBe('outside')
+  await page.reload()
+  await ready()
+  expect(await kept()).toEqual(after)
+  expect(after.hide.got).toEqual({ [spot]: { n: 1, first: today } })
   expect(errors).toEqual([])
 })
 
@@ -4810,21 +5061,24 @@ test('home: the bottom has only things to do — no 話す or そと button, bec
   await page.goto('#/')
   const fish = page.getByRole('button', { name: 'つりをする' }), rec = page.getByRole('button', { name: '今日を記録' })
   await expect(fish).toBeVisible({ timeout: 20_000 })
+  // LaRa はお店の中に（見ている間に自分で外へ出ると、「そと」のかわりに「お店にもどる」になる）
+  await page.waitForFunction(() => (window as unknown as { __lara?: { debugState(): { figure: boolean } } }).__lara?.debugState().figure, null, { timeout: 20_000 })
+  await page.evaluate(() => { const l = (window as unknown as { __lara: { debugSetHour(h: number | null): void; debugGoto(a: string | null): void } }).__lara; l.debugSetHour(14); l.debugGoto('counter') })
   await expect(rec).toBeVisible()
   await expect(page.getByText('小物をタップすると')).toHaveCount(0)
   const a = (await fish.boundingBox())!, r = (await rec.boundingBox())!
   expect(r.x).toBeGreaterThan(a.x + a.width)   // 別々のボタンで、つりが左・記録が右
   expect(Math.abs(r.y - a.y), 'one row').toBeLessThan(2)
   // 「話す」「そと」は、見せない（キーボードと読み上げのためにだけ残す）。キーボードで選ぶと見える
-  for (const name of ['LaRa と話す', 'そと（お店の外へ）', 'ガチャ', 'はたけ', '見はらし台']) {
+  for (const name of ['LaRa と話す', 'そと（お店の外へ）', 'ガチャ', 'はたけ', '見はらし台', '小島のたからさがし', 'かくれんぼ']) {
     const b = page.getByRole('button', { name, exact: true })
     expect((await b.boundingBox())!.width, `${name} is not shown`).toBeLessThanOrEqual(1)
   }
   await expect(page.getByRole('button', { name: 'お店にもどる' })).toHaveCount(0)
   await page.screenshot({ path: `screenshots/${info.project.name}-home-bottom.png` })
   await fish.focus()
-  // ひとつ前へもどるたびに、見はらし台 → はたけ → ガチャ → お店の外へ の順で見える（どれも、ふだんは絵をタップする）
-  for (const name of ['見はらし台', 'はたけ', 'ガチャ', 'そと（お店の外へ）']) {
+  // ひとつ前へもどるたびに、かくれんぼ → 小島のたからさがし → 見はらし台 → はたけ → ガチャ → お店の外へ の順で見える（どれも、ふだんは絵をタップする）
+  for (const name of ['かくれんぼ', '小島のたからさがし', '見はらし台', 'はたけ', 'ガチャ', 'そと（お店の外へ）']) {
     const b = page.getByRole('button', { name, exact: true })
     await page.keyboard.press('Shift+Tab')
     await expect(b).toBeFocused()
@@ -5122,7 +5376,9 @@ test('stage3: pick today\'s treasure on the home, and the album shows treasures,
     window.dispatchEvent(new Event('lara-farm'))
   })
   const books = sheet.getByTestId('island-books')
-  await expect(books.getByRole('button')).toHaveCount(3)
+  await expect(books.getByRole('button')).toHaveCount(5)
+  await expect(books.getByRole('button', { name: /かくれんぼ/ })).toContainText('お店の前の切りかぶで、できるよ')
+  await expect(books.getByRole('button', { name: /島のたから/ })).toContainText('小島の砂に、うまっているよ')
   await expect(books.getByRole('button', { name: /やさい図かん/ })).toContainText('1 / 8')
   await expect(books.getByRole('button', { name: /ぼうえんきょう/ })).toContainText('おかの上から、のぞけるよ')
   await books.getByRole('button', { name: /やさい図かん/ }).click()
