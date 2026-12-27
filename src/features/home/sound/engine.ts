@@ -76,7 +76,7 @@ const V = {
   // 釣り: 竿を振る音とちょんは、外の波に埋もれないくらい。沈んだ合図と釣り上げた音は「ぽん」と同じくらい前
   cast: 0.15, plop: 0.2, nibble: 0.2, bite: 0.22, reel: 0.11, away: 0.12,
   // 小島: ほる音は、足音より少し前。かねは、遠くまで残る
-  dig: 0.2, bell: 0.1, rustle: 0.16, giggle: 0.075,
+  dig: 0.42, bell: 0.1, rustle: 0.16, giggle: 0.14,
   // 来店ガチャと LaRa のうた: うたのふしは声より少し後ろ、伴奏はもっと後ろ
   crank: 0.2, capsule: 0.2, open: 0.1, song: 0.075, back: 0.045,
   wavesIn: 0.042, wavesOut: 0.13, cricketIn: 0.01, cricketOut: 0.024,

@@ -45,6 +45,6 @@ export function inviteOf(input: string, can: readonly LaraAct[]): LaraAct | null
 export function suggestions(hour: number, can: readonly LaraAct[]): string[] {
   const greet = hour < 4 ? 'おやすみ' : hour < 11 ? 'おはよう' : hour < 17 ? '今なにしてたの？' : hour < 22 ? 'おつかれさま' : 'おやすみ'
   // 外にいるときの「お店に戻ろう」は、いつも選べるように先頭に（ほかにできることが多いと、4 つまでに入らない）
-  const play: [LaraAct, string][] = [['inside', 'お店に戻ろう'], ['outside', '外で遊ぼう'], ['ball', 'ボールで遊ぼう'], ['sky', '夜空を見よう'], ['hide', 'かくれんぼしよう'], ['fish', '釣りしよう'], ['treasure', 'たからもの探そう'], ['farm', 'はたけに行こう'], ['lookout', '見はらし台に行こう'], ['isle', '小島に行こう'], ['friend', 'LuRu を呼んで'], ['dance', 'おどって']]
+  const play: [LaraAct, string][] = [['inside', 'お店に戻ろう'], ['outside', '外で遊ぼう'], ['ball', 'ボールで遊ぼう'], ['sky', '夜空を見よう'], ['fish', '釣りしよう'], ['hide', 'かくれんぼしよう'], ['treasure', 'たからもの探そう'], ['farm', 'はたけに行こう'], ['lookout', '見はらし台に行こう'], ['isle', '小島に行こう'], ['friend', 'LuRu を呼んで'], ['dance', 'おどって']]
   return [greet, ...play.filter(([a]) => can.includes(a)).slice(0, 4).map(([, s]) => s), '今日の予定は？', '今日なにしよう？', '確認待ちある？', 'おすすめ教えて', 'ネタちょうだい', '相談したい']
 }
