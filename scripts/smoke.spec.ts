@@ -1172,7 +1172,7 @@ test('lookout: the hill behind the park — tapping the telescope opens the roun
 
 test('islet: over the bridge — tapping the little island starts the hunt, LaRa digs where you tap, the balls say how close it is, a find gives shells, a page in the book and a part for the wrecked ship, and it is still there after a reload', async ({ page }, info) => {
   test.setTimeout(300_000)
-  type W = { __lara: { debugState(): { figure: boolean; area: string }; debugIsle(): { on: boolean; parts: number; here: boolean; relic: boolean }; debugSetHour(h: number | null): void; debugGoto(a: string | null): void; debugArea(a: 'inside' | 'outside'): void; debugOutGoto(a: string, stay?: number): void; resident: { position: { set(x: number, y: number, z: number): void } }; camera: { position: { clone(): { set(x: number, y: number, z: number): { project(c: unknown): { x: number; y: number } } } } }; renderer: { domElement: HTMLCanvasElement } } }
+  type W = { __lara: { debugState(): { figure: boolean; area: string }; debugIsle(): { on: boolean; parts: number; here: boolean; relic: boolean; still: boolean }; debugSetHour(h: number | null): void; debugGoto(a: string | null): void; debugArea(a: 'inside' | 'outside'): void; debugOutGoto(a: string, stay?: number): void; resident: { position: { set(x: number, y: number, z: number): void } }; camera: { position: { clone(): { set(x: number, y: number, z: number): { project(c: unknown): { x: number; y: number } } } } }; renderer: { domElement: HTMLCanvasElement } } }
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   await stubSupabase(page, { freshIsle: true })
@@ -1203,8 +1203,8 @@ test('islet: over the bridge — tapping the little island starts the hunt, LaRa
     const l = (window as unknown as W).__lara, p = l.camera.position.clone().set(x, 0, z).project(l.camera), r = l.renderer.domElement.getBoundingClientRect()
     return { x: r.left + ((p.x + 1) / 2) * r.width, y: r.top + ((1 - p.y) / 2) * r.height }
   }, [x, z] as const)
-  let was = await at(DIG.x, DIG.z)
-  await expect.poll(async () => { const p = await at(DIG.x, DIG.z), moved = Math.hypot(p.x - was.x, p.y - was.y); was = p; return moved }, { timeout: 30_000, intervals: [400] }).toBeLessThan(0.3)
+  // （画面の位置を 2 回くらべて「動いていない」とは決めない: 重い機械では、絵が 1 枚も進まないうちに 2 回見てしまう）
+  await expect.poll(async () => (await isle()).still, { timeout: 60_000 }).toBe(true)
   const digHere = async (x: number, z: number) => { const p = await at(x, z); await page.mouse.click(p.x, p.y); await expect(panel).not.toHaveAttribute('data-note', 'digging', { timeout: 60_000 }) }
   // はじめは、いちばん遠いところ。何も出ないけれど、どれくらい近いか分かる（玉の数）
   const spots = Array.from({ length: 48 }, (_, k): [number, number] => [DIG.x + Math.cos(k) * DIG.rx * 0.8, DIG.z + Math.sin(k) * DIG.rz * 0.8]).filter(([x, z]) => inDig(x, z))

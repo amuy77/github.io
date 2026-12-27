@@ -2761,8 +2761,11 @@ export class ShopScene {
     if (j.puffs < 2 && t > j.at + 0.16 + j.puffs * 0.42) { j.puffs++; i.dust(j.x, j.z, t); this.opts.onSound?.({ kind: 'dig' }) }
     if (t > j.at + DIG_SEC) { this.out.spot = { ...this.out.spot!, pose: 'gaze' }; this.gesture = null; this.nextGesture = t + 6; done() }
   }
-  /** テスト用: 小島の、いまのようす */
-  debugIsle() { return { on: this.isleOn, parts: this.isle?.partCount ?? 0, here: !!this.resident && onIslet(this.resident.position.x, this.resident.position.z), digging: !!this.digJob, coming: !!this.isleCome, relic: !!this.isle?.relicUp } }
+  /** テスト用: 小島の、いまのようす（still: カメラが、小島の場所に着いて、止まっている） */
+  debugIsle() {
+    const c = this.isleCam, still = this.isleOn && !this.lookBack && this.target.distanceTo(c.target) < 0.004 && Math.abs(this.radius - c.radius * this.look.zoom) < 0.004
+    return { on: this.isleOn, parts: this.isle?.partCount ?? 0, here: !!this.resident && onIslet(this.resident.position.x, this.resident.position.z), digging: !!this.digJob, coming: !!this.isleCome, relic: !!this.isle?.relicUp, still }
+  }
 
   /** まきストーブに火が入っているか: 夕方から夜と、寒い季節（11〜3 月） */
   private stoveLit(): boolean { const m = new Date().getMonth() + 1; return this.mode === 'evening' || this.mode === 'night' || m >= 11 || m <= 3 }
