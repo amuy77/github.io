@@ -1072,9 +1072,9 @@ test('farm: the field between the terrace and the park — tapping it brings the
   await book.locator('button[data-crop="ninjin"]').click()
   await expect(page.getByTestId('farm-detail')).toHaveAttribute('data-crop', 'ninjin')
   await page.keyboard.press('Escape')
-  await expect(page.getByTestId('farm-detail')).toHaveCount(0)
+  await expect(page.getByTestId('farm-detail')).toHaveCount(0, { timeout: 20_000 })   // 描くのがおそい機械では、閉じる動きもゆっくりになる
   await page.keyboard.press('Escape')
-  await expect(book).toHaveCount(0)
+  await expect(book).toHaveCount(0, { timeout: 20_000 })
 
   // おわると、いつもの画面へ。開き直しても、そのまま
   await panel.getByRole('button', { name: 'おわる' }).click()
@@ -1150,9 +1150,9 @@ test('lookout: the hill behind the park — tapping the telescope opens the roun
   await book.locator(`button[data-thing="${id}"]`).click()
   await expect(page.getByTestId('scope-detail')).toContainText(thing.note)
   await page.keyboard.press('Escape')
-  await expect(page.getByTestId('scope-detail')).toHaveCount(0)
+  await expect(page.getByTestId('scope-detail')).toHaveCount(0, { timeout: 20_000 })   // 描くのがおそい機械では、閉じる動きもゆっくりになる
   await page.keyboard.press('Escape')
-  await expect(book).toHaveCount(0)
+  await expect(book).toHaveCount(0, { timeout: 20_000 })
 
   // おわると、いつもの画面へ。開き直しても、同じものが、まだそこにいる（貝がらは、もう増えない）
   await panel.getByRole('button', { name: 'おわる' }).click()
@@ -1248,9 +1248,9 @@ test('islet: over the bridge — tapping the little island starts the hunt, LaRa
   await book.locator(`button[data-relic="${relic.id}"]`).click()
   await expect(page.getByTestId('isle-detail')).toContainText(plain(relic.note))
   await page.keyboard.press('Escape')
-  await expect(page.getByTestId('isle-detail')).toHaveCount(0)
+  await expect(page.getByTestId('isle-detail')).toHaveCount(0, { timeout: 20_000 })   // 描くのがおそい機械では、閉じる動きもゆっくりになる
   await page.keyboard.press('Escape')
-  await expect(book).toHaveCount(0)
+  await expect(book).toHaveCount(0, { timeout: 20_000 })
 
   // つづける → おわる。いつもの画面へもどる。開き直しても、見つけたことと、船のぶひんは、そのまま
   await page.getByTestId('isle-more').click()
@@ -1384,9 +1384,9 @@ test('hide and seek: tapping the stump by the door starts it — you shut your e
   await book.locator(`button[data-place="${spot}"]`).click()
   await expect(page.getByTestId('hide-detail')).toContainText(plain(place.line))
   await page.keyboard.press('Escape')
-  await expect(page.getByTestId('hide-detail')).toHaveCount(0)
+  await expect(page.getByTestId('hide-detail')).toHaveCount(0, { timeout: 20_000 })   // 描くのがおそい機械では、閉じる動きもゆっくりになる
   await page.keyboard.press('Escape')
-  await expect(book).toHaveCount(0)
+  await expect(book).toHaveCount(0, { timeout: 20_000 })
 
   // もういっかい: 待たずに、タップで目をあけられる。さっきとはちがう所。見つからないと、だんだん手がかりが出る（せかさない・おわらない）
   await page.getByTestId('hide-again').click()
@@ -5121,12 +5121,17 @@ test('sweets: tapping the glass case starts it — pick a shape and a cream, put
   // 今日の記録の貝がらが届いてから、数える
   await expect.poll(async () => (await kept()).shells, { timeout: 20_000 }).toBeGreaterThan(0)
   const shells = (await kept()).shells
+  // 食べているのは 2 秒ほど。描くのがおそい機械だと見のがすので、画面が変わったときに書きとめる
+  await page.evaluate(() => {
+    const w = window as unknown as W & { __ate: boolean[] }; w.__ate = []
+    new MutationObserver(() => { if (document.querySelector('[data-testid="sweets-panel"]')?.getAttribute('data-step') === 'eating') w.__ate.push(w.__lara.debugSweets().eating) })
+      .observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-step'] })
+  })
   await page.getByTestId('sweets-ready').click()
-  await expect(panel).toHaveAttribute('data-step', 'eating')
-  await expect.poll(async () => (await sweets()).eating).toBe(true)
   await expect(done).toHaveAttribute('data-secret', 'hama', { timeout: 20_000 })
   await expect(done).toContainText(plain(hama.name))
   await expect(done).toContainText('ひみつのおかし、見つけた！')
+  expect(await page.evaluate(() => (window as unknown as { __ate: boolean[] }).__ate[0])).toBe(true)
   await expect(done).toContainText(plain(hama.line))
   await expect(page.getByTestId('sweets-shells')).toHaveText(`貝がら +${BAKE_SHELLS + NEW_BONUS}`)
   await expect.poll(async () => (await sweets()).show && (await sweets()).still, { timeout: 30_000 }).toBe(true)
@@ -5152,9 +5157,9 @@ test('sweets: tapping the glass case starts it — pick a shape and a cream, put
   await book.locator('button[data-secret="hama"]').click()
   await expect(page.getByTestId('sweets-detail')).toContainText(plain(hama.line))
   await page.keyboard.press('Escape')
-  await expect(page.getByTestId('sweets-detail')).toHaveCount(0)
+  await expect(page.getByTestId('sweets-detail')).toHaveCount(0, { timeout: 20_000 })   // 描くのがおそい機械では、閉じる動きもゆっくりになる
   await page.keyboard.press('Escape')
-  await expect(book).toHaveCount(0)
+  await expect(book).toHaveCount(0, { timeout: 20_000 })
 
   // もうひとつ: また、かたちから。いっぱい（12 こ）のせたら、それいじょうは のらない
   await page.getByTestId('sweets-again').click()
@@ -5173,15 +5178,19 @@ test('sweets: tapping the glass case starts it — pick a shape and a cream, put
   await panel.getByRole('button', { name: 'おわる' }).click()
   await expect(panel).toHaveCount(0)
   expect((await kept()).sweets).toMatchObject({ n: 2, all: 2, got: { hama: { n: 1 }, tenko: { n: 1 } } })
-  // 食べている途中で、ほかの画面へ行っても、作ったおかしは のこる
+  // 記録は、「できた！」を押したときにすむ。食べている途中で、ほかの画面へ行っても のこる
   await page.getByRole('button', { name: 'おかしづくり', exact: true }).press('Enter')
   await page.getByTestId('sweets-base-donut').click()
   await page.getByTestId('sweets-cream-sakura').click()
-  await page.getByTestId('sweets-ready').click()
-  await expect(panel).toHaveAttribute('data-step', 'eating')
-  await page.evaluate(() => { location.hash = '#/calendar' })
-  await expect.poll(async () => (await kept()).sweets.all).toBe(3)
-  expect((await kept()).sweets.got).toMatchObject({ mama: { n: 1, first: today } })
+  const now = await page.getByTestId('sweets-ready').evaluate((b) => {
+    (b as HTMLButtonElement).click()
+    const all = (JSON.parse(localStorage.getItem('lara.sweets') ?? '{}') as { all?: number }).all
+    location.hash = '#/settings'
+    return all
+  })
+  expect(now).toBe(3)
+  await expect(page.getByRole('heading', { name: '設定', exact: true })).toBeVisible({ timeout: 20_000 })
+  expect((await kept()).sweets).toMatchObject({ all: 3, got: { mama: { n: 1, first: today } } })
   expect(errors).toEqual([])
 })
 

@@ -49,9 +49,6 @@ export function useSweets(sceneRef: RefObject<ShopScene | null>, opts: SweetsOpt
     window.addEventListener('lara-sweets', on)
     return () => window.removeEventListener('lara-sweets', on)
   }, [storeKey])
-  // 作ったおかしを、ショーケースに並べる（サーバーの記録と合わせたとき・世界を作り直したときも）
-  const shelf = useMemo(() => shelfOf(book), [book])
-  useEffect(() => { sceneRef.current?.setSweets(shelf.at, shelf.fresh) }, [sceneRef, shelf, remake])
 
   const [on, setOnState] = useState(false)
   const onRef = useRef(false)
@@ -59,6 +56,9 @@ export function useSweets(sceneRef: RefObject<ShopScene | null>, opts: SweetsOpt
   const [step, setStepState] = useState<SweetStep>('base')
   const stepRef = useRef<SweetStep>('base')
   const setStep = useCallback((s: SweetStep) => { stepRef.current = s; setStepState(s) }, [])
+  // 作ったおかしを、ショーケースに並べる（サーバーの記録と合わせたとき・世界を作り直したときも）。食べている間は待って、食べおわってから出す
+  const shelf = useMemo(() => shelfOf(book), [book]), eating = step === 'eating'
+  useEffect(() => { if (!eating) sceneRef.current?.setSweets(shelf.at, shelf.fresh) }, [sceneRef, shelf, remake, eating])
   const [draft, setDraftState] = useState<Draft>(EMPTY_DRAFT)
   const draftRef = useRef<Draft>(EMPTY_DRAFT)
   const setDraft = useCallback((d: Draft) => { draftRef.current = d; setDraftState(d); sceneRef.current?.setSweet(d) }, [sceneRef])
@@ -67,8 +67,8 @@ export function useSweets(sceneRef: RefObject<ShopScene | null>, opts: SweetsOpt
   const [pick, setPick] = useState<TopId>('star')
   const pickRef = useRef<TopId>('star')
   const timer = useRef(0)
-  /** 食べる LaRa のようす（寝ているときは、起こさない） */
-  const eater = useRef<'eat' | 'asleep' | 'away'>('eat')
+  /** できあがったおかし（記録は、もうすんでいる。食べおわったら見せる） */
+  const baked = useRef<Baked | null>(null)
 
   const learn = useFirstHint(sceneRef, { lesson: 'sweets', hintKey, after: HINT_AFTER_MS, remake, busy: () => onRef.current || !optsRef.current.storeKey || sceneRef.current?.currentArea() !== 'inside' || opts.busy(), onHint: opts.onHint })
 
@@ -76,24 +76,19 @@ export function useSweets(sceneRef: RefObject<ShopScene | null>, opts: SweetsOpt
   const [made, setMade] = useState(remake)
   if (made !== remake) { setMade(remake); setOnState(false) }
 
-  /** 食べおわった（食べている途中でやめたときも、作ったおかしは、ちゃんとのこす） */
+  /** 食べおわった */
   const finish = useCallback((quiet = false) => {
     window.clearTimeout(timer.current)
-    const o = optsRef.current, d = draftRef.current, s = sceneRef.current
-    if (stepRef.current !== 'eating' || !o.storeKey || !o.shellKey || !d.base || !d.cream) return
-    // 覚えてあるものから読む（家族のだれかが、同じときに作っていても、へらない）
-    const made = bake(readSweets(o.storeKey), o.day, { base: d.base, cream: d.cream, tops: d.tops })
-    const r = eater.current === 'asleep' ? { ...made, taste: ASLEEP } : made
-    writeSweets(o.storeKey, r.book)
-    if (r.shells) writeShells(o.shellKey, earn(readShells(o.shellKey), r.shells))
+    const r = baked.current
+    if (stepRef.current !== 'eating' || !r) return
     setDone(r); setStep('done'); setDraft(EMPTY_DRAFT)
     if (quiet) return
-    s?.showSweets(true)
+    sceneRef.current?.showSweets(true)
     sound.play({ kind: 'open' })
     sound.voice(itemLine(r.taste.key, r.taste.line), voicePitch())
   }, [sceneRef, setDraft, setStep])
 
-  // ほかの画面へ行ったとき・世界を作り直したときも、食べている途中のおかしは、ちゃんとのこす
+  // ほかの画面へ行ったとき・世界を作り直したときは、食べおわったことにする
   useEffect(() => { onRef.current = false; return () => finish(true) }, [remake, finish])
 
   /** おかしづくりを始める（カメラがカウンターへ。LaRa も来る）。つくりかけがあれば、つづきから */
@@ -150,13 +145,19 @@ export function useSweets(sceneRef: RefObject<ShopScene | null>, opts: SweetsOpt
     sound.play({ kind: 'click' })
     if (stepRef.current === 'top') setStep('cream'); else if (stepRef.current === 'cream') setStep('base')
   }, [setStep])
-  /** できた！ → LaRa が、ひとくち食べる */
+  /** できた！ → LaRa が、ひとくち食べる。記録は、押したときにすませる（食べている途中で、ほかの画面へ行っても・アプリを閉じても、のこる） */
   const ready = useCallback(() => {
-    const d = draftRef.current
-    if (stepRef.current !== 'top' || !d.cream) return
+    const o = optsRef.current, d = draftRef.current
+    if (stepRef.current !== 'top' || !o.storeKey || !o.shellKey || !d.base || !d.cream) return
     sound.play({ kind: 'munch' })
-    eater.current = sceneRef.current?.eatSweet(creamById(d.cream).hex) ?? 'eat'
+    // 寝ているときは、起こさない
+    const how = sceneRef.current?.eatSweet(creamById(d.cream).hex) ?? 'eat'
+    // 覚えてあるものから読む（家族のだれかが、同じときに作っていても、へらない）
+    const made = bake(readSweets(o.storeKey), o.day, { base: d.base, cream: d.cream, tops: d.tops })
+    baked.current = how === 'asleep' ? { ...made, taste: ASLEEP } : made
     setStep('eating')
+    writeSweets(o.storeKey, made.book)
+    if (made.shells) writeShells(o.shellKey, earn(readShells(o.shellKey), made.shells))
     timer.current = window.setTimeout(() => finish(), EAT_MS)
   }, [sceneRef, setStep, finish])
   /** もうひとつ作る */
