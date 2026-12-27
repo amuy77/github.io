@@ -5061,6 +5061,9 @@ test('home: the bottom has only things to do — no 話す or そと button, bec
   await page.goto('#/')
   const fish = page.getByRole('button', { name: 'つりをする' }), rec = page.getByRole('button', { name: '今日を記録' })
   await expect(fish).toBeVisible({ timeout: 20_000 })
+  // LaRa はお店の中に（見ている間に自分で外へ出ると、「そと」のかわりに「お店にもどる」になる）
+  await page.waitForFunction(() => (window as unknown as { __lara?: { debugState(): { figure: boolean } } }).__lara?.debugState().figure, null, { timeout: 20_000 })
+  await page.evaluate(() => { const l = (window as unknown as { __lara: { debugSetHour(h: number | null): void; debugGoto(a: string | null): void } }).__lara; l.debugSetHour(14); l.debugGoto('counter') })
   await expect(rec).toBeVisible()
   await expect(page.getByText('小物をタップすると')).toHaveCount(0)
   const a = (await fish.boundingBox())!, r = (await rec.boundingBox())!
