@@ -75,7 +75,6 @@ export function useSweets(sceneRef: RefObject<ShopScene | null>, opts: SweetsOpt
   // 3D の世界を作り直したら、おかしづくりの画面は終わり
   const [made, setMade] = useState(remake)
   if (made !== remake) { setMade(remake); setOnState(false) }
-  useEffect(() => { onRef.current = false; return () => window.clearTimeout(timer.current) }, [remake])
 
   /** 食べおわった（食べている途中でやめたときも、作ったおかしは、ちゃんとのこす） */
   const finish = useCallback((quiet = false) => {
@@ -93,6 +92,9 @@ export function useSweets(sceneRef: RefObject<ShopScene | null>, opts: SweetsOpt
     sound.play({ kind: 'open' })
     sound.voice(itemLine(r.taste.key, r.taste.line), voicePitch())
   }, [sceneRef, setDraft, setStep])
+
+  // ほかの画面へ行ったとき・世界を作り直したときも、食べている途中のおかしは、ちゃんとのこす
+  useEffect(() => { onRef.current = false; return () => finish(true) }, [remake, finish])
 
   /** おかしづくりを始める（カメラがカウンターへ。LaRa も来る）。つくりかけがあれば、つづきから */
   const start = useCallback(() => {

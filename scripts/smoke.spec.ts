@@ -5073,7 +5073,6 @@ test('sweets: tapping the glass case starts it — pick a shape and a cream, put
   const kept = () => page.evaluate(() => ({ sweets: JSON.parse(localStorage.getItem('lara.sweets') ?? '{}'), shells: (JSON.parse(localStorage.getItem('lara.shells') ?? '{}') as { n?: number }).n ?? 0 })) as Promise<Kept>
   const settled = () => expect.poll(async () => { const s = await sweets(); return s.still && s.here }, { timeout: 30_000 }).toBe(true)
   const panel = page.getByTestId('sweets-panel'), done = page.getByTestId('sweets-done'), today = iso(daysAgo(0))
-  const shells = (await kept()).shells
 
   await tapHot(page, 'sweets', 'the glass case comes into view')
   await expect(panel).toHaveAttribute('data-step', 'base')
@@ -5119,6 +5118,9 @@ test('sweets: tapping the glass case starts it — pick a shape and a cream, put
 
   // できた！ → LaRa が食べて、ひとこと。ひみつのおかしは、貝がらも多い
   const hama = secretById('hama')!
+  // 今日の記録の貝がらが届いてから、数える
+  await expect.poll(async () => (await kept()).shells, { timeout: 20_000 }).toBeGreaterThan(0)
+  const shells = (await kept()).shells
   await page.getByTestId('sweets-ready').click()
   await expect(panel).toHaveAttribute('data-step', 'eating')
   await expect.poll(async () => (await sweets()).eating).toBe(true)
@@ -5171,6 +5173,15 @@ test('sweets: tapping the glass case starts it — pick a shape and a cream, put
   await panel.getByRole('button', { name: 'おわる' }).click()
   await expect(panel).toHaveCount(0)
   expect((await kept()).sweets).toMatchObject({ n: 2, all: 2, got: { hama: { n: 1 }, tenko: { n: 1 } } })
+  // 食べている途中で、ほかの画面へ行っても、作ったおかしは のこる
+  await page.getByRole('button', { name: 'おかしづくり', exact: true }).press('Enter')
+  await page.getByTestId('sweets-base-donut').click()
+  await page.getByTestId('sweets-cream-sakura').click()
+  await page.getByTestId('sweets-ready').click()
+  await expect(panel).toHaveAttribute('data-step', 'eating')
+  await page.evaluate(() => { location.hash = '#/calendar' })
+  await expect.poll(async () => (await kept()).sweets.all).toBe(3)
+  expect((await kept()).sweets.got).toMatchObject({ mama: { n: 1, first: today } })
   expect(errors).toEqual([])
 })
 
