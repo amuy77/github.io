@@ -8,8 +8,8 @@
  * 押したときの返事・ひとりごと・友だちとのおしゃべりは、ここでは数えない
  */
 export const TOPIC_GAP_MS = 18_000, LESSON_GAP_MS = 45_000, LESSONS_A_DAY = 3
-/** 案内の順番: 話す・おさんぽ・（まわせる日の）ガチャ・見まわす・つり・カタログ・はたけ・見はらし台・小島・かくれんぼ */
-export const LESSONS = ['talk', 'out', 'gacha', 'look', 'fish', 'shell', 'farm', 'scope', 'isle', 'hide'] as const
+/** 案内の順番: 話す・おさんぽ・（まわせる日の）ガチャ・見まわす・つり・カタログ・はたけ・見はらし台・小島・かくれんぼ・おかしづくり */
+export const LESSONS = ['talk', 'out', 'gacha', 'look', 'fish', 'shell', 'farm', 'scope', 'isle', 'hide', 'sweets'] as const
 export type Lesson = (typeof LESSONS)[number]
 
 /** 言いたがっている案内は、1 秒ごとに聞いてくる。これより前に聞いたきりのものは、もう待っていない（ほかのことを始めた など） */

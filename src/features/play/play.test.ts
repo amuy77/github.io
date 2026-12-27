@@ -23,7 +23,7 @@ function server(row: { data: unknown; rev: number } | null = null) {
   }
   return { s, store }
 }
-const phone = (name: string): PlayKeys => Object.fromEntries(['finds', 'fish', 'shells', 'room', 'guests', 'events', 'gacha', 'menu', 'buddy', 'yard', 'farm', 'scope', 'isle', 'hide', 'ball', 'mark'].map((p) => [p, `${name}.${p}`])) as PlayKeys
+const phone = (name: string): PlayKeys => Object.fromEntries(['finds', 'fish', 'shells', 'room', 'guests', 'events', 'gacha', 'menu', 'buddy', 'yard', 'farm', 'scope', 'isle', 'hide', 'sweets', 'ball', 'mark'].map((p) => [p, `${name}.${p}`])) as PlayKeys
 const give = (k: PlayKeys, n: number) => writeShells(k.shells, earn(readShells(k.shells), n))
 const shells = (k: PlayKeys) => readShells(k.shells).n
 const D = '2026-12-24'
@@ -232,6 +232,19 @@ describe('合わせ方の決まり', () => {
     // 日付がちがえば、新しい日のほう（前の日の回数は、持ちこさない）
     expect(m(s('2026-12-23', 3, {}), null, s(D, 1, {})).hide).toEqual({ day: D, n: 1, got: {} })
     expect(m(s(null, 0, {}), null, s(null, 0, {})).hide).toEqual({ day: null, n: 0, got: {} })
+  })
+
+  it('おかしづくり: 2 台で作ったおかしは、どちらも残る（作った順・同じものは 1 つ）。作った数と、ひみつのおかしは足す', () => {
+    const row = (id: string, day = D, x = 'aa') => ({ id: `0000000${id}aa`, day, s: x }), g = (n: number, first = D) => ({ n, first })
+    const s = (day: string | null, n: number, all: number, made: object[], got: object = {}) => ({ sweets: { day, n, all, list: made, got } })
+    expect(m(s(D, 2, 3, [row('01'), row('02'), row('04')], { kao: g(2) }), s(D, 1, 2, [row('01'), row('02')], { kao: g(1) }), s(D, 2, 3, [row('01'), row('02'), row('03')], { kao: g(1, '2026-12-01'), wa: g(1) })).sweets)
+      .toEqual({ day: D, n: 3, all: 4, list: [row('01'), row('02'), row('03'), row('04')], got: { kao: g(2, '2026-12-01'), wa: g(1) } })
+    // 日付がちがえば、今日の数は、新しい日のほう。こわれた行は外す
+    expect(m(s('2026-12-23', 3, 1, [row('01', '2026-12-23'), { id: 5 }, 'x' as never]), null, s(D, 1, 1, [row('02')])).sweets).toEqual({ day: D, n: 1, all: 2, list: [row('01', '2026-12-23'), row('02')], got: {} })
+    // たくさんあっても、しまっておける数まで（あたらしいほうを残す）。しまった数は、数えつづける
+    const many = (from: number) => Array.from({ length: 80 }, (_, i) => ({ id: `${String(from + i * 2).padStart(9, '0')}aa`, day: D, s: 'aa' }))
+    const both = m(s(D, 1, 80, many(0)), null, s(D, 1, 80, many(1))).sweets as { all: number; list: { id: string }[] }
+    expect([both.list.length, both.list[0].id, both.list[99].id]).toEqual([100, '000000060aa', '000000159aa'])
   })
 
   it('原っぱ: 1 マスずつ見る。2 台で別々のところに置いた物は、両方残る。しまった物は、もどってこない', () => {

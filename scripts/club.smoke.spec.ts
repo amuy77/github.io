@@ -15,6 +15,8 @@ import { cropById, cropShells, isOdd } from '../src/features/home/farm'
 import { foundShells } from '../src/features/home/scope'
 import { EMPTY_ISLE, buriedOn, digCells, digAt, cellSpot, relicById, relicShells } from '../src/features/home/isle'
 import { ROUND_SHELLS, SPOTS } from '../src/features/home/hide'
+import { BAKE_SHELLS } from '../src/features/home/sweets'
+import { LURU_ITEM_LINES } from '../src/characters/luru/voiceItems'
 import { HIDE_PALMS } from '../src/features/home/shop3d/hideSpots'
 import { loose, plain } from './loose'
 import { tapOutside } from './tapOutside'
@@ -181,7 +183,7 @@ async function untilReopened(page: Page, act: () => Promise<unknown>) {
   await expect.poll(() => page.evaluate(() => !(window as unknown as { smokeOld?: boolean }).smokeOld).catch(() => false), { timeout: 30_000 }).toBe(true)
 }
 
-async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[]; name?: string; menu?: object[] | 'missing'; calendar?: ClubDb['calendar']; play?: ClubDb['play']; freshGarden?: boolean; freshFinds?: boolean; freshTerrace?: boolean; freshBouquets?: boolean; freshLook?: boolean; freshTaps?: boolean; freshFish?: boolean; freshGacha?: boolean; freshShells?: boolean; freshFarm?: boolean; freshScope?: boolean; freshIsle?: boolean; freshHide?: boolean; freshSeasons?: boolean; freshFriend?: boolean; freshBuddy?: boolean } = {}): Promise<ClubDb> {
+async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[]; name?: string; menu?: object[] | 'missing'; calendar?: ClubDb['calendar']; play?: ClubDb['play']; freshGarden?: boolean; freshFinds?: boolean; freshTerrace?: boolean; freshBouquets?: boolean; freshLook?: boolean; freshTaps?: boolean; freshFish?: boolean; freshGacha?: boolean; freshShells?: boolean; freshFarm?: boolean; freshScope?: boolean; freshIsle?: boolean; freshHide?: boolean; freshSweets?: boolean; freshSeasons?: boolean; freshFriend?: boolean; freshBuddy?: boolean } = {}): Promise<ClubDb> {
   const s = session()
   const now = new Date().toISOString()
   const db: ClubDb = {
@@ -212,6 +214,7 @@ async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[];
   // もうひとつの小島のことも（同じ理由）
   if (!opts.freshIsle) await page.addInitScript(() => localStorage.setItem('lara.club.isleHint', '1'))
   if (!opts.freshHide) await page.addInitScript(() => localStorage.setItem('lara.club.hideHint', '1'))
+  if (!opts.freshSweets) await page.addInitScript(() => localStorage.setItem('lara.club.sweetsHint', '1'))
   // 季節と行事は、今日（今夜）の分はもう教わったことにしておく（行事の日・特別な夜だと、LaRa が 1 回教えてくれて、おくりものの知らせも出る）。
   // そのテスト（freshSeasons）では、覚えていないところから
   if (!opts.freshSeasons) await page.addInitScript(() => {
@@ -2135,11 +2138,11 @@ test('club: what you met on the island is on the card page too — how many so f
   await expect(row('やさい図かん')).toContainText('ぜんぶそろったよ')
   await expect(row('ぼうえんきょう')).toContainText('おかの上から、のぞけるよ')
   await expect(row('島のたから')).toContainText('小島の砂に、うまっているよ')
-  for (const name of ['つり図鑑', 'やさい図かん', 'ぼうえんきょう', '島のたから', 'かくれんぼ']) expect((await row(name).boundingBox())!.height, name).toBeGreaterThanOrEqual(44)
+  for (const name of ['つり図鑑', 'やさい図かん', 'ぼうえんきょう', '島のたから', 'かくれんぼ', 'ひみつのおかし']) expect((await row(name).boundingBox())!.height, name).toBeGreaterThanOrEqual(44)
   await section.scrollIntoViewIfNeeded()
   await page.screenshot({ path: `screenshots/${info.project.name}-club-books.png` })
   // 押すと、その図かん。3D のお店へ行かなくても見られる
-  for (const [name, title, id] of [['つり図鑑', 'つり図鑑', 'fish-book'], ['やさい図かん', 'やさい図かん', 'farm-book'], ['ぼうえんきょう', '見つけたもの', 'scope-book'], ['島のたから', '島のたから', 'isle-book'], ['かくれんぼ', 'かくれんぼ図かん', 'hide-book']] as const) {
+  for (const [name, title, id] of [['つり図鑑', 'つり図鑑', 'fish-book'], ['やさい図かん', 'やさい図かん', 'farm-book'], ['ぼうえんきょう', '見つけたもの', 'scope-book'], ['島のたから', '島のたから', 'isle-book'], ['かくれんぼ', 'かくれんぼ図かん', 'hide-book'], ['ひみつのおかし', 'おかし図かん', 'sweets-book']] as const) {
     await row(name).click()
     const sheet = page.getByRole('dialog', { name: title })
     await expect(sheet.getByTestId(id)).toBeVisible()
@@ -2471,7 +2474,7 @@ test('club world: LaRa tells you once that you can tap outside to go for a walk 
 
 test('club world: a first visitor is not taught everything at once — after three things in a day, the rest waits for another day', async ({ page }) => {
   test.setTimeout(150_000)
-  await stubClub(page, { freshTaps: true, freshLook: true, freshFish: true, freshFarm: true, freshScope: true, freshIsle: true, freshHide: true })
+  await stubClub(page, { freshTaps: true, freshLook: true, freshFish: true, freshFarm: true, freshScope: true, freshIsle: true, freshHide: true, freshSweets: true })
   await stubWeather(page)
   await page.addInitScript(sayRecorder)
   // 今日はもう 2 つ教わったところ: あと 1 つ（いちばん先に知っていると楽しい、おさんぽ）だけ教える
@@ -2482,7 +2485,7 @@ test('club world: a first visitor is not taught everything at once — after thr
   })
   await page.goto(`${CLUB}#/world`)
   await worldReady(page)
-  const kept = () => page.evaluate(() => ['out', 'look', 'fish', 'farm', 'scope', 'isle', 'hide'].filter((k) => localStorage.getItem(`lara.club.${k}Hint`)))
+  const kept = () => page.evaluate(() => ['out', 'look', 'fish', 'farm', 'scope', 'isle', 'hide', 'sweets'].filter((k) => localStorage.getItem(`lara.club.${k}Hint`)))
   await expect.poll(kept, { timeout: 70_000 }).toEqual(['out'])
   // 次の案内が言えるようになる時間を過ぎても、今日はもう言わない
   await page.waitForTimeout(55_000)
@@ -2667,6 +2670,13 @@ test('club talk: an invitation really starts — 「つりしよう」 begins fi
   await page.getByRole('button', { name: 'LaRa と話す' }).press('Enter')
   await box.fill('かくれんぼしよう'); await box.press('Enter')
   await expect(page.getByTestId('hide-count')).toBeVisible({ timeout: 30_000 })
+  await expect(box).toHaveCount(0)
+  // おかしづくりも
+  await page.getByTestId('hide-panel').getByRole('button', { name: 'おわる' }).click()
+  await expect(page.getByTestId('hide-panel')).toHaveCount(0)
+  await page.getByRole('button', { name: 'LaRa と話す' }).press('Enter')
+  await box.fill('おかし作ろう'); await box.press('Enter')
+  await expect(page.getByTestId('sweets-panel')).toBeVisible({ timeout: 30_000 })
   await expect(box).toHaveCount(0)
   // さそいは、その場で始める（サーバーには聞かない・回数も使わない）
   expect(sent).toHaveLength(0)
@@ -3267,6 +3277,53 @@ test('club world: the islet with the keyboard alone, and with less motion — ev
   expect(saved.isle!.got.coin).toEqual({ n: seen.includes('coin') ? 40 : 39, first: jstDay(30) })
   for (const id of seen) if (id !== 'coin') expect(saved.isle!.got[id]).toEqual({ n: 1, first: today })
   expect(saved.shells?.n).toBe(shells)
+})
+
+test('club world: making a sweet with the keyboard alone, less motion, and LuRu as your own friend — LuRu eats it and says it his way, the next button is always under your fingers, and it goes to the server with what the family made before', async ({ page }, info) => {
+  test.setTimeout(240_000)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  // ほかのスマホで、前に 1 つ作っている（そのまんま のクッキー）
+  const old = { id: '000000001aa', day: jstDay(5), s: 'ec' }
+  const db = await stubClub(page, { days: [jstDay(9)], play: { data: { v: 1, buddy: { id: 'luru' }, sweets: { day: jstDay(5), n: 1, all: 1, list: [old], got: { mama: { n: 1, first: jstDay(5) } } } }, rev: 1 } })
+  await page.goto(`${CLUB}#/world`)
+  await worldReady(page)
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('lara.club.sweets:1001')), { timeout: 20_000 }).toContain('mama')
+  await page.evaluate(() => { const l = (window as unknown as { __lara: { debugSetHour(h: number | null): void; debugGoto(a: string | null): void } }).__lara; l.debugSetHour(14); l.debugGoto('counter') })
+  const panel = page.getByTestId('sweets-panel'), done = page.getByTestId('sweets-done')
+  const open = page.getByRole('button', { name: 'おかしづくり', exact: true })
+  await open.focus()
+  await page.keyboard.press('Enter')
+  await expect(panel).toHaveAttribute('data-step', 'base')
+  await expect(page.getByRole('link', { name: '会員証にもどる' })).toBeVisible()
+  // ボタンが入れかわっても、つづきが押せるところにいる
+  await expect(page.getByTestId('sweets-base-cake')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('sweets-cream-tsuki')).toBeFocused()
+  await page.getByTestId('sweets-cream-wakaba').press('Enter')
+  await expect(page.getByTestId('sweets-top-star')).toBeFocused()
+  for (let i = 1; i <= 4; i++) { await page.getByTestId('sweets-top-leaf').press('Enter'); await expect(panel).toHaveAttribute('data-tops', String(i)) }
+  await page.getByTestId('sweets-ready').press('Enter')
+  await expect(done).toHaveAttribute('data-secret', 'luru', { timeout: 20_000 })
+  await expect(done).toContainText(plain(LURU_ITEM_LINES['sweets.luru']))
+  await expect(page.getByTestId('sweets-shells')).toHaveText(`貝がら +${BAKE_SHELLS + NEW_BONUS}`)
+  await page.waitForTimeout(400)
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-sweets-done.png` })
+  await expect(page.getByTestId('sweets-again')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(panel).toHaveAttribute('data-step', 'base')
+  await expect(page.getByTestId('sweets-base-cake')).toBeFocused()
+  await panel.getByRole('button', { name: 'おわる' }).press('Enter')
+  await expect(panel).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'つりをする' })).toBeVisible()
+
+  // サーバーの記録にも入る（家族が前に作ったおかしも、そのまま）
+  const today = await page.evaluate(() => { const d = new Date(), z = (n: number) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}` })
+  type Row = { data: { sweets?: { day: string; n: number; all: number; list: { id: string; day: string; s: string }[]; got: Record<string, { n: number; first: string }> }; shells?: { n: number } } }
+  await expect.poll(() => (db.play as unknown as Row).data.sweets?.day, { timeout: 20_000 }).toBe(today)
+  const saved = (db.play as unknown as Row).data
+  expect(saved.sweets).toMatchObject({ n: 1, all: 2, got: { mama: { n: 1, first: jstDay(5) }, luru: { n: 1, first: today } } })
+  expect(saved.sweets!.list).toEqual([old, { id: expect.any(String), day: today, s: expect.stringMatching(/^a/) }])
+  expect(saved.shells?.n).toBe(BAKE_SHELLS + NEW_BONUS)
 })
 
 test('club world: hide and seek with the keyboard alone, less motion, and LuRu as your own friend — LaRa comes over to hide too, every place can be looked at, and it goes to the server with what the family found before', async ({ page }, info) => {

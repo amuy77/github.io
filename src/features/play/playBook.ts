@@ -10,6 +10,7 @@
  *  - 「今日のぶん」: 新しい日のほう。同じ日なら、どちらかで済んでいれば済み
  * base が無い（このスマホでははじめて合わせる）ときは、空っぽからここまで遊んだものとして足す。
  */
+import { tidyRows } from '@/features/home/sweets'
 type Obj = Record<string, unknown>
 /** まとめた記録。1 つ 1 つの中身の形は、それぞれの持ち主（features/home の fishing.ts・shells.ts…）が決めている */
 export interface PlayData {
@@ -37,10 +38,12 @@ export interface PlayData {
   isle?: Obj
   /** かくれんぼ: 見つけた場所と回数・今日見つけた回数（features/home/hide.ts） */
   hide?: Obj
+  /** おかしづくり: 作ったおかし・ひみつのおかし・今日作った数（features/home/sweets.ts） */
+  sweets?: Obj
   /** ボールがいちばん続いた回数 */
   ball?: number
 }
-export const PARTS = ['finds', 'fish', 'shells', 'room', 'guests', 'events', 'gacha', 'menu', 'buddy', 'yard', 'farm', 'scope', 'isle', 'hide'] as const
+export const PARTS = ['finds', 'fish', 'shells', 'room', 'guests', 'events', 'gacha', 'menu', 'buddy', 'yard', 'farm', 'scope', 'isle', 'hide', 'sweets'] as const
 export type PlayPart = (typeof PARTS)[number]
 
 // ---------- 小さな道具（こわれた中身が来ても、数は 0・一覧は空として読む） ----------
@@ -168,6 +171,16 @@ const MERGE: Record<PlayPart, (t: Three) => Obj> = {
     const n = (o: Obj) => (day && o.day === day ? num(o.n) : 0)
     return {
       day, n: grown(n(t[0]), n(t[1]), n(t[2])),
+      got: Object.fromEntries(keysOf(gl, gr).map((id) => { const [x, y, z] = [obj(gl[id]), obj(gb[id]), obj(gr[id])]; return [id, { n: Math.max(1, grown(x.n, y.n, z.n)), first: early(x.first, z.first) ?? '' }] })),
+    }
+  },
+  // おかしづくり: 作ったおかしは、どちらで作ったものも残す（作った順。しまっておける数まで）。作った数と、ひみつのおかしは、かくれんぼと同じ足し方
+  sweets: (t) => {
+    const [gl, gb, gr] = at(t, 'got'), day = [str(t[0].day), str(t[2].day)].filter((d): d is string => !!d).sort().at(-1) ?? null
+    const n = (o: Obj) => (day && o.day === day ? num(o.n) : 0), rows = (o: Obj) => (Array.isArray(o.list) ? o.list : [])
+    const made = tidyRows([...rows(t[2]), ...rows(t[0])])
+    return {
+      day, n: grown(n(t[0]), n(t[1]), n(t[2])), all: Math.max(grown(t[0].all, t[1].all, t[2].all), made.length), list: made,
       got: Object.fromEntries(keysOf(gl, gr).map((id) => { const [x, y, z] = [obj(gl[id]), obj(gb[id]), obj(gr[id])]; return [id, { n: Math.max(1, grown(x.n, y.n, z.n)), first: early(x.first, z.first) ?? '' }] })),
     }
   },
