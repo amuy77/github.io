@@ -14,6 +14,7 @@ describe('さそうと、LaRa が本当にやる', () => {
       'はたけに行こう': 'farm', '畑を見に行こうよ': 'farm', 'たねをまこう': 'farm', '水やりしよ！': 'farm',
       '見はらし台に行こう': 'lookout', 'ぼうえんきょう、のぞこう！': 'lookout', '望遠鏡を見たいな': 'lookout', 'おかにのぼろうよ': 'lookout',
       '小島に行こう': 'isle', '小島でたからさがししよう！': 'isle', '宝探ししたいな': 'isle', 'あなほりしよ〜': 'isle',
+      'かくれんぼしよう': 'hide', '外でかくれんぼしよ！': 'hide', 'かくれんぼやろうよ': 'hide',
       'ボールで遊ぼう': 'ball', 'ボールしよ！': 'ball', 'サッカーしようよ': 'ball', 'ボールけって': 'ball', 'ボール遊びしたいな': 'ball',
     }
     for (const [q, act] of Object.entries(cases)) expect(inviteOf(q, all), q).toBe(act)

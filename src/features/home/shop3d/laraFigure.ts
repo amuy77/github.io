@@ -36,7 +36,7 @@ export type LaraProp = 'none' | 'cup' | 'watering' | 'book' | 'broom' | 'cloth' 
 export type LaraPose = 'stand' | 'sit' | 'read' | 'rest' | 'water' | 'sweep' | 'gaze' | 'stretch' | 'lookaround' | 'hop'
   | 'wipe' | 'write' | 'browse' | 'peruse' | 'dance' | 'wake' | 'yawn'
   | 'daze' | 'eat' | 'lie' | 'strum' | 'crouch' | 'chase' | 'doze' | 'sneeze' | 'trip' | 'peek' | 'swing' | 'scratch'
-  | 'pet' | 'kick' | 'dig' | 'ballBounce' | 'ballBelly' | 'ballBalance' | 'ballRoll'
+  | 'pet' | 'kick' | 'dig' | 'palm' | 'ballBounce' | 'ballBelly' | 'ballBalance' | 'ballRoll'
 export interface LaraExpression { blink?: boolean; worried?: boolean; sleeping?: boolean }
 export interface LaraMotion {
   /** 歩行中（体の揺れ・腕振り・足踏み） */
@@ -1384,6 +1384,10 @@ export function buildLaraFigure(kind: FigureKind = 'lara'): LaraFigure {
             for (const a of arms) { a.tilt.rotation.z = a.side * 2.35; a.pivot.rotation.x = -0.15 }
             headG.rotation.x = -0.18
             root.scale.set(1, 1.05, 1)
+            break
+          case 'palm':
+            // ヤシの木のまね: 両手を葉っぱみたいに広げて、ちょっとだけゆらす。顔は、すまし顔でまっすぐ前
+            for (const a of arms) { a.tilt.rotation.z = a.side * (1.95 + (reduced ? 0 : Math.sin(t * 1.5 + a.side) * 0.12)); a.pivot.rotation.x = -0.1 }
             break
           case 'lookaround':
             headG.rotation.y = reduced ? 0 : Math.sin(t * 2.2) * 0.55

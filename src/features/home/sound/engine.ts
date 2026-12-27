@@ -28,6 +28,8 @@ export type SoundEvent =
   | { kind: 'crank' } | { kind: 'capsule' } | { kind: 'open' }
   /** 小島: 砂をほる（ざっ）/ 船のかね（からーん） */
   | { kind: 'dig' } | { kind: 'bell' }
+  /** かくれんぼ: 物がもぞもぞ動く / くすくす笑い */
+  | { kind: 'rustle' } | { kind: 'giggle' }
   /** LaRa のうた（songs.ts の id。null で、途中でもやめる） */
   | { kind: 'song'; id: string | null }
 
@@ -74,7 +76,7 @@ const V = {
   // 釣り: 竿を振る音とちょんは、外の波に埋もれないくらい。沈んだ合図と釣り上げた音は「ぽん」と同じくらい前
   cast: 0.15, plop: 0.2, nibble: 0.2, bite: 0.22, reel: 0.11, away: 0.12,
   // 小島: ほる音は、足音より少し前。かねは、遠くまで残る
-  dig: 0.2, bell: 0.1,
+  dig: 0.2, bell: 0.1, rustle: 0.16, giggle: 0.075,
   // 来店ガチャと LaRa のうた: うたのふしは声より少し後ろ、伴奏はもっと後ろ
   crank: 0.2, capsule: 0.2, open: 0.1, song: 0.075, back: 0.045,
   wavesIn: 0.042, wavesOut: 0.13, cricketIn: 0.01, cricketOut: 0.024,
@@ -330,6 +332,8 @@ class SoundEngine {
       // 小島。ほる: ざっ、と砂をかく（低めの雑音が、すっと上がる）。かね: 高い音が、うなりながら長く残る
       case 'dig': this.hiss(c, 'bandpass', 900, 0.9, t, 0.17, V.dig, 2600, 0.02); this.hiss(c, 'bandpass', 3400, 1.2, t + 0.1, 0.12, V.dig * 0.4, undefined, 0.01); break
       case 'bell': for (const [f, v, d] of [[1174.7, 1, 1.9], [2349.3, 0.5, 1.3], [3254, 0.26, 0.8], [1181, 0.5, 1.7]]) this.tone(c, 'sine', f, f, t, d, V.bell * v, 0.003); this.tone(c, 'sine', 1174.7, 1174.7, t + 0.42, 1.4, V.bell * 0.45, 0.003); break
+      case 'rustle': for (const [d, f] of [[0, 2600], [0.09, 3300], [0.2, 2300]]) this.hiss(c, 'bandpass', f, 1.1, t + d, 0.09, V.rustle, undefined, 0.02); break
+      case 'giggle': [880, 990, 860, 960, 830].forEach((f, i) => this.tone(c, 'triangle', f, f * 1.12, t + i * 0.095, 0.075, V.giggle * (1 - i * 0.12), 0.012)); break
       case 'song': this.stopSong(); if (e.id === null) return; this.sing(c, e.id, t + 0.05); break
       case 'away': this.tone(c, 'sine', 620, 400, t, 0.2, V.away, 0.01); this.hiss(c, 'bandpass', 1600, 0.8, t, 0.14, V.away * 0.4, 900, 0.01); break
     }

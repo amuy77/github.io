@@ -23,7 +23,7 @@ function server(row: { data: unknown; rev: number } | null = null) {
   }
   return { s, store }
 }
-const phone = (name: string): PlayKeys => Object.fromEntries(['finds', 'fish', 'shells', 'room', 'guests', 'events', 'gacha', 'menu', 'buddy', 'yard', 'farm', 'scope', 'isle', 'ball', 'mark'].map((p) => [p, `${name}.${p}`])) as PlayKeys
+const phone = (name: string): PlayKeys => Object.fromEntries(['finds', 'fish', 'shells', 'room', 'guests', 'events', 'gacha', 'menu', 'buddy', 'yard', 'farm', 'scope', 'isle', 'hide', 'ball', 'mark'].map((p) => [p, `${name}.${p}`])) as PlayKeys
 const give = (k: PlayKeys, n: number) => writeShells(k.shells, earn(readShells(k.shells), n))
 const shells = (k: PlayKeys) => readShells(k.shells).n
 const D = '2026-12-24'
@@ -223,6 +223,15 @@ describe('合わせ方の決まり', () => {
     // 日付がちがえば、新しい日のほう（前の日の番号は、持ちこさない）
     expect(m(s('2026-12-23', [0, 1], {}), null, s(D, [2], {})).isle).toEqual({ day: D, found: [2], got: {} })
     expect(m(s(null, [], {}), null, s(null, [], {})).isle).toEqual({ day: null, found: [], got: {} })
+  })
+
+  it('かくれんぼ: 見つけた数は足して、はじめての日は早いほう。今日の回数は、2 台でふえた分を足す', () => {
+    const s = (day: string | null, n: number, got: object) => ({ hide: { day, n, got } }), g = (n: number, first = D) => ({ n, first })
+    expect(m(s(D, 3, { taru: g(3, '2026-12-20') }), s(D, 1, { taru: g(2, '2026-12-20') }), s(D, 2, { taru: g(2, '2026-12-18'), fune: g(1) })).hide)
+      .toEqual({ day: D, n: 4, got: { taru: g(3, '2026-12-18'), fune: g(1) } })
+    // 日付がちがえば、新しい日のほう（前の日の回数は、持ちこさない）
+    expect(m(s('2026-12-23', 3, {}), null, s(D, 1, {})).hide).toEqual({ day: D, n: 1, got: {} })
+    expect(m(s(null, 0, {}), null, s(null, 0, {})).hide).toEqual({ day: null, n: 0, got: {} })
   })
 
   it('原っぱ: 1 マスずつ見る。2 台で別々のところに置いた物は、両方残る。しまった物は、もどってこない', () => {

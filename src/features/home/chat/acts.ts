@@ -1,17 +1,18 @@
 import { LARA_ACTS as TALK_ACTS, type LaraAct as TalkAct } from '../../../../supabase/functions/_shared/laraActs'
 
 /**
- * さそわれたら、LaRa が本当に始めること。farm・lookout・isle は、アプリの中だけのさそい（「はたけに行こう」「見はらし台に行こう」「小島に行こう」は、いつも端末で分かる）。
+ * さそわれたら、LaRa が本当に始めること。farm・lookout・isle・hide は、アプリの中だけのさそい（「はたけに行こう」「見はらし台に行こう」「小島に行こう」「かくれんぼしよう」は、いつも端末で分かる）。
  * サーバーの LaRa には送らない: ためた返事の表（lara_replies の act）が、この名前を知らないので
  */
-export const LARA_ACTS = { ...TALK_ACTS, farm: 'はたけに行って、やさいを見る', lookout: '見はらし台で、ぼうえんきょうをのぞく', isle: '小島で、たからさがしをする' } as const
-export type LaraAct = TalkAct | 'farm' | 'lookout' | 'isle'
+export const LARA_ACTS = { ...TALK_ACTS, farm: 'はたけに行って、やさいを見る', lookout: '見はらし台で、ぼうえんきょうをのぞく', isle: '小島で、たからさがしをする', hide: 'かくれんぼをする' } as const
+export type LaraAct = TalkAct | 'farm' | 'lookout' | 'isle' | 'hide'
 
 /** さそっている・頼んでいる言い方（「昨日、釣りしたよ」「釣りって楽しい？」では始めない） */
 const INVITE = /(しよ|やろ|行こ|いこ|遊ぼ|あそぼ|見よ|みよ|拾お|ひろお|探そ|さがそ|出よ|でよ|帰ろ|かえろ|戻ろ|もどろ|入ろ|はいろ|おどろ|踊ろ|呼ぼ|よぼ|まこ|のぞこ|のぼろ|登ろ|ほろ|掘ろ|わたろ|渡ろ)(う|っ|ー|〜)?(か|よ|ね|な)?$|((釣り|つり|ダンス|さんぽ|散歩)して|行って|いって|戻って|もどって|帰って|かえって|入って|はいって|踊って|おどって|のぞいて|拾って|ひろって|探して|さがして|呼んで|よんで|けって|蹴って|ころがして|転がして|来て|きて|見せて|みせて)(よ|ね|ほしい|欲しい|くれる|ください|みて)?$|(し|行き|いき|見|み|あそび|遊び|拾い|ひろい|会い|あい|おどり|踊り|のぞき|のぼり|登り)たい(な|なあ|なー|ね|よ)?$/
 
 /** 何にさそっているか。上から順に見る（「外で釣りしよう」は釣り） */
 const TOPICS: [LaraAct, RegExp][] = [
+  ['hide', /かくれんぼ|隠れんぼ|かくれよ|隠れよ/],
   ['fish', /釣り|つり(しよ|やろ|行|い|し|を|に)|魚(釣|つ)/],
   ['ball', /ボール|ぼーる|サッカー|さっかー|ラリー/],
   ['friend', /luru|ルル|るる/],
@@ -43,6 +44,6 @@ export function inviteOf(input: string, can: readonly LaraAct[]): LaraAct | null
 export function suggestions(hour: number, can: readonly LaraAct[]): string[] {
   const greet = hour < 4 ? 'おやすみ' : hour < 11 ? 'おはよう' : hour < 17 ? '今なにしてたの？' : hour < 22 ? 'おつかれさま' : 'おやすみ'
   // 外にいるときの「お店に戻ろう」は、いつも選べるように先頭に（ほかにできることが多いと、4 つまでに入らない）
-  const play: [LaraAct, string][] = [['inside', 'お店に戻ろう'], ['outside', '外で遊ぼう'], ['ball', 'ボールで遊ぼう'], ['sky', '夜空を見よう'], ['fish', '釣りしよう'], ['treasure', 'たからもの探そう'], ['farm', 'はたけに行こう'], ['lookout', '見はらし台に行こう'], ['isle', '小島に行こう'], ['friend', 'LuRu を呼んで'], ['dance', 'おどって']]
+  const play: [LaraAct, string][] = [['inside', 'お店に戻ろう'], ['outside', '外で遊ぼう'], ['ball', 'ボールで遊ぼう'], ['sky', '夜空を見よう'], ['hide', 'かくれんぼしよう'], ['fish', '釣りしよう'], ['treasure', 'たからもの探そう'], ['farm', 'はたけに行こう'], ['lookout', '見はらし台に行こう'], ['isle', '小島に行こう'], ['friend', 'LuRu を呼んで'], ['dance', 'おどって']]
   return [greet, ...play.filter(([a]) => can.includes(a)).slice(0, 4).map(([, s]) => s), '今日の予定は？', '今日なにしよう？', '確認待ちある？', 'おすすめ教えて', 'ネタちょうだい', '相談したい']
 }

@@ -5,6 +5,7 @@ import { fishById, readFishBook, sizeText } from '@/features/home/fishing'
 import { GARDEN_FULL, GARDEN_PLOTS, readGardenSeen } from '@/features/home/garden'
 import { readBouquetSeen } from '@/features/home/bouquets'
 import { cropById, farmView, readFarm } from '@/features/home/farm'
+import { placeById, readHide } from '@/features/home/hide'
 import { SHIP_PARTS, partsOn, readIsle, relicById, totalFound } from '@/features/home/isle'
 import { readScope, thingById } from '@/features/home/scope'
 import { readShells } from '@/features/home/shells'
@@ -49,6 +50,8 @@ export function lifeNotes(day = today()): string[] {
   const isle = readIsle('lara.isle'), parts = partsOn(totalFound(isle))
   const dug = Object.entries(isle.got).flatMap(([id, g]) => (when(g.first) && relicById(id) ? [`${when(g.first)}「${relicById(id)!.name}」`] : []))
   if (parts || dug.length) out.push(`小島: ${[dug.length && `はじめてほり出したもの、${dug.slice(0, 3).join('、')}`, parts && (parts < SHIP_PARTS.length ? `こわれた船は、${SHIP_PARTS.length} のうち ${parts} つまで直した` : '船は、ぜんぶ直った')].filter(Boolean).join('。')}`)
+  const hide = readHide('lara.hide'), hid = Object.entries(hide.got).flatMap(([id, g]) => (when(g.first) && placeById(id) ? [`${when(g.first)}「${placeById(id)!.name}」`] : []))
+  if (hid.length) out.push(`かくれんぼで、はじめて見つかった場所: ${hid.slice(0, 3).join('、')}`)
   const shells = readShells('lara.shells').n
   if (shells) out.push(`集めた貝がら: ${shells} 個`)
   return out

@@ -138,6 +138,8 @@ export const DECOR_AT = {
 } as const satisfies Record<string, readonly [number, number]>
 /** 風りんをつるす高さ（テラスの奥の柱。shopScene の buildOutside のガーランドと同じ柱） */
 export const FURIN_Y = 1.86
+/** かくれんぼの切りかぶと立て札（玄関のすぐ前。お店の中にいるときの画面にも、入るところ。押すと、かくれんぼが始まる。features/home/hide.ts） */
+export const HIDE_STUMP: [number, number] = [2.85, 8.15]
 /**
  * ガチャの機械（features/home/gacha.ts）。お店の正面と花壇の間（スマホでも、お店の中を見ているときに見える）。
  * 正面（face）は、いつものカメラの方。watch: 回している間、LaRa が立って見ている場所（機械の左どなり）
@@ -303,6 +305,8 @@ export const OBSTACLES: Obstacle[] = [
   ...BUSHES.map(([x, z, r]) => ({ kind: 'circle' as const, x, z, r: r * 0.8 })),
   // 原っぱの立て札
   { kind: 'circle', x: YARD_SIGN[0], z: YARD_SIGN[1], r: 0.14 },
+  // かくれんぼの切りかぶ（右に立て札）
+  { kind: 'circle', x: HIDE_STUMP[0], z: HIDE_STUMP[1], r: 0.34 }, { kind: 'circle', x: HIDE_STUMP[0] + 0.52, z: HIDE_STUMP[1] - 0.06, r: 0.14 },
   // 友だちの旗が立つところ（立っていない日も、よけて歩く）
   ...FRIEND_FLAGS.x.map((x) => ({ kind: 'circle' as const, x, z: FRIEND_FLAGS.z, r: 0.08 })),
   // はたけ（うねがふえる前から、全体をよけて歩く）と、その立て札

@@ -35,10 +35,12 @@ export interface PlayData {
   scope?: Obj
   /** もうひとつの小島: 見つけた宝もの・今日見つけた番号（features/home/isle.ts） */
   isle?: Obj
+  /** かくれんぼ: 見つけた場所と回数・今日見つけた回数（features/home/hide.ts） */
+  hide?: Obj
   /** ボールがいちばん続いた回数 */
   ball?: number
 }
-export const PARTS = ['finds', 'fish', 'shells', 'room', 'guests', 'events', 'gacha', 'menu', 'buddy', 'yard', 'farm', 'scope', 'isle'] as const
+export const PARTS = ['finds', 'fish', 'shells', 'room', 'guests', 'events', 'gacha', 'menu', 'buddy', 'yard', 'farm', 'scope', 'isle', 'hide'] as const
 export type PlayPart = (typeof PARTS)[number]
 
 // ---------- 小さな道具（こわれた中身が来ても、数は 0・一覧は空として読む） ----------
@@ -157,6 +159,15 @@ const MERGE: Record<PlayPart, (t: Three) => Obj> = {
     const nums = (v: unknown, d: string | null) => (day && d === day && Array.isArray(v) ? v.filter((x): x is number => Number.isInteger(x)) : [])
     return {
       day, found: [...new Set([...nums(t[0].found, l), ...nums(t[2].found, r)])].sort((a, b) => a - b),
+      got: Object.fromEntries(keysOf(gl, gr).map((id) => { const [x, y, z] = [obj(gl[id]), obj(gb[id]), obj(gr[id])]; return [id, { n: Math.max(1, grown(x.n, y.n, z.n)), first: early(x.first, z.first) ?? '' }] })),
+    }
+  },
+  // かくれんぼ: 見つけた数は両方でふえた分を足して、はじめての日は早いほう。今日の回数は、新しい日のほう（同じ日なら、両方でふえた分を足す）
+  hide: (t) => {
+    const [gl, gb, gr] = at(t, 'got'), day = [str(t[0].day), str(t[2].day)].filter((d): d is string => !!d).sort().at(-1) ?? null
+    const n = (o: Obj) => (day && o.day === day ? num(o.n) : 0)
+    return {
+      day, n: grown(n(t[0]), n(t[1]), n(t[2])),
       got: Object.fromEntries(keysOf(gl, gr).map((id) => { const [x, y, z] = [obj(gl[id]), obj(gb[id]), obj(gr[id])]; return [id, { n: Math.max(1, grown(x.n, y.n, z.n)), first: early(x.first, z.first) ?? '' }] })),
     }
   },

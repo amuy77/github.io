@@ -407,6 +407,10 @@ export function scopeHintLine(): Say {
 export function isleHintLine(): Say {
   return pickFrom(lines('isle.hint')) ?? ['海の中に、小島があるよ']
 }
+/** かくれんぼ（features/home/hide.ts）を、まだしたことがない人に教える（はじめの 1 回だけ。お店側もお客さん側も同じ） */
+export function hideHintLine(): Say {
+  return pickFrom(lines('hide.hint')) ?? ['かくれんぼ、しよう']
+}
 /** テラスに家具が届いているのに、テラスが画面に見えていないとき（1 日 1 回。お店側もお客さん側も同じ） */
 export function terraceHintLine(): Say {
   return pickFrom(lines('terrace.hint')) ?? ['テラスに、何か届いたみたい']

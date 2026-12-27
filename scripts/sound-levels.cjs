@@ -65,6 +65,7 @@ const code = { engine: js('engine'), songs: js('songs') }
     for (const kind of ['boing', 'sweep', 'gull', 'star']) await one(kind, (s) => s.play({ kind }))
     for (const kind of ['cast', 'plop', 'nibble', 'bite', 'reel', 'away']) await one(`釣り ${kind}`, (s) => s.play({ kind }))
     for (const kind of ['dig', 'bell']) await one(`小島 ${kind}`, (s) => s.play({ kind }))
+    for (const kind of ['rustle', 'giggle']) await one(`かくれんぼ ${kind}`, (s) => s.play({ kind }))
     for (const kind of ['crank', 'capsule', 'open']) await one(`ガチャ ${kind}`, (s) => s.play({ kind }))
     for (const id of ['song-umi', 'song-oyatsu']) await one(`うた ${id}`, (s) => s.play({ kind: 'song', id }), 12)
     await one('声 LaRa', (s) => s.voice('おはよう、きょうもいいてんき！'))
