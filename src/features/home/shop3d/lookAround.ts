@@ -6,7 +6,7 @@
  * - お店の中を見ているときは、カメラの手前に来た壁だけが下がって、どの向きからでも中が見える
  * - 「向きを戻す」で、いつもの向きへ
  */
-import { ROOM, SAND } from './outside'
+import { ISLET, ROOM, SAND } from './outside'
 
 export const LOOK = {
   /** 見下ろす角（真上が 0、真横が π/2）の範囲: ほぼ真上から 〜 地面に近い低い目線まで */
@@ -50,8 +50,11 @@ export const clampZoom = (z: number) => Math.min(LOOK.zoomMax, Math.max(LOOK.zoo
 
 /** 見ている場所（注視点）は島の上まで: 砂浜のふちの少し内側で止める */
 export const PAN_BOX = { x0: SAND.x0 + 3, x1: SAND.x1 - 3, z0: SAND.z0 + 3, z1: SAND.z1 - 1 }
+/** 西の浜より先は、小島へ向かって、だんだんせまくなる（海ばかりのところへは、行かないように） */
 export function clampTarget(x: number, z: number): [number, number] {
-  return [Math.min(PAN_BOX.x1, Math.max(PAN_BOX.x0, x)), Math.min(PAN_BOX.z1, Math.max(PAN_BOX.z0, z))]
+  const cx = Math.min(PAN_BOX.x1, Math.max(ISLET.x, x)), k = Math.max(0, (PAN_BOX.x0 - cx) / (PAN_BOX.x0 - ISLET.x))
+  const z0 = PAN_BOX.z0 + (ISLET.z - 1 - PAN_BOX.z0) * k, z1 = PAN_BOX.z1 + (ISLET.z + 2 - PAN_BOX.z1) * k
+  return [cx, Math.min(z1, Math.max(z0, z))]
 }
 
 /** お店の中を見るときに回す中心: 部屋の真ん中。ここを軸に回すので、どの向きでも部屋が画面の同じ所に残る */

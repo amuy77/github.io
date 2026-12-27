@@ -29,14 +29,14 @@ export type LaraProp = 'none' | 'cup' | 'watering' | 'book' | 'broom' | 'cloth' 
  * daze: ぼーっとする / eat: つまみ食い / lie: 床に寝ころんでごろごろ / strum: 座ってウクレレ / crouch: しゃがんで植物に話しかける /
  * chase: しっぽを追いかけてくるくる / doze: 立ったまま寝落ちしかける / sneeze: くしゃみ / trip: つまずく / peek: のぞきこむ /
  * swing: 座って足をぶらぶら / scratch: 頭をかく /
- * kick: 右足を引いて、前のボールをける（0.6 秒で 1 回）/
+ * kick: 右足を引いて、前のボールをける（0.6 秒で 1 回）/ dig: しゃがんで、両手でかわりばんこに砂をほる（わんわんみたいに）/
  * バランスボール（小物 'ball' と一緒に）: ballBounce: 座ってぽよんぽよん / ballBelly: おなかを乗せてゆらゆら / ballBalance: 上でバランス（ときどき落ちそう） /
  * ballRoll: 転がして追いかけ、引っぱって元の場所へ戻す（BALL_ROLL_CYCLE 秒で 1 周）
  */
 export type LaraPose = 'stand' | 'sit' | 'read' | 'rest' | 'water' | 'sweep' | 'gaze' | 'stretch' | 'lookaround' | 'hop'
   | 'wipe' | 'write' | 'browse' | 'peruse' | 'dance' | 'wake' | 'yawn'
   | 'daze' | 'eat' | 'lie' | 'strum' | 'crouch' | 'chase' | 'doze' | 'sneeze' | 'trip' | 'peek' | 'swing' | 'scratch'
-  | 'pet' | 'kick' | 'ballBounce' | 'ballBelly' | 'ballBalance' | 'ballRoll'
+  | 'pet' | 'kick' | 'dig' | 'ballBounce' | 'ballBelly' | 'ballBalance' | 'ballRoll'
 export interface LaraExpression { blink?: boolean; worried?: boolean; sleeping?: boolean }
 export interface LaraMotion {
   /** 歩行中（体の揺れ・腕振り・足踏み） */
@@ -1507,6 +1507,15 @@ export function buildLaraFigure(kind: FigureKind = 'lara'): LaraFigure {
             headG.rotation.set(0.32, 0, reduced ? 0 : Math.sin(t * 0.9) * 0.1)
             for (const a of arms) { a.pivot.rotation.x = -0.55; a.tilt.rotation.z = a.side * 0.45 }
             break
+          case 'dig': {
+            // 前かがみで、両手をかわりばんこに。おしりとしっぽが、ふりふり
+            const w = reduced ? 0 : t * 15
+            root.scale.set(1, 0.86, 1); root.rotation.x = 0.3; root.position.y = jump + Math.abs(Math.sin(w)) * 0.02
+            headG.rotation.set(0.16, 0, reduced ? 0 : Math.sin(w * 0.5) * 0.07)
+            arms.forEach((a, i) => { a.tilt.rotation.z = a.side * 0.28; a.pivot.rotation.x = -0.95 + Math.sin(w + i * Math.PI) * 0.5 })
+            wantSway = reduced ? 0 : Math.sin(w * 0.5) * 0.5
+            break
+          }
           case 'chase':
             // しっぽを追いかけてくるくる（今の向きから回り始め、体ごと回りながら小さく跳ねる）
             if (!reduced) { chaseA += dt * 6.5; group.rotation.y = faceY + chaseA; root.position.y = jump + Math.abs(Math.sin(t * 9)) * 0.05 }

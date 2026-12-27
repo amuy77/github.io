@@ -13,6 +13,7 @@ describe('さそうと、LaRa が本当にやる', () => {
       '夜空を見よう': 'sky', '花火見たい': 'sky', 'たからもの探そう': 'treasure', '貝がら拾いに行こう': 'treasure', 'おどって': 'dance', '踊ってみて': 'dance',
       'はたけに行こう': 'farm', '畑を見に行こうよ': 'farm', 'たねをまこう': 'farm', '水やりしよ！': 'farm',
       '見はらし台に行こう': 'lookout', 'ぼうえんきょう、のぞこう！': 'lookout', '望遠鏡を見たいな': 'lookout', 'おかにのぼろうよ': 'lookout',
+      '小島に行こう': 'isle', '小島でたからさがししよう！': 'isle', '宝探ししたいな': 'isle', 'あなほりしよ〜': 'isle',
       'ボールで遊ぼう': 'ball', 'ボールしよ！': 'ball', 'サッカーしようよ': 'ball', 'ボールけって': 'ball', 'ボール遊びしたいな': 'ball',
     }
     for (const [q, act] of Object.entries(cases)) expect(inviteOf(q, all), q).toBe(act)
@@ -24,6 +25,9 @@ describe('さそうと、LaRa が本当にやる', () => {
     expect(inviteOf('夜空を見よう', ['outside', 'fish'])).toBeNull()
     expect(inviteOf('あそぼう', ['treasure', 'fish', 'inside'])).toBe('treasure')
     expect(inviteOf('あそぼう', [])).toBeNull()
+    // 小島の分をぜんぶ見つけたあとは、浜辺のたからものへ。小島へは、また明日
+    expect(inviteOf('たからさがししよう', ['treasure', 'fish'])).toBe('treasure')
+    expect(inviteOf('小島に行こう', ['treasure', 'fish'])).toBeNull()
   })
   it('すぐ送れる言葉: 時間に合ったあいさつと、いまできることだけ。送ると本当に始まる', () => {
     expect(suggestions(8, all)[0]).toBe('おはよう')

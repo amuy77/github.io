@@ -23,7 +23,7 @@ function server(row: { data: unknown; rev: number } | null = null) {
   }
   return { s, store }
 }
-const phone = (name: string): PlayKeys => Object.fromEntries(['finds', 'fish', 'shells', 'room', 'guests', 'events', 'gacha', 'menu', 'buddy', 'yard', 'farm', 'scope', 'ball', 'mark'].map((p) => [p, `${name}.${p}`])) as PlayKeys
+const phone = (name: string): PlayKeys => Object.fromEntries(['finds', 'fish', 'shells', 'room', 'guests', 'events', 'gacha', 'menu', 'buddy', 'yard', 'farm', 'scope', 'isle', 'ball', 'mark'].map((p) => [p, `${name}.${p}`])) as PlayKeys
 const give = (k: PlayKeys, n: number) => writeShells(k.shells, earn(readShells(k.shells), n))
 const shells = (k: PlayKeys) => readShells(k.shells).n
 const D = '2026-12-24'
@@ -213,6 +213,16 @@ describe('合わせ方の決まり', () => {
     // 片方だけが見つけた・どちらもまだ
     expect(m(s({ niji: g(1) }, at('2026-12-24.1', 'niji')), null, s({})).scope).toEqual({ seen: { niji: g(1) }, last: at('2026-12-24.1', 'niji') })
     expect(m(s({}), null, s({})).scope).toEqual({ seen: {}, last: null })
+  })
+
+  it('小島: 見つけた数は足して、はじめての日は早いほう。今日の番号は、2 台の分をまとめる', () => {
+    const s = (day: string | null, found: number[], got: object) => ({ isle: { day, found, got } }), g = (n: number, first = D) => ({ n, first })
+    // 同じ日に、1 台が 0 番・もう 1 台が 2 番
+    expect(m(s(D, [0], { coin: g(3, '2026-12-20') }), s('2026-12-23', [1], { coin: g(2, '2026-12-20') }), s(D, [2], { coin: g(2, '2026-12-18'), kagi: g(1) })).isle)
+      .toEqual({ day: D, found: [0, 2], got: { coin: g(3, '2026-12-18'), kagi: g(1) } })
+    // 日付がちがえば、新しい日のほう（前の日の番号は、持ちこさない）
+    expect(m(s('2026-12-23', [0, 1], {}), null, s(D, [2], {})).isle).toEqual({ day: D, found: [2], got: {} })
+    expect(m(s(null, [], {}), null, s(null, [], {})).isle).toEqual({ day: null, found: [], got: {} })
   })
 
   it('原っぱ: 1 マスずつ見る。2 台で別々のところに置いた物は、両方残る。しまった物は、もどってこない', () => {

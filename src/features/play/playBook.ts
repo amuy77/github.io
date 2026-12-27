@@ -1,5 +1,5 @@
 /**
- * 遊んだ記録（つり図鑑・貝がらと持ちもの・模様替え・原っぱ・はたけ・島のお客さん・行事と夜空・浜辺のたからもの・来店ガチャ・メニュー図鑑・ボール）を 1 つにまとめて、
+ * 遊んだ記録（つり図鑑・貝がらと持ちもの・模様替え・原っぱ・はたけ・小島・島のお客さん・行事と夜空・浜辺のたからもの・来店ガチャ・メニュー図鑑・ボール）を 1 つにまとめて、
  * スマホとサーバーの分を**何も減らさずに**合わせる。通信も端末の読み書きもしない（playSync.ts がする）。
  *
  * 合わせ方は「前に合わせたときの姿（base）から、それぞれがどう変わったか」を見る:
@@ -33,10 +33,12 @@ export interface PlayData {
   farm?: Obj
   /** 見はらし台: 見つけたもの・さいごに見つけたとき（features/home/scope.ts） */
   scope?: Obj
+  /** もうひとつの小島: 見つけた宝もの・今日見つけた番号（features/home/isle.ts） */
+  isle?: Obj
   /** ボールがいちばん続いた回数 */
   ball?: number
 }
-export const PARTS = ['finds', 'fish', 'shells', 'room', 'guests', 'events', 'gacha', 'menu', 'buddy', 'yard', 'farm', 'scope'] as const
+export const PARTS = ['finds', 'fish', 'shells', 'room', 'guests', 'events', 'gacha', 'menu', 'buddy', 'yard', 'farm', 'scope', 'isle'] as const
 export type PlayPart = (typeof PARTS)[number]
 
 // ---------- 小さな道具（こわれた中身が来ても、数は 0・一覧は空として読む） ----------
@@ -147,6 +149,15 @@ const MERGE: Record<PlayPart, (t: Three) => Obj> = {
     return {
       seen: Object.fromEntries(keysOf(gl, gr).map((id) => { const [x, y, z] = [obj(gl[id]), obj(gb[id]), obj(gr[id])]; return [id, { n: Math.max(1, grown(x.n, y.n, z.n)), first: early(x.first, z.first) ?? '' }] })),
       last: [l, r].filter((x) => str(x.at)).sort((a, b) => (str(a.at)! < str(b.at)! ? 1 : -1))[0] ?? null,
+    }
+  },
+  // 小島: 見つけた数は両方でふえた分を足して、はじめての日は早いほう。今日の番号は、新しい日のほう（同じ日なら、どちらかで見つけていれば見つけた）
+  isle: (t) => {
+    const [gl, gb, gr] = at(t, 'got'), l = str(t[0].day), r = str(t[2].day), day = [l, r].filter((d): d is string => !!d).sort().at(-1) ?? null
+    const nums = (v: unknown, d: string | null) => (day && d === day && Array.isArray(v) ? v.filter((x): x is number => Number.isInteger(x)) : [])
+    return {
+      day, found: [...new Set([...nums(t[0].found, l), ...nums(t[2].found, r)])].sort((a, b) => a - b),
+      got: Object.fromEntries(keysOf(gl, gr).map((id) => { const [x, y, z] = [obj(gl[id]), obj(gb[id]), obj(gr[id])]; return [id, { n: Math.max(1, grown(x.n, y.n, z.n)), first: early(x.first, z.first) ?? '' }] })),
     }
   },
 }

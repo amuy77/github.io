@@ -1,10 +1,36 @@
 /**
  * LuRu が主役のときの、ひとつずつのひとこと（釣れた魚・買ったもの・拾ったもの・流れついたもの・夜空）。
  * LaRa の分は、それぞれの持ち主（fishing.ts・shells.ts・album.ts・events.ts）の line。ここは、同じ id に LuRu の言い方を当てる。
- * 名前の付け方: fish.<id> / farm.<id>（.odd はおもしろい形）/ scope.<id>（見はらし台）/ shop.<id> / find.<id> / drift.<id> / sky.<見もの>（.sub は下の小さい字）/ wish.<結果>
+ * 名前の付け方: fish.<id> / farm.<id>（.odd はおもしろい形）/ scope.<id>（見はらし台）/ isle.<id>（小島のたから）/ ship.<id>（船のぶひん）/ shop.<id> / find.<id> / drift.<id> / sky.<見もの>（.sub は下の小さい字）/ wish.<結果>
  * 吹き出し 1 つ 22 文字まで（sky.*.sub はパネルの小さい字なので、少し長くてよい）。{x} には、流星群の名前が入る
  */
 export const LURU_ITEM_LINES: Record<string, string> = {
+  // ---------- 小島で、ほり出したとき ----------
+  'isle.coin': 'これで、アイス買えんかなぁ',
+  'isle.kagi': 'どこのかぎやろ。あけてみてー！',
+  'isle.tsubo': '中に、おやつ入っちょらんと？',
+  'isle.biidama': 'てげきれいやじ！ころがそうや',
+  'isle.samenoha': 'がぶー！…びびったやろ？',
+  'isle.magatama': '首にかけたら、かっこいいじ',
+  'isle.ammonite': 'ぐるぐるや！目が回るじ〜',
+  'isle.compass': 'これで、まいごにならんじ',
+  'isle.sunadokei': 'すなが落ちるまで、息とめるじ',
+  'isle.haniwa': 'この顔、オレのまねやろ？',
+  'isle.buriki': 'かっけー！オレも、のりたいじ',
+  'isle.takarabako': 'お宝やー！…山わけ、せん？',
+  'isle.oukan': 'オレが王さまや！…にあうやろ？',
+  'isle.orgel': 'いい音やね。ねむたくなるじ…',
+  'isle.tamago': 'こいつ、いま動いたっちゃが！',
+  'ship.ita': 'あな、ふさがったじ！',
+  'ship.mast': 'でけー！のぼっていいと？',
+  'ship.ho': '風が来たら、走り出すじ！',
+  'ship.kaji': 'かじは、オレにまかせちょけ！',
+  'ship.ikari': 'てげ重てー！手つだってー',
+  'ship.lamp': '夜になったら、つくとよ',
+  'ship.kane': 'からーん！もう1回ならすじ',
+  'ship.hata': 'オレとララの、はたやじ！',
+  'ship.garland': '夜が、まちどおしいじ',
+  'ship.tsuki': 'なおったー！これで、ぜんぶやじ',
   // ---------- 見はらし台で見つけたとき ----------
   'scope.kujira': 'でけー！しお、ふいちょるじ！',
   'scope.iruka': 'ぴょーんって、とんだじ！',

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { LOOK, LOOK_HOME, PAN_BOX, ROOM_PIVOT, SHOP, WALLS_HOME, WALL_NAMES, clampPitch, clampTarget, clampZoom, inShop, lookTurned, pitchPerPx, shopHides, turnAbout, wallsCrossed, wallsFor, wrapAngle, yawPerPx, type Walls } from './lookAround'
-import { DOOR_SPOT, MAILBOX, OUT_SPOTS, ROOM, SAND } from './outside'
+import { DOOR_SPOT, ISLET, MAILBOX, OUT_SPOTS, ROOM, SAND } from './outside'
 
 /** 注視点 (tx, tz) のまわりを、向き yaw・水平の距離 d で回るカメラの真下の点 */
 const camAt = (yaw: number, d: number, tx = 0.1, tz = -0.3) => ({ x: tx + d * Math.sin(yaw), z: tz + d * Math.cos(yaw) })
@@ -87,7 +87,10 @@ describe('lookAround', () => {
     expect(clampZoom(0.01)).toBe(LOOK.zoomMin)
     expect(clampZoom(99)).toBe(LOOK.zoomMax)
     expect(clampZoom(1.2)).toBe(1.2)
-    expect(clampTarget(-99, 99)).toEqual([PAN_BOX.x0, PAN_BOX.z1])
+    expect(clampTarget(99, 99)).toEqual([PAN_BOX.x1, PAN_BOX.z1])
+    // 西は、小島まで見に行ける。海ばかりのところへは行かないように、小島へ向かって、だんだんせまくなる
+    expect(clampTarget(-99, 99)).toEqual([ISLET.x, ISLET.z + 2]); expect(clampTarget(-99, -99)).toEqual([ISLET.x, ISLET.z - 1])
+    expect(clampTarget(PAN_BOX.x0, 99)).toEqual([PAN_BOX.x0, PAN_BOX.z1])
     expect(clampTarget(0.1, -0.3)).toEqual([0.1, -0.3])
     // 見ている場所は島の上（砂浜の中）
     expect(PAN_BOX.x0).toBeGreaterThan(SAND.x0); expect(PAN_BOX.x1).toBeLessThan(SAND.x1)

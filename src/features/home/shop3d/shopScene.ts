@@ -5,7 +5,7 @@ import type { SoundEvent, Surface } from '@/features/home/sound/engine'
 import { isSheetMoving } from '@/lib/sheetMotion'
 import { BALL_R, buildBalanceBall, buildLaraFigure, type FigureKind, type LaraFigure, type LaraOutfit, type LaraPose, type LaraProp } from './laraFigure'
 
-export type Hotspot = 'clips' | 'recipes' | 'menu' | 'inbox' | 'add' | 'resident' | 'friend' | 'door' | 'garden' | 'treasure' | 'pier' | 'drift' | 'ball' | 'gacha' | 'tree' | 'yard' | 'farm' | 'flags' | 'scope'
+export type Hotspot = 'clips' | 'recipes' | 'menu' | 'inbox' | 'add' | 'resident' | 'friend' | 'door' | 'garden' | 'treasure' | 'pier' | 'drift' | 'ball' | 'gacha' | 'tree' | 'yard' | 'farm' | 'flags' | 'scope' | 'isle'
 /**
  * 桟橋のうきのようす（つりの進み具合。決めるのは画面の側 = features/home/useFishing.ts で、ここは絵を動かすだけ）:
  * rest: 竿を立てて、うきは竿の先にぶら下がっている / cast: うきが海へ飛んでいく / wait: ぷかぷか（魚の影が近くを泳ぐ）/
@@ -53,6 +53,10 @@ export interface ShopSceneOptions {
   onDrift?: (id: string) => void
   /** 畑の画面（setFarmOn）の間に、うねを押した。何をするか（まく・水をやる・とる）を決めるのは features/home/useFarm.ts */
   onFarm?: (bed: number) => void
+  /** 小島の画面（setIsleOn）の間に、砂を押した（ほるかどうかを決めるのは features/home/useIsle.ts。ほるなら digAt） */
+  onIsle?: (x: number, z: number) => void
+  /** digAt でたのんだ場所を、ほりおわった（LaRa がほった・来られないときは、すぐ） */
+  onDug?: (x: number, z: number) => void
   /** ぼうえんきょうをのぞいている間: in カメラが着いた / どっちを見るとよいか（変わったときだけ） / near もう少し / found レンズのまん中に来た */
   onScope?: (sign: ScopeSign) => void
 }
@@ -167,6 +171,14 @@ const YARD_YAW = 0, YARD_PITCH = 0.62
 const FARM_PITCH = 0.86
 /** 畑の画面の間の LaRa: 水やりはせずに、畑を見ている（まいた・とれたで動く。farmAct） */
 const FARM_WATCH: OutSpot = { ...OUT_SPOTS.farm, pose: 'gaze', prop: undefined }
+/** 小島の画面の、いつもの見下ろす角（砂の上のあなが見えて、奥の船も、立って見えるくらい） */
+const ISLE_PITCH = 0.84
+/** 小島の画面の間の LaRa: 砂の右で、どこをほるか待っている（橋からいちばん近いところ） */
+const ISLE_WATCH: OutSpot = { ...OUT_SPOTS.islet, at: [DIG.x + DIG.rx - 0.35, DIG.z - 0.75], face: -0.9, pose: 'gaze', emote: '!', stay: [6, 9] }
+/** ここから小島へ歩いてくる（遠くにいた LaRa を、カメラが行ったあとで、橋のたもとまで連れてくる） */
+const ISLE_FROM: [number, number] = [BRIDGE.x1 + 0.5, BRIDGE.z]
+/** 小島の画面での足の速さ（1 秒に進む長さ。いつもは 1.6）・ひとほりの秒数 */
+const ISLE_RUN = 3.1, DIG_SEC = 1.05
 /** 外で次にすることを決めるとき、原っぱに置いた物のところへ行く割合 */
 const YARD_VISIT = 0.3
 const inYard = (x: number, z: number) => x > YARD.x0 - 1 && x < YARD.x0 + YARD.cols + 1 && z > YARD.z0 - 1 && z < YARD.z0 + YARD.rows + 1
@@ -178,12 +190,14 @@ function makeRand(seed: number) {
   return () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646 }
 }
 
-import { ROOM, GRASS, SAND, SAND_Z, SHORE_Z, DOOR_X, DOOR_SPOT, DOOR_POTS, MAILBOX, SIGNBOARD, DECK, TABLE, CHAIR, CHAIR2, SEAT_TOP, BED, PALMS, UMBRELLA, TOWEL, ROCKS, LANTERNS, TERRACE_PLANT, BENCH, TABLE2, STOOLS, HAMMOCK, OUT_SPOTS, OUT_PLAN, OUT_PLAN_RAIN, OUT_PLAN_SNOW, OUT_NEEDS, OUT_DECOR, STROLL_POINTS, PIER, PIER_POSTS, DECOR_AT, DECKCHAIR, ROD_BASE, FLOAT_AT, PIER_WATCH, findOutsidePath, groundY, inRoom, nearestFree, onPier, GACHA, FURIN_Y, TREE, treeAt, OUT_TREE, FOLLOW, PARK_SWING, SLIDE_AT, SANDBOX, BUSHES, YARD, canStand, setYardBlocks, yardAt, yardCell, yardStand, FARM, bedAt, bedNear, HILL, LOOKOUT, LOOKOUT_TOP, groundKind, hillY, type OutActivity, type OutSpot } from './outside'
+import { ROOM, GRASS, SAND, SAND_Z, SHORE_Z, DOOR_X, DOOR_SPOT, DOOR_POTS, MAILBOX, SIGNBOARD, DECK, TABLE, CHAIR, CHAIR2, SEAT_TOP, BED, PALMS, UMBRELLA, TOWEL, ROCKS, LANTERNS, TERRACE_PLANT, BENCH, TABLE2, STOOLS, HAMMOCK, OUT_SPOTS, OUT_PLAN, OUT_PLAN_RAIN, OUT_PLAN_SNOW, OUT_NEEDS, OUT_DECOR, STROLL_POINTS, PIER, PIER_POSTS, DECOR_AT, DECKCHAIR, ROD_BASE, FLOAT_AT, PIER_WATCH, findOutsidePath, groundY, inRoom, nearestFree, onPier, GACHA, FURIN_Y, TREE, treeAt, OUT_TREE, PARK_SWING, SLIDE_AT, SANDBOX, BUSHES, YARD, canStand, setYardBlocks, yardAt, yardCell, yardStand, FARM, bedAt, bedNear, HILL, LOOKOUT, LOOKOUT_TOP, groundKind, hillY, DIG, digStand, BRIDGE, SHIP, onIslet, followAt, type OutActivity, type OutSpot } from './outside'
 import { YardField, turnAngle } from './yardPieces'
 import { YARD_SPECS, type YardPiece } from '../yard'
 import { FarmField, type FarmLook } from './farmPieces'
 import { hillGround, hillSteps, lookoutDeck, telescope } from './hillPieces'
 import { ScopeField } from './scopePieces'
+import { Islet, type DigMark } from './islePieces'
+import { SHIP_PARTS, type RelicId } from '../isle'
 import { LENS_DEG, lensView, scopeLens } from './scopeLens'
 import { SCOPE_RANGE, SCOPE_START, type ThingId } from '../scope'
 import { FriendFlags, type FriendFlag } from './friendFlags'
@@ -447,7 +461,7 @@ export class ShopScene {
   /** タップして歩かせる地面（草地・砂浜・デッキ・海） */
   private outGround: THREE.Object3D[] = []
   /** 島をぐるりと囲む波打ちぎわの泡（寄せては返す）と、海のきらめき */
-  private outFoam: THREE.Mesh<THREE.ShapeGeometry, THREE.MeshStandardMaterial>[] = []
+  private outFoam: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[] = []
   private outGlints: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>[] = []
   private outBadgeAnchor = new THREE.Object3D()
   /**
@@ -545,8 +559,17 @@ export class ShopScene {
   private scopeSign: ScopeSign | null = null
   private farmCan = 0
   private farmCam = { target: new THREE.Vector3(), radius: 12 }
+  /** 小島のたからさがし: 絵・画面の間・たのまれた場所（at = ほり始めた時刻。0 はまだ）・その次・LaRa が橋のたもとへ来る時刻（0 = もう来ている）・来ないとき、ほりおわる時刻 */
+  private isle: Islet | null = null
+  private isleSet = false
+  private isleOn = false
+  private isleCam = { target: new THREE.Vector3(), radius: 14 }
+  private digJob: { x: number; z: number; at: number; puffs: number; wait: number } | null = null
+  private digNext: [number, number] | null = null
+  private isleCome = 0
+  private digAlone = 0
   /** ガチャか畑の間（カメラが寄っていて、地面のタップや、ほかのものを見せる動きはしない） */
-  private get closeUp() { return this.gachaOn || this.farmOn || this.scopeOn }
+  private get closeUp() { return this.gachaOn || this.farmOn || this.scopeOn || this.isleOn }
   private gachaReady = false
   private gachaDecor: GachaDecor | null = null
   /** LaRa と LuRu が身につけているもの（gacha.ts の WEARS の id） */
@@ -2117,7 +2140,7 @@ export class ShopScene {
     const was = !!this.yardEdit
     this.yardEdit = onCell
     if (was === !!onCell) return
-    if (onCell) { this.setFarmOn(false); this.setScope(null) }
+    if (onCell) { this.setFarmOn(false); this.setScope(null); this.setIsleOn(false) }
     this.yard?.showGrid(!!onCell)
     this.hovered = null; this.el.style.cursor = 'grab'
     this.focus = null
@@ -2220,7 +2243,7 @@ export class ShopScene {
    */
   setScope(to: { id: ThingId; az: number; up: number } | null) {
     if (!to && !this.scopeOn) return
-    if (to) { this.setFishing(false); this.setSkyWatch(false); this.setGacha(false); this.setFarmOn(false) }
+    if (to) { this.setFishing(false); this.setSkyWatch(false); this.setGacha(false); this.setFarmOn(false); this.setIsleOn(false) }
     this.scopeOn = !!to
     this.focus = null
     if (to) {
@@ -2344,7 +2367,7 @@ export class ShopScene {
    */
   setFarmOn(on: boolean) {
     if (this.farmOn === on) return
-    if (on) { this.setFishing(false); this.setSkyWatch(false); this.setGacha(false); this.setScope(null) }
+    if (on) { this.setFishing(false); this.setSkyWatch(false); this.setGacha(false); this.setScope(null); this.setIsleOn(false) }
     this.farmOn = on
     this.focus = null; this.farmCan = 0
     if (on) {
@@ -2413,6 +2436,146 @@ export class ShopScene {
     const r = this.el.getBoundingClientRect()
     return { x: r.left + ((this.tmp.x + 1) / 2) * r.width, y: r.top + ((1 - this.tmp.y) / 2) * r.height }
   }
+
+  // ---------- もうひとつの小島（決まりは features/home/isle.ts、進め方は useIsle.ts、形は islePieces.ts） ----------
+  private buildIsle(out: THREE.Group) {
+    const i = new Islet(this.kit(), { shallow: this.shallowMat }), h = this.hot('isle')
+    // 船と立て札は、どちらを押しても小島の画面へ。船のまん中を軸に、はずむ
+    h.position.set(SHIP.x, 0, SHIP.z); i.touch.position.copy(h.position).negate(); h.add(i.touch)
+    this.finishHot(h); out.add(i.root, h)
+    this.outGround.push(...i.ground); this.outFoam.push(...i.foam)
+    this.isle = i
+  }
+  /** 船についているぶひんの数を映す。あとからついたものは、ぽんと出る */
+  setIsle(parts: number) {
+    if (this.isle?.setParts(parts, this.isleSet && !this.opts.reducedMotion, this.clock.elapsedTime)) this.invalidate()
+    this.isleSet = true
+  }
+  /** ほったところの目じるし（isle.ts の決まりで、画面の側が決める） */
+  setDigs(list: readonly DigMark[]) { this.isle?.setMarks(list, this.clock.elapsedTime); this.invalidate() }
+  /**
+   * 小島の画面を始める（true）/ 終える: カメラが小島へ寄る。LaRa は動けるなら、橋をわたって走ってくる
+   * （寝ている・話を聞いている・動きを減らす設定 などのときは来ない。それでも、押せばほれる）
+   */
+  setIsleOn(on: boolean) {
+    if (this.isleOn === on) return
+    if (on) { this.setFishing(false); this.setSkyWatch(false); this.setGacha(false); this.setFarmOn(false); this.setScope(null) }
+    this.isleOn = on
+    this.focus = null; this.digJob = null; this.digNext = null; this.isleCome = 0; this.digAlone = 0
+    if (on) {
+      this.fitIsle()
+      const o = this.out, p = this.resident?.position
+      const cannot = !p || !!this.opts.reducedMotion || this.listening || this.findGoing || lifePart(this.hourNow()) === 'sleep' || (this.area === 'outside' && (o.home === 'open' || o.home === 'enter'))
+      if (!cannot) {
+        // 近くにいたら、そのまま歩いてくる。遠くなら、カメラが行ってから、橋のたもとへ（stepIsle）
+        if (this.area === 'outside' && p.x < ISLE_FROM[0] + 7) this.isleArrive(false)
+        else this.isleCome = this.clock.elapsedTime + 0.7
+      }
+    } else {
+      this.isle?.hide(); this.isle?.setMarks([], 0)
+      this.camBackUntil = this.clock.elapsedTime + 1.8
+      if (this.out.spot?.id === 'islet') this.nextSwitch = this.lastT + 2.5
+    }
+    this.resetLook()
+    this.invalidate()
+  }
+  /** LaRa が小島へ来る（jump: 橋のたもとから） */
+  private isleArrive(jump: boolean) {
+    const p = this.resident!.position, o = this.out
+    if (jump) {
+      if (this.area !== 'outside') { this.out.then = null; this.stepOut(true); this.notifyArea() }
+      p.set(ISLE_FROM[0], groundY(...ISLE_FROM), ISLE_FROM[1])
+    }
+    this.isleCome = 0
+    if (o.home === 'walk') this.notifyArea()
+    this.out.home = false; this.out.then = null; this.out.left = Math.max(this.out.left, 1)
+    if (this.digJob) this.goDig(); else this.outWalk(ISLE_WATCH.at, ISLE_WATCH)
+  }
+  /** 砂の全体と、船と、右に立つ LaRa が、上の見出しと下のパネルを避けて収まるカメラ */
+  private fitIsle() {
+    const pts: THREE.Vector3[] = []
+    for (const s of [-1, 1]) pts.push(new THREE.Vector3(DIG.x + s * (DIG.rx + 0.15), 0, DIG.z + 0.4), new THREE.Vector3(DIG.x + s * DIG.rx * 0.8, 0, DIG.z + DIG.rz + 0.15))
+    pts.push(new THREE.Vector3(SHIP.x, 2.6, SHIP.z), new THREE.Vector3(ISLE_WATCH.at[0], 1.3, ISLE_WATCH.at[1]))
+    this.isleCam.target.set(DIG.x, 0.3, (DIG.z + SHIP.z) / 2)
+    this.fitPoints(this.isleCam, pts, ISLE_PITCH, 268, 8)
+  }
+  /** 小島の画面でのタップ: 砂なら、そこ。船は、かねがついていれば鳴る */
+  private tapIsle(g: THREE.Group | null, e: PointerEvent) {
+    const r = this.el.getBoundingClientRect()
+    this.ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1)
+    this.ray.setFromCamera(this.ndc, this.camera)
+    if (g?.userData.hot === 'isle') { if (this.ringBell()) return; this.bounces.push({ g, t: 0 }); this.opts.onSound?.({ kind: 'tap' }); return }
+    const { origin: o, direction: d } = this.ray.ray, k = d.y < 0 ? -o.y / d.y : 0
+    let x = o.x + d.x * k, z = o.z + d.z * k
+    // 砂のふちを少し外れて押しても、いちばん近い砂を
+    const out = Math.hypot((x - DIG.x) / DIG.rx, (z - DIG.z) / DIG.rz)
+    if (!k || out > 1.3) { if (g === this.resident) { this.reactTap(); this.opts.onTap('resident') } return }
+    if (out > 0.98) { x = DIG.x + ((x - DIG.x) / out) * 0.98; z = DIG.z + ((z - DIG.z) / out) * 0.98 }
+    try { navigator.vibrate?.(10) } catch { /* noop */ }
+    this.opts.onIsle?.(x, z)
+  }
+  private ringBell(): boolean {
+    if (!this.isle?.ring(this.clock.elapsedTime)) return false
+    this.opts.onSound?.({ kind: 'bell' })
+    return true
+  }
+  /** その場所をほる: LaRa が走っていって、両手でほる。来られないときは、砂だけがはねる。おわったら onDug */
+  digAt(x: number, z: number) {
+    if (!this.isleOn || !this.isle) return
+    this.isle.hide()
+    if (this.tapMarker) { this.tapMarker.position.set(x, 0.02, z); this.tapMarker.visible = true; this.tapMarkerT = 0 }
+    // ほっている途中に、次のところを押した: いまのをほりおえてから
+    if (this.digJob?.at) { this.digNext = [x, z]; return }
+    this.digJob = { x, z, at: 0, puffs: 0, wait: 0 }
+    if (this.isleCome) return   // 走ってくるところ。着いたら、ここへ
+    if (this.area === 'outside' && this.resident && this.out.spot?.id === 'islet' && !this.out.home && !this.opts.reducedMotion && !this.listening) this.goDig()
+    else { this.digAlone = this.clock.elapsedTime + (this.opts.reducedMotion ? 0.05 : 0.45); this.opts.onSound?.({ kind: 'dig' }); if (!this.opts.reducedMotion) this.isle.dust(x, z, this.clock.elapsedTime) }
+    this.invalidate()
+  }
+  private goDig() {
+    const { x, z } = this.digJob!, at = digStand(x, z)
+    this.outWalk(at, { id: 'islet', at, face: Math.atan2(x - at[0], z - at[1]), pose: 'dig', stay: [600, 600] })
+  }
+  /** 出てきた宝ものを見せる。LaRa がよろこぶ */
+  isleShow(id: RelicId, x: number, z: number) {
+    const still = !!this.opts.reducedMotion
+    this.isle?.show(id, x, z, this.clock.elapsedTime, still)
+    if (!still && this.out.spot?.id === 'islet' && this.arrivedAt >= 0) { this.gesture = { pose: 'hop', until: this.lastT + 1.6 }; this.showEmote('☆') }
+    if (!still && this.friend?.area === 'outside' && !this.friend.path.length) this.friend.react = { pose: 'hop', until: this.lastT + 1.2 }
+    this.invalidate()
+  }
+  /** 宝ものをしまう */
+  isleHide() { this.isle?.hide(); this.invalidate() }
+  private stepIsle(t: number, dt: number) {
+    const i = this.isle
+    if (!i) return
+    if (i.step(t, dt, !!this.opts.reducedMotion)) { this.needsRender = true; if (this.isleOn || i.relicUp) this.shadowDirty = true }
+    if (!this.isleOn) return
+    if (this.isleCome && t > this.isleCome && this.resident) {
+      // もう画面にいない（か、待ちすぎた）ら、橋のたもとへ
+      this.tmp.copy(this.resident.position).setY(0.6).project(this.camera)
+      if (Math.abs(this.tmp.x) > 1.12 || Math.abs(this.tmp.y) > 1.15 || this.tmp.z > 1 || t > this.isleCome + 1.6) this.isleArrive(true)
+    }
+    const j = this.digJob
+    if (!j) return
+    const done = () => {
+      this.digJob = null
+      this.opts.onDug?.(j.x, j.z)
+      const next = this.digNext; this.digNext = null
+      if (next && this.isleOn) this.opts.onIsle?.(...next)
+    }
+    if (this.digAlone) { if (t > this.digAlone) { this.digAlone = 0; done() } return }
+    // 来られないまま（話しかけられて止まった など）なら、待たせない。砂だけがはねる
+    if (!j.at && (j.wait += dt) > 7) { this.isleCome = 0; i.dust(j.x, j.z, t); this.opts.onSound?.({ kind: 'dig' }); done(); return }
+    if (this.out.spot?.pose !== 'dig') { if (!this.isleCome && !this.listening) this.goDig(); return }
+    if (this.arrivedAt < 0) return
+    if (!j.at) j.at = t
+    // ざっ・ざっ、と 2 回
+    if (j.puffs < 2 && t > j.at + 0.16 + j.puffs * 0.42) { j.puffs++; i.dust(j.x, j.z, t); this.opts.onSound?.({ kind: 'dig' }) }
+    if (t > j.at + DIG_SEC) { this.out.spot = { ...this.out.spot!, pose: 'gaze' }; this.gesture = null; this.nextGesture = t + 6; done() }
+  }
+  /** テスト用: 小島の、いまのようす */
+  debugIsle() { return { on: this.isleOn, parts: this.isle?.partCount ?? 0, here: !!this.resident && onIslet(this.resident.position.x, this.resident.position.z), digging: !!this.digJob, coming: !!this.isleCome, relic: !!this.isle?.relicUp } }
 
   /** まきストーブに火が入っているか: 夕方から夜と、寒い季節（11〜3 月） */
   private stoveLit(): boolean { const m = new Date().getMonth() + 1; return this.mode === 'evening' || this.mode === 'night' || m >= 11 || m <= 3 }
@@ -2765,7 +2928,7 @@ export class ShopScene {
    */
   setGacha(on: boolean) {
     if (this.gachaOn === on) return
-    if (on) { this.setFishing(false); this.setSkyWatch(false); this.setFarmOn(false); this.setScope(null) }
+    if (on) { this.setFishing(false); this.setSkyWatch(false); this.setFarmOn(false); this.setScope(null); this.setIsleOn(false) }
     this.gachaOn = on
     if (on) {
       // 裏や遠くから見ていたら、いつもの向きへ戻しながら寄る
@@ -3137,6 +3300,7 @@ export class ShopScene {
     this.buildFarm(out)
     this.buildFlags(out)
     this.buildLookout(out)
+    this.buildIsle(out)
 
     // ---------- 花壇: 木の枠・土・小さな札。タップすると、LaRa が花壇のことを話す ----------
     // 育つ 12 マス（右の列から左へ、列ごとに 手前の花 → 奥の野菜）。マスごとに 芽 → つぼみ / 若い葉 → 花 / 実 の絵を作っておいて、今の段階だけ見せる（showGarden）
@@ -3853,6 +4017,7 @@ export class ShopScene {
     this.yaw = yawNow
     if (this.yardEdit) this.fitYard()
     if (this.farmOn) this.fitFarm()
+    if (this.isleOn) this.fitIsle()
     this.stepCamera(1)
     this.updateCamera()
     this.invalidate()
@@ -3871,6 +4036,7 @@ export class ShopScene {
     this.lookFill.intensity = LOOK_FILL * (this.mode === 'night' ? 0.7 : 1) * (1 - Math.cos(this.yaw - this.yawBase)) / 2
     // 畑へ寄るほど明るく・はなれるほど、もとの夜に
     if (this.mode === 'night' && (this.farmOn || this.clock.elapsedTime < this.camBackUntil)) this.lookFill.intensity += FARM_NIGHT * THREE.MathUtils.clamp(1 - this.target.distanceTo(this.farmCam.target) / 5, 0, 1)
+    if (this.mode === 'night' && (this.isleOn || this.clock.elapsedTime < this.camBackUntil)) this.lookFill.intensity += FARM_NIGHT * THREE.MathUtils.clamp(1.4 - this.target.distanceTo(this.isleCam.target) / 6, 0, 1)
     if (this.mode === 'night') this.lookFill.intensity += SCOPE_NIGHT * this.scopeK
     this.lookFill.position.set(Math.sin(this.yaw) * 8, 5, Math.cos(this.yaw) * 8)
   }
@@ -3995,11 +4161,11 @@ export class ShopScene {
     return { dist: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
   }
   /** カメラが追いかけているもの: 家具へ寄っている（focus）・話している LaRa（talk）・釣りの桟橋の先（fish）・外の LaRa（follow）・お店の中の部屋全体（room）・原っぱに物を置く画面（yard） */
-  private camMode(): 'focus' | 'yard' | 'scope' | 'sky' | 'fish' | 'gacha' | 'farm' | 'talk' | 'follow' | 'room' {
-    return this.focus ? 'focus' : this.yardEdit ? 'yard' : this.scopeOn ? 'scope' : this.skyWatch ? 'sky' : this.fishOn ? 'fish' : this.gachaOn ? 'gacha' : this.farmOn ? 'farm' : this.listening && this.resident && !this.opts.reducedMotion && !this.roomView() ? 'talk' : this.area === 'outside' && this.resident && this.out.home !== 'enter' && !this.roomView() ? 'follow' : 'room'
+  private camMode(): 'focus' | 'yard' | 'scope' | 'sky' | 'fish' | 'gacha' | 'farm' | 'isle' | 'talk' | 'follow' | 'room' {
+    return this.focus ? 'focus' : this.yardEdit ? 'yard' : this.scopeOn ? 'scope' : this.skyWatch ? 'sky' : this.fishOn ? 'fish' : this.gachaOn ? 'gacha' : this.farmOn ? 'farm' : this.isleOn ? 'isle' : this.listening && this.resident && !this.opts.reducedMotion && !this.roomView() ? 'talk' : this.area === 'outside' && this.resident && this.out.home !== 'enter' && !this.roomView() ? 'follow' : 'room'
   }
   /** いつもの見下ろす角（指で動かす前）: お店の中は fit が決めた角、外では少し高めから */
-  private basePitch() { const m = this.camMode(); if (m === 'yard') return YARD_PITCH; if (m === 'farm') return FARM_PITCH; return this.roomCam.pitch - (m === 'gacha' ? 0.2 : m === 'follow' || m === 'fish' ? 0.08 : 0) }
+  private basePitch() { const m = this.camMode(); if (m === 'yard') return YARD_PITCH; if (m === 'farm') return FARM_PITCH; if (m === 'isle') return ISLE_PITCH; return this.roomCam.pitch - (m === 'gacha' ? 0.2 : m === 'follow' || m === 'fish' ? 0.08 : 0) }
   /**
    * お店の中を見るカメラの注視点を、向き yaw のときの場所にずらす量（x, z）: いつもの注視点（fit が決めた、部屋が画面に収まる点）を、
    * 部屋の真ん中を軸に、回した分だけ回す。こうすると、どの向きから見ても部屋が画面の同じ所に残る
@@ -4056,8 +4222,8 @@ export class ShopScene {
     const right = -dx * perPx, fwd = (dy * perPx) / Math.max(0.35, Math.cos(this.pitch))
     this.lookBy({ panX: right * cy - fwd * sy, panZ: -right * sy - fwd * cy })
   }
-  /** いつもの向き（原っぱに物を置く画面と、畑の画面では、まっすぐ奥へ） */
-  private homeYaw() { return this.yardEdit || this.farmOn ? YARD_YAW : this.yawBase }
+  /** いつもの向き（原っぱに物を置く画面・畑・小島の画面では、まっすぐ奥へ） */
+  private homeYaw() { return this.yardEdit || this.farmOn || this.isleOn ? YARD_YAW : this.yawBase }
   /** いつもの向きから動いたか・戻ったかを、変わったときだけ知らせる */
   private noteLook() {
     const turned = lookTurned(this.yaw - this.homeYaw(), this.look)
@@ -4086,6 +4252,7 @@ export class ShopScene {
   private tap(g: THREE.Group | null, e: PointerEvent) {
     if (this.yardEdit) { this.tapYard(e); return }
     if (this.scopeOn) return
+    if (this.isleOn) { this.tapIsle(g, e); return }
     if (!g) { this.tapGround(e); return }
     if (this.roomEdit) return   // 模様替えの間は、家具をさわっても何も開かない
     if (this.gachaOn && g.userData.hot !== 'gacha' && g !== this.resident) return   // ガチャの間は、機械と LaRa だけ
@@ -4197,6 +4364,7 @@ export class ShopScene {
     this.stepRoom(t)
     this.stepYard(t, dt)
     this.stepFarm(t)
+    this.stepIsle(t, dt)
     if (this.flags?.step(t, !!this.opts.reducedMotion)) this.needsRender = true
     // 住人: 通り道に沿って歩く（曲がり角でときどき立ち止まる）→ 着いたら場所ごとの仕草と、合間の小さな仕草 → しばらくしたら次の行動へ
     if (this.resident && this.figure) {
@@ -4671,6 +4839,7 @@ export class ShopScene {
     else {
       if (mode === 'yard') { goal.copy(this.yardCam.target); rad = this.yardCam.radius * l.zoom }
       else if (mode === 'farm') { goal.copy(this.farmCam.target); rad = this.farmCam.radius * l.zoom }
+      else if (mode === 'isle') { goal.copy(this.isleCam.target); rad = this.isleCam.radius * l.zoom }
       else if (mode === 'fish') {
         // 釣り: 桟橋の先と、うきの間を見る（LaRa が見に来ていても、いなくても同じ）
         goal.set((PIER.x0 + PIER.x1) / 2 + 0.3, 0.45, PIER.z1 + 0.9)
@@ -4689,9 +4858,9 @@ export class ShopScene {
         goal.set(p.x, p.y + 0.5 + 0.1 * 2 * rad * Math.tan(THREE.MathUtils.degToRad(this.fovBase) / 2), p.z)
         rad *= l.zoom
       } else if (mode === 'follow') {
-        const p = this.resident!.position
-        // 桟橋の上では、海の方までついていく（ふだんは、砂浜の手前まで）
-        goal.set(THREE.MathUtils.clamp(p.x, FOLLOW.x0, FOLLOW.x1), 0.6, THREE.MathUtils.clamp(p.z, FOLLOW.z0, onPier(p.x, p.z) ? Math.max(FOLLOW.z1, p.z - 1.6) : FOLLOW.z1))
+        // 桟橋の上では海の方まで、橋をわたったら小島まで、ついていく（ふだんは、砂浜の手前まで）
+        const p = this.resident!.position, [fx, fz] = followAt(p.x, p.z)
+        goal.set(fx, 0.6, fz)
         rad = THREE.MathUtils.clamp(rc.radius * 0.94, 9, 28) * l.zoom
       } else { const [x, z] = this.roomTurn(this.yaw); goal.set(rc.target.x + x, rc.target.y, rc.target.z + z) }
       if (l.panX || l.panZ) { const [x, z] = clampTarget(goal.x + l.panX, goal.z + l.panZ); goal.x = x; goal.z = z }
@@ -4722,14 +4891,14 @@ export class ShopScene {
     if (!paused && o.path.length) {
       const [tx, tz] = o.path[0], dx = tx - p.x, dz = tz - p.z, dist = Math.hypot(dx, dz)
       if (dist > 0.02) {
-        const step = Math.min(dist, dt * 1.6)
+        const step = Math.min(dist, dt * (this.isleOn ? ISLE_RUN : 1.6))
         p.x += (dx / dist) * step; p.z += (dz / dist) * step
         facing = Math.atan2(dx, dz); walking = true
       } else {
         o.path.shift()
         walking = o.path.length > 0 || !!o.seat
         // 曲がり角でときどき立ち止まって、きょろきょろ
-        if (o.path.length && !o.home && !this.opts.reducedMotion && Math.random() < 0.12) this.pauseUntil = t + 0.8 + Math.random() * 0.8
+        if (o.path.length && !o.home && !this.isleOn && !this.opts.reducedMotion && Math.random() < 0.12) this.pauseUntil = t + 0.8 + Math.random() * 0.8
       }
       // デッキに上がる・降りるときは、なめらかに高さを変える
       p.y += (groundY(p.x, p.z) - p.y) * Math.min(1, dt * 14)
@@ -4771,7 +4940,7 @@ export class ShopScene {
           else if (r < 0.7) this.showEmote('♪')
         }
         // 釣りを見ている間は、桟橋から動かない
-        if (!this.opts.reducedMotion && t > this.nextSwitch && !((this.fishOn || this.skyWatch) && spot?.id === 'pier') && !(this.gachaOn && spot?.id === 'gacha') && !(this.farmOn && spot?.id === 'farm') && !(this.scopeOn && spot?.id === 'lookout') && !(sliding && this.park?.high)) this.nextOutside()
+        if (!this.opts.reducedMotion && t > this.nextSwitch && !((this.fishOn || this.skyWatch) && spot?.id === 'pier') && !(this.gachaOn && spot?.id === 'gacha') && !(this.farmOn && spot?.id === 'farm') && !(this.scopeOn && spot?.id === 'lookout') && !(this.isleOn && spot?.id === 'islet') && !(sliding && this.park?.high)) this.nextOutside()
       }
     }
     if (this.react && t > this.react.until) this.react = null
@@ -4836,7 +5005,7 @@ export class ShopScene {
   }
   /** 外で次にすること: 天気と時間帯の予定から選ぶ。テラスの家具を使うこと（ベンチ・ハンモック）は、その家具が届いてから */
   private pickOutside(skipHere = true): OutActivity {
-    const plan = (this.umbrellaUp() ? OUT_PLAN_RAIN : this.wx.fall > 0 ? OUT_PLAN_SNOW : OUT_PLAN[lifePart(this.hourNow())]).filter(([a]) => this.terraceShown >= (OUT_NEEDS[a] ?? 0) && (this.tree?.level ?? -1) >= (OUT_TREE[a] ?? -1) && (!OUT_DECOR[a] || this.decorOn.has(OUT_DECOR[a])) && (a !== 'farm' || this.farmList.some(Boolean)))
+    const plan = (this.umbrellaUp() ? OUT_PLAN_RAIN : this.wx.fall > 0 ? OUT_PLAN_SNOW : OUT_PLAN[lifePart(this.hourNow())]).filter(([a]) => this.terraceShown >= (OUT_NEEDS[a] ?? 0) && (this.tree?.level ?? -1) >= (OUT_TREE[a] ?? -1) && (!OUT_DECOR[a] || this.decorOn.has(OUT_DECOR[a])) && (a !== 'farm' || this.farmList.some(Boolean)) && (a !== 'ship' || this.isle?.partCount === SHIP_PARTS.length))
     const w = plan.filter(([a]) => !skipHere || a !== this.out.spot?.id || plan.length < 2)
     let r = Math.random() * w.reduce((sum, [, n]) => sum + n, 0), pick = w[w.length - 1][0]
     for (const [a, n] of w) { r -= n; if (r <= 0) { pick = a; break } }
@@ -4959,7 +5128,7 @@ export class ShopScene {
   setSkyWatch(on: boolean) {
     if (this.skyWatch === on) return
     if (on && this.fishOn) this.setFishing(false)
-    if (on) { this.setGacha(false); this.setFarmOn(false); this.setScope(null) }
+    if (on) { this.setGacha(false); this.setFarmOn(false); this.setScope(null); this.setIsleOn(false) }
     this.skyWatch = on
     this.skyFx?.set(this.skyShow, on, this.skyTsukimi)
     // 置き竿は、夜空を見る間だけ片づける（空を見上げる画面のまん中に、竿とうきが立ってしまうので）
@@ -5075,7 +5244,7 @@ export class ShopScene {
   setFishing(on: boolean) {
     if (this.fishOn === on) return
     if (on && this.skyWatch) this.setSkyWatch(false)
-    if (on) { this.setGacha(false); this.setFarmOn(false); this.setScope(null) }
+    if (on) { this.setGacha(false); this.setFarmOn(false); this.setScope(null); this.setIsleOn(false) }
     this.fishOn = on
     if (this.look.panX || this.look.panZ) this.panBack = true
     if (on) {
