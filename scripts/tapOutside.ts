@@ -16,11 +16,17 @@ const outsidePoints = (page: Page) => page.evaluate(() => {
   }
   return { all, out }
 })
-/** カメラが止まるまで待つ（「向きを戻す」のあとは、ボタンが消えてからも、少しのあいだ動いている） */
+/**
+ * カメラが止まるまで待つ（「向きを戻す」のあとは、ボタンが消えてからも、少しのあいだ動いている）。
+ * くらべる前に、絵が何枚か進むのを待つ（重い機械では、1 枚も進まないうちに 2 回見て、止まったと思ってしまう）
+ */
 async function cameraStill(page: Page) {
-  const look = () => page.evaluate(() => JSON.stringify((window as unknown as { __lara: { debugState(): { look: unknown } } }).__lara.debugState().look))
+  const look = () => page.evaluate(async () => {
+    for (let i = 0; i < 6; i++) await new Promise((r) => requestAnimationFrame(r))
+    return JSON.stringify((window as unknown as { __lara: { debugState(): { look: unknown } } }).__lara.debugState().look)
+  })
   let last = await look()
-  await expect.poll(async () => { const now = await look(), same = now === last; last = now; return same }, { intervals: [250], timeout: 15_000 }).toBe(true)
+  await expect.poll(async () => { const now = await look(), same = now === last; last = now; return same }, { intervals: [250], timeout: 30_000 }).toBe(true)
 }
 /**
  * お店の中から、外をタップする（LaRa がおでかけする）。

@@ -20,7 +20,7 @@ export type { LaraOutfit }
  */
 export type FigureKind = 'lara' | 'luru'
 /** 手に持つ小物 */
-export type LaraProp = 'none' | 'cup' | 'watering' | 'book' | 'broom' | 'cloth' | 'chalk' | 'snack' | 'ukulele' | 'ball' | 'umbrella'
+export type LaraProp = 'none' | 'cup' | 'watering' | 'book' | 'broom' | 'cloth' | 'chalk' | 'snack' | 'bite' | 'ukulele' | 'ball' | 'umbrella'
 /**
  * 止まっているときの仕草。stand: ふつう / sit: 座る / read: 座って本を読む / rest: 座ってコーヒー /
  * water: じょうろで水やり / sweep: ほうきで掃く / gaze: 窓の外を眺める / stretch: 伸び / lookaround: きょろきょろ / hop: 小さく跳ねる /
@@ -71,6 +71,8 @@ export interface LaraFigure {
   setProp(p: LaraProp): void
   /** いま持っている小物 */
   prop(): LaraProp
+  /** ひとくちのおかし（bite）の、クリームの色 */
+  setBite(cream: string): void
   update(t: number, dt: number, m: LaraMotion): void
   /** タップ演出: ジャンプしながら 1 回転 */
   spin(): void
@@ -259,7 +261,7 @@ export function buildLaraFigure(kind: FigureKind = 'lara'): LaraFigure {
   // 小物は腕の角度に関係なく体に対してまっすぐ立て、持ち方の傾きだけ仕草ごとに付ける（update の orientProp）
   const handArm = arms.find((a) => a.side > 0)!
   const propG = new THREE.Group(); propG.position.set(0, -0.3, 0.02); handArm.tilt.add(propG)
-  const props: Record<Exclude<LaraProp, 'none'>, THREE.Group> = { cup: new THREE.Group(), watering: new THREE.Group(), book: new THREE.Group(), broom: new THREE.Group(), cloth: new THREE.Group(), chalk: new THREE.Group(), snack: new THREE.Group(), ukulele: new THREE.Group(), ball: new THREE.Group(), umbrella: new THREE.Group() }
+  const props: Record<Exclude<LaraProp, 'none'>, THREE.Group> = { cup: new THREE.Group(), watering: new THREE.Group(), book: new THREE.Group(), broom: new THREE.Group(), cloth: new THREE.Group(), chalk: new THREE.Group(), snack: new THREE.Group(), bite: new THREE.Group(), ukulele: new THREE.Group(), ball: new THREE.Group(), umbrella: new THREE.Group() }
   for (const g of Object.values(props)) { g.visible = false; propG.add(g) }
   // ウクレレだけは手ではなく胸の前に抱える（弾く手が動いても楽器は動かない）
   const lap = new THREE.Group(); lap.position.set(0.01, 0.31, 0.2); lap.rotation.set(-0.15, 0, 0.95); root.add(lap); lap.add(props.ukulele)
@@ -272,6 +274,7 @@ export function buildLaraFigure(kind: FigureKind = 'lara'): LaraFigure {
     b.traverse((o) => { if (o instanceof THREE.Mesh) { geos.push(o.geometry); mats.push(o.material as THREE.Material) } })
   }
   const BALL_SEAT_Y = 0.14 - BALL_R
+  let biteCream: THREE.Mesh | null = null
   {
     // マグカップ（コーラルの帯）
     const c = props.cup
@@ -299,6 +302,11 @@ export function buildLaraFigure(kind: FigureKind = 'lara'): LaraFigure {
     const sn = props.snack
     for (const y of [0.018, -0.018]) solid(new THREE.BoxGeometry(0.08, 0.02, 0.06), COL.straw, sn, { line: 0.006 }).position.set(0, 0.04 + y, 0.04)
     solid(new THREE.BoxGeometry(0.086, 0.012, 0.066), COL.stem, sn, { line: 0 }).position.set(0, 0.04, 0.04)
+    // おかしづくりの、ひとくち（スポンジ + 色の変わるクリーム）
+    const bt = props.bite
+    // （食べるときの手のかたむきで、奥ゆき（z）が上になる）
+    solid(new THREE.BoxGeometry(0.12, 0.09, 0.07), COL.straw, bt, { line: 0.007 }).position.set(0, 0.05, 0.03)
+    biteCream = solid(new THREE.BoxGeometry(0.13, 0.1, 0.045), COL.page, bt, { line: 0.007 }); biteCream.position.set(0, 0.05, 0.085)
     // ウクレレ（胴・サウンドホール・ネック）
     const uk = props.ukulele
     const ub = solid(new THREE.SphereGeometry(0.075, 14, 10), COL.uke, uk, { line: 0.008 }); ub.scale.set(1, 1, 0.35)
@@ -1255,6 +1263,7 @@ export function buildLaraFigure(kind: FigureKind = 'lara'): LaraFigure {
     setOutfit(o) { if (!luru && o !== outfit && o in looks) { outfit = o; applyOutfit() } },
     setWear(ids) { for (const [id, w] of Object.entries(wears)) w.visible = ids.includes(id) },
     setProp(p) { if (p === prop) return; prop = p; for (const [k, g] of Object.entries(props)) g.visible = k === p },
+    setBite(cream) { (biteCream?.material as THREE.MeshToonMaterial | undefined)?.color.set(cream) },
     prop: () => prop,
     spin() { spinT = 0 },
     headTop(out) {

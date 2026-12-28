@@ -1,14 +1,19 @@
 import { LARA_ACTS as TALK_ACTS, type LaraAct as TalkAct } from '../../../../supabase/functions/_shared/laraActs'
 
 /**
- * さそわれたら、LaRa が本当に始めること。farm・lookout・isle・hide は、アプリの中だけのさそい（「はたけに行こう」「見はらし台に行こう」「小島に行こう」「かくれんぼしよう」は、いつも端末で分かる）。
+ * さそわれたら、LaRa が本当に始めること。farm・lookout・isle・hide・sweets は、アプリの中だけのさそい（「はたけに行こう」「見はらし台に行こう」「小島に行こう」「かくれんぼしよう」「おかし作ろう」は、いつも端末で分かる）。
  * サーバーの LaRa には送らない: ためた返事の表（lara_replies の act）が、この名前を知らないので
  */
-export const LARA_ACTS = { ...TALK_ACTS, farm: 'はたけに行って、やさいを見る', lookout: '見はらし台で、ぼうえんきょうをのぞく', isle: '小島で、たからさがしをする', hide: 'かくれんぼをする' } as const
-export type LaraAct = TalkAct | 'farm' | 'lookout' | 'isle' | 'hide'
+export const LARA_ACTS = { ...TALK_ACTS, farm: 'はたけに行って、やさいを見る', lookout: '見はらし台で、ぼうえんきょうをのぞく', isle: '小島で、たからさがしをする', hide: 'かくれんぼをする', sweets: 'おかしづくりをする' } as const
+export type LaraAct = TalkAct | 'farm' | 'lookout' | 'isle' | 'hide' | 'sweets'
 
 /** さそっている・頼んでいる言い方（「昨日、釣りしたよ」「釣りって楽しい？」では始めない） */
 const INVITE = /(しよ|やろ|行こ|いこ|遊ぼ|あそぼ|見よ|みよ|拾お|ひろお|探そ|さがそ|出よ|でよ|帰ろ|かえろ|戻ろ|もどろ|入ろ|はいろ|おどろ|踊ろ|呼ぼ|よぼ|まこ|のぞこ|のぼろ|登ろ|ほろ|掘ろ|わたろ|渡ろ)(う|っ|ー|〜)?(か|よ|ね|な)?$|((釣り|つり|ダンス|さんぽ|散歩)して|行って|いって|戻って|もどって|帰って|かえって|入って|はいって|踊って|おどって|のぞいて|拾って|ひろって|探して|さがして|呼んで|よんで|けって|蹴って|ころがして|転がして|来て|きて|見せて|みせて)(よ|ね|ほしい|欲しい|くれる|ください|みて)?$|(し|行き|いき|見|み|あそび|遊び|拾い|ひろい|会い|あい|おどり|踊り|のぞき|のぼり|登り)たい(な|なあ|なー|ね|よ)?$/
+
+/**
+ * おかしづくりは、この言葉だけのときに始める。「新しいお菓子を作ろう」「お菓子の作り方、教えて」は、お店の本当の仕事の話なので、いつもの返事へ
+ */
+const SWEETS = /^(ねえ)?(lara|ララ|らら|luru|ルル|るる)?(ちゃん)?(いっしょに|一緒に)?(おかし|お菓子)(づくり|作り)?を?((しよ|やろ|作ろ|つくろ)(う|っ|ー|〜)?(か|よ|ね|な|や)?|(した|やりた|作りた|つくりた)い(な|ね|よ)?)$/
 
 /** 何にさそっているか。上から順に見る（「外で釣りしよう」は釣り） */
 const TOPICS: [LaraAct, RegExp][] = [
@@ -33,6 +38,7 @@ const TOPICS: [LaraAct, RegExp][] = [
  */
 export function inviteOf(input: string, can: readonly LaraAct[]): LaraAct | null {
   const t = input.trim().toLowerCase().normalize('NFKC').replace(/[\s\p{P}\p{S}]+/gu, '')
+  if (SWEETS.test(t)) return can.includes('sweets') ? 'sweets' : null
   if (!t || t.length > 20 || !INVITE.test(t)) return null
   // 小島は、いま行けるときだけ（きょうの分をぜんぶ見つけたあとの「たからさがししよう」は、浜辺のたからもの）
   const hit = TOPICS.find(([a, re]) => re.test(t) && (a !== 'isle' || can.includes('isle')))?.[0]
@@ -45,6 +51,6 @@ export function inviteOf(input: string, can: readonly LaraAct[]): LaraAct | null
 export function suggestions(hour: number, can: readonly LaraAct[]): string[] {
   const greet = hour < 4 ? 'おやすみ' : hour < 11 ? 'おはよう' : hour < 17 ? '今なにしてたの？' : hour < 22 ? 'おつかれさま' : 'おやすみ'
   // 外にいるときの「お店に戻ろう」は、いつも選べるように先頭に（ほかにできることが多いと、4 つまでに入らない）
-  const play: [LaraAct, string][] = [['inside', 'お店に戻ろう'], ['outside', '外で遊ぼう'], ['ball', 'ボールで遊ぼう'], ['sky', '夜空を見よう'], ['fish', '釣りしよう'], ['hide', 'かくれんぼしよう'], ['treasure', 'たからもの探そう'], ['farm', 'はたけに行こう'], ['lookout', '見はらし台に行こう'], ['isle', '小島に行こう'], ['friend', 'LuRu を呼んで'], ['dance', 'おどって']]
+  const play: [LaraAct, string][] = [['inside', 'お店に戻ろう'], ['outside', '外で遊ぼう'], ['ball', 'ボールで遊ぼう'], ['sky', '夜空を見よう'], ['fish', '釣りしよう'], ['hide', 'かくれんぼしよう'], ['treasure', 'たからもの探そう'], ['farm', 'はたけに行こう'], ['lookout', '見はらし台に行こう'], ['isle', '小島に行こう'], ['sweets', 'おかし作ろう'], ['friend', 'LuRu を呼んで'], ['dance', 'おどって']]
   return [greet, ...play.filter(([a]) => can.includes(a)).slice(0, 4).map(([, s]) => s), '今日の予定は？', '今日なにしよう？', '確認待ちある？', 'おすすめ教えて', 'ネタちょうだい', '相談したい']
 }

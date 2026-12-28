@@ -9,11 +9,10 @@ import { scopeLens } from './shop3d/scopeLens'
 import { itemLine } from './shop3d/laraVoice'
 import { sound } from './sound'
 import type { Scope, ScopeNote } from './useScope'
+import { SIDE_PANEL } from './sidePanel'
 
 export const SCOPE_NAME = '見はらし台'
 const BADGE = 'inline-block whitespace-nowrap rounded-chip bg-mustard-300 px-2.5 py-0.5 text-[14px] font-bold text-espresso-900'
-/** 横向きのスマホでは、パネルを右に（レンズは左。場所は shop3d/scopeLens.ts） */
-const SIDE = '[@media(max-height:559px)_and_(min-width:600px)]:mr-0 [@media(max-height:559px)_and_(min-width:600px)]:ml-auto [@media(max-height:559px)_and_(min-width:600px)]:w-[min(320px,45vw)]'
 const ART_BG = { background: 'linear-gradient(#e9f4f6, #cfe6ea)' }
 const SIGN = { left: 'もっと、左のほう〜', right: 'もっと、右のほう〜', up: 'もうちょっと、上〜', down: 'もうちょっと、下〜', near: 'あ、いま何か見えた！' } as const
 
@@ -72,7 +71,7 @@ export function ScopePanel({ scope }: { scope: Scope }) {
   return (
     <>
       <div role="group" aria-label={SCOPE_NAME} data-testid="scope-panel" data-note={note.kind === 'found' ? 'found' : note.sign ?? ''}
-        className={cx('pointer-events-auto mx-auto w-full max-w-md rounded-card border border-line bg-paper/95 p-3 shadow-card backdrop-blur', SIDE)}>
+        className={cx('pointer-events-auto mx-auto w-full max-w-md rounded-card border border-line bg-paper/95 p-3 shadow-card backdrop-blur', SIDE_PANEL)}>
         {note.kind === 'found' ? <FoundCard got={note} /> : (
           <div role="status">
             <p className="text-[16px] font-bold leading-snug">{line}</p>
