@@ -1075,8 +1075,9 @@ select t.as_user('club_member', 'f0000000-0000-4000-8000-000000000003');
 select t.eq('friends: read by the member — a third family gets none', public.club_friends(), '{"ok":true,"friends":[]}'::jsonb);
 reset role;
 set role service_role;
+-- 日付は、年-月-日 の形で見る（「20〇〇-」だけだと、でたらめに作る番号が、たまに同じ形になる）
 select t.eq('friends: the answer carries no number, date or id of the other side',
-  public.club_friend_list('f0000000-0000-4000-8000-000000000001')::text ~ 'f0000000-0000-4000-8000-000000000002|member_no|20[0-9]{2}-', false);
+  public.club_friend_list('f0000000-0000-4000-8000-000000000001')::text ~ 'f0000000-0000-4000-8000-000000000002|member_no|20[0-9]{2}-[0-9]{2}-[0-9]{2}', false);
 -- ===== お店でできた友だち ②: 伝言（20270110000000_club_friend_notes）=====
 -- ここまでで: はな（H1）と けん（H2）が友だち。ぽぽ（はな の家族の子）と るる（けん の子）が友だち。はな の家族と けん は、今日スタンプをもらっている
 select id as na from public.club_friends where a_kid is null \gset
@@ -1115,7 +1116,7 @@ update public.club_friend_notes set created_at = now() - interval '1 hour';
 set role service_role;
 select t.eq('notes: handed over once the friend''s family gets a stamp after it',
   (select x -> 'got' from jsonb_array_elements(public.club_friend_list('f0000000-0000-4000-8000-000000000002') -> 'friends') x where x ->> 'id' = :'na'), '{"w":["hi","play"],"m":true}'::jsonb);
-select t.eq('notes: the answer says nothing about when (the day would give a visit away)', public.club_friend_list('f0000000-0000-4000-8000-000000000002')::text ~ '20[0-9]{2}-|created|seen', false);
+select t.eq('notes: the answer says nothing about when (the day would give a visit away)', public.club_friend_list('f0000000-0000-4000-8000-000000000002')::text ~ '20[0-9]{2}-[0-9]{2}-[0-9]{2}|created|seen', false);
 reset role;
 select t.as_user('club_member', 'f0000000-0000-4000-8000-000000000002');
 select t.eq('notes: read by the member — けん gets the note',
