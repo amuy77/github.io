@@ -1422,10 +1422,17 @@ test('hide and seek: tapping the stump by the door starts it — you shut your e
   const count = page.getByTestId('hide-count'), panel = page.getByTestId('hide-panel'), found = page.getByTestId('hide-found')
 
   // お店の中にいるときの、いつもの画面からも、玄関のすぐ前の切りかぶが見える。タップすると、目をつぶって「もういいかーい？」
-  // （かけ声は 1 秒ずつなので、写真を撮っている間に過ぎてもいいように、出た順に書きとめておく）
+  // （かけ声は 1 秒ずつ、さがし始めの言葉も 6 秒で手がかりに替わる。写真を撮っている間に過ぎてもいいように、
+  //   かけ声は出た順に、パネルは出たときの言葉を、ページの中で書きとめておく。遅い機械では、写真 1 枚に 10 秒かかることがある）
   await page.evaluate(() => {
-    const said: string[] = (window as unknown as { __said: string[] }).__said = []
-    new MutationObserver(() => { const t = document.querySelector('[data-testid="hide-count"] [role="status"]')?.textContent; if (t && t !== said.at(-1)) said.push(t) }).observe(document.body, { childList: true, subtree: true, characterData: true })
+    const w = window as unknown as { __said: string[]; __first: string | null }
+    const said: string[] = w.__said = []
+    w.__first = null
+    new MutationObserver(() => {
+      const t = document.querySelector('[data-testid="hide-count"] [role="status"]')?.textContent
+      if (t && t !== said.at(-1)) said.push(t)
+      w.__first ??= document.querySelector('[data-testid="hide-panel"]')?.textContent?.replace(/\u200b/g, '') ?? null
+    }).observe(document.body, { childList: true, subtree: true, characterData: true })
   })
   await tapHot(page, 'hide', 'the stump by the door comes into view')
   await expect(count).toBeVisible()
@@ -1433,7 +1440,7 @@ test('hide and seek: tapping the stump by the door starts it — you shut your e
   await page.screenshot({ path: `screenshots/${info.project.name}-hide-count.png` })
   // 目をあけると、LaRa も LuRu もいない（はじめは、お店のすぐ前のどこか）
   await expect(panel).toHaveAttribute('data-phase', 'seek')
-  await expect(panel).toContainText(plain('もういいよ〜。さがしてね'))
+  expect(await page.evaluate(() => (window as unknown as { __first: string | null }).__first), 'the first words when the eyes open').toContain('もういいよ〜。さがしてね')
   await expect(count).toHaveCount(0)
   expect(await page.evaluate(() => (window as unknown as { __said: string[] }).__said)).toEqual(['もういいかーい？', 'まーだだよ〜', 'もういいよ〜'])
   expect(await page.evaluate(() => localStorage.getItem('lara.home.hideHint')), 'no need to be told any more').toBe('1')
