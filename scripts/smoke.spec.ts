@@ -23,6 +23,7 @@ import { ROUND_SHELLS, SPOTS, placeById, type HideId } from '../src/features/hom
 import { ASLEEP, BAKE_SHELLS, SECRETS, TOP_MAX, decode, secretById } from '../src/features/home/sweets'
 import { ASLEEP as CASTLE_ASLEEP, CASTLE_SHELLS, HIGH, SECRETS as CASTLES, secretById as castleById } from '../src/features/home/castle'
 import { ASLEEP as STARS_ASLEEP, HOWS, SECRETS as STAR_SECRETS, STARS, STAR_SHELLS, THINGS as STAR_THINGS, secretById as starById, skyFor } from '../src/features/home/stars'
+import { ASLEEP as TUNES_ASLEEP, MAX as TONES_MAX, SECRETS as SONGS, TONES, TUNE_SHELLS, secretById as songById, tuneName } from '../src/features/home/tunes'
 import { HIDE_PALMS, HIDE_SPOTS, HIDE_X, camOf } from '../src/features/home/shop3d/hideSpots'
 import { loose, plain } from './loose'
 import { stopDate } from './stopDate'
@@ -195,7 +196,7 @@ interface ShopPlay { row: { data: Record<string, unknown>; rev: number } | null 
  */
 const alone = (): ShopPlay => ({ row: 'missing', writes: 0 })
 
-async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean; agenda?: (date: string) => object; weather?: StubWeather; rpc?: Record<string, (args: unknown) => unknown>; freshGarden?: boolean; freshTerrace?: boolean; freshBouquets?: boolean; freshLook?: boolean; freshTaps?: boolean; freshQuiz?: boolean; freshAsk?: boolean; freshFish?: boolean; freshGacha?: boolean; freshShells?: boolean; freshFarm?: boolean; freshScope?: boolean; freshIsle?: boolean; freshHide?: boolean; freshSweets?: boolean; freshCastle?: boolean; freshStars?: boolean; freshSeasons?: boolean; shopPlay?: ShopPlay; shopCal?: ShopCal } = {}) {
+async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean; agenda?: (date: string) => object; weather?: StubWeather; rpc?: Record<string, (args: unknown) => unknown>; freshGarden?: boolean; freshTerrace?: boolean; freshBouquets?: boolean; freshLook?: boolean; freshTaps?: boolean; freshQuiz?: boolean; freshAsk?: boolean; freshFish?: boolean; freshGacha?: boolean; freshShells?: boolean; freshFarm?: boolean; freshScope?: boolean; freshIsle?: boolean; freshHide?: boolean; freshSweets?: boolean; freshCastle?: boolean; freshStars?: boolean; freshTunes?: boolean; freshSeasons?: boolean; shopPlay?: ShopPlay; shopCal?: ShopCal } = {}) {
   const s = session()
   // LaRa の島の記録（お店の人みんなで 1 行）。テストが渡さなければ、まだ何も無いところから
   const shopPlay: ShopPlay = opts.shopPlay ?? { row: null, writes: 0 }
@@ -268,6 +269,7 @@ async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean
   if (!opts.freshSweets) await page.addInitScript(() => localStorage.setItem('lara.home.sweetsHint', '1'))
   if (!opts.freshCastle) await page.addInitScript(() => localStorage.setItem('lara.home.castleHint', '1'))
   if (!opts.freshStars) await page.addInitScript(() => localStorage.setItem('lara.home.starsHint', '1'))
+  if (!opts.freshTunes) await page.addInitScript(() => localStorage.setItem('lara.home.tunesHint', '1'))
   // 季節と行事は、今日（今夜）の分はもう教わったことにしておく（行事の日・特別な夜だと、LaRa が手のあいたときに 1 回教えてくれて、
   // おくりものの知らせも出る。関係のないテストが、走る日しだいでたまに落ちないように）。季節のテスト（freshSeasons）では、覚えていないところから
   if (!opts.freshSeasons) await page.addInitScript(() => {
@@ -5536,6 +5538,181 @@ test('joining stars: tapping the blue tent starts it — trace from star to star
   expect(errors).toEqual([])
 })
 
+test('shell music: tapping the shells on the beach starts it — tap or slide to line up notes, undo, rest and start over, LaRa dances to it the way you pick, a secret song goes in the book, and she plays the newest one on her walks', async ({ page }, info) => {
+  test.setTimeout(280_000)
+  type T = { on: boolean; worried: boolean; stage: string; here: boolean; still: boolean; playing: string | null; dance: string | null; newest: string | null }
+  type W = { __lara: { setResidentMood(m: string): void; debugState(): { figure: boolean; area: string }; debugTunes(): T; tuneScreenPos(i: number): { x: number; y: number } | null; resident: { position: { set(x: number, y: number, z: number): void } }; debugSetHour(h: number | null): void; debugGoto(a: string | null): void; debugArea(a: 'inside' | 'outside'): void; debugOutGoto(a: string, stay?: number): void } }
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await stubSupabase(page, { freshTunes: true })
+  await page.goto('#/')
+  const today = iso(daysAgo(0))
+  const ready = async () => {
+    await page.waitForFunction(() => (window as unknown as Partial<W>).__lara?.debugState().figure, null, { timeout: 20_000 })
+    await page.evaluate(() => { const l = (window as unknown as W).__lara; l.debugSetHour(14); l.debugGoto('mailbox') })
+  }
+  await ready()
+  const stand = () => page.evaluate(() => (window as unknown as W).__lara.debugTunes())
+  type Kept = { tunes: { day?: string; n?: number; list?: { id: string; day: string; s: string; d: string; v: number; w: string }[]; got?: Record<string, { n: number; first: string }> }; shells: number }
+  const kept = () => page.evaluate(() => ({ tunes: JSON.parse(localStorage.getItem('lara.tunes') ?? '{}'), shells: (JSON.parse(localStorage.getItem('lara.shells') ?? '{}') as { n?: number }).n ?? 0 })) as Promise<Kept>
+  const settled = () => expect.poll(async () => { const s = await stand(); return s.still && s.here }, { timeout: 40_000 }).toBe(true)
+  const panel = page.getByTestId('tunes-panel'), done = page.getByTestId('tunes-done')
+  const press = (id: string) => page.getByTestId(`tunes-${id}`).click()
+  const score = (s: string) => expect(panel).toHaveAttribute('data-score', s)
+  type P = { x: number; y: number }
+  const shellsAt = () => page.evaluate((n) => Array.from({ length: n }, (_, i) => (window as unknown as W).__lara.tuneScreenPos(i)!), TONES.length) as Promise<P[]>
+  const play = async (at: P[], notes: string) => { for (const c of notes) await page.mouse.click(at[Number(c)].x, at[Number(c)].y) }
+
+  // 浜べへ散歩に出た LaRa のそばで、台をタップすると、始まる
+  await expect.poll(() => page.evaluate(() => { const l = (window as unknown as W).__lara; if (l.debugState().area === 'inside') l.debugArea('outside'); return l.debugState().area }), { timeout: 30_000 }).toBe('outside')
+  await page.evaluate(() => { const l = (window as unknown as W).__lara; l.resident.position.set(12.4, 0, 8.6); l.debugOutGoto('tunes', 60) })
+  await tapHot(page, 'tunes', 'the shells on the beach come into view')
+  await expect(panel).toHaveAttribute('data-step', 'make')
+  await expect(panel).toContainText(plain('貝がら、たたいてみよ〜'))
+  // もう知っているので、さそいは出さない。ほかのボタンは、遊んでいる間は出さない
+  expect(await page.evaluate(() => localStorage.getItem('lara.home.tunesHint'))).toBe('1')
+  await expect(page.getByRole('button', { name: 'つりをする' })).toHaveCount(0)
+  for (const id of ['undo', 'rest', 'dance']) await expect(page.getByTestId(`tunes-${id}`)).toBeDisabled()
+  await settled()
+  // 記録がまだの日の困り顔も、遊んでいる間は、にっこりに
+  expect(await page.evaluate(() => { const l = (window as unknown as W).__lara; l.setResidentMood('worried'); return l.debugTunes().worried })).toBe(false)
+
+  // 貝がらは 8 つとも、指でさわれるところに見えていて、となりと まちがえないだけ はなれている
+  const at = await shellsAt()
+  for (const p of at) expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.tagName, p), 'every shell is in the open').toBe('CANVAS')
+  for (let i = 1; i < at.length; i++) expect(Math.hypot(at[i].x - at[i - 1].x, at[i].y - at[i - 1].y), `shell ${i}`).toBeGreaterThan(36)
+  // なぞると、とちゅうの貝も、じゅんばんに鳴る（すばやくて、指の場所が はじめとおわりしか届かなくても）
+  await page.mouse.move(at[0].x, at[0].y); await page.mouse.down()
+  await page.mouse.move(at[3].x, at[3].y); await page.mouse.up()
+  await score('0123')
+  await expect(panel).toContainText(plain(`あと ${TONES_MAX - 4} こ、ならべられるよ`))
+  await press('undo'); await score('012')
+  await press('rest'); await score('012-')
+  // いっぱいになると、鳴るけれど、ふえない。そのときだけ「はじめから」が出る（それも、もどせる）
+  await play(at, '456765432106'); await score('012-456765432106')
+  await play(at, '7'); await score('012-456765432106')
+  await expect(panel).toContainText(plain('もう、いっぱい〜'))
+  await press('clear'); await score('')
+  await press('undo'); await score('012-456765432106')
+  // とちゅうでおわっても、作りかけは、開いている間のこっている
+  await panel.getByRole('button', { name: 'おわる' }).click()
+  await expect(panel).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'つりをする' })).toBeVisible()
+  expect(await stand()).toMatchObject({ on: false })
+  await page.getByRole('button', { name: '貝がらの音あそび', exact: true }).press('Enter')
+  await expect(panel).toHaveAttribute('data-step', 'make')
+  await score('012-456765432106')
+  await press('clear')
+  await settled()
+
+  // ドドソソ ララソ = ひみつの歌。「おどって！」で LaRa がおどる。おどりも、はやさも、えらぶたびに、その歌で見せる
+  const hoshi = songById('hoshi')!
+  await play(await shellsAt(), hoshi.art); await score(hoshi.art)
+  await page.screenshot({ path: `screenshots/${info.project.name}-tunes-make.png` })
+  await press('dance')
+  await expect(panel).toHaveAttribute('data-step', 'dance')
+  await expect.poll(async () => { const s = await stand(); return [s.stage, s.playing, s.dance] }).toEqual(['dance', hoshi.art, 'pyon'])
+  await press('dance-kuru')
+  await expect(page.getByTestId('tunes-dance-kuru')).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(async () => (await stand()).dance).toBe('kuru')
+  await press('speed-0')
+  await expect.poll(async () => { const s = await stand(); return [s.playing, s.dance] }).toEqual([hoshi.art, 'kuru'])
+  // 音をたしに、もどれる
+  await press('back')
+  await expect(panel).toHaveAttribute('data-step', 'make')
+  await settled()
+  await play(await shellsAt(), '2'); await score(`${hoshi.art}2`)
+  await press('undo'); await press('dance')
+  await expect(page.getByTestId('tunes-dance-kuru')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByTestId('tunes-speed-0')).toHaveAttribute('aria-pressed', 'true')
+  await settled()
+  await page.screenshot({ path: `screenshots/${info.project.name}-tunes-dance.png` })
+
+  // できた！ → 名前がつく。はじめてのひみつは、貝がらも多い
+  await expect.poll(async () => (await kept()).shells, { timeout: 20_000 }).toBeGreaterThan(0)   // 今日の記録の貝がらが届いてから、数える
+  const shells = (await kept()).shells
+  await press('ready')
+  await expect(done).toHaveAttribute('data-secret', 'hoshi', { timeout: 20_000 })
+  await expect(page.getByTestId('tunes-done-name')).toHaveText(loose(new RegExp(hoshi.name)))
+  await expect(done).toContainText('ひみつの歌、見つけた！')
+  await expect(done).toContainText(plain(hoshi.line))
+  await expect(page.getByTestId('tunes-shells')).toHaveText(`貝がら +${TUNE_SHELLS + NEW_BONUS}`)
+  const after = await kept()
+  expect(after.tunes).toMatchObject({ day: today, n: 1, got: { hoshi: { n: 1, first: today } } })
+  expect(after.tunes.list!.map(({ day, s, d, v, w }) => [day, s, d, v, w])).toEqual([[today, hoshi.art, 'kuru', 0, `*${hoshi.c}`]])
+  expect(after.shells).toBe(shells + TUNE_SHELLS + NEW_BONUS)
+  await page.waitForTimeout(600)
+  await page.screenshot({ path: `screenshots/${info.project.name}-tunes-done.png` })
+  await press('replay')
+  await expect.poll(async () => { const s = await stand(); return [s.playing, s.dance] }).toEqual([hoshi.art, 'kuru'])
+
+  // もうひとつ: 夜、LaRa が寝ていたら、起こさない（おどらない。作って、聞くことはできる）
+  await press('again')
+  await expect(panel).toHaveAttribute('data-step', 'make')
+  await score('')
+  await expect.poll(async () => { const s = await stand(); return s.still && s.stage === 'make' }, { timeout: 40_000 }).toBe(true)
+  await play(await shellsAt(), '35')
+  await score('35')
+  await page.evaluate(() => (window as unknown as W).__lara.debugSetHour(2))
+  await press('dance')
+  await expect(page.getByTestId('tunes-dance-pyon')).toHaveAttribute('aria-pressed', 'true')   // えらんだものは、もとにもどっている
+  await press('ready')
+  await expect(done).toBeVisible({ timeout: 20_000 })
+  await expect(done).toContainText(plain(TUNES_ASLEEP.line))
+  await expect(page.getByTestId('tunes-shells')).toHaveText(`貝がら +${TUNE_SHELLS}`)
+  await page.evaluate(() => (window as unknown as W).__lara.debugSetHour(14))
+
+  // 図かん: まだのものは、名前を出さない（作り方の手がかりだけ）。作った歌は、いつでも聞ける
+  await press('book-open')
+  const book = page.getByTestId('tunes-book'), made = page.getByTestId('tunes-made').getByRole('button'), second = (await kept()).tunes.list![1]
+  await expect(book).toContainText(plain(`ひみつの歌 ${SONGS.length} しゅるいのうち、1 しゅるい見つけたよ`))
+  await expect(book.locator('button[data-secret]')).toHaveCount(SONGS.length)
+  await expect(book.locator('button[data-got]')).toHaveCount(1)
+  await expect(book.locator('button[data-secret="taki"]')).toContainText('？？？')
+  await expect(book.locator('button[data-secret="taki"]')).toContainText(plain(songById('taki')!.clue))
+  await expect(made).toHaveCount(2)
+  await expect(made.nth(0)).toContainText(plain(tuneName(second as Parameters<typeof tuneName>[0])))
+  await page.waitForTimeout(400)
+  await page.screenshot({ path: `screenshots/${info.project.name}-tunes-book.png` })
+  await book.locator('button[data-secret="taki"]').click()
+  await expect(page.getByTestId('tunes-detail')).toContainText('まだ、見つけていないよ。')
+  await expect(page.getByTestId('tunes-hear')).toHaveCount(0)
+  await page.getByRole('dialog', { name: '？？？' }).getByRole('button', { name: '閉じる' }).click()
+  await expect(page.getByTestId('tunes-detail')).toHaveCount(0, { timeout: 20_000 })
+  await made.nth(1).click()
+  await expect(page.getByTestId('tunes-mine')).toContainText(plain('くるくる・ゆっくり'))
+  await page.getByTestId('tunes-hear').click()
+  await page.getByRole('dialog', { name: hoshi.name }).getByRole('button', { name: '閉じる' }).click()
+  await expect(page.getByTestId('tunes-mine')).toHaveCount(0, { timeout: 20_000 })
+  await page.getByRole('dialog', { name: '歌図かん' }).getByRole('button', { name: '閉じる' }).click()
+  await expect(book).toHaveCount(0, { timeout: 20_000 })
+
+  // 記録は、「できた！」を押したときにすむ。じゃーん、の間に、ほかの画面へ行っても のこる
+  await press('again')
+  await expect.poll(async () => { const s = await stand(); return s.still && s.stage === 'make' }, { timeout: 40_000 }).toBe(true)
+  await play(await shellsAt(), '13')
+  await score('13')
+  await press('dance')
+  const n = await page.getByTestId('tunes-ready').evaluate((x) => {
+    (x as HTMLButtonElement).click()
+    const v = JSON.parse(localStorage.getItem('lara.tunes') ?? '{}') as { n?: number }
+    location.hash = '#/settings'
+    return v.n
+  })
+  expect(n).toBe(3)
+  await expect(page.getByRole('heading', { name: '設定', exact: true })).toBeVisible({ timeout: 20_000 })
+
+  // 開きなおすと、LaRa が散歩で鳴らすのは、いちばんあたらしい歌。台のところへ来ると、鳴らして、おどる
+  await page.reload()
+  await page.goto('#/')
+  await ready()
+  await expect.poll(async () => (await stand()).newest, { timeout: 20_000 }).toBe('13')
+  await expect.poll(() => page.evaluate(() => { const l = (window as unknown as W).__lara; if (l.debugState().area === 'inside') l.debugArea('outside'); return l.debugState().area }), { timeout: 30_000 }).toBe('outside')
+  await page.evaluate(() => { const l = (window as unknown as W).__lara; l.resident.position.set(12.4, 0, 8.6); l.debugOutGoto('tunes', 60) })
+  await expect.poll(async () => (await stand()).playing, { timeout: 40_000, intervals: [200] }).toBe('13')
+  expect(errors).toEqual([])
+})
+
 test('home: the bottom has only things to do — no 話す or そと button, because you tap LaRa and the ground', async ({ page }, info) => {
   await stubSupabase(page)
   await page.goto('#/')
@@ -5550,15 +5727,15 @@ test('home: the bottom has only things to do — no 話す or そと button, bec
   expect(r.x).toBeGreaterThan(a.x + a.width)   // 別々のボタンで、つりが左・記録が右
   expect(Math.abs(r.y - a.y), 'one row').toBeLessThan(2)
   // 「話す」「そと」は、見せない（キーボードと読み上げのためにだけ残す）。キーボードで選ぶと見える
-  for (const name of ['LaRa と話す', 'そと（お店の外へ）', 'ガチャ', 'はたけ', '見はらし台', '小島のたからさがし', 'かくれんぼ', 'おかしづくり', 'すなのお城づくり', '星つなぎ']) {
+  for (const name of ['LaRa と話す', 'そと（お店の外へ）', 'ガチャ', 'はたけ', '見はらし台', '小島のたからさがし', 'かくれんぼ', 'おかしづくり', 'すなのお城づくり', '星つなぎ', '貝がらの音あそび']) {
     const b = page.getByRole('button', { name, exact: true })
     expect((await b.boundingBox())!.width, `${name} is not shown`).toBeLessThanOrEqual(1)
   }
   await expect(page.getByRole('button', { name: 'お店にもどる' })).toHaveCount(0)
   await page.screenshot({ path: `screenshots/${info.project.name}-home-bottom.png` })
   await fish.focus()
-  // ひとつ前へもどるたびに、星つなぎ → すなのお城づくり → おかしづくり → かくれんぼ → 小島のたからさがし → 見はらし台 → はたけ → ガチャ → お店の外へ の順で見える（どれも、ふだんは絵をタップする）
-  for (const name of ['星つなぎ', 'すなのお城づくり', 'おかしづくり', 'かくれんぼ', '小島のたからさがし', '見はらし台', 'はたけ', 'ガチャ', 'そと（お店の外へ）']) {
+  // ひとつ前へもどるたびに、貝がらの音あそび → 星つなぎ → すなのお城づくり → おかしづくり → かくれんぼ → 小島のたからさがし → 見はらし台 → はたけ → ガチャ → お店の外へ の順で見える（どれも、ふだんは絵をタップする）
+  for (const name of ['貝がらの音あそび', '星つなぎ', 'すなのお城づくり', 'おかしづくり', 'かくれんぼ', '小島のたからさがし', '見はらし台', 'はたけ', 'ガチャ', 'そと（お店の外へ）']) {
     const b = page.getByRole('button', { name, exact: true })
     await page.keyboard.press('Shift+Tab')
     await expect(b).toBeFocused()
@@ -5856,7 +6033,8 @@ test('stage3: pick today\'s treasure on the home, and the album shows treasures,
     window.dispatchEvent(new Event('lara-farm'))
   })
   const books = sheet.getByTestId('island-books')
-  await expect(books.getByRole('button')).toHaveCount(8)
+  await expect(books.getByRole('button')).toHaveCount(9)
+  await expect(books.getByRole('button', { name: /ひみつの歌/ })).toContainText('浜べの貝がらを、たたくと作れるよ')
   await expect(books.getByRole('button', { name: /ひみつの星座/ })).toContainText('テラスのおくの青いテントで、作れるよ')
   await expect(books.getByRole('button', { name: /ひみつのお城/ })).toContainText('浜べの赤いバケツで、作れるよ')
   await expect(books.getByRole('button', { name: /ひみつのおかし/ })).toContainText('お店のガラスのケースで、作れるよ')

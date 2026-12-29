@@ -68,6 +68,13 @@ const code = { engine: js('engine'), songs: js('songs') }
     for (const kind of ['rustle', 'giggle']) await one(`かくれんぼ ${kind}`, (s) => s.play({ kind }))
     for (const kind of ['squeeze', 'munch']) await one(`おかし ${kind}`, (s) => s.play({ kind }))
     await one('お城 sand', (s) => s.play({ kind: 'sand' }))
+    for (const n of [0, 12]) await one(`音あそび 貝 ${n}`, (s) => s.play({ kind: 'kai', n }))
+    await one('音あそび fin', (s) => s.play({ kind: 'fin' }))
+    for (const w of ['drum', 'bell', 'wave', 'clap']) {
+      const t = { sec: 0.31, chords: [0, 2], with: w }
+      await one(`音あそび 歌 ${w}`, (s) => s.play({ kind: 'tune', t: { ...t, notes: [0, 0, 7, 7, 9, 9, 7] } }), 3.5)
+      await one(`音あそび 伴奏だけ ${w}`, (s) => s.play({ kind: 'tune', t: { ...t, notes: [null, null, null, null, null, null, null] } }), 3.5)
+    }
     for (const n of [1, 10]) await one(`星 link ${n}`, (s) => s.play({ kind: 'link', n }))
     for (const n of [1, 6, 12]) await one(`おかし topping ${n}`, (s) => s.play({ kind: 'topping', n }))
     for (const kind of ['crank', 'capsule', 'open']) await one(`ガチャ ${kind}`, (s) => s.play({ kind }))

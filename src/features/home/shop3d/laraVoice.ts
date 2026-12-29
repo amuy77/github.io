@@ -423,6 +423,10 @@ export function castleHintLine(): Say {
 export function starsHintLine(): Say {
   return pickFrom(lines('stars.hint')) ?? ['星、つないであそぼう']
 }
+/** 貝がらの音あそび（features/home/tunes.ts）を、まだしたことがない人に教える（はじめの 1 回だけ。お店側もお客さん側も同じ） */
+export function tunesHintLine(): Say {
+  return pickFrom(lines('tunes.hint')) ?? ['貝がら、たたいてあそぼう']
+}
 /** テラスに家具が届いているのに、テラスが画面に見えていないとき（1 日 1 回。お店側もお客さん側も同じ） */
 export function terraceHintLine(): Say {
   return pickFrom(lines('terrace.hint')) ?? ['テラスに、何か届いたみたい']

@@ -18,6 +18,7 @@ describe('さそうと、LaRa が本当にやる', () => {
       'おかし作ろう': 'sweets', 'おかしづくりしよう！': 'sweets', 'LaRa、いっしょにお菓子を作ろうよ': 'sweets', 'おかし作りたいな': 'sweets',
       'すなのお城作ろう': 'castle', '砂のお城をつくろうよ': 'castle', 'お城作ろう！': 'castle', 'LaRa、いっしょにすなあそびしよう': 'castle', '砂遊びしたいな': 'castle', 'すなでお城つくろ〜': 'castle',
       '星つなぎしよう': 'stars', 'LaRa、いっしょに星つなぎしよ〜': 'stars', '星座を作ろう': 'stars', '星座づくりしたいな': 'stars', '星をつなごう！': 'stars', 'ほしつなぎやろうよ': 'stars',
+      '音あそびしよう': 'tunes', '貝がらの音あそびしよ〜': 'tunes', 'LaRa、いっしょに歌を作ろうよ': 'tunes', '曲作りしよう！': 'tunes', '貝がらをたたこう': 'tunes', '音あそびしたいな': 'tunes',
       'ボールで遊ぼう': 'ball', 'ボールしよ！': 'ball', 'サッカーしようよ': 'ball', 'ボールけって': 'ball', 'ボール遊びしたいな': 'ball',
     }
     for (const [q, act] of Object.entries(cases)) expect(inviteOf(q, all), q).toBe(act)
@@ -34,6 +35,10 @@ describe('さそうと、LaRa が本当にやる', () => {
   it('星や星座の話だけでは、星つなぎを始めない（「星を見よう」は、本物の夜空のほう）', () => {
     for (const q of ['星座ってなに？', 'わたしの星座はなに？', '星座うらない見せて', '星をつなぐとなにになる？', '昨日、星座作ったよ', '星のクッキー作ろう', '手をつなごう']) expect(inviteOf(q, all), q).not.toBe('stars')
     expect(inviteOf('星を見よう', all)).toBe('sky')
+  })
+  it('歌や音の話だけ・貝がらを拾うさそいでは、音あそびを始めない', () => {
+    for (const q of ['歌って', '歌が聞きたいな', 'どんな曲が好き？', '昨日、歌を作ったよ', 'お店の歌を作ろう', 'お店で流す曲を考えて', '音が大きいよ', 'たいこをたたこう']) expect(inviteOf(q, all), q).not.toBe('tunes')
+    expect(inviteOf('貝がら拾いに行こう', all)).toBe('treasure')
   })
   it('「かくれよう」だけでは、かくれんぼを始めない（遊びのさそいではないかもしれない）', () => {
     for (const q of ['こわいから、かくれよう', 'いっしょに隠れよう', 'どこかにかくれようよ', '見つからないようにかくれよう', 'かくれたいな']) expect(inviteOf(q, all), q).not.toBe('hide')

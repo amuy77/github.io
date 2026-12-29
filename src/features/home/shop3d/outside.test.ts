@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { BENCH, CHAIR, CHAIR2, DECK, DOOR_SPOT, FLOAT_AT, HAMMOCK, LANTERNS, OUT_NEEDS, OUT_PLAN, OUT_PLAN_RAIN, OUT_PLAN_SNOW, OUT_SPOTS, PALMS, PIER, PIER_WATCH, ROD_BASE, ROOM, SHORE_Z, STARTENT, STOOLS, STROLL_POINTS, TABLE, TABLE2, TERRACE_LOOK, TERRACE_PLANT, findOutsidePath, groundY, inRoom, nearestFree, onPier, outsideBlocked, type OutActivity, BUSHES, FIELD, FOLLOW, GRASS, PARK, PARK_BENCH, PARK_FENCE, PARK_GATE, PARK_LAMP, PARK_SWING, PARK_TREES, SAND, SANDBOX, SAND_BUCKET, SAND_MOUND, SLIDE, SLIDE_AT } from './outside'
 import { BRIDGE, DIG, FIELD as LAND, FRIEND_FLAGS, HILL, ISLET, ISLET_PALMS, ISLET_SIGN, LOOKOUT, LOOKOUT_TOP, SHIP, digStand, followAt, groundKind, hillY, inDig, onBridge, onIslet } from './outside'
-import { CASTLE, ROCKS, SAND_Z, TOWEL, UMBRELLA } from './outside'
+import { CASTLE, FARM, ROCKS, SAND_Z, TOWEL, TUNES, UMBRELLA } from './outside'
 import { FRIEND_WITH } from './friendPlay'
 import { TERRACE_ITEMS } from '../terrace'
 import { NODES } from './shopLayout'
@@ -314,6 +314,29 @@ describe('outside', () => {
     it('ながめに行くのは、晴れた日と、夜（寝る時間・雨や雪の日には、行かない）', () => {
       for (const plan of [OUT_PLAN_RAIN, OUT_PLAN_SNOW, OUT_PLAN.sleep]) expect(plan.map(([a]) => a)).not.toContain('stars')
       for (const plan of [OUT_PLAN.day, OUT_PLAN.evening, OUT_PLAN.late]) expect(plan.map(([a]) => a)).toContain('stars')
+    })
+  })
+  describe('貝がらの音あそび', () => {
+    it('台は、砂浜の上。ほかの物とぶつからず、よけて歩く。台のうしろと、LuRu のとなりは、ドアから歩いて行けて、重ならない', () => {
+      const x0 = TUNES.x - TUNES.w / 2, x1 = TUNES.x + TUNES.w / 2, z0 = TUNES.z - TUNES.d / 2, z1 = TUNES.z + TUNES.d / 2
+      expect(z0).toBeGreaterThan(SAND_Z); expect(z1).toBeLessThan(SHORE_Z)
+      for (const [x, z] of [[TUNES.x, TUNES.z], [x0 + 0.05, z0 + 0.05], [x1 - 0.05, z1 - 0.05]]) expect(outsideBlocked(x, z), `${x},${z}`).toBe(true)
+      const gap = (x: number, z: number) => Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1))
+      for (const [x, z, r] of ROCKS) expect(gap(x, z), `rock ${x}`).toBeGreaterThan(r)
+      for (const [x, z] of PALMS) expect(gap(x, z), `palm ${x}`).toBeGreaterThan(0.6)
+      expect(gap(...CASTLE.bucket)).toBeGreaterThan(1); expect(x0).toBeGreaterThan(CASTLE.x + CASTLE.w / 2 + 1)
+      expect(z0).toBeGreaterThan(FARM.z0 + FARM.rows * FARM.d + 0.5)
+      const mate = FRIEND_WITH.tunes!.at
+      for (const at of [TUNES.watch, mate]) {
+        expect(outsideBlocked(...at), `${at}`).toBe(false)
+        for (const from of [DOOR_SPOT, OUT_SPOTS.castle.at, OUT_SPOTS.farm.at]) { const path = findOutsidePath(from, at); expect(path[path.length - 1]).toEqual(at); expect(walkable(from, path)).toBe(true) }
+        expect(at[1], 'behind the stand, so the shells stay in view').toBeLessThan(z0)
+      }
+      expect(Math.hypot(TUNES.watch[0] - mate[0], TUNES.watch[1] - mate[1])).toBeGreaterThan(0.7)
+    })
+    it('鳴らしに行くのは、昼間と夕方だけ（寝る時間・雨や雪の日には、行かない）', () => {
+      for (const plan of [OUT_PLAN_RAIN, OUT_PLAN_SNOW, OUT_PLAN.sleep, OUT_PLAN.late]) expect(plan.map(([a]) => a)).not.toContain('tunes')
+      for (const plan of [OUT_PLAN.morning, OUT_PLAN.day, OUT_PLAN.evening]) expect(plan.map(([a]) => a)).toContain('tunes')
     })
   })
   describe('もうひとつの小島', () => {

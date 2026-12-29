@@ -80,6 +80,15 @@ describe('lifeNotes: 島であったこと', () => {
     book('2026-12-02', 'nd')
     expect(lifeNotes(D)).toContain('星つなぎで、いっしょに作った星座: 「小さなかばん座」')
   })
+  it('貝がらの音あそび: いちばんあたらしい歌の名前と、はじめてできた、ひみつの歌', () => {
+    expect(lifeNotes(D).join()).not.toContain('歌')
+    const book = (day: string, w: string) => localStorage.setItem('lara.tunes', JSON.stringify({ day: Y, n: 1, list: [{ id: '000000001aa', day: '2026-12-01', s: '01', d: 'pyon', v: 1, w: 'a' }, { id: '000000002aa', day, s: '0044554', d: 'kuru', v: 0, w }], got: { hoshi: { n: 1, first: Y }, hashi: { n: 3, first: '2026-12-01' }, nope: { n: 1, first: Y } } }))
+    book(Y, '*h')
+    expect(lifeNotes(D)).toContain('貝がらの音あそびで、いっしょに作った歌: 「お星さまの歌」（昨日）')
+    expect(lifeNotes(D)).toContain('はじめてできた、ひみつの歌: 昨日「お星さまの歌」')
+    book('2026-12-02', 'm')
+    expect(lifeNotes(D)).toContain('貝がらの音あそびで、いっしょに作った歌: 「くるくるくじらの歌」')
+  })
   it('LuRu が来た日は、そのことも。来ていなければ言わない', () => {
     expect(lifeNotes(D).join()).not.toContain('LuRu')
     markVisited('luru', D)
@@ -96,7 +105,7 @@ describe('lifeNotes: 島であったこと', () => {
     expect(lifeNotes(D)[0]).toContain(outfitInfo(outfitFor('auto', D)).label)
   })
   it('こわれた記録があっても落ちない', () => {
-    for (const k of ['lara.farm', 'lara.scope', 'lara.isle', 'lara.hide', 'lara.sweets', 'lara.castle', 'lara.stars', 'lara.album', 'lara.fish', 'lara.home.gardenSeen', 'lara.shells']) localStorage.setItem(k, '{broken')
+    for (const k of ['lara.farm', 'lara.scope', 'lara.isle', 'lara.hide', 'lara.sweets', 'lara.castle', 'lara.stars', 'lara.tunes', 'lara.album', 'lara.fish', 'lara.home.gardenSeen', 'lara.shells']) localStorage.setItem(k, '{broken')
     expect(lifeNotes(D).length).toBeGreaterThan(0)
   })
 })

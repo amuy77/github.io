@@ -9,6 +9,7 @@ import { placeById, readHide } from '@/features/home/hide'
 import { decode, readSweets, secretById, sweetName } from '@/features/home/sweets'
 import { castleName, castleOf, countOf, readCastle, secretById as castleSecret } from '@/features/home/castle'
 import { readStars, secretById as starSecret, starName } from '@/features/home/stars'
+import { readTunes, secretById as songSecret, tuneName } from '@/features/home/tunes'
 import { SHIP_PARTS, partsOn, readIsle, relicById, totalFound } from '@/features/home/isle'
 import { readScope, thingById } from '@/features/home/scope'
 import { readShells } from '@/features/home/shells'
@@ -67,6 +68,10 @@ export function lifeNotes(day = today()): string[] {
   if (made) out.push(`星つなぎで、いっしょに作った星座: 「${starName(made.w)}」${when(made.day) ? `（${when(made.day)}）` : ''}`)
   const found = Object.entries(stars.got).flatMap(([id, g]) => (when(g.first) && starSecret(id) ? [`${when(g.first)}「${starSecret(id)!.name}」`] : []))
   if (found.length) out.push(`はじめてできた、ひみつの星座: ${found.slice(0, 3).join('、')}`)
+  const tunes = readTunes('lara.tunes'), song = tunes.list[tunes.list.length - 1]
+  if (song) out.push(`貝がらの音あそびで、いっしょに作った歌: 「${tuneName(song)}」${when(song.day) ? `（${when(song.day)}）` : ''}`)
+  const sung = Object.entries(tunes.got).flatMap(([id, g]) => (when(g.first) && songSecret(id) ? [`${when(g.first)}「${songSecret(id)!.name}」`] : []))
+  if (sung.length) out.push(`はじめてできた、ひみつの歌: ${sung.slice(0, 3).join('、')}`)
   const shells = readShells('lara.shells').n
   if (shells) out.push(`集めた貝がら: ${shells} 個`)
   return out
