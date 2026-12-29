@@ -5240,9 +5240,19 @@ test('sand castle: tapping the beach plot starts it — stack where you tap, dig
 
   // ボタンで 1 つ。すなをタップすると、そこにも（えらんだものが）のる。いちばん上まで来たら、LaRa が言う
   await press('tou'); await count(1)
+  // 次の絵が描かれるより早く、つづけてタップしても、同じところにつめる（描きかえを止めて、たしかめる）
+  await page.evaluate(() => {
+    const w = window as unknown as { __hold: FrameRequestCallback[]; __raf: typeof requestAnimationFrame }
+    w.__hold = []; w.__raf = window.requestAnimationFrame
+    window.requestAnimationFrame = (f) => { w.__hold.push(f); return 0 }
+  })
   for (let i = 1; i <= HIGH; i++) { await tap('H'); await count(1 + i) }
   await tap('H')
   await expect(panel).toContainText(plain('もう、てっぺんだよ〜'))
+  await page.evaluate(() => {
+    const w = window as unknown as { __hold: FrameRequestCallback[]; __raf: typeof requestAnimationFrame }
+    window.requestAnimationFrame = w.__raf; for (const f of w.__hold) window.requestAnimationFrame(f)
+  })
   await count(1 + HIGH)
   // シャベルで、上からひとつずつ。まちがえたら、もどす
   await press('shovel')

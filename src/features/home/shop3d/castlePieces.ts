@@ -212,6 +212,8 @@ export class SandCastle {
   }
   /** どのますを押したか（つんであるものか、台）。当たっていなければ null */
   pick(ray: THREE.Raycaster): number | null {
+    // つんだばかりのすなは、次に描くまで、場所が決まっていない。先に合わせる（つづけてすばやくタップしても、すりぬけないように）
+    this.root.updateWorldMatrix(true, true)
     for (const h of ray.intersectObjects([this.body, this.root], true)) {
       for (let o: THREE.Object3D | null = h.object; o && o !== this.root; o = o.parent) if (typeof o.userData.cell === 'number') return o.userData.cell
       const p = this.root.worldToLocal(h.point.clone()), c = Math.floor(p.x + COLS / 2), r = Math.floor(p.z + ROWS / 2)
