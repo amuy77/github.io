@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { Moon, SkyShow } from '../events'
+import { SKY_W, type Figure } from '../stars'
 import type { SoundEvent } from '../sound/engine'
 
 /**
@@ -32,6 +33,14 @@ export function skyView(aspect: number): SkyView {
   // 桟橋の先の LaRa（後ろ姿）が画面の下のほう（下のパネルより上）に小さく立ち、その上いっぱいに空が広がる
   return aspect < 0.8 ? skyViewAt([1.15, 1.24, 7.75], 0, 0.1, 54) : skyViewAt([1.15, 1.24, 7.75], 0, 0.1, 44)
 }
+
+/**
+ * 自分で作った星座（features/home/stars.ts）を、夜空に出すところ: 画面のはばの半分・空の高さに対する割合（あたらしい順）。
+ * 月（右上）・左上のボタン・おたがいの線と名前が、重ならないように。高さは、名前を入れて空の 3 割（たて長）・5 割（よこ長）くらい
+ */
+const FIGURE_AT = { tall: [[-0.22, 0.66], [0.47, 0.36], [-0.48, 0.27]], wide: [[-0.15, 0.62], [0.5, 0.36], [-0.62, 0.34]] } as const
+/** 夜空に出す星座: 形と名前 */
+export interface SkyFigure { figure: Figure; name: string }
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a)
 
@@ -128,6 +137,10 @@ export class SkyFx {
   private nextMeteor = 0
   private nextBurst = 0
   private tsukimi = false
+  /** 自分で作った星座。figKey: いまの置き方（画面の形や向きが変わったら、作り直す） */
+  private figures: readonly SkyFigure[] = []
+  private figs = new THREE.Group()
+  private figKey = ''
   /** 画面に入る向きの範囲（まん中 az0 から左右 ±halfH、上 top）。夜空を見るカメラ（SkyView）と画面の形から毎フレーム決める */
   private az0 = 0
   private halfH = 0.3
@@ -174,6 +187,7 @@ export class SkyFx {
       rocket.visible = false; rocket.scale.setScalar(0.9); this.group.add(rocket)
       this.bursts.push({ p, t0: -99, dur: 2, center: new THREE.Vector3(), vel: new Float32Array(count * 3), rocket, rise: 0.9, from: new THREE.Vector3(), boomed: true })
     }
+    this.group.add(this.figs)
     this.group.visible = false
   }
 
@@ -184,6 +198,7 @@ export class SkyFx {
     this.group.visible = any
     this.stars.visible = !!show?.stars
     this.milky.visible = !!show?.milkyWay
+    this.figs.visible = !!show?.stars
     this.moon.visible = !!show?.moon
     if (show?.moon) {
       const key = `${show.moon.lit.toFixed(2)}/${show.moon.waxing}`
@@ -197,6 +212,61 @@ export class SkyFx {
     if (!watching || !show?.meteors) for (const m of this.meteors) m.s.visible = false
     if (!watching || !show?.fireworks) for (const b of this.bursts) { b.p.visible = false; b.rocket.visible = false }
   }
+  /** 自分で作った星座（あたらしい順。3 つまで） */
+  setFigures(list: readonly SkyFigure[]) { this.figures = list.slice(0, FIGURE_AT.tall.length); this.figKey = '' }
+  /** 夜空の星座を、いまの画面の形に合わせて置く: 線・星・名前 */
+  private layFigures(view: SkyView, aspect: number) {
+    const key = [view.az, view.up, view.fov, aspect.toFixed(3), window.innerHeight].join('/')
+    if (key === this.figKey) return
+    this.figKey = key
+    this.clearFigures()
+    // 画面の 1 点が、空のどれだけか（名前の字の大きさ・線の太さを、どの画面でも同じに）
+    const px = THREE.MathUtils.degToRad(view.fov) / window.innerHeight, tall = aspect < 0.8
+    const wide = Math.min(this.halfH * 0.86, this.top * 0.56), high = this.top * (tall ? 0.26 : 0.42)
+    for (const [n, { figure, name }] of this.figures.entries()) {
+      const used = [...new Set(figure.lines.flat())], at = used.map((i) => figure.at[i]).filter(Boolean)
+      if (!at.length) continue
+      const xs = at.map((p) => p[0]), ys = at.map((p) => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys)
+      // 小さな星座も、見えるくらいには大きく（星と星の間が、はみ出さないところまで）
+      const k = Math.min(wide / Math.max(x1 - x0, SKY_W * 0.3), high / Math.max(y1 - y0, SKY_W * 0.24)), [fa, fe] = FIGURE_AT[tall ? 'tall' : 'wide'][n]
+      const az = this.az0 + fa * this.halfH, el = fe * this.top
+      const spot = (p: readonly [number, number], out = new THREE.Vector3()) => dirOf(az + (p[0] - (x0 + x1) / 2) * k, el - (p[1] - (y0 + y1) / 2) * k, out).multiplyScalar(D)
+      const stars = new THREE.Points(new THREE.BufferGeometry().setFromPoints(at.map((p) => spot(p))), new THREE.PointsMaterial({ size: 11, sizeAttenuation: false, map: this.dot, color: 0xfff2cf, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }))
+      // 線: カメラから見て、いつも同じ太さの、細い帯
+      const pos: number[] = [], a = new THREE.Vector3(), b = new THREE.Vector3(), side = new THREE.Vector3()
+      for (const [i, j] of figure.lines) {
+        if (!figure.at[i] || !figure.at[j]) continue
+        spot(figure.at[i], a); spot(figure.at[j], b)
+        side.subVectors(b, a).cross(a).normalize().multiplyScalar(D * px * 0.9)
+        const [p, q, r, s] = [a.clone().add(side), a.clone().sub(side), b.clone().add(side), b.clone().sub(side)]
+        for (const v of [p, q, r, r, q, s]) pos.push(v.x, v.y, v.z)
+      }
+      const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+      const lines = new THREE.Mesh(lg, new THREE.MeshBasicMaterial({ color: 0xf6d98f, transparent: true, opacity: 0.6, depthWrite: false, fog: false, side: THREE.DoubleSide }))
+      const label = this.nameSprite(name, px)
+      label.position.copy(dirOf(az, el - ((y1 - y0) / 2) * k - px * 20)).multiplyScalar(D)
+      for (const o of [lines, stars, label]) { o.frustumCulled = false; this.figs.add(o) }
+    }
+  }
+  private nameSprite(name: string, px: number) {
+    const c = document.createElement('canvas'), x = c.getContext('2d'), font = `700 42px ${getComputedStyle(document.documentElement).getPropertyValue('--font-sans') || 'sans-serif'}`
+    if (x) x.font = font
+    c.width = Math.ceil((x?.measureText(name).width ?? 200) + 24); c.height = 60
+    if (x) { x.font = font; x.textAlign = 'center'; x.textBaseline = 'middle'; x.shadowColor = 'rgba(12,18,48,0.9)'; x.shadowBlur = 8; x.fillStyle = '#fff2cf'; x.fillText(name, c.width / 2, 31) }
+    const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, fog: false }))
+    s.scale.set((c.width / 3) * px * D, (c.height / 3) * px * D, 1)   // 字は 14 点
+    return s
+  }
+  private clearFigures() {
+    for (const o of [...this.figs.children] as THREE.Mesh[]) {
+      const m = o.material as THREE.SpriteMaterial
+      if ((o as unknown as THREE.Sprite).isSprite) m.map?.dispose(); else o.geometry.dispose()
+      m.dispose(); this.figs.remove(o)
+    }
+  }
+  /** 確認用: 夜空に出ている星座の数 */
+  get figureCount() { return this.figs.visible ? this.figs.children.length / 3 : 0 }
   /** 何か動いているか（花火・流れ星が出ている、またはこれから出す）= 毎フレーム描き直しがいる */
   busy(): boolean {
     return this.watching && !!this.show && (!!this.show.meteors || !!this.show.fireworks || this.meteors.some((m) => m.s.visible))
@@ -219,6 +289,7 @@ export class SkyFx {
     const cp = cam.position
     // 星と天の川は、カメラといっしょに動く（とても遠い）
     this.stars.position.copy(cp)
+    if (this.figs.visible) { this.layFigures(view, cam.aspect); this.figs.position.copy(cp) }
     if (this.milky.visible) {
       dirOf(this.az0 - 0.1 * this.halfH, this.top * 0.62, this.tmp).multiplyScalar(D).add(cp)
       this.milky.position.copy(this.tmp)

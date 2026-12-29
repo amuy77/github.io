@@ -228,6 +228,7 @@ export class SweetStand {
   }
   /** おかし（か台）のどこを押したか（上から見た場所）。当たっていなければ null */
   hit(ray: THREE.Raycaster): [number, number] | null {
+    this.root.updateWorldMatrix(true, true)   // かえたばかりの形は、次に描くまで場所が決まっていない
     const h = ray.intersectObject(this.root, true)[0]
     if (!h) return null
     const p = this.cake.worldToLocal(h.point.clone())

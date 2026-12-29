@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { BENCH, CHAIR, CHAIR2, DECK, DOOR_SPOT, FLOAT_AT, HAMMOCK, LANTERNS, OUT_NEEDS, OUT_PLAN, OUT_PLAN_RAIN, OUT_PLAN_SNOW, OUT_SPOTS, PALMS, PIER, PIER_WATCH, ROD_BASE, ROOM, SHORE_Z, STOOLS, STROLL_POINTS, TABLE, TABLE2, TERRACE_LOOK, TERRACE_PLANT, findOutsidePath, groundY, inRoom, nearestFree, onPier, outsideBlocked, type OutActivity, BUSHES, FIELD, FOLLOW, GRASS, PARK, PARK_BENCH, PARK_FENCE, PARK_GATE, PARK_LAMP, PARK_SWING, PARK_TREES, SAND, SANDBOX, SAND_BUCKET, SAND_MOUND, SLIDE, SLIDE_AT } from './outside'
+import { BENCH, CHAIR, CHAIR2, DECK, DOOR_SPOT, FLOAT_AT, HAMMOCK, LANTERNS, OUT_NEEDS, OUT_PLAN, OUT_PLAN_RAIN, OUT_PLAN_SNOW, OUT_SPOTS, PALMS, PIER, PIER_WATCH, ROD_BASE, ROOM, SHORE_Z, STARTENT, STOOLS, STROLL_POINTS, TABLE, TABLE2, TERRACE_LOOK, TERRACE_PLANT, findOutsidePath, groundY, inRoom, nearestFree, onPier, outsideBlocked, type OutActivity, BUSHES, FIELD, FOLLOW, GRASS, PARK, PARK_BENCH, PARK_FENCE, PARK_GATE, PARK_LAMP, PARK_SWING, PARK_TREES, SAND, SANDBOX, SAND_BUCKET, SAND_MOUND, SLIDE, SLIDE_AT } from './outside'
 import { BRIDGE, DIG, FIELD as LAND, FRIEND_FLAGS, HILL, ISLET, ISLET_PALMS, ISLET_SIGN, LOOKOUT, LOOKOUT_TOP, SHIP, digStand, followAt, groundKind, hillY, inDig, onBridge, onIslet } from './outside'
+import { CASTLE, FARM, ROCKS, SAND_Z, TOWEL, TUNES, UMBRELLA } from './outside'
 import { FRIEND_WITH } from './friendPlay'
 import { TERRACE_ITEMS } from '../terrace'
 import { NODES } from './shopLayout'
@@ -65,6 +66,16 @@ describe('outside', () => {
     const near = nearestFree(PIER.x1 + 0.6, PIER.z1 - 1)
     expect(outsideBlocked(...near)).toBe(false)
     expect(onPier(...near)).toBe(true)
+  })
+  it('物のすぐそば（体がぎりぎり入る所）へも、物をよけて歩いて行く', () => {
+    let n = 0
+    // 砂浜と庭の、いろいろな所をタップしたつもりで
+    for (let x = -4; x <= 12; x += 0.37) for (let z = 4.2; z <= 10.9; z += 0.29) {
+      if (outsideBlocked(x, z) || nearestFree(x, z)[0] !== x) continue
+      const path = findOutsidePath(DOOR_SPOT, [x, z]); n++
+      expect(walkable(DOOR_SPOT, path), `${x.toFixed(2)},${z.toFixed(2)}`).toBe(true)
+    }
+    expect(n).toBeGreaterThan(300)
   })
   it('お店の建物と、その裏・左には入らない。ドアの前は玄関マットのまっすぐ先', () => {
     expect(outsideBlocked((ROOM.x0 + ROOM.x1) / 2, (ROOM.z0 + ROOM.z1) / 2)).toBe(true)
@@ -259,6 +270,75 @@ describe('outside', () => {
     })
   })
 
+  describe('すなのお城', () => {
+    it('台とバケツは、砂浜の上。ほかの物とぶつからず、よけて歩く。見るところと、LuRu のとなりは、ドアから歩いて行けて、重ならない', () => {
+      const x0 = CASTLE.x - CASTLE.w / 2, x1 = CASTLE.x + CASTLE.w / 2, z0 = CASTLE.z - CASTLE.d / 2, z1 = CASTLE.z + CASTLE.d / 2
+      expect(z0).toBeGreaterThan(SAND_Z); expect(z1).toBeLessThan(SHORE_Z)
+      for (const [x, z] of [[CASTLE.x, CASTLE.z], [x0 + 0.05, z0 + 0.05], [x1 - 0.05, z1 - 0.05], CASTLE.bucket]) expect(outsideBlocked(x, z)).toBe(true)
+      // 岩・ヤシ・パラソル・タオル・拾いものと、はなれている
+      const gap = (x: number, z: number) => Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1))
+      for (const [x, z, r] of ROCKS) { expect(gap(x, z), `rock ${x}`).toBeGreaterThan(r); expect(Math.hypot(x - CASTLE.bucket[0], z - CASTLE.bucket[1])).toBeGreaterThan(r + 0.2) }
+      for (const [x, z] of PALMS) expect(gap(x, z), `palm ${x}`).toBeGreaterThan(0.6)
+      expect(gap(...UMBRELLA)).toBeGreaterThan(1); expect(gap(...TOWEL)).toBeGreaterThan(1)
+      const mate = FRIEND_WITH.castle!.at
+      for (const at of [CASTLE.watch, CASTLE.look, mate]) {
+        expect(outsideBlocked(...at), `${at}`).toBe(false)
+        const path = findOutsidePath(DOOR_SPOT, at); expect(path[path.length - 1]).toEqual(at); expect(walkable(DOOR_SPOT, path)).toBe(true)
+        expect(gap(...at)).toBeGreaterThan(0.25)
+      }
+      for (const at of [CASTLE.watch, CASTLE.look]) expect(Math.hypot(at[0] - mate[0], at[1] - mate[1])).toBeGreaterThan(0.7)
+      expect(walkable(CASTLE.watch, findOutsidePath(CASTLE.watch, CASTLE.look))).toBe(true)
+    })
+    it('ながめに行くのは、昼間だけ（寝る時間・雨や雪の日には、行かない）', () => {
+      for (const plan of [OUT_PLAN_RAIN, OUT_PLAN_SNOW, OUT_PLAN.sleep]) expect(plan.map(([a]) => a)).not.toContain('castle')
+      expect(OUT_PLAN.day.map(([a]) => a)).toContain('castle')
+    })
+  })
+  describe('星のテント', () => {
+    it('テラスのおくの草地。ほかの物とぶつからず、よけて歩く。敷きものの手前へは、ドアから歩いて行けて、LuRu のとなりと重ならない', () => {
+      const x0 = STARTENT.x - STARTENT.w, x1 = STARTENT.x + STARTENT.w, z0 = STARTENT.z - STARTENT.back, z1 = STARTENT.z + 0.2
+      expect(z1).toBeLessThan(DECK.z0 - 1); expect(x1 + 0.6).toBeLessThan(PARK.x0)
+      for (const [x, z] of [[STARTENT.x, STARTENT.z], [x0 + 0.05, STARTENT.z], [x1 - 0.05, STARTENT.z], [STARTENT.x, z0 + 0.1]]) expect(outsideBlocked(x, z), `${x},${z}`).toBe(true)
+      const gap = (x: number, z: number) => Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1))
+      for (const [x, z] of PALMS) expect(gap(x, z), `palm ${x}`).toBeGreaterThan(0.6)
+      const mate = FRIEND_WITH.stars!
+      for (const at of [STARTENT.watch, mate.at]) {
+        expect(outsideBlocked(...at), `${at}`).toBe(false)
+        for (const from of [DOOR_SPOT, OUT_SPOTS.castle.at, OUT_SPOTS.swing.at]) { const path = findOutsidePath(from, at); expect(path[path.length - 1]).toEqual(at); expect(walkable(from, path)).toBe(true) }
+      }
+      expect(Math.hypot(STARTENT.watch[0] - mate.at[0], STARTENT.watch[1] - mate.at[1])).toBeGreaterThan(0.7)
+      // すわるところは、テントの口の前（中にめりこまない）
+      for (const [x, z] of [STARTENT.seat, STARTENT.mate]) { expect(z).toBeGreaterThan(z1 + 0.5); expect(Math.abs(x - STARTENT.x)).toBeLessThan(STARTENT.w) }
+      expect(Math.hypot(STARTENT.seat[0] - STARTENT.mate[0], STARTENT.seat[1] - STARTENT.mate[1])).toBeGreaterThan(0.7)
+    })
+    it('ながめに行くのは、晴れた日と、夜（寝る時間・雨や雪の日には、行かない）', () => {
+      for (const plan of [OUT_PLAN_RAIN, OUT_PLAN_SNOW, OUT_PLAN.sleep]) expect(plan.map(([a]) => a)).not.toContain('stars')
+      for (const plan of [OUT_PLAN.day, OUT_PLAN.evening, OUT_PLAN.late]) expect(plan.map(([a]) => a)).toContain('stars')
+    })
+  })
+  describe('貝がらの音あそび', () => {
+    it('台は、砂浜の上。ほかの物とぶつからず、よけて歩く。台のうしろと、LuRu のとなりは、ドアから歩いて行けて、重ならない', () => {
+      const x0 = TUNES.x - TUNES.w / 2, x1 = TUNES.x + TUNES.w / 2, z0 = TUNES.z - TUNES.d / 2, z1 = TUNES.z + TUNES.d / 2
+      expect(z0).toBeGreaterThan(SAND_Z); expect(z1).toBeLessThan(SHORE_Z)
+      for (const [x, z] of [[TUNES.x, TUNES.z], [x0 + 0.05, z0 + 0.05], [x1 - 0.05, z1 - 0.05]]) expect(outsideBlocked(x, z), `${x},${z}`).toBe(true)
+      const gap = (x: number, z: number) => Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1))
+      for (const [x, z, r] of ROCKS) expect(gap(x, z), `rock ${x}`).toBeGreaterThan(r)
+      for (const [x, z] of PALMS) expect(gap(x, z), `palm ${x}`).toBeGreaterThan(0.6)
+      expect(gap(...CASTLE.bucket)).toBeGreaterThan(1); expect(x0).toBeGreaterThan(CASTLE.x + CASTLE.w / 2 + 1)
+      expect(z0).toBeGreaterThan(FARM.z0 + FARM.rows * FARM.d + 0.5)
+      const mate = FRIEND_WITH.tunes!.at
+      for (const at of [TUNES.watch, mate]) {
+        expect(outsideBlocked(...at), `${at}`).toBe(false)
+        for (const from of [DOOR_SPOT, OUT_SPOTS.castle.at, OUT_SPOTS.farm.at]) { const path = findOutsidePath(from, at); expect(path[path.length - 1]).toEqual(at); expect(walkable(from, path)).toBe(true) }
+        expect(at[1], 'behind the stand, so the shells stay in view').toBeLessThan(z0)
+      }
+      expect(Math.hypot(TUNES.watch[0] - mate[0], TUNES.watch[1] - mate[1])).toBeGreaterThan(0.7)
+    })
+    it('鳴らしに行くのは、昼間と夕方だけ（寝る時間・雨や雪の日には、行かない）', () => {
+      for (const plan of [OUT_PLAN_RAIN, OUT_PLAN_SNOW, OUT_PLAN.sleep, OUT_PLAN.late]) expect(plan.map(([a]) => a)).not.toContain('tunes')
+      for (const plan of [OUT_PLAN.morning, OUT_PLAN.day, OUT_PLAN.evening]) expect(plan.map(([a]) => a)).toContain('tunes')
+    })
+  })
   describe('もうひとつの小島', () => {
     it('お店の前から、浜と橋を通って、歩いて行って帰ってこられる。橋は、まん中が高い', () => {
       const go = findOutsidePath(DOOR_SPOT, OUT_SPOTS.islet.at), back = findOutsidePath(OUT_SPOTS.islet.at, DOOR_SPOT)

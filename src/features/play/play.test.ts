@@ -23,7 +23,7 @@ function server(row: { data: unknown; rev: number } | null = null) {
   }
   return { s, store }
 }
-const phone = (name: string): PlayKeys => Object.fromEntries(['finds', 'fish', 'shells', 'room', 'guests', 'events', 'gacha', 'menu', 'buddy', 'yard', 'farm', 'scope', 'isle', 'hide', 'sweets', 'ball', 'mark'].map((p) => [p, `${name}.${p}`])) as PlayKeys
+const phone = (name: string): PlayKeys => Object.fromEntries(['finds', 'fish', 'shells', 'room', 'guests', 'events', 'gacha', 'menu', 'buddy', 'yard', 'farm', 'scope', 'isle', 'hide', 'sweets', 'castle', 'stars', 'tunes', 'ball', 'mark'].map((p) => [p, `${name}.${p}`])) as PlayKeys
 const give = (k: PlayKeys, n: number) => writeShells(k.shells, earn(readShells(k.shells), n))
 const shells = (k: PlayKeys) => readShells(k.shells).n
 const D = '2026-12-24'
@@ -245,6 +245,39 @@ describe('合わせ方の決まり', () => {
     const many = (from: number) => Array.from({ length: 80 }, (_, i) => ({ id: `${String(from + i * 2).padStart(9, '0')}aa`, day: D, s: 'aa' }))
     const both = m(s(D, 1, 80, many(0)), null, s(D, 1, 80, many(1))).sweets as { all: number; list: { id: string }[] }
     expect([both.list.length, both.list[0].id, both.list[99].id]).toEqual([100, '000000060aa', '000000159aa'])
+  })
+
+  it('すなのお城: 2 台で作ったお城は、どちらも残る。同じお城は、あとからさわったほう。浜辺に立つのは、あとから決めたほう', () => {
+    const row = (id: string, t: number, x = 'Ht', more: object = {}) => ({ id: `0000000${id}aa`, day: D, s: x, t, ...more }), g = (n: number, first = D) => ({ n, first })
+    const s = (n: number, cur: string | null, curT: number, list: object[], got: object = {}) => ({ castle: { day: D, n, cur: cur && `0000000${cur}aa`, curT, list, got } })
+    const base = s(1, '01', 10, [row('01', 10)], { chibi: g(1) })
+    expect(m(s(2, '02', 40, [row('01', 20, 'HtKt', { paid: D }), row('02', 40)], { chibi: g(2) }), base, s(2, '03', 30, [row('01', 30, 'HtyKt'), row('03', 30)], { chibi: g(1, '2026-12-01'), kai: g(1) })).castle)
+      .toEqual({ day: D, n: 3, cur: '000000002aa', curT: 40, list: [row('01', 30, 'HtyKt', { paid: D }), row('02', 40), row('03', 30)], got: { chibi: g(2, '2026-12-01'), kai: g(1) } })
+    // 「あたらしいお城」（まっさら）も、あとから決めたほうなら、そのとおりに。前のお城は、アルバムにのこる
+    expect(m(s(1, null, 50, [row('01', 10)]), base, base).castle).toMatchObject({ cur: null, curT: 50, list: [row('01', 10)] })
+    expect(m(base, base, s(1, null, 50, [row('01', 10)])).castle).toMatchObject({ cur: null, curT: 50 })
+    // もう無いお城は、立てられない
+    expect(m(s(0, '09', 60, [row('01', 10)]), null, s(0, null, 0, [])).castle).toMatchObject({ cur: null })
+  })
+
+  it('星つなぎ: 2 台で作った星座は、どちらも残る。名前は、あとからつけたほう', () => {
+    const row = (id: string, t: number, w = 'ab', x = 'AB') => ({ id: `0000000${id}aa`, day: D, k: 1, s: x, w, t }), g = (n: number, first = D) => ({ n, first })
+    const s = (n: number, list: object[], got: object = {}, day = D) => ({ stars: { day, n, list, got } })
+    const base = s(1, [row('01', 10)], { hashi: g(1) })
+    expect(m(s(2, [row('01', 40, 'cd'), row('02', 20)], { hashi: g(2) }), base, s(3, [row('01', 30, 'ef'), row('03', 25)], { hashi: g(1, '2026-12-01'), ie: g(1) })).stars)
+      .toEqual({ day: D, n: 4, list: [row('01', 40, 'cd'), row('02', 20), row('03', 25)], got: { hashi: g(2, '2026-12-01'), ie: g(1) } })
+    // 今日の数は、日がかわったら数えなおす。読めない星座は、入れない
+    expect(m(s(3, [], {}, '2026-01-01'), null, s(1, [row('01', 10), { id: 'x' }, row('02', 5, 'ab', 'ABC')])).stars).toEqual({ day: D, n: 1, list: [row('01', 10)], got: {} })
+  })
+
+  it('貝がらの音あそび: 2 台で作った歌は、どちらも残る。今日の数と、ひみつの歌の数も、足し合わせる', () => {
+    const row = (id: string, x = '012') => ({ id: `0000000${id}aa`, day: D, s: x, d: 'pyon', v: 1, w: 'a' }), g = (n: number, first = D) => ({ n, first })
+    const s = (n: number, list: object[], got: object = {}, day = D) => ({ tunes: { day, n, list, got } })
+    const base = s(1, [row('01')], { hoshi: g(1) })
+    expect(m(s(2, [row('01'), row('02')], { hoshi: g(2) }), base, s(3, [row('01'), row('03')], { hoshi: g(1, '2026-12-01'), taki: g(1) })).tunes)
+      .toEqual({ day: D, n: 4, list: [row('01'), row('02'), row('03')], got: { hoshi: g(2, '2026-12-01'), taki: g(1) } })
+    // 今日の数は、日がかわったら数えなおす。読めない歌は、入れない
+    expect(m(s(3, [], {}, '2026-01-01'), null, s(1, [row('01'), { id: 'x' }, row('02', '9')])).tunes).toEqual({ day: D, n: 1, list: [row('01')], got: {} })
   })
 
   it('原っぱ: 1 マスずつ見る。2 台で別々のところに置いた物は、両方残る。しまった物は、もどってこない', () => {

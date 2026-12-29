@@ -31,9 +31,15 @@ export type SoundEvent =
   /** かくれんぼ: 物がもぞもぞ動く / くすくす笑い */
   | { kind: 'rustle' } | { kind: 'giggle' }
   /** おかしづくり: クリームをしぼる / ひとつのせる（n = 何こ目か。少しずつ高くなる）/ もぐもぐ */
-  | { kind: 'squeeze' } | { kind: 'topping'; n: number } | { kind: 'munch' }
+  | { kind: 'squeeze' } | { kind: 'topping'; n: number } | { kind: 'link'; n: number } | { kind: 'munch' }
+  // すなのお城: ぽすん、とすなをのせる
+  | { kind: 'sand' }
   /** LaRa のうた（songs.ts の id。null で、途中でもやめる） */
   | { kind: 'song'; id: string | null }
+  /** 貝がらの音あそび: 貝を 1 つたたく（n: 低いドからの半音）/ 作った歌を 1 回（null で、途中でもやめる）/ できた！の、じゃーん */
+  | { kind: 'kai'; n: number; /** おくらせる長さ（秒） */ late?: number }
+  | { kind: 'tune'; t: TuneSound | null }
+  | { kind: 'fin' }
 
 /** まわりの音（波）の聞こえ方: outside = 外にいる度合い（0 = お店の中でかすかに 〜 1 = 浜辺ではっきり）、night = 夜（虫の声が混ざる） */
 /** まわりの音: outside = 外にいる度合い 0..1、night = 夜（虫の声）、rain = 雨の強さ 0..1（0 か無しは降っていない） */
@@ -46,6 +52,19 @@ export const UKE_CHORDS: number[][] = [
   [440.0, 261.63, 349.23, 440.0],    // F
   [392.0, 293.66, 349.23, 493.88],   // G7
 ]
+/** 音あそびで作った歌を、鳴らす形にしたもの（features/home/tunes.ts の soundOf） */
+export interface TuneSound {
+  /** 鳴る順の、低いドからの半音（null = やすみ） */
+  notes: readonly (number | null)[]
+  /** 音 1 つの長さ（秒） */
+  sec: number
+  /** 4 こごとの和音（UKE_CHORDS の番号） */
+  chords: readonly number[]
+  /** いっしょに鳴る音: たいこ・すず・なみ・手びょうし */
+  with: 'drum' | 'bell' | 'wave' | 'clap'
+  /** そっと（LaRa が、ひとりで遊んでいるとき） */
+  soft?: boolean
+}
 /** しゃべり声の 1 音ずつの高さ（文字から決める。同じセリフはいつも同じ節回し）。句読点や記号は間（null） */
 export function voiceNotes(text: string, base: number, max = 12): (number | null)[] {
   const out: (number | null)[] = []
@@ -61,6 +80,8 @@ export function voiceNotes(text: string, base: number, max = 12): (number | null
 
 type Ctx = AudioContext
 
+/** 作った歌が、頼まれてから鳴りはじめるまで（秒）。3D のおどりも、この分だけ待つ */
+export const TUNE_LEAD = 0.12
 /** 全体の音量 */
 const MASTER = 1.6
 /**
@@ -80,7 +101,9 @@ const V = {
   // 小島: ほる音は、足音より少し前。かねは、遠くまで残る
   dig: 0.42, bell: 0.1, rustle: 0.16, giggle: 0.14,
   // おかしづくり: のせる音は、続けて鳴るので「ぽん」より少し小さく
-  squeeze: 0.2, topping: 0.17, munch: 0.3,
+  squeeze: 0.2, topping: 0.17, munch: 0.3, sand: 0.34, link: 0.2,
+  // 音あそび: 貝の音がいちばん前。伴奏は、その後ろ
+  kai: 0.18, kaiBack: 0.036, drum: 0.13, bells: 0.03, clap: 0.17, swell: 0.07,
   // 来店ガチャと LaRa のうた: うたのふしは声より少し後ろ、伴奏はもっと後ろ
   crank: 0.2, capsule: 0.2, open: 0.1, song: 0.075, back: 0.045,
   wavesIn: 0.042, wavesOut: 0.13, cricketIn: 0.01, cricketOut: 0.024,
@@ -126,6 +149,15 @@ class SoundEngine {
     window.clearTimeout(this.restTimer)
     if (on) this.wake(false)
     else { this.stopSong(); this.ambient(null); this.restTimer = window.setTimeout(() => { if (!this.active) this.rest() }, 900) }
+  }
+  /**
+   * 音のいない画面（会員証のページなど）で、少しの間だけ音を使う（歌図かんの「聞く」）。返すのは、おわりに呼ぶもの。
+   * 音のいる画面では、何もしない
+   */
+  borrow(): () => void {
+    if (this.active) return () => {}
+    this.activate(true)
+    return () => this.activate(false)
   }
   /** 画面に触れたときに呼ぶ: 音の出口を用意して、目を覚ます。何度呼んでもよい */
   unlock() { this.wake(true) }
@@ -195,6 +227,7 @@ class SoundEngine {
   /** 音の大きさの形: すっと立ち上がり（attack）、dur までにほぼ消えて、最後は 0 へ（ぷつっと切れない） */
   private env(g: GainNode, at: number, dur: number, peak: number, attack: number) {
     const p = g.gain
+    p.value = 0   // はじまる前から 0（はじめのままだと、出だしの 1 点だけ、いっぱいの大きさで「ぷつ」と鳴ることがある）
     p.setValueAtTime(0, at)
     p.linearRampToValueAtTime(peak, at + Math.min(attack, dur * 0.5))
     p.exponentialRampToValueAtTime(peak * 0.03, at + dur)
@@ -210,13 +243,13 @@ class SoundEngine {
     o.start(at); o.stop(at + dur + 0.04)
   }
   /** フィルターを通した雑音の短い音（足音・ほうき・風）。f1 があれば、音色がすべる */
-  private hiss(c: Ctx, kind: BiquadFilterType, f0: number, q: number, at: number, dur: number, peak: number, f1?: number, attack = 0.008) {
+  private hiss(c: Ctx, kind: BiquadFilterType, f0: number, q: number, at: number, dur: number, peak: number, f1?: number, attack = 0.008, out: AudioNode = this.master!) {
     const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain()
     s.buffer = this.noise; s.loop = true
     f.type = kind; f.Q.value = q
     f.frequency.setValueAtTime(f0, at); if (f1) f.frequency.exponentialRampToValueAtTime(f1, at + dur)
     this.env(g, at, dur, peak, attack)
-    s.connect(f); f.connect(g); g.connect(this.master!)
+    s.connect(f); f.connect(g); g.connect(out)
     s.start(at, Math.random() * 1.5); s.stop(at + dur + 0.04)
   }
   /** 鈴のような澄んだ音（気持ちマーク・流れ星）: 三角波に 1 オクターブ上を少し */
@@ -264,6 +297,49 @@ class SoundEngine {
       this.tone(c, 'triangle', f * 0.985, f, at, dur, V.song, 0.035, out)
       this.tone(c, 'sine', f * 2, f * 2, at, dur * 0.7, V.song * 0.22, 0.035, out)
     }
+  }
+
+  /** 貝をたたいた音（木琴のような、まるい音に、かちっとした出だし） */
+  private kai(c: Ctx, n: number, at: number, k = 1, out: AudioNode = this.master!) {
+    const f = 523.25 * 2 ** (n / 12)
+    this.tone(c, 'sine', f, f, at, 0.62, V.kai * k, 0.003, out)
+    this.tone(c, 'triangle', f * 2, f * 2, at, 0.22, V.kai * 0.2 * k, 0.003, out)
+    this.tone(c, 'sine', f * 4, f * 4, at, 0.09, V.kai * 0.3 * k, 0.002, out)
+  }
+  /** 作った歌を 1 回。貝の音と、おどりに合わせた伴奏を、いっぺんに予約する（鳴っているうたは、やめてから） */
+  private tune(c: Ctx, s: TuneSound, t: number) {
+    const out = c.createGain(), end = s.notes.length * s.sec, bar = s.sec * 4
+    out.gain.value = s.soft ? 0.36 : 0.74; out.connect(this.master!); this.song = out
+    window.setTimeout(() => { if (this.song === out) this.song = null; out.disconnect() }, (end + 2.5) * 1000)
+    s.notes.forEach((n, i) => { if (n !== null) this.kai(c, n, t + i * s.sec, i % 4 ? 0.74 : 0.86, out) })
+    const strum = (chord: number[], at: number, dur: number, k: number) => chord.forEach((f, i) => this.pluck(c, f, at + i * 0.014, dur, V.kaiBack * k, out))
+    s.chords.forEach((n, b) => {
+      const chord = UKE_CHORDS[n] ?? UKE_CHORDS[0], at = t + b * bar, left = Math.min(4, s.notes.length - b * 4)
+      if (s.with === 'wave') {
+        // 波がよせてかえす。和音は、のばす
+        for (const f of chord.slice(1)) this.tone(c, 'sine', f, f, at, bar * 1.05, V.kaiBack * 1.1, bar * 0.3, out)
+        this.hiss(c, 'lowpass', 700, 0.5, at, bar * 0.98, V.swell, 2100, bar * 0.45, out)
+        return
+      }
+      for (let k = 0; k < left; k++) {
+        const on = at + k * s.sec
+        if (s.with === 'drum') {
+          // どん・（とん）
+          if (k % 2 === 0) { this.tone(c, 'sine', 230, 92, on, 0.17, V.drum, 0.003, out); this.hiss(c, 'bandpass', 900, 0.9, on, 0.05, V.drum * 0.55, undefined, 0.002, out); strum(chord.slice(k ? 1 : 0), on, 0.2, 0.9) }
+          else if (k === 3) { this.tone(c, 'sine', 360, 210, on, 0.09, V.drum * 0.5, 0.003, out); this.hiss(c, 'bandpass', 1500, 1, on, 0.035, V.drum * 0.4, undefined, 0.002, out) }
+        } else if (s.with === 'bell') {
+          // しゃん・しゃん。和音は 1 本ずつ
+          this.hiss(c, 'highpass', 6200, 0.7, on, k % 2 ? 0.05 : 0.11, V.bells * (k % 2 ? 0.6 : 1.4), undefined, 0.003, out)
+          if (k % 2 === 0) for (const f of [3520, 4186]) this.tone(c, 'sine', f, f, on, 0.16, V.bells * 0.35, 0.003, out)
+          this.pluck(c, [chord[1], chord[2], chord[0], chord[2]][k], on, 0.4, V.kaiBack, out)
+        } else if (k % 2 === 0) strum(chord.slice(k ? 1 : 0), on, 0.3, 0.9)
+        // じゃん・ぱん
+        else for (const [d, v] of [[0, 0.7], [0.012, 1]]) this.hiss(c, 'bandpass', 1250, 1.3, on + d, 0.075, V.clap * v, undefined, 0.001, out)
+      }
+    })
+    // さいごの音が、ドの和音に入っていれば、じゃん、としめる
+    const last = s.notes[s.notes.length - 1]
+    if (last !== null && last !== undefined && [0, 4, 7, 12].includes(last)) strum(UKE_CHORDS[0], t + end - s.sec, 0.9, 1)
   }
 
   // ---------- 鳴らす ----------
@@ -340,9 +416,15 @@ class SoundEngine {
       case 'giggle': [880, 990, 860, 960, 830].forEach((f, i) => this.tone(c, 'triangle', f, f * 1.12, t + i * 0.095, 0.075, V.giggle * (1 - i * 0.12), 0.012)); break
       // おかしづくり。クリーム: しゅるる、と上がる。のせる: ぽとん（のせるほど、音階が上がっていく）。食べる: もぐ、もぐ、もぐ
       case 'squeeze': this.hiss(c, 'bandpass', 900, 1.6, t, 0.34, V.squeeze, 2600, 0.05); this.tone(c, 'sine', 330, 620, t + 0.03, 0.3, V.squeeze * 0.5, 0.05); break
+      case 'sand': this.hiss(c, 'bandpass', 1300, 0.8, t, 0.13, V.sand, 420, 0.008); this.tone(c, 'sine', 210, 95, t, 0.12, V.sand * 0.6, 0.004); this.hiss(c, 'bandpass', 3200, 1, t + 0.06, 0.1, V.sand * 0.25, undefined, 0.01); break
+      // 星と星が、線でつながった: 線がふえるほど、高くなっていく（10 本で、ひとまわり）
+      case 'link': { const f = 523.25 * 2 ** ([0, 2, 4, 7, 9, 12, 14, 16, 19, 21][(e.n - 1) % 10] / 12); this.chime(c, f, t, 0.6, V.link); this.chime(c, f * 2, t + 0.05, 0.4, V.link * 0.35); break }
       case 'topping': { const f = 523.25 * 2 ** ([0, 2, 4, 7, 9][(e.n - 1) % 5] / 12 + Math.floor((e.n - 1) / 5)); this.tone(c, 'sine', f * 1.5, f, t, 0.13, V.topping, 0.003); this.hiss(c, 'bandpass', 1500, 1.2, t, 0.035, V.topping * 0.5, undefined, 0.002); break }
       case 'munch': for (const [d, f] of [[0, 520], [0.42, 460], [0.84, 500], [1.26, 440]]) { this.hiss(c, 'bandpass', f * 2.4, 1.3, t + d, 0.11, V.munch, f * 1.5, 0.02); this.tone(c, 'triangle', f, f * 0.8, t + d + 0.02, 0.1, V.munch * 0.35, 0.02) } break
       case 'song': this.stopSong(); if (e.id === null) return; this.sing(c, e.id, t + 0.05); break
+      case 'kai': this.kai(c, e.n, t + (e.late ?? 0)); break
+      case 'tune': this.stopSong(); if (e.t === null) return; this.tune(c, e.t, t + TUNE_LEAD); break
+      case 'fin': [261.63, 392, 523.25, 659.25, 784, 1046.5].forEach((f, i) => { this.pluck(c, f, t + i * 0.03, 0.9, V.kaiBack * 1.1); this.chime(c, f * 2, t + 0.05 + i * 0.05, 0.7, V.open * 0.5) }); this.tone(c, 'sine', 230, 92, t, 0.2, V.drum); break
       case 'away': this.tone(c, 'sine', 620, 400, t, 0.2, V.away, 0.01); this.hiss(c, 'bandpass', 1600, 0.8, t, 0.14, V.away * 0.4, 900, 0.01); break
     }
     this.count(e.kind)

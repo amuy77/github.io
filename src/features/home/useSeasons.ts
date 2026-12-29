@@ -27,6 +27,8 @@ export interface SeasonsOptions {
   day: string
   /** 宮崎のいまの天気（null = 取れていない・設定でオフ → 晴れとして見る） */
   weather: Weather | null
+  /** 夜空に出ている、いちばんあたらしい、自分で作った星座の名前（まだ無ければ null） */
+  mine: string | null
   /** 3D の世界を作り直すきっかけ（作り直したら、夜空・飾り・流れついたものを置き直す） */
   remake: unknown
   /** いまは言わない方がいいとき（あいさつの前・吹き出しが出ている・話しかけている・釣りや模様替えの間 など。寝ているかは canSay で見る） */
@@ -259,7 +261,8 @@ export function useSeasons(sceneRef: RefObject<ShopScene | null>, opts: SeasonsO
 
   // 夜空のことば。LuRu が主役なら、LuRu の言い方で（流星群の名前と月の名前は、そのまま）
   const [line0, sub0] = skyWords(show, night ?? day), moonText = show.moon ? `今夜の月は、${moonName(show.moon)}` : null
-  const line = itemLine(`sky.${kind}`, line0, show.shower ?? '流星群')
+  // ふつうの晴れた夜は、自分で作った星座を、LaRa が見つける
+  const line = kind === 'stars' && opts.mine ? itemLine('sky.mine', `あ、「${opts.mine}」だ〜`, opts.mine) : itemLine(`sky.${kind}`, line0, show.shower ?? '流星群')
   const sub = kind !== 'stars' ? sub0 && itemLine(`sky.${kind}.sub`, sub0)
     : show.meteors && voiceSpeaker() === 'luru' ? [itemLine('sky.meteors', 'ときどき、流れ星が通るよ'), ...(moonText ? [moonText] : [])].join('。') : sub0
   return {

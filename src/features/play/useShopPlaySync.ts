@@ -9,7 +9,7 @@ import { playLocal, shopLocal, syncPlay, type PlayKeys, type PlayStore } from '.
 
 /** お店側のホームが、このスマホに覚えている場所（menu と buddy は、お客さんの LaRa Club だけのもの。お店側では使わない） */
 export const SHOP_PLAY_KEYS: PlayKeys = {
-  finds: 'lara.album', fish: 'lara.fish', shells: 'lara.shells', room: 'lara.room', yard: 'lara.yard', farm: 'lara.farm', scope: 'lara.scope', isle: 'lara.isle', hide: 'lara.hide', sweets: 'lara.sweets',
+  finds: 'lara.album', fish: 'lara.fish', shells: 'lara.shells', room: 'lara.room', yard: 'lara.yard', farm: 'lara.farm', scope: 'lara.scope', isle: 'lara.isle', hide: 'lara.hide', sweets: 'lara.sweets', castle: 'lara.castle', stars: 'lara.stars', tunes: 'lara.tunes',
   guests: 'lara.guests', events: 'lara.events', gacha: 'lara.gacha', ball: 'lara.home.ballBest', menu: 'lara.menu', buddy: 'lara.buddy', mark: 'lara.play',
 }
 /** 開いている間、ほかの人が遊んだ分を見に行く間 */

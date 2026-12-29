@@ -16,7 +16,7 @@ export function FarmBookSheet({ open, onClose, book }: { open: boolean; onClose:
     <>
       <Sheet open={open} onClose={onClose} title="やさい図かん" tall>
         <div data-testid="farm-book">
-          <Soft as="p" className="text-[16px] font-bold">{n.all} しゅるいのうち、{n.got} しゅるい とれたよ</Soft>
+          <Soft as="p" className="text-[16px] font-bold">{n.got ? `${n.all} しゅるいのうち、${n.got} しゅるい とれたよ` : `${n.all} しゅるい、とれるよ`}</Soft>
           <Soft as="p" className="mt-0.5 text-[14px] text-muted">きせつで、まけるたねがかわるよ。ときどき、おもしろい形のがとれるよ。</Soft>
           {next && <Soft as="p" className="mt-0.5 text-[14px] text-muted" data-testid="farm-next">あと {next.left} ことれると、土が {next.more} つふえるよ。</Soft>}
           <ul className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4">

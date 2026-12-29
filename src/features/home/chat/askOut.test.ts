@@ -35,10 +35,10 @@ describe('LaRa のほうからさそう', () => {
   })
 
   it('できることの中から、時間と天気に合うことを。前と同じことは続けない', () => {
-    expect(many({ hour: 14, wet: false, last: null })).toEqual(new Set(['outside', 'fish', 'sky', 'treasure', 'friend', 'dance', 'ball', 'farm', 'lookout', 'isle', 'hide', 'sweets']))
+    expect(many({ hour: 14, wet: false, last: null })).toEqual(new Set(['outside', 'fish', 'sky', 'treasure', 'friend', 'dance', 'ball', 'farm', 'lookout', 'isle', 'hide', 'sweets', 'castle', 'stars', 'tunes']))
     expect(many({ hour: 14, wet: true, last: null })).toEqual(new Set(['inside', 'friend', 'dance', 'ball', 'sweets']))
     const night = many({ hour: 21, wet: false, last: null })
-    for (const a of ['outside', 'treasure', 'farm', 'lookout', 'isle', 'hide'] as const) expect(night.has(a)).toBe(false)
+    for (const a of ['outside', 'treasure', 'farm', 'lookout', 'isle', 'hide', 'castle'] as const) expect(night.has(a)).toBe(false)
     expect(night.has('sky')).toBe(true)
     expect(many({ hour: 14, wet: false, last: 'fish' }).has('fish')).toBe(false)
     expect(many({ hour: 14, wet: false, last: null }, ['fish'])).toEqual(new Set(['fish']))

@@ -17,7 +17,7 @@ export function FishBookSheet({ open, onClose, book, guest }: { open: boolean; o
     <>
       <Sheet open={open} onClose={onClose} title="つり図鑑" tall>
         <div data-testid="fish-book">
-          <Soft as="p" className="text-[16px] font-bold">{all} 種類のうち、{got} 種類に会えたよ</Soft>
+          <Soft as="p" className="text-[16px] font-bold">{got ? `${all} 種類のうち、${got} 種類に会えたよ` : `${all} 種類いるみたい`}</Soft>
           <Soft as="p" className="mt-0.5 text-[14px] text-muted">時間・天気・季節で、会える生きものが変わるよ。影を押すと、手がかりが読めるよ。</Soft>
           {BOOK_GROUPS.map((g) => {
             const list = FISH.filter((f) => g.kinds.includes(f.kind)).sort((a, b) => a.rarity - b.rarity)

@@ -58,6 +58,8 @@ export interface LaraMotion {
   sleepSide?: number
   /** 歩くときにスキップ（大きく弾む） */
   skip?: boolean
+  /** pose が dance のとき、歌に合わせておどる（features/home/tunes.ts の DANCES）。b: はじまってから何拍か（1 拍 = 音 2 つ） */
+  dance?: { kind: 'pyon' | 'kuru' | 'yura' | 'furi'; b: number }
 }
 
 export interface LaraFigure {
@@ -825,6 +827,8 @@ export function buildLaraFigure(kind: FigureKind = 'lara'): LaraFigure {
   let lastPose: LaraPose | null = null
   let poseT0 = 0
   let chaseA = 0
+  /** くるくるのおどりで、いま回っている分 */
+  let danceA = 0
 
   const applyExpression = () => {
     const closed = ex.blink || ex.sleeping
@@ -1436,6 +1440,40 @@ export function buildLaraFigure(kind: FigureKind = 'lara'): LaraFigure {
             propTilt = [-0.35, 0, 0]
             break
           case 'dance': {
+            if (m.dance && !reduced) {
+              // 歌に合わせて: 拍（b）のあたまで、足が地面に着く・向きが変わる
+              const { kind, b } = m.dance, beat = Math.max(0, b), up = Math.abs(Math.sin(beat * Math.PI)), side = Math.sin(beat * Math.PI)
+              if (kind === 'pyon') {
+                // ぴょんぴょん: 1 拍に 1 回とんで、両手をばんざい。着いたときに、少しつぶれる
+                root.position.y = jump + up * 0.2; root.scale.set(1 + (1 - up) * 0.05, 1 - (1 - up) * 0.07, 1 + (1 - up) * 0.05)
+                for (const a of arms) { a.tilt.rotation.z = a.side * (1.5 + up * 0.95); a.pivot.rotation.x = -0.15 }
+                headG.rotation.set(-0.08 * up, 0, side * 0.05)
+                wantSway = side * 0.2
+              } else if (kind === 'kuru') {
+                // くるくる: 4 拍で 1 回まわる。手は横へふわっと
+                danceA = (beat / 4) * Math.PI * 2
+                if (spinT < 0) group.rotation.y = faceY + danceA
+                root.position.y = jump + up * 0.05; root.rotation.z = 0.05
+                arms.forEach((a, i) => { a.tilt.rotation.z = a.side * (1.75 + 0.25 * Math.sin(beat * Math.PI + i * Math.PI)); a.pivot.rotation.x = -0.1 })
+                headG.rotation.set(-0.06, 0.12, 0.08)
+                wantSway = -0.4
+              } else if (kind === 'yura') {
+                // ゆらゆら: 2 拍ずつ、右・左へ、ゆっくり大きくかたむく。手は波みたいに
+                const s = Math.sin((beat * Math.PI) / 2)
+                root.rotation.z = s * 0.2; root.position.x = -s * 0.1; root.position.y = jump + Math.abs(s) * 0.02
+                arms.forEach((a, i) => { a.tilt.rotation.z = a.side * (1.5 + 0.7 * Math.sin((beat * Math.PI) / 2 + i * Math.PI)); a.pivot.rotation.x = -0.35 + 0.2 * Math.cos((beat * Math.PI) / 2) })
+                headG.rotation.set(0.02, 0, -s * 0.16)
+                wantSway = s * 0.45
+              } else {
+                // ふりふり: おしりを左右にふって、うら拍で手をぱちん
+                const clap = Math.pow(Math.max(0, Math.cos((beat - 0.5) * Math.PI * 2)), 3)
+                root.rotation.y = side * 0.26; root.rotation.z = side * 0.07; root.position.x = side * 0.05; root.position.y = jump + up * 0.03
+                for (const a of arms) { a.pivot.rotation.x = -0.95 - clap * 0.35; a.tilt.rotation.z = a.side * (0.85 - clap * 0.8) }
+                headG.rotation.set(0.04, -side * 0.2, -side * 0.06)
+                wantSway = side * 0.7
+              }
+              break
+            }
             // 鼻歌: 左右に揺れて弾み、手を交互に上げる
             const k = reduced ? 0 : t * 4
             root.rotation.z = Math.sin(k) * 0.12
@@ -1653,6 +1691,12 @@ export function buildLaraFigure(kind: FigureKind = 'lara'): LaraFigure {
           default:
             break
         }
+      }
+      // くるくるのおどりが終わったときも、下の「しっぽ追いかけ」と同じ
+      if (danceA !== 0 && !(pose === 'dance' && m.dance?.kind === 'kuru' && !m.walking && !reduced)) {
+        const a = faceY + danceA
+        faceY = Math.atan2(Math.sin(a), Math.cos(a)); danceA = 0
+        if (spinT < 0) group.rotation.y = faceY
       }
       // しっぽ追いかけが終わったら、回った分を向きに入れて、そこからなめらかに振り向く
       if (pose !== 'chase' && chaseA !== 0) {

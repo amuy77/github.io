@@ -2,6 +2,9 @@
 import { CROPS } from '@/features/home/farm'
 import { RELICS, SHIP_PARTS } from '@/features/home/isle'
 import { ASLEEP, BASES, CREAMS, SECRETS, TOPS } from '@/features/home/sweets'
+import { ASLEEP as CASTLE_ASLEEP, DECOS, SANDS, SECRETS as CASTLES } from '@/features/home/castle'
+import { ASLEEP as STARS_ASLEEP, SECRETS as STARS, THINGS as STAR_THINGS } from '@/features/home/stars'
+import { ASLEEP as TUNES_ASLEEP, SECRETS as TUNES, THINGS as SOUNDS } from '@/features/home/tunes'
 import { THINGS } from '@/features/home/scope'
 import { afterEach, describe, expect, it } from 'vitest'
 import { VOICE_LINES } from '@/features/home/shop3d/voiceLines'
@@ -136,8 +139,8 @@ const NOT_LURU = [/しね/, /おまえ|わり[ゃぁ]|われ|くらす|せから
 describe('LuRu が主役のときの、ひとつずつのひとこと（魚・買ったもの・拾ったもの・夜空）', () => {
   it('LaRa がひとこと言うものは、LuRu も全部言える（知らない id は無い）', () => {
     const need = [
-      ...FISH.map((f) => `fish.${f.id}`), ...CROPS.flatMap((c) => [`farm.${c.id}`, `farm.${c.id}.odd`]), ...THINGS.map((t) => `scope.${t.id}`), ...RELICS.map((r) => `isle.${r.id}`), ...SHIP_PARTS.map((p) => `ship.${p.id}`), ...BASES.map((b) => `sweets.base.${b.id}`), ...CREAMS.map((c) => `sweets.cream.${c.id}`), ...TOPS.map((x) => `sweets.top.${x.id}`), ...SECRETS.map((s) => `sweets.${s.id}`), ASLEEP.key, ...ITEMS.map((i) => `shop.${i.id}`), ...TREASURES.map((t) => `find.${t.id}`), ...DRIFT.map((d) => `drift.${d.id}`),
-      ...Object.keys(SKY_BUTTON).flatMap((k) => (k === 'stars' ? [`sky.${k}`] : [`sky.${k}`, `sky.${k}.sub`])), 'sky.meteors', 'wish.ok', 'wish.again', 'wish.miss', 'wish.miss.sub',
+      ...FISH.map((f) => `fish.${f.id}`), ...CROPS.flatMap((c) => [`farm.${c.id}`, `farm.${c.id}.odd`]), ...THINGS.map((t) => `scope.${t.id}`), ...RELICS.map((r) => `isle.${r.id}`), ...SHIP_PARTS.map((p) => `ship.${p.id}`), ...BASES.map((b) => `sweets.base.${b.id}`), ...CREAMS.map((c) => `sweets.cream.${c.id}`), ...TOPS.map((x) => `sweets.top.${x.id}`), ...SECRETS.map((s) => `sweets.${s.id}`), ASLEEP.key, ...[...SANDS, ...DECOS].map((p) => `castle.on.${p.id}`), ...CASTLES.map((s) => `castle.${s.id}`), CASTLE_ASLEEP.key, ...STAR_THINGS.map((x) => `stars.as.${x.id}`), ...STARS.map((s) => `stars.${s.id}`), STARS_ASLEEP.key, ...SOUNDS.map((x) => `tunes.as.${x.id}`), ...TUNES.map((s) => `tunes.${s.id}`), TUNES_ASLEEP.key, ...ITEMS.map((i) => `shop.${i.id}`), ...TREASURES.map((t) => `find.${t.id}`), ...DRIFT.map((d) => `drift.${d.id}`),
+      ...Object.keys(SKY_BUTTON).flatMap((k) => (k === 'stars' ? [`sky.${k}`] : [`sky.${k}`, `sky.${k}.sub`])), 'sky.meteors', 'sky.mine', 'wish.ok', 'wish.again', 'wish.miss', 'wish.miss.sub',
     ]
     expect(need.filter((k) => !LURU_ITEM_LINES[k])).toEqual([])
     expect(Object.keys(LURU_ITEM_LINES).filter((k) => !need.includes(k))).toEqual([])
@@ -146,7 +149,7 @@ describe('LuRu が主役のときの、ひとつずつのひとこと（魚・�
     for (const [key, b] of Object.entries(LURU_ITEM_LINES)) {
       if (!key.endsWith('.sub')) expect([...b.replaceAll('{x}', 'ふたご座流星群')].length, `${key}: 「${b}」 is too long`).toBeLessThanOrEqual(22)
       for (const re of NOT_LURU) expect(b, `${key}: 「${b}」`).not.toMatch(re)
-      if (b.includes('{x}')) expect(key).toBe('sky.shower')
+      if (b.includes('{x}')) expect(['sky.shower', 'sky.mine']).toContain(key)
     }
   })
   it('LuRu が話しているときだけ、LuRu の言い方になる。声も LuRu の高さ', async () => {

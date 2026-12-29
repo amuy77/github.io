@@ -19,7 +19,7 @@ export function IsleBookSheet({ open, onClose, book }: { open: boolean; onClose:
     <>
       <Sheet open={open} onClose={onClose} title="島のたから" tall>
         <div data-testid="isle-book">
-          <Soft as="p" className="text-[16px] font-bold">{n.all} このうち、{n.got} こ見つけたよ</Soft>
+          <Soft as="p" className="text-[16px] font-bold">{n.got ? `${n.all} このうち、${n.got} こ見つけたよ` : `たからものが、${n.all} こあるよ`}</Soft>
           <Soft as="p" className="mt-0.5 text-[14px] text-muted">小島の砂の中に、毎日ちがうものが、3 つうまっているよ。</Soft>
           <ul className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4">
             {RELICS.map((r) => {
