@@ -32,6 +32,8 @@ export type SoundEvent =
   | { kind: 'rustle' } | { kind: 'giggle' }
   /** おかしづくり: クリームをしぼる / ひとつのせる（n = 何こ目か。少しずつ高くなる）/ もぐもぐ */
   | { kind: 'squeeze' } | { kind: 'topping'; n: number } | { kind: 'munch' }
+  // すなのお城: ぽすん、とすなをのせる
+  | { kind: 'sand' }
   /** LaRa のうた（songs.ts の id。null で、途中でもやめる） */
   | { kind: 'song'; id: string | null }
 
@@ -80,7 +82,7 @@ const V = {
   // 小島: ほる音は、足音より少し前。かねは、遠くまで残る
   dig: 0.42, bell: 0.1, rustle: 0.16, giggle: 0.14,
   // おかしづくり: のせる音は、続けて鳴るので「ぽん」より少し小さく
-  squeeze: 0.2, topping: 0.17, munch: 0.3,
+  squeeze: 0.2, topping: 0.17, munch: 0.3, sand: 0.34,
   // 来店ガチャと LaRa のうた: うたのふしは声より少し後ろ、伴奏はもっと後ろ
   crank: 0.2, capsule: 0.2, open: 0.1, song: 0.075, back: 0.045,
   wavesIn: 0.042, wavesOut: 0.13, cricketIn: 0.01, cricketOut: 0.024,
@@ -340,6 +342,7 @@ class SoundEngine {
       case 'giggle': [880, 990, 860, 960, 830].forEach((f, i) => this.tone(c, 'triangle', f, f * 1.12, t + i * 0.095, 0.075, V.giggle * (1 - i * 0.12), 0.012)); break
       // おかしづくり。クリーム: しゅるる、と上がる。のせる: ぽとん（のせるほど、音階が上がっていく）。食べる: もぐ、もぐ、もぐ
       case 'squeeze': this.hiss(c, 'bandpass', 900, 1.6, t, 0.34, V.squeeze, 2600, 0.05); this.tone(c, 'sine', 330, 620, t + 0.03, 0.3, V.squeeze * 0.5, 0.05); break
+      case 'sand': this.hiss(c, 'bandpass', 1300, 0.8, t, 0.13, V.sand, 420, 0.008); this.tone(c, 'sine', 210, 95, t, 0.12, V.sand * 0.6, 0.004); this.hiss(c, 'bandpass', 3200, 1, t + 0.06, 0.1, V.sand * 0.25, undefined, 0.01); break
       case 'topping': { const f = 523.25 * 2 ** ([0, 2, 4, 7, 9][(e.n - 1) % 5] / 12 + Math.floor((e.n - 1) / 5)); this.tone(c, 'sine', f * 1.5, f, t, 0.13, V.topping, 0.003); this.hiss(c, 'bandpass', 1500, 1.2, t, 0.035, V.topping * 0.5, undefined, 0.002); break }
       case 'munch': for (const [d, f] of [[0, 520], [0.42, 460], [0.84, 500], [1.26, 440]]) { this.hiss(c, 'bandpass', f * 2.4, 1.3, t + d, 0.11, V.munch, f * 1.5, 0.02); this.tone(c, 'triangle', f, f * 0.8, t + d + 0.02, 0.1, V.munch * 0.35, 0.02) } break
       case 'song': this.stopSong(); if (e.id === null) return; this.sing(c, e.id, t + 0.05); break

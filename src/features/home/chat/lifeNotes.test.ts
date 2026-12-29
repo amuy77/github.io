@@ -60,6 +60,17 @@ describe('lifeNotes: 島であったこと', () => {
     expect(notes).toContain('いっしょに、おかしづくり（ごっこ遊び。お店のメニューではない）をして食べたもの: 昨日「さくらいろの、クッキー」、昨日「海いろの、星のタルト」')
     expect(notes).toContain('はじめてできた、ひみつのおかし: 昨日「そのまんま」')
   })
+  it('すなのお城: いま浜辺に立っているお城と、はじめてできた、ひみつのお城', () => {
+    expect(lifeNotes(D).join()).not.toContain('お城')
+    const book = (cur: string | null) => localStorage.setItem('lara.castle', JSON.stringify({ day: Y, n: 1, cur, curT: 5, list: [{ id: '000000001aa', day: '2026-12-01', s: 'KtyOtyMmh', t: 1 }, { id: '000000002aa', day: Y, s: 'HthLg', t: 2 }], got: { chibi: { n: 1, first: Y }, kai: { n: 3, first: '2026-12-01' }, nope: { n: 1, first: Y } } }))
+    book('000000001aa')
+    expect(lifeNotes(D)).toContain('浜辺に、いっしょに作った、すなのお城が立っている: 「ちいさな、はたのお城」')
+    book('000000002aa')
+    expect(lifeNotes(D)).toContain('浜辺に、いっしょに作った、すなのお城が立っている: 「ちいさな、はたのお城」（昨日もさわった）')
+    expect(lifeNotes(D)).toContain('はじめてできた、ひみつのお城: 昨日「いちばん小さいお城」')
+    book(null)
+    expect(lifeNotes(D).join()).not.toContain('立っている')
+  })
   it('LuRu が来た日は、そのことも。来ていなければ言わない', () => {
     expect(lifeNotes(D).join()).not.toContain('LuRu')
     markVisited('luru', D)
@@ -76,7 +87,7 @@ describe('lifeNotes: 島であったこと', () => {
     expect(lifeNotes(D)[0]).toContain(outfitInfo(outfitFor('auto', D)).label)
   })
   it('こわれた記録があっても落ちない', () => {
-    for (const k of ['lara.farm', 'lara.scope', 'lara.isle', 'lara.hide', 'lara.sweets', 'lara.album', 'lara.fish', 'lara.home.gardenSeen', 'lara.shells']) localStorage.setItem(k, '{broken')
+    for (const k of ['lara.farm', 'lara.scope', 'lara.isle', 'lara.hide', 'lara.sweets', 'lara.castle', 'lara.album', 'lara.fish', 'lara.home.gardenSeen', 'lara.shells']) localStorage.setItem(k, '{broken')
     expect(lifeNotes(D).length).toBeGreaterThan(0)
   })
 })

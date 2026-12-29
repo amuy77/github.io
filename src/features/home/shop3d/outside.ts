@@ -76,7 +76,7 @@ export const PALMS: [number, number, number][] = [
 /** ビーチパラソル / タオル / 岩（x, z, 半径） */
 export const UMBRELLA: [number, number] = [6.6, 9.7]
 export const TOWEL: [number, number] = [5.7, 10.15]
-export const ROCKS: [number, number, number][] = [[-5.2, 10.7, 0.5], [9.4, 10.8, 0.42], [-0.9, 10.95, 0.3], [17.6, 10.85, 0.44], [26.4, 10.6, 0.5], [34.2, 10.8, 0.4]]
+export const ROCKS: [number, number, number][] = [[-5.2, 10.7, 0.5], [10.85, 10.85, 0.42], [-0.9, 10.95, 0.3], [17.6, 10.85, 0.44], [26.4, 10.6, 0.5], [34.2, 10.8, 0.4]]
 
 /**
  * 桟橋（砂浜のまんなかから海へのびる板の道。高さ h）。先っぽに置き竿があって、ここで釣りをする（features/home/fishing.ts）。
@@ -140,6 +140,12 @@ export const DECOR_AT = {
 export const FURIN_Y = 1.86
 /** かくれんぼの切りかぶと立て札（玄関のすぐ前。お店の中にいるときの画面にも、入るところ。押すと、かくれんぼが始まる。features/home/hide.ts） */
 export const HIDE_STUMP: [number, number] = [2.85, 8.15]
+/**
+ * すなのお城を作るところ（決まりは features/home/castle.ts、絵は castlePieces.ts）: パラソルの右どなりの砂浜。横 5 × 奥行き 4 のます。
+ * x・z: 台のまん中 / cell: ます 1 つの幅 / w・d: 台の幅と奥行き / bucket: バケツ / watch: 作っている間、LaRa が見ているところ（お城の奥）/
+ * look: できあがりを見るところ（お城の左の手前）
+ */
+export const CASTLE = { x: 8.8, z: 9.75, cell: 0.4, w: 2.12, d: 1.72, bucket: [10.14, 10.33] as [number, number], watch: [8.12, 8.52] as [number, number], look: [7.4, 10.42] as [number, number] }
 /**
  * ガチャの機械（features/home/gacha.ts）。お店の正面と花壇の間（スマホでも、お店の中を見ているときに見える）。
  * 正面（face）は、いつものカメラの方。watch: 回している間、LaRa が立って見ている場所（機械の左どなり）
@@ -307,6 +313,8 @@ export const OBSTACLES: Obstacle[] = [
   { kind: 'circle', x: YARD_SIGN[0], z: YARD_SIGN[1], r: 0.14 },
   // かくれんぼの切りかぶ（右に立て札）
   { kind: 'circle', x: HIDE_STUMP[0], z: HIDE_STUMP[1], r: 0.34 }, { kind: 'circle', x: HIDE_STUMP[0] + 0.52, z: HIDE_STUMP[1] - 0.06, r: 0.14 },
+  // すなのお城の台（まだ何も無くても、よけて歩く）と、バケツ
+  { kind: 'rect', x0: CASTLE.x - CASTLE.w / 2, x1: CASTLE.x + CASTLE.w / 2, z0: CASTLE.z - CASTLE.d / 2, z1: CASTLE.z + CASTLE.d / 2 }, { kind: 'circle', x: CASTLE.bucket[0], z: CASTLE.bucket[1], r: 0.2 },
   // 友だちの旗が立つところ（立っていない日も、よけて歩く）
   ...FRIEND_FLAGS.x.map((x) => ({ kind: 'circle' as const, x, z: FRIEND_FLAGS.z, r: 0.08 })),
   // はたけ（うねがふえる前から、全体をよけて歩く）と、その立て札
@@ -403,8 +411,25 @@ const grid = () => {
   }
   return (blockedGrid = g)
 }
+/**
+ * その場所へ行くときに通るマス（行けなければ -1）。ふつうは、その場所のマス。物のすぐそばでは、立てる場所でも、そこのマスのまん中には立てないことがある
+ * → そこへまっすぐ行ける、となりのマス
+ */
+function cellTo(x: number, z: number) {
+  const g = grid(), own = cellOf(x, z)
+  if (!g[own]) return own
+  if (g[own] === 2) return -1
+  let best = -1, bestD = Infinity
+  for (const dr of [-COLS, 0, COLS]) for (const dc of [-1, 0, 1]) {
+    const i = own + dr + dc
+    if (i < 0 || i >= g.length || g[i]) continue
+    const d = Math.hypot(cx(i) - x, cz(i) - z)
+    if (d < bestD && d < CELL * 2 && clear([cx(i), cz(i)], [x, z])) { bestD = d; best = i }
+  }
+  return best
+}
 /** そこまで歩いて行けて、立てるか */
-export const canStand = (x: number, z: number) => !outsideBlocked(x, z) && grid()[cellOf(x, z)] !== 2
+export const canStand = (x: number, z: number) => !outsideBlocked(x, z) && cellTo(x, z) >= 0
 
 /** 立てない点（囲まれていて行けない点も）なら、いちばん近い立てる点へずらす */
 export function nearestFree(x: number, z: number): [number, number] {
@@ -436,7 +461,7 @@ export function findOutsidePath(from: [number, number], to: [number, number]): [
   // 物の上や、囲まれたところにいたら、まず近くの立てる所へ出る
   const first: [number, number][] = start === from ? [] : [start]
   if (clear(start, goal)) return [...first, goal]
-  const g = grid(), s = cellOf(start[0], start[1]), e = cellOf(goal[0], goal[1])
+  const g = grid(), s = cellTo(start[0], start[1]), e = cellTo(goal[0], goal[1])
   const cost = new Float64Array(COLS * ROWS).fill(Infinity), prev = new Int32Array(COLS * ROWS).fill(-1), done = new Uint8Array(COLS * ROWS)
   const h = (i: number) => Math.hypot(cx(i) - cx(e), cz(i) - cz(e))
   // 小さな二分ヒープ（[f, セル]）
@@ -482,7 +507,8 @@ export function findOutsidePath(from: [number, number], to: [number, number]): [
   const cells: number[] = []
   for (let i = e; i !== s && i >= 0; i = prev[i]) cells.unshift(i)
   const pts: [number, number][] = cells.map((i) => [cx(i), cz(i)])
-  pts[pts.length - 1] = goal
+  if (e === cellOf(goal[0], goal[1])) pts.pop()
+  pts.push(goal)
   // 見通せるところは一気に進む（ひもを引っぱるように曲がり角を減らす）
   const out: [number, number][] = first
   let at = start, i = 0
@@ -496,7 +522,7 @@ export function findOutsidePath(from: [number, number], to: [number, number]): [
 
 // ---------- 外ですること ----------
 export type OutActivity = 'garden' | 'flowers' | 'shells' | 'sea' | 'terrace' | 'sunbathe' | 'dance' | 'stretch' | 'stroll' | 'bench' | 'hammock' | 'pier' | 'deckchair' | 'campfire' | 'gacha' | 'swing' | 'treebench'
-  | 'parkswing' | 'slide' | 'sandbox' | 'farm' | 'lookout' | 'islet' | 'ship'
+  | 'parkswing' | 'slide' | 'sandbox' | 'farm' | 'lookout' | 'islet' | 'ship' | 'castle'
 export interface OutSpot {
   id: OutActivity
   /** 立つ場所（座るときは座る前に立つ場所） */
@@ -546,6 +572,8 @@ export const OUT_SPOTS: Record<OutActivity, OutSpot> = {
   lookout: { id: 'lookout', at: LOOKOUT.watch, face: Math.PI, pose: 'gaze', emote: '♪', stay: [10, 15] },
   // 小島で、砂をほって遊ぶ（本当の宝は、いっしょにさがすときだけ） / なおった船にのって、海をながめる（ぜんぶなおってから。shopScene の pickOutside）
   islet: { id: 'islet', at: [DIG.x + 1.5, DIG.z + 0.5], face: -Math.PI / 2, pose: 'dig', emote: '!', stay: [7, 11] },
+  // すなのお城を、しゃがんでながめる（何か作ってあるときだけ。shopScene の pickOutside）
+  castle: { id: 'castle', at: CASTLE.look, face: Math.atan2(CASTLE.x - CASTLE.look[0], CASTLE.z - CASTLE.look[1]), pose: 'crouch', emote: '♡', stay: [8, 12] },
   ship: { id: 'ship', at: [SHIP.x + 0.35, SHIP.z + 1.18], face: 0.1, pose: 'gaze', emote: '♪', stay: [14, 20], seat: [SHIP.x + 0.35, SHIP.deck, SHIP.z + 0.02] },
 }
 /** テラスの家具がいくつ届いていると、できるようになるか（features/home/terrace.ts の数。書いていない行動は、はじめからできる） */
@@ -556,9 +584,9 @@ export const OUT_TREE: Partial<Record<OutActivity, number>> = { treebench: 2, sw
 export const OUT_DECOR: Partial<Record<OutActivity, keyof typeof DECOR_AT>> = { deckchair: 'deckchair', campfire: 'campfire' }
 /** 外にいるときの、時間帯ごとの選ばれやすさ（朝は花壇、夕方は海） */
 export const OUT_PLAN: Record<LifePart, [OutActivity, number][]> = {
-  morning: [['garden', 3], ['farm', 3], ['flowers', 2], ['stretch', 2], ['sea', 1], ['stroll', 1], ['swing', 1], ['parkswing', 1], ['slide', 1], ['lookout', 1], ['islet', 1], ['ship', 1]],
-  day: [['sea', 2], ['shells', 2], ['terrace', 2], ['sunbathe', 1], ['dance', 1], ['garden', 1], ['farm', 2], ['flowers', 1], ['stroll', 2], ['hammock', 2], ['bench', 1], ['pier', 2], ['deckchair', 2], ['swing', 3], ['treebench', 2], ['parkswing', 2], ['slide', 3], ['sandbox', 2], ['lookout', 2], ['islet', 2], ['ship', 2]],
-  evening: [['sea', 3], ['terrace', 2], ['shells', 1], ['stroll', 1], ['bench', 2], ['hammock', 1], ['pier', 2], ['deckchair', 1], ['campfire', 3], ['swing', 2], ['parkswing', 2], ['slide', 1], ['lookout', 2], ['islet', 1], ['ship', 2]],
+  morning: [['garden', 3], ['farm', 3], ['flowers', 2], ['stretch', 2], ['sea', 1], ['stroll', 1], ['swing', 1], ['parkswing', 1], ['slide', 1], ['lookout', 1], ['islet', 1], ['castle', 2], ['ship', 1]],
+  day: [['sea', 2], ['shells', 2], ['terrace', 2], ['sunbathe', 1], ['dance', 1], ['garden', 1], ['farm', 2], ['flowers', 1], ['stroll', 2], ['hammock', 2], ['bench', 1], ['pier', 2], ['deckchair', 2], ['swing', 3], ['treebench', 2], ['parkswing', 2], ['slide', 3], ['sandbox', 2], ['lookout', 2], ['islet', 2], ['castle', 2], ['ship', 2]],
+  evening: [['sea', 3], ['terrace', 2], ['shells', 1], ['stroll', 1], ['bench', 2], ['hammock', 1], ['pier', 2], ['deckchair', 1], ['campfire', 3], ['swing', 2], ['parkswing', 2], ['slide', 1], ['lookout', 2], ['islet', 1], ['castle', 2], ['ship', 2]],
   late: [['sea', 2], ['terrace', 1], ['stroll', 1], ['bench', 1], ['pier', 1], ['campfire', 2], ['parkswing', 1]],
   sleep: [['stroll', 1]],
 }
@@ -568,6 +596,6 @@ export const OUT_PLAN_RAIN: [OutActivity, number][] = [['sea', 2], ['stroll', 3]
 export const OUT_PLAN_SNOW: [OutActivity, number][] = [['sea', 2], ['stroll', 3], ['dance', 2]]
 /** ふらふら散歩の行き先の候補（庭・浜辺・テラスのまわり・公園・東の原っぱ・おかの上・奥の森のはずれ） */
 export const STROLL_POINTS: [number, number][] = [
-  [-4.9, 8.1], [-4.4, 9.2], [0.6, 9.9], [4.6, 7.9], [7.8, 7.4], [9.8, 4.6], [6.4, 3.8], [10.6, -0.8], [7.4, -4.2], [8.6, 10.0],
+  [-4.9, 8.1], [-4.4, 9.2], [0.6, 9.9], [4.6, 7.9], [7.8, 7.4], [9.8, 4.6], [6.4, 3.8], [10.6, -0.8], [7.4, -4.2], [9.0, 8.1],
   [15.6, 7.6], [21.5, 7.9], [27.8, 8.0], [16.2, 10.1], [25.5, 10.2], [22.6, 4.9], [17.0, 0.9], [25.3, 1.2], [37.1, 1.4], [33.4, 8.6], [31.0, -7.9], [19.5, -7.2], [12.8, -6.6],
 ]

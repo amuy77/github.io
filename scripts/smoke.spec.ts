@@ -21,6 +21,7 @@ import { EMPTY_ISLE, RELICS, SHIP_PARTS, buriedOn, digAt, relicById, relicShells
 import { DIG, inDig } from '../src/features/home/shop3d/outside'
 import { ROUND_SHELLS, SPOTS, placeById, type HideId } from '../src/features/home/hide'
 import { ASLEEP, BAKE_SHELLS, SECRETS, TOP_MAX, decode, secretById } from '../src/features/home/sweets'
+import { ASLEEP as CASTLE_ASLEEP, CASTLE_SHELLS, HIGH, SECRETS as CASTLES, secretById as castleById } from '../src/features/home/castle'
 import { HIDE_PALMS, HIDE_SPOTS, HIDE_X, camOf } from '../src/features/home/shop3d/hideSpots'
 import { loose, plain } from './loose'
 import { tapOutside } from './tapOutside'
@@ -192,7 +193,7 @@ interface ShopPlay { row: { data: Record<string, unknown>; rev: number } | null 
  */
 const alone = (): ShopPlay => ({ row: 'missing', writes: 0 })
 
-async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean; agenda?: (date: string) => object; weather?: StubWeather; rpc?: Record<string, (args: unknown) => unknown>; freshGarden?: boolean; freshTerrace?: boolean; freshBouquets?: boolean; freshLook?: boolean; freshTaps?: boolean; freshQuiz?: boolean; freshAsk?: boolean; freshFish?: boolean; freshGacha?: boolean; freshShells?: boolean; freshFarm?: boolean; freshScope?: boolean; freshIsle?: boolean; freshHide?: boolean; freshSweets?: boolean; freshSeasons?: boolean; shopPlay?: ShopPlay; shopCal?: ShopCal } = {}) {
+async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean; agenda?: (date: string) => object; weather?: StubWeather; rpc?: Record<string, (args: unknown) => unknown>; freshGarden?: boolean; freshTerrace?: boolean; freshBouquets?: boolean; freshLook?: boolean; freshTaps?: boolean; freshQuiz?: boolean; freshAsk?: boolean; freshFish?: boolean; freshGacha?: boolean; freshShells?: boolean; freshFarm?: boolean; freshScope?: boolean; freshIsle?: boolean; freshHide?: boolean; freshSweets?: boolean; freshCastle?: boolean; freshSeasons?: boolean; shopPlay?: ShopPlay; shopCal?: ShopCal } = {}) {
   const s = session()
   // LaRa の島の記録（お店の人みんなで 1 行）。テストが渡さなければ、まだ何も無いところから
   const shopPlay: ShopPlay = opts.shopPlay ?? { row: null, writes: 0 }
@@ -263,6 +264,7 @@ async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean
   // かくれんぼのことも（同じ理由）
   if (!opts.freshHide) await page.addInitScript(() => localStorage.setItem('lara.home.hideHint', '1'))
   if (!opts.freshSweets) await page.addInitScript(() => localStorage.setItem('lara.home.sweetsHint', '1'))
+  if (!opts.freshCastle) await page.addInitScript(() => localStorage.setItem('lara.home.castleHint', '1'))
   // 季節と行事は、今日（今夜）の分はもう教わったことにしておく（行事の日・特別な夜だと、LaRa が手のあいたときに 1 回教えてくれて、
   // おくりものの知らせも出る。関係のないテストが、走る日しだいでたまに落ちないように）。季節のテスト（freshSeasons）では、覚えていないところから
   if (!opts.freshSeasons) await page.addInitScript(() => {
@@ -5194,6 +5196,143 @@ test('sweets: tapping the glass case starts it — pick a shape and a cream, put
   expect(errors).toEqual([])
 })
 
+test('sand castle: tapping the beach plot starts it — stack where you tap, dig and undo, it stays on the beach when you stop, LaRa comes to look, a secret one goes in the book, and an old castle can stand again', async ({ page }, info) => {
+  test.setTimeout(280_000)
+  type T = { on: boolean; show: boolean; here: boolean; count: number; still: boolean }
+  type W = { __lara: { debugState(): { figure: boolean; area: string }; debugCastle(): T; castleScreenPos(cell: number): { x: number; y: number } | null; debugSetHour(h: number | null): void; debugGoto(a: string | null): void; debugArea(a: 'inside' | 'outside'): void; debugOutGoto(a: string, stay?: number): void } }
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await stubSupabase(page, { freshCastle: true })
+  await page.goto('#/')
+  const ready = async () => {
+    await page.waitForFunction(() => (window as unknown as Partial<W>).__lara?.debugState().figure, null, { timeout: 20_000 })
+    await page.evaluate(() => { const l = (window as unknown as W).__lara; l.debugSetHour(14); l.debugGoto('mailbox') })
+  }
+  await ready()
+  const castle = () => page.evaluate(() => (window as unknown as W).__lara.debugCastle())
+  type Row = { id: string; day: string; s: string; t: number }
+  type Kept = { castle: { day?: string; n?: number; cur?: string | null; list?: Row[]; got?: Record<string, { n: number; first: string }> }; shells: number }
+  const kept = () => page.evaluate(() => ({ castle: JSON.parse(localStorage.getItem('lara.castle') ?? '{}'), shells: (JSON.parse(localStorage.getItem('lara.shells') ?? '{}') as { n?: number }).n ?? 0 })) as Promise<Kept>
+  const settled = () => expect.poll(async () => { const s = await castle(); return s.still && s.here }, { timeout: 40_000 }).toBe(true)
+  const panel = page.getByTestId('castle-panel'), done = page.getByTestId('castle-done'), today = iso(daysAgo(0))
+  const press = (id: string) => page.getByTestId(`castle-${id}`).click()
+  const count = (n: number) => expect(panel).toHaveAttribute('data-count', String(n))
+  /** ますをタップする（A = 左の奥、T = 右の手前） */
+  const tap = async (ch: string) => {
+    const at = (await page.evaluate((i) => (window as unknown as W).__lara.castleScreenPos(i), ch.charCodeAt(0) - 65))!
+    expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.tagName, at), `cell ${ch} is not under the panel`).toBe('CANVAS')
+    await page.mouse.click(at.x, at.y)
+  }
+
+  // 浜辺へ散歩に出た LaRa のそばで、すなの台をタップすると、始まる
+  await page.evaluate(() => (window as unknown as W).__lara.debugArea('outside'))
+  await expect.poll(() => page.evaluate(() => (window as unknown as W).__lara.debugState().area)).toBe('outside')
+  await page.evaluate(() => (window as unknown as W).__lara.debugOutGoto('castle', 60))
+  await tapHot(page, 'castle', 'the plot on the beach comes into view')
+  await expect(panel).toHaveAttribute('data-step', 'sand')
+  await expect(panel).toContainText(plain('すなで、お城つくろ〜'))
+  // もう知っているので、「作ろ〜」のさそいは出さない。ほかのボタンは、作っている間は出さない
+  expect(await page.evaluate(() => localStorage.getItem('lara.home.castleHint'))).toBe('1')
+  await expect(page.getByRole('button', { name: 'つりをする' })).toHaveCount(0)
+  await expect(page.getByTestId('castle-ready')).toBeDisabled()
+  await expect(page.getByTestId('castle-undo')).toBeDisabled()
+  await settled()
+
+  // ボタンで 1 つ。すなをタップすると、そこにも（えらんだものが）のる。いちばん上まで来たら、LaRa が言う
+  await press('tou'); await count(1)
+  for (let i = 1; i <= HIGH; i++) { await tap('H'); await count(1 + i) }
+  await tap('H')
+  await expect(panel).toContainText(plain('もう、てっぺんだよ〜'))
+  await count(1 + HIGH)
+  // シャベルで、上からひとつずつ。まちがえたら、もどす
+  await press('shovel')
+  await expect(panel).toContainText(plain('どこをほる〜？'))
+  for (let i = HIGH - 1; i >= 0; i--) { await tap('H'); await count(1 + i) }
+  await press('undo'); await count(2)
+  await press('shovel'); await tap('H'); await count(1)
+  // かざりは、とうの上に
+  await press('turn')
+  await expect(panel).toHaveAttribute('data-step', 'deco')
+  await press('hata'); await count(2)
+  // とちゅうでおわっても、お城は浜辺にのこっている（ひとつ置くたびに、覚えている）
+  await panel.getByRole('button', { name: 'おわる' }).click()
+  await expect(panel).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'つりをする' })).toBeVisible()
+  expect(await castle()).toMatchObject({ on: false, count: 2 })
+  expect((await kept()).castle.list!.map((r) => [r.day, r.s])).toEqual([[today, 'Kth']])
+  await page.getByRole('button', { name: 'すなのお城づくり', exact: true }).press('Enter')
+  await expect(panel).toHaveAttribute('data-step', 'sand')
+  await count(2)
+  await settled()
+  await page.waitForTimeout(500)
+  await page.screenshot({ path: `screenshots/${info.project.name}-castle-sand.png` })
+
+  // できた！ → LaRa が見にきて、ひとこと。ひみつのお城は、貝がらも多い
+  const chibi = castleById('chibi')!
+  // 今日の記録の貝がらが届いてから、数える
+  await expect.poll(async () => (await kept()).shells, { timeout: 20_000 }).toBeGreaterThan(0)
+  const shells = (await kept()).shells
+  await press('ready')
+  await expect(done).toHaveAttribute('data-secret', 'chibi', { timeout: 20_000 })
+  await expect(done).toContainText(plain(chibi.name))
+  await expect(done).toContainText('ひみつのお城、見つけた！')
+  await expect(done).toContainText(plain(chibi.line))
+  await expect(page.getByTestId('castle-shells')).toHaveText(`貝がら +${CASTLE_SHELLS + NEW_BONUS}`)
+  await expect.poll(async () => { const s = await castle(); return s.show && s.still && s.here }, { timeout: 40_000 }).toBe(true)
+  const after = await kept()
+  expect(after.castle).toMatchObject({ day: today, n: 1, got: { chibi: { n: 1, first: today } } })
+  expect(after.shells).toBe(shells + CASTLE_SHELLS + NEW_BONUS)
+  await page.waitForTimeout(600)
+  await page.screenshot({ path: `screenshots/${info.project.name}-castle-done.png` })
+
+  // あたらしいお城: まっさらから。前のお城は、図かんにのこる。夜、LaRa が寝ていたら、起こさない
+  await press('fresh')
+  await expect(panel).toHaveAttribute('data-step', 'sand')
+  await count(0)
+  await expect.poll(async () => (await castle()).count).toBe(0)
+  for (let i = 1; i <= 6; i++) { await press('yama'); await count(i) }
+  await page.evaluate(() => (window as unknown as W).__lara.debugSetHour(2))
+  await press('ready')
+  await expect(done).toHaveAttribute('data-secret', 'dango', { timeout: 20_000 })
+  await expect(done).toContainText(plain(CASTLE_ASLEEP.line))
+  await page.evaluate(() => (window as unknown as W).__lara.debugSetHour(14))
+
+  // 図かん: まだのものは、名前を出さない（作り方の手がかりだけ）。作ったお城は、タップすると、また立てられる
+  await press('book-open')
+  const book = page.getByTestId('castle-book'), made = page.getByTestId('castle-made').getByRole('button')
+  await expect(book).toContainText(plain(`ひみつのお城 ${CASTLES.length} しゅるいのうち、2 しゅるい作ったよ`))
+  await expect(book.locator('button[data-secret]')).toHaveCount(CASTLES.length)
+  await expect(book.locator('button[data-got]')).toHaveCount(2)
+  await expect(book.locator('button[data-secret="tunnel"]')).toContainText('？？？')
+  await expect(book.locator('button[data-secret="tunnel"]')).toContainText(plain(castleById('tunnel')!.clue))
+  await expect(made).toHaveCount(2)
+  await expect(made.first()).toContainText('いま、浜べに')
+  await page.waitForTimeout(400)
+  await page.screenshot({ path: `screenshots/${info.project.name}-castle-book.png` })
+  await made.nth(1).click()
+  await press('stand')
+  await expect(book).toHaveCount(0, { timeout: 20_000 })   // 描くのがおそい機械では、閉じる動きもゆっくりになる
+  await expect(panel).toHaveAttribute('data-step', 'sand')
+  await count(2)
+  // 記録は、「できた！」を押したときにすむ。LaRa が見ている途中で、ほかの画面へ行っても のこる
+  const now = await page.getByTestId('castle-ready').evaluate((b) => {
+    (b as HTMLButtonElement).click()
+    const got = (JSON.parse(localStorage.getItem('lara.castle') ?? '{}') as { got?: Record<string, { n: number }> }).got
+    location.hash = '#/settings'
+    return got?.chibi.n
+  })
+  expect(now).toBe(2)
+  await expect(page.getByRole('heading', { name: '設定', exact: true })).toBeVisible({ timeout: 20_000 })
+  // 同じお城では、その日にもう貝がらは増えない（はじめての、ひみつのお城 2 つぶんだけ）
+  expect((await kept()).shells).toBe(shells + (CASTLE_SHELLS + NEW_BONUS) * 2)
+  // 開きなおしても（次の日も）、お城は立っている
+  await page.reload()
+  await page.goto('#/')
+  await ready()
+  await expect.poll(async () => (await castle()).count, { timeout: 20_000 }).toBe(2)
+  expect(errors).toEqual([])
+})
+
 test('home: the bottom has only things to do — no 話す or そと button, because you tap LaRa and the ground', async ({ page }, info) => {
   await stubSupabase(page)
   await page.goto('#/')
@@ -5208,15 +5347,15 @@ test('home: the bottom has only things to do — no 話す or そと button, bec
   expect(r.x).toBeGreaterThan(a.x + a.width)   // 別々のボタンで、つりが左・記録が右
   expect(Math.abs(r.y - a.y), 'one row').toBeLessThan(2)
   // 「話す」「そと」は、見せない（キーボードと読み上げのためにだけ残す）。キーボードで選ぶと見える
-  for (const name of ['LaRa と話す', 'そと（お店の外へ）', 'ガチャ', 'はたけ', '見はらし台', '小島のたからさがし', 'かくれんぼ', 'おかしづくり']) {
+  for (const name of ['LaRa と話す', 'そと（お店の外へ）', 'ガチャ', 'はたけ', '見はらし台', '小島のたからさがし', 'かくれんぼ', 'おかしづくり', 'すなのお城づくり']) {
     const b = page.getByRole('button', { name, exact: true })
     expect((await b.boundingBox())!.width, `${name} is not shown`).toBeLessThanOrEqual(1)
   }
   await expect(page.getByRole('button', { name: 'お店にもどる' })).toHaveCount(0)
   await page.screenshot({ path: `screenshots/${info.project.name}-home-bottom.png` })
   await fish.focus()
-  // ひとつ前へもどるたびに、おかしづくり → かくれんぼ → 小島のたからさがし → 見はらし台 → はたけ → ガチャ → お店の外へ の順で見える（どれも、ふだんは絵をタップする）
-  for (const name of ['おかしづくり', 'かくれんぼ', '小島のたからさがし', '見はらし台', 'はたけ', 'ガチャ', 'そと（お店の外へ）']) {
+  // ひとつ前へもどるたびに、すなのお城づくり → おかしづくり → かくれんぼ → 小島のたからさがし → 見はらし台 → はたけ → ガチャ → お店の外へ の順で見える（どれも、ふだんは絵をタップする）
+  for (const name of ['すなのお城づくり', 'おかしづくり', 'かくれんぼ', '小島のたからさがし', '見はらし台', 'はたけ', 'ガチャ', 'そと（お店の外へ）']) {
     const b = page.getByRole('button', { name, exact: true })
     await page.keyboard.press('Shift+Tab')
     await expect(b).toBeFocused()
@@ -5514,7 +5653,8 @@ test('stage3: pick today\'s treasure on the home, and the album shows treasures,
     window.dispatchEvent(new Event('lara-farm'))
   })
   const books = sheet.getByTestId('island-books')
-  await expect(books.getByRole('button')).toHaveCount(6)
+  await expect(books.getByRole('button')).toHaveCount(7)
+  await expect(books.getByRole('button', { name: /ひみつのお城/ })).toContainText('浜べの赤いバケツで、作れるよ')
   await expect(books.getByRole('button', { name: /ひみつのおかし/ })).toContainText('お店のガラスのケースで、作れるよ')
   await expect(books.getByRole('button', { name: /かくれんぼ/ })).toContainText('お店の前の切りかぶで、できるよ')
   await expect(books.getByRole('button', { name: /島のたから/ })).toContainText('小島の砂に、うまっているよ')
