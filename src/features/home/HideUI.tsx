@@ -124,14 +124,8 @@ export function HideArrow({ hide }: { hide: Hide }) {
 
 /** 「もういいかーい」: 目をつぶる（この間に、2 人がかくれる）。タップすると、すぐ目をあける */
 export function HideCount({ hide }: { hide: Hide }) {
-  const reduced = useReducedMotion(), on = hide.phase === 'count'
-  const [step, setStep] = useState(0), [was, setWas] = useState(on)
-  if (was !== on) { setWas(on); setStep(0) }
-  useEffect(() => {
-    if (!on) return
-    const ids = [1300, 2300].map((ms, i) => window.setTimeout(() => setStep(i + 1), ms))
-    return () => { for (const id of ids) window.clearTimeout(id) }
-  }, [on])
+  // かけ声の行（hide.count）は、useHide が 1 行ずつ進める
+  const reduced = useReducedMotion(), on = hide.phase === 'count', step = hide.count
   const lid = 'absolute inset-x-[-12%] h-[56%] bg-[#f7e9d4]', ease = { duration: reduced ? 0 : COUNT_MS.shut / 1000 - 0.08, ease: 'easeInOut' } as const
   const say = [['もういいかーい？', 'あなた'], ['まーだだよ〜', 'LuRu'], ['もういいよ〜', 'LaRa']][step]
   return (

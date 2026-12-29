@@ -9,6 +9,7 @@ import { ClubApp } from './ClubApp'
 import { AuthProvider } from '../features/auth/AuthProvider'
 import { ToastProvider, toastBus } from '../components/ui/Toast'
 import { ErrorBoundary } from '../app/ErrorBoundary'
+import { UpdateGate } from '../app/UpdateGate'
 import { friendlyError } from '../lib/errors'
 import { CLUB_CACHE_KEY } from '../lib/queryCache'
 
@@ -41,7 +42,7 @@ createRoot(document.getElementById('root')!).render(
         <HashRouter>
           <ToastProvider>
             <AuthProvider>
-              <ClubApp />
+              <UpdateGate><ClubApp /></UpdateGate>
             </AuthProvider>
           </ToastProvider>
         </HashRouter>

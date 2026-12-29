@@ -29,6 +29,8 @@ export interface HideOptions {
 const HINT_AFTER_MS = 100_000
 /** 「もういいかーい」の時間: 目をつぶりきるまで（この間に、2 人がかくれる）/ 目をあけるまで */
 export const COUNT_MS = { shut: 450, open: 3400 }
+/** かけ声（もういいかーい → まーだだよ → もういいよ）: その行が画面に出てから、次へ進むまで。合わせて COUNT_MS.open */
+const COUNT_STEP_MS = [1300, 1000, COUNT_MS.open - 2300] as const
 /** 見つかったときの LuRu（ヤシの木のまねは、かんぺきだと思っている） */
 export const LURU_FOUND = ['なんで分かったと！？', 'ヤシの木にしか見えんはずやじ', 'てげ、うまくまねしちょったとに', '風のゆれ方まで、まねしちょったとに'] as const
 const LURU_VOICE = 380, LARA_VOICE = 560
@@ -58,6 +60,8 @@ export function useHide(sceneRef: RefObject<ShopScene | null>, opts: HideOptions
   const [note, setNote] = useState<HideNote | null>(null)
   const [got, setGot] = useState({ lara: false, luru: false })
   const [hint, setHint] = useState<HideHint>(0)
+  /** 目をつぶっている間のかけ声: 0 もういいかーい（あなた）/ 1 まーだだよ（LuRu）/ 2 もういいよ（LaRa） */
+  const [count, setCount] = useState<0 | 1 | 2>(0)
   /** さがしている子が、画面のどっちにいるか（-1 左・0 見えている・1 右） */
   const [side, setSide] = useState<-1 | 0 | 1>(0)
   /** いまの回: だれが、どこに */
@@ -87,8 +91,8 @@ export function useHide(sceneRef: RefObject<ShopScene | null>, opts: HideOptions
     if (phaseRef.current !== 'count') return
     clear(); place(); setPhase('seek')
     for (const [h, s] of HINTS) later(s * 1000, () => {
-      if (phaseRef.current !== 'seek' || run.current?.lara) return
-      setHint(h); sceneRef.current?.hideHint(h)
+      if (phaseRef.current !== 'seek' || run.current?.lara || sceneRef.current?.hideHint(h) === false) return
+      setHint(h)
       if (h >= 2) sound.play({ kind: 'giggle' })
     })
   }, [clear, later, place, sceneRef, setPhase])
@@ -102,12 +106,20 @@ export function useHide(sceneRef: RefObject<ShopScene | null>, opts: HideOptions
     const palm = palms[Math.floor(Math.random() * palms.length)].i
     last.current = { ...l, spots: [spot, ...l.spots].slice(0, 2), palm }
     run.current = { spot, palm, lara: false, luru: false, placed: false }
-    setNote(null); setGot({ lara: false, luru: false }); setHint(0); setSide(0); setPhase('count')
+    setNote(null); setGot({ lara: false, luru: false }); setHint(0); setSide(0); setCount(0); setPhase('count')
     later(COUNT_MS.shut, place)
-    later(1350, () => sound.voice('まーだだよー', LURU_VOICE))
-    later(2350, () => sound.voice('もういいよー', LARA_VOICE))
-    later(COUNT_MS.open, open)
-  }, [clear, later, open, place, setPhase])
+  }, [clear, later, place, setPhase])
+  // かけ声は、前の行が画面に出てから、次までの時間をはかる。別々の時計にしない:
+  // 重い端末で 1 秒止まっても、行をとばさない・最後の「もういいよ」の前に目をあけない
+  useEffect(() => {
+    if (phase !== 'count') return
+    const id = window.setTimeout(() => {
+      if (count === 2) { open(); return }
+      setCount(count === 0 ? 1 : 2)
+      if (count === 0) sound.voice('まーだだよー', LURU_VOICE); else sound.voice('もういいよー', LARA_VOICE)
+    }, COUNT_STEP_MS[count])
+    return () => window.clearTimeout(id)
+  }, [phase, count, open])
 
   /** かくれんぼを始める */
   const start = useCallback(() => {
@@ -170,13 +182,13 @@ export function useHide(sceneRef: RefObject<ShopScene | null>, opts: HideOptions
   }, [sceneRef])
 
   return useMemo(() => ({
-    on: phase !== 'off', phase,
+    on: phase !== 'off', phase, count,
     /** 始められる（会員が分かっている） */
     ready: !!storeKey,
     book, note, got, hint,
     /** 画面のはしに出す矢じるし（0 = 出さない）: LaRa がなかなか見つからないとき・あとは LuRu だけのとき */
     arrow: phase === 'seek' && (got.lara || hint >= 2) ? side : 0,
     start, stop, again: begin, skip: open, onHide, look, follow,
-  }), [phase, storeKey, book, note, got, hint, side, start, stop, begin, open, onHide, look, follow])
+  }), [phase, count, storeKey, book, note, got, hint, side, start, stop, begin, open, onHide, look, follow])
 }
 export type Hide = ReturnType<typeof useHide>

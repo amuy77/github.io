@@ -1,20 +1,34 @@
 /**
  * 指でお店と島を見まわすときの決まりごと（計算だけ。three.js には触らない）。
  *
- * - 1 本の指でなぞる: ぐるっと 360° 回す（左右）・見下ろす角を変える（上下）
- * - 2 本の指: つまんで寄る / 引く、そのまま動かすと見ている場所をずらす（パソコンはホイールで寄る / 引く）
+ * - 1 本の指でなぞる: 見ている場所を動かす（つかんだ地面が、指についてくる）
+ * - 2 本の指: つまんで寄る / 引く、ひねって回す（パソコンはホイールで寄る / 引く、右ボタンか Shift で引っぱって回す）
+ * - 「まわす」のボタン: 押すと 8 分の 1 周。ボタンの上からなぞると、ぐるっと 360°（左右）・見下ろす角（上下）
+ * - 「ぜんたい」のボタン: 島ぜんたいが入るところまで引く。遠くへ引くほど、真上から見下ろす（地図のように）
  * - お店の中を見ているときは、カメラの手前に来た壁だけが下がって、どの向きからでも中が見える
  * - 「向きを戻す」で、いつもの向きへ
  */
-import { ISLET, ROOM, SAND } from './outside'
+import { ISLET, PIER, ROOM, SAND } from './outside'
 
 export const LOOK = {
   /** 見下ろす角（真上が 0、真横が π/2）の範囲: ほぼ真上から 〜 地面に近い低い目線まで */
   pitchMin: 0.42,
   pitchMax: 1.34,
-  /** 寄る / 引く の範囲（いつもの距離を 1 として） */
+  /**
+   * 寄る / 引く の範囲（いつもの距離を 1 として）。
+   * zoomMax は、遊びの画面（畑・小島 など）で引けるところまで。ふだん（お店の中・外の LaRa）は、島ぜんたいが入るところまで引ける（shopScene の fitAll）
+   */
   zoomMin: 0.5,
   zoomMax: 1.7,
+  /** 島ぜんたいを見るときの、見下ろす角（真上に近い）。zoomMax より引くほど、この角へ近づく（farPitch） */
+  pitchAll: 0.5,
+  /** 「まわす」のボタン 1 回分（8 分の 1 周） */
+  turnStep: Math.PI / 4,
+  /** 2 本の指のひねりで、回しはじめる角（つまむときの小さなぶれでは、回さない）と、ひねりを読む指の間（px。近すぎると角がぶれる） */
+  twistStart: 0.14,
+  twistDist: 40,
+  /** 動かした場所を見たまま、さわらずにこの秒数たって、LaRa が画面にいなければ、LaRa のところへ戻る */
+  idleBack: 10,
   /** ホイール 1 目盛り（deltaY = 100）でどれだけ寄るか（指数） */
   wheel: 0.0012,
   /** 「向きを戻す」を出すずれ: 回した角 / 見下ろす角 / 寄り具合（比）/ ずらした距離 */
@@ -46,7 +60,37 @@ export function lookTurned(yaw: number, look: Look): boolean {
 
 /** 見下ろす角のずれを、範囲に収める（base = ずらす前の角） */
 export const clampPitch = (base: number, off: number) => Math.min(LOOK.pitchMax, Math.max(LOOK.pitchMin, base + off)) - base
-export const clampZoom = (z: number) => Math.min(LOOK.zoomMax, Math.max(LOOK.zoomMin, z))
+export const clampZoom = (z: number, max: number = LOOK.zoomMax) => Math.min(Math.max(LOOK.zoomMax, max), Math.max(LOOK.zoomMin, z))
+
+/**
+ * 遠くへ引くほど、真上から見下ろす角へ（島ぜんたいが、地図のように見える）。
+ * base = いつもの角、zoom = 寄り具合、max = いちばん引いたところ。zoomMax までは、いつもの角のまま
+ */
+export function farPitch(base: number, zoom: number, max: number): number {
+  if (zoom <= LOOK.zoomMax || max <= LOOK.zoomMax || base <= LOOK.pitchAll) return base
+  const t = Math.min(1, Math.log(zoom / LOOK.zoomMax) / Math.log(max / LOOK.zoomMax)), s = t * t * (3 - 2 * t)
+  return base + (LOOK.pitchAll - base) * s
+}
+
+/**
+ * 2 本の指のひねり（d = 今回ひねった角）を、回す角にする: はじめの小さなぶれ（twistStart まで）では回さない。
+ * こえたら、そこからは指についてくる（st は、指を置いてからの覚え書き）
+ */
+export function twistStep(st: { sum: number; on: boolean }, d: number): number {
+  if (st.on) return d
+  st.sum += d
+  if (Math.abs(st.sum) < LOOK.twistStart) return 0
+  st.on = true
+  return st.sum - Math.sign(st.sum) * LOOK.twistStart
+}
+
+/** 島ぜんたい（西の小島から東の原っぱ、奥の木立から桟橋の先まで）。「ぜんたい」で、これが画面に入る */
+export const ISLAND_BOX = { x0: ISLET.x - ISLET.rx, x1: SAND.x1, z0: SAND.z0, z1: PIER.z1 }
+/**
+ * 島ぜんたいを見るときの向き（カメラがどちらに回りこむか）: 島は東西に長いので、
+ * たて長の画面では東から西を見て、長い向きを画面のたてに。よこ長の画面では、手前からまっすぐ奥へ
+ */
+export const allYaw = (aspect: number) => (aspect < 1 ? Math.PI / 2 : 0)
 
 /** 見ている場所（注視点）は島の上まで: 砂浜のふちの少し内側で止める */
 export const PAN_BOX = { x0: SAND.x0 + 3, x1: SAND.x1 - 3, z0: SAND.z0 + 3, z1: SAND.z1 - 1 }

@@ -30,6 +30,7 @@ import { pickFind, playKeys, readFinds } from './finds'
 import { usePlaySync } from './playSyncContext'
 import { useBeachFind } from '@/features/home/useBeachFind'
 import { useLookAround } from '@/features/home/useLookAround'
+import { LookPad } from '@/features/home/LookPad'
 import { useFirstHint } from '@/features/home/useFirstHint'
 import { useFishing } from '@/features/home/useFishing'
 import { FishingPanel } from '@/features/home/FishingUI'
@@ -938,6 +939,8 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
   // お店の中にいる・外から帰ってくる途中（それ以外は「おみせ」を出す）
   const toOutside = area === 'inside' || area === 'going-in'
 
+  /** ふだんの眺め（遊び・話・模様替えの間ではない）: 見わたすボタンを出す */
+  const freeLook = !talkUi.talking && !fishing.on && !gacha.on && !farm.on && !scope.on && !isle.on && !hide.on && !sweets.on && !castle.on && !stars.on && !tunes.on && !seasons.sky.watching && !room.edit && !yard.edit
   return (
     <div className="fixed inset-0 z-10 bg-oat-50" data-testid="club-world">
       <div ref={ref} className="absolute inset-0" />
@@ -961,11 +964,15 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
           {/* いま持っている貝がら。押すとカタログ */}
           <ShellChip large shells={shells} onOpen={() => { sound.play({ kind: 'click' }); shells.opened(); setCatalogOpen(true) }} />
         </div>
-        {/* 音を出す / 消す（波・足音・LaRa の声）。iPhone は本体の消音スイッチにも従う */}
-        <button type="button" aria-label={soundOn ? '音を消す' : '音を出す'} aria-pressed={soundOn} data-testid="world-sound"
-          className={cx(FLOAT_BTN, 'w-11 justify-center rounded-full px-0')} onClick={() => { updateSettings({ sound: !soundOn }); if (!soundOn) sound.play({ kind: 'click' }) }}>
-          {soundOn ? <IconSound size={20} /> : <IconSoundOff size={20} />}
-        </button>
+        <div className="flex flex-col items-end gap-2">
+          {/* 音を出す / 消す（波・足音・LaRa の声）。iPhone は本体の消音スイッチにも従う */}
+          <button type="button" aria-label={soundOn ? '音を消す' : '音を出す'} aria-pressed={soundOn} data-testid="world-sound"
+            className={cx(FLOAT_BTN, 'w-11 justify-center rounded-full px-0')} onClick={() => { updateSettings({ sound: !soundOn }); if (!soundOn) sound.play({ kind: 'click' }) }}>
+            {soundOn ? <IconSound size={20} /> : <IconSoundOff size={20} />}
+          </button>
+          {/* 見わたす: まわす・島ぜんたい（動かすのは、世界をなぞるだけ）。遊びや話の間は出さない */}
+          {freeLook && <LookPad sceneRef={sceneRef} onTap={() => sound.play({ kind: 'click' })} />}
+        </div>
       </div>
 
       {/* LaRa の吹き出し */}

@@ -9,6 +9,7 @@ import { App } from './app/App'
 import { AuthProvider } from './features/auth/AuthProvider'
 import { ToastProvider, toastBus } from './components/ui/Toast'
 import { ErrorBoundary } from './app/ErrorBoundary'
+import { UpdateGate } from './app/UpdateGate'
 import { friendlyError } from './lib/errors'
 import { ownedPersister, SHOP_CACHE_KEY } from './lib/queryCache'
 import { storedSession } from './lib/supabase/client'
@@ -43,7 +44,7 @@ createRoot(document.getElementById('root')!).render(
         <HashRouter>
           <ToastProvider>
             <AuthProvider>
-              <App />
+              <UpdateGate><App /></UpdateGate>
             </AuthProvider>
           </ToastProvider>
         </HashRouter>

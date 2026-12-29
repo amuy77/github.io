@@ -471,7 +471,7 @@ async function stubWeather(page: Page) {
 
 /** 「LaRa のお店」（3D の世界）の、確認用の窓口 */
 type World = { __lara?: {
-  debugState(): { figure: boolean; counts: { books: number; cards: number; leaves: number; decor: number; chalk: number; inbox: number }; decor: number; area: string; shell: number; look: { turned: boolean } }
+  debugState(): { figure: boolean; counts: { books: number; cards: number; leaves: number; decor: number; chalk: number; inbox: number }; decor: number; area: string; shell: number; look: { turned: boolean; yaw: number; home: number; zoom: number; zoomMax: number; pan: [number, number]; to: boolean } }
   debugSetHour(h: number | null): void
   debugHotspotScreenPos(h: string): { x: number; y: number } | null
   debugLoseContext(): void
@@ -560,6 +560,24 @@ test('club: the welcome screen says what the card is and what LINE login takes, 
   expect(db.strays).toEqual([])
   expect(db.fn).toEqual([])
   expect(errors, errors.join('\n')).toEqual([])
+})
+
+// 新しい版の案内（お店のアプリと同じ部品。src/app/updateCheck.ts）
+test('club: a newer published version is noticed, and 更新 takes the app away while it is swapped', async ({ page }) => {
+  test.setTimeout(120_000)
+  await stubClub(page, { loggedIn: false })
+  await page.route(/index\.html\?fresh=/, async (route) => {
+    const res = await route.fetch()
+    await route.fulfill({ response: res, body: (await res.text()) + '<!-- next -->' })
+  })
+  await page.goto(CLUB)
+  await page.evaluate(async () => { await navigator.serviceWorker.ready })
+  await page.reload()
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller)
+  await expect(page.getByText(loose(/新しいバージョンがあります/))).toBeVisible({ timeout: 30_000 })
+  await page.getByRole('button', { name: '更新', exact: true }).click()
+  await expect(page.getByRole('status').filter({ hasText: '新しい版に、入れかえてるよ' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'LaRa Club' })).toHaveCount(0)
 })
 
 test('club: a shared link shows the shop with a picture, and only the staff app stays out of search results', async ({ page }) => {
@@ -2319,17 +2337,28 @@ test('club world: she walks outside when you tap there, and the sound can be swi
   await snd.click()
   await expect(snd).toHaveAccessibleName('音を消す')
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('lara.settings') ?? '{}').sound)).toBe(true)
-  // 指でなぞると、お店をぐるっと見まわせる（お店側のアプリと同じ）。動かしたら「向きを戻す」が出て、押すといつもの向きに戻る
+  // 指でなぞると、見ている場所が動く（お店側のアプリと同じ）。動かしたら「向きを戻す」が出て、押すといつもの向きに戻る
   const back = page.getByRole('button', { name: '向きを戻す' })
+  const lookNow = async () => (await page.evaluate(() => (window as unknown as World).__lara!.debugState())).look
   await expect(back).toHaveCount(0)
   const box = (await page.locator('canvas').first().boundingBox())!
   const cx = box.x + box.width / 2, cy = box.y + box.height * 0.46
   await page.mouse.move(cx + 60, cy); await page.mouse.down(); await page.mouse.move(cx - 60, cy, { steps: 6 }); await page.mouse.up()
   await expect(back).toBeVisible()
-  expect((await page.evaluate(() => (window as unknown as World).__lara!.debugState())).look.turned).toBe(true)
+  const moved = await lookNow()
+  expect(moved.turned).toBe(true)
+  expect(Math.hypot(...moved.pan), 'a one-finger drag moves the view').toBeGreaterThan(0.5)
+  expect(Math.abs(moved.yaw - moved.home), 'and does not turn it').toBeLessThan(0.001)
+  // 「まわす」のボタン: 押すと 8 分の 1 周。「ぜんたい」で、島ぜんたいが入るところまで引く
+  await page.getByRole('button', { name: '右へまわす' }).click()
+  await expect.poll(async () => { const l = await lookNow(); return l.yaw - l.home }, { timeout: 8_000, message: '右へまわす turns an eighth' }).toBeCloseTo(Math.PI / 4, 2)
   await page.screenshot({ path: `screenshots/${info.project.name}-club-world-look.png` })
+  await page.getByRole('button', { name: 'ぜんたい' }).click()
+  await expect.poll(async () => { const l = await lookNow(); return l.to || l.zoom < l.zoomMax - 0.01 }, { timeout: 20_000, message: 'ぜんたい pulls back to the whole island' }).toBe(false)
+  await page.waitForTimeout(600)
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-world-all.png` })
   await back.click()
-  await expect(back).toHaveCount(0, { timeout: 8_000 })
+  await expect(back).toHaveCount(0, { timeout: 12_000 })
   // 外をタップ: LaRa が玄関から出て、お店に壁と屋根がかぶさる。外にいる間だけ「おみせ」のボタンが出る
   await expect(page.getByRole('button', { name: 'お店にもどる' })).toHaveCount(0)
   await tapOutside(page)
@@ -3524,6 +3553,9 @@ test('club world: hide and seek with the keyboard alone, less motion, and LuRu a
   const db = await stubClub(page, { days: [jstDay(9)], play: { data: { v: 1, buddy: { id: 'luru' }, hide: { day: jstDay(5), n: 5, got: { taru: { n: 5, first: jstDay(30) } } } }, rev: 1 } })
   await page.goto(`${CLUB}#/world`)
   await worldReady(page)
+  // 手がかり（6・15・30 秒）は、本物の時計で出る。はしから順に見ていく間に 30 秒の「手をふってる！」が出ると、いない所の言葉が読めなくなるので、
+  // 止めておく（手がかりそのものは、お店側のかくれんぼのテストで確かめている）
+  await page.evaluate(() => (window as unknown as { __lara: { debugHideHints(on: boolean): void } }).__lara.debugHideHints(false))
   await expect.poll(() => page.evaluate(() => localStorage.getItem('lara.club.hide:1001')), { timeout: 20_000 }).toContain('taru')
   const open = page.getByRole('button', { name: 'かくれんぼ', exact: true })
   await open.focus()
