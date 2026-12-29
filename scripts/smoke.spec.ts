@@ -4799,6 +4799,53 @@ test('gaps: a deleted clip can be brought back for a few seconds, otherwise it i
   await expect.poll(() => deletes.length, { timeout: 10_000 }).toBe(1)
 })
 
+// 新しい版の案内。ブラウザまかせだと、3D のお店を描いている間は新しい版の確認が後回しになって、案内が出なかった（src/app/updateCheck.ts）
+test('update: a newer published version is noticed without waiting for the browser, and 更新 takes the app away and reopens it', async ({ page }, info) => {
+  test.setTimeout(180_000)
+  await stubSupabase(page)
+  // 公開されている index.html が、開いているものとちがう（= 新しい版が出た）ことにする。ほんとうの新しい版は無いので、入れかえは「無かった」で終わる
+  let published = false
+  await page.route(/index\.html\?fresh=/, async (route) => {
+    const res = await route.fetch()
+    await route.fulfill({ response: res, body: (await res.text()) + (published ? '<!-- next -->' : '') })
+  })
+  // はじめて開いたとき（しまってある版から開いていない）は、くらべない。開きなおすと、しまってある版から開く
+  await page.goto('#/settings')
+  await page.evaluate(async () => { await navigator.serviceWorker.ready })
+  await page.reload()
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller)
+  const notice = page.getByText(loose(/新しいバージョンがあります/)), row = page.getByRole('button', { name: /アプリを/ })
+  // 同じなら、案内は出ない。設定には「いちばん新しい」
+  await expect(row).toContainText(loose(/いまの版が、いちばん新しいです/), { timeout: 30_000 })
+  await expect(notice).toHaveCount(0)
+
+  // 新しい版が出た → お店（3D）を開く → ブラウザの用意を待たずに、案内が出る
+  published = true
+  await page.goto('./')
+  await expect(notice).toBeVisible({ timeout: 45_000 })
+  await page.waitForFunction(() => (window as unknown as { __lara?: { debugState(): { figure: unknown } } }).__lara?.debugState().figure, undefined, { timeout: 60_000 })
+  expect(await page.evaluate(async () => !!(await navigator.serviceWorker.getRegistration())?.waiting), 'the notice does not wait for the browser to fetch the new version').toBe(false)
+  await page.screenshot({ path: `screenshots/${info.project.name}-update-notice.png` })
+  // 「あとで」は、次に戻ってくるまで
+  await page.getByRole('button', { name: 'あとで' }).click()
+  await expect(notice).toHaveCount(0)
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await expect(notice).toBeVisible()
+
+  // 「更新」: アプリをまるごとはずして（3D も止まる）、待つ画面に。新しい版を受け取りに行って、開きなおす
+  await page.evaluate(() => { (window as unknown as { zzBefore?: boolean }).zzBefore = true })
+  await page.getByRole('button', { name: '更新', exact: true }).click()
+  await expect(page.getByRole('status').filter({ hasText: '新しい版に、入れかえてるよ' })).toBeVisible()
+  await expect(page.locator('canvas')).toHaveCount(0)
+  await page.screenshot({ path: `screenshots/${info.project.name}-update-swapping.png` })
+  // 開きなおした（前の画面に置いた印が消える）
+  await page.waitForFunction(() => !(window as unknown as { zzBefore?: boolean }).zzBefore && !!(window as unknown as { __lara?: { debugState(): { figure: unknown } } }).__lara?.debugState().figure, undefined, { timeout: 100_000 })
+  // ほんとうの新しい版は無かった。設定は「新しい版があります」のまま。でも、同じ案内を、すぐにはくり返さない
+  await page.goto('#/settings')
+  await expect(row).toContainText(loose(/新しい版があります/), { timeout: 30_000 })
+  await expect(notice).toHaveCount(0)
+})
+
 test('gaps: settings can export a backup file with everything in it', async ({ page }) => {
   await stubSupabase(page)
   await page.goto('#/settings')

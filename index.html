@@ -29,20 +29,26 @@
     <script>
       // 開きなおす（ここと、エラーの画面のボタン）。新しい版が届いていたら、入れかえてから開く。
       // ただ読み直すだけだと、こわれた版が入ってしまったとき、直した版が届いていても、いつまでも古いほうが開く
-      function laraReopen() {
+      // wait: 新しい版の用意を待つ長さ（ミリ秒）。案内の「更新」と、設定の「アプリを新しくする」は、長めに待つ
+      function laraReopen(wait) {
         var gone = false, sw = navigator.serviceWorker
         function go() { if (!gone) { gone = true; location.reload() } }
         if (!sw) return go()
-        setTimeout(go, 8000)
+        setTimeout(go, wait || 8000)
         sw.addEventListener('controllerchange', go)
         sw.getRegistration().then(function (reg) {
-          return reg ? reg.update().catch(function () { return reg }).then(function () {
+          function swap(w) {
+            function now() { if (w.state === 'installed') w.postMessage({ type: 'SKIP_WAITING' }) }
+            w.addEventListener('statechange', now)
+            now()
+          }
+          if (!reg) return go()
+          // 用意のできた版が待っていれば、すぐ入れかえる。無ければ、取りに行ってから
+          if (reg.waiting) return swap(reg.waiting)
+          return reg.update().catch(function () {}).then(function () {
             var w = reg.waiting || reg.installing
-            function swap() { if (w.state === 'installed') w.postMessage({ type: 'SKIP_WAITING' }) }
-            if (!w) return go()
-            w.addEventListener('statechange', swap)
-            swap()
-          }) : go()
+            if (w) swap(w); else go()
+          })
         }).catch(go)
       }
     </script>

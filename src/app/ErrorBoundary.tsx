@@ -1,7 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
-
-/** 開きなおす。新しい版が届いていたら、入れかえてから（index.html の laraReopen） */
-const reopen = () => { const f = (window as { laraReopen?: () => void }).laraReopen; if (f) f(); else location.reload() }
+import { reopen } from './updateCheck'
 
 interface State { error: Error | null }
 
@@ -18,7 +16,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode; fallback?: R
         <span className="text-5xl" aria-hidden>🥐</span>
         <h1 className="font-display text-xl font-bold">あらら、エラーが起きました</h1>
         <p className="max-w-sm text-sm text-muted">{this.state.error.message}</p>
-        <button type="button" className="h-11 rounded-chip bg-green-600 px-5 font-bold text-white" onClick={reopen}>読み込み直す</button>
+        <button type="button" className="h-11 rounded-chip bg-green-600 px-5 font-bold text-white" onClick={() => reopen()}>読み込み直す</button>
       </div>
     )
   }

@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { startUpdate } from '@/app/updateCheck'
+import { useUpdateState } from '@/app/useUpdate'
 import { useIsMutating } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router'
 import { PageHeader } from '@/components/ui/Page'
@@ -39,6 +41,7 @@ export function SettingsPage() {
   const { home3d, outfit, friends, ratingDetail, sound, weather } = useSettings()
   const push = usePush()
   const nav = useNavigate()
+  const update = useUpdateState()
   const members = useShopMembers().data
   const me = members?.find((m) => m.user_id === userId)
   const genres = useGenres().data
@@ -114,6 +117,8 @@ export function SettingsPage() {
         <SettingsGroup title="ヘルプ">
           <SettingsRow icon="🔰" title="LaRa の案内をもう一度見る" onClick={() => { resetOnboarding(); nav(paths.home) }} />
           <SettingsRow icon="📱" title="ホーム画面に追加するには" to={paths.settingsInstall} />
+          {/* 案内が出ないとき・いちばん新しい版か知りたいときに。新しい版があれば入れかえて、無ければ、そのまま開きなおす */}
+          <SettingsRow icon="✨" title="アプリを新しくする" sub={update === 'newer' ? '新しい版があります。入れかえて、開きなおします' : update === 'latest' ? 'いまの版が、いちばん新しいです' : '新しい版があれば、入れかえて開きなおします'} onClick={startUpdate} />
         </SettingsGroup>
 
         <Card padded={false} className="overflow-hidden">

@@ -562,6 +562,24 @@ test('club: the welcome screen says what the card is and what LINE login takes, 
   expect(errors, errors.join('\n')).toEqual([])
 })
 
+// 新しい版の案内（お店のアプリと同じ部品。src/app/updateCheck.ts）
+test('club: a newer published version is noticed, and 更新 takes the app away while it is swapped', async ({ page }) => {
+  test.setTimeout(120_000)
+  await stubClub(page, { loggedIn: false })
+  await page.route(/index\.html\?fresh=/, async (route) => {
+    const res = await route.fetch()
+    await route.fulfill({ response: res, body: (await res.text()) + '<!-- next -->' })
+  })
+  await page.goto(CLUB)
+  await page.evaluate(async () => { await navigator.serviceWorker.ready })
+  await page.reload()
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller)
+  await expect(page.getByText(loose(/新しいバージョンがあります/))).toBeVisible({ timeout: 30_000 })
+  await page.getByRole('button', { name: '更新', exact: true }).click()
+  await expect(page.getByRole('status').filter({ hasText: '新しい版に、入れかえてるよ' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'LaRa Club' })).toHaveCount(0)
+})
+
 test('club: a shared link shows the shop with a picture, and only the staff app stays out of search results', async ({ page }) => {
   // LINE や検索は、画面を動かさずに HTML だけを読む
   const html = await (await page.request.get(CLUB)).text()
