@@ -23,7 +23,7 @@ function server(row: { data: unknown; rev: number } | null = null) {
   }
   return { s, store }
 }
-const phone = (name: string): PlayKeys => Object.fromEntries(['finds', 'fish', 'shells', 'room', 'guests', 'events', 'gacha', 'menu', 'buddy', 'yard', 'farm', 'scope', 'isle', 'hide', 'sweets', 'castle', 'ball', 'mark'].map((p) => [p, `${name}.${p}`])) as PlayKeys
+const phone = (name: string): PlayKeys => Object.fromEntries(['finds', 'fish', 'shells', 'room', 'guests', 'events', 'gacha', 'menu', 'buddy', 'yard', 'farm', 'scope', 'isle', 'hide', 'sweets', 'castle', 'stars', 'ball', 'mark'].map((p) => [p, `${name}.${p}`])) as PlayKeys
 const give = (k: PlayKeys, n: number) => writeShells(k.shells, earn(readShells(k.shells), n))
 const shells = (k: PlayKeys) => readShells(k.shells).n
 const D = '2026-12-24'
@@ -258,6 +258,16 @@ describe('合わせ方の決まり', () => {
     expect(m(base, base, s(1, null, 50, [row('01', 10)])).castle).toMatchObject({ cur: null, curT: 50 })
     // もう無いお城は、立てられない
     expect(m(s(0, '09', 60, [row('01', 10)]), null, s(0, null, 0, [])).castle).toMatchObject({ cur: null })
+  })
+
+  it('星つなぎ: 2 台で作った星座は、どちらも残る。名前は、あとからつけたほう', () => {
+    const row = (id: string, t: number, w = 'ab', x = 'AB') => ({ id: `0000000${id}aa`, day: D, k: 1, s: x, w, t }), g = (n: number, first = D) => ({ n, first })
+    const s = (n: number, list: object[], got: object = {}, day = D) => ({ stars: { day, n, list, got } })
+    const base = s(1, [row('01', 10)], { hashi: g(1) })
+    expect(m(s(2, [row('01', 40, 'cd'), row('02', 20)], { hashi: g(2) }), base, s(3, [row('01', 30, 'ef'), row('03', 25)], { hashi: g(1, '2026-12-01'), ie: g(1) })).stars)
+      .toEqual({ day: D, n: 4, list: [row('01', 40, 'cd'), row('02', 20), row('03', 25)], got: { hashi: g(2, '2026-12-01'), ie: g(1) } })
+    // 今日の数は、日がかわったら数えなおす。読めない星座は、入れない
+    expect(m(s(3, [], {}, '2026-01-01'), null, s(1, [row('01', 10), { id: 'x' }, row('02', 5, 'ab', 'ABC')])).stars).toEqual({ day: D, n: 1, list: [row('01', 10)], got: {} })
   })
 
   it('原っぱ: 1 マスずつ見る。2 台で別々のところに置いた物は、両方残る。しまった物は、もどってこない', () => {

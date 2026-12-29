@@ -1,5 +1,5 @@
 import type { LaraPose, LaraProp } from './laraFigure'
-import { BENCH, CASTLE, CHAIR2, DECOR_AT, DIG, FARM, LOOKOUT, OUT_SPOTS, PALMS, PARK_SWING, PIER, SAND_MOUND, SEAT_TOP, SHIP, SLIDE, TOWEL, TREE, findOutsidePath, nearestFree, onPier, outsideBlocked, treeAt, type OutActivity } from './outside'
+import { BENCH, CASTLE, CHAIR2, DECOR_AT, DIG, FARM, LOOKOUT, OUT_SPOTS, PALMS, PARK_SWING, PIER, SAND_MOUND, SEAT_TOP, SHIP, SLIDE, STARTENT, TOWEL, TREE, findOutsidePath, nearestFree, onPier, outsideBlocked, treeAt, type OutActivity } from './outside'
 
 /**
  * 遊びに来た友達（LuRu など）が、お店の中と外でする遊びと、その場所の選び方。
@@ -66,6 +66,8 @@ export const FRIEND_WITH: Partial<Record<OutActivity, FriendOutPlay>> = {
   ship: { at: [SHIP.x - 0.95, SHIP.z + 1.45], face: 'camera', pose: 'dance', stay: [9, 13] },
   // すなのお城: 奥の右から、しゃがんでのぞく
   castle: { at: [CASTLE.x + 0.9, CASTLE.watch[1]], face: Math.atan2(-0.9, CASTLE.z - CASTLE.watch[1]), pose: 'crouch', stay: [8, 12] },
+  // 星のテント: となりのクッションに、ならんですわる
+  stars: { at: [STARTENT.mate[0], STARTENT.watch[1]], face: Math.PI, pose: 'sit', stay: [10, 16], seat: [STARTENT.mate[0], STARTENT.cushion, STARTENT.mate[1]] },
 }
 /** LaRa のそばで、ひとりでする遊び（場所は、そのつど LaRa のまわりから選ぶ）。run: 着くまで LaRa のまわりを走りまわる */
 export const FRIEND_NEAR: (Omit<FriendOutPlay, 'at'> & { run?: boolean })[] = [

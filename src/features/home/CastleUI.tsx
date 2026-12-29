@@ -13,7 +13,7 @@ import { sound } from './sound'
 import type { CastlePlay } from './useCastle'
 
 export const CASTLE_NAME = 'すなのお城づくり'
-const BADGE = 'inline-block whitespace-nowrap rounded-chip bg-mustard-300 px-2.5 py-0.5 text-[14px] font-bold text-espresso-900'
+const BADGE = 'inline-block whitespace-nowrap rounded-chip bg-mustard-300 px-2.5 py-0.5 text-[14px] font-bold text-espresso-900 [@media(max-width:359px)]:px-2 [@media(max-width:359px)]:tracking-[-0.06em]'
 const CASTLE_BG = { background: 'linear-gradient(#dff1f5, #f6ead0)' }
 const PICK = 'flex min-h-11 w-full flex-col items-center justify-center rounded-card border border-line bg-paper pb-1 pt-0.5 text-center'
 /** ボタンの名前は、折らずに 1 行で（幅 320 では、字の間を少しつめる） */
@@ -109,8 +109,8 @@ function DoneCard({ done }: { done: Finished }) {
   const { secret, isNew, shells, name, remark, castle } = done
   return (
     <div role="status" aria-label={`${name}ができた`} data-testid="castle-done" data-secret={secret?.id}>
-      <div className="flex items-center gap-3">
-        <motion.div className="w-[34%] max-w-36 shrink-0 rounded-card p-1.5" style={CASTLE_BG}
+      <div className="flex items-center gap-3 [@media(max-width:359px)]:gap-2">
+        <motion.div className="w-[34%] max-w-36 shrink-0 [@media(max-width:359px)]:w-[24%] rounded-card p-1.5" style={CASTLE_BG}
           initial={reduced ? false : { scale: 0.6, rotate: -8 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: 'spring', stiffness: 320, damping: 16 }}>
           <CastleArt castle={castle} className="block h-auto w-full" />
         </motion.div>

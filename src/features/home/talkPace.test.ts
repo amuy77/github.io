@@ -18,7 +18,7 @@ function run(pace: TalkPace, asks: Partial<Record<Lesson, number>>, seconds: num
   }
   return said
 }
-const ALL: Record<Lesson, number> = { castle: 120, sweets: 110, hide: 100, isle: 90, scope: 75, farm: 40, shell: 28, fish: 24, look: 20, gacha: 16, out: 12, talk: 8 }
+const ALL: Record<Lesson, number> = { stars: 130, castle: 120, sweets: 110, hide: 100, isle: 90, scope: 75, farm: 40, shell: 28, fish: 24, look: 20, gacha: 16, out: 12, talk: 8 }
 
 describe('LaRa が自分から言い出すことの間合い', () => {
   it('はじめて開いた日: 案内は、決めた順に、間をあけて、3 つまで', () => {
@@ -31,7 +31,7 @@ describe('LaRa が自分から言い出すことの間合い', () => {
   it('残りは、また来た日に。何日か来れば、全部知れる', () => {
     const { pace } = make()
     const left: Partial<Record<Lesson, number>> = { ...ALL }, order: Lesson[] = []
-    for (let d = 1; d <= 4; d++) {
+    for (let d = 1; d <= Math.ceil(LESSONS.length / LESSONS_A_DAY); d++) {
       const said = run(pace, left, 600, `2027-04-0${d}`, d * 86_400)
       expect(said.length).toBeLessThanOrEqual(LESSONS_A_DAY)
       for (const x of said) { order.push(x.l); delete left[x.l] }

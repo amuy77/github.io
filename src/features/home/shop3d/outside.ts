@@ -147,6 +147,11 @@ export const HIDE_STUMP: [number, number] = [2.85, 8.15]
  */
 export const CASTLE = { x: 8.8, z: 9.75, cell: 0.4, w: 2.12, d: 1.72, bucket: [10.14, 10.33] as [number, number], watch: [8.12, 8.52] as [number, number], look: [7.4, 10.42] as [number, number] }
 /**
+ * 星のテント（決まりは features/home/stars.ts、絵は starPieces.ts）: テラスの奥の草地。口は、いつものカメラの方（+z）。
+ * x・z: 口の下のまん中 / w: 口のよこ半分 / back: うしろの深さ / watch: 敷きものの手前 / seat・mate: LaRa と、となりの子のクッション（板の方を向いてすわる）
+ */
+export const STARTENT = { x: 11.2, z: -4.45, w: 1.95, back: 1.5, watch: [10.68, -2.42] as [number, number], seat: [10.68, -3.3] as [number, number], mate: [11.72, -3.3] as [number, number], cushion: 0.04 }
+/**
  * ガチャの機械（features/home/gacha.ts）。お店の正面と花壇の間（スマホでも、お店の中を見ているときに見える）。
  * 正面（face）は、いつものカメラの方。watch: 回している間、LaRa が立って見ている場所（機械の左どなり）
  */
@@ -315,6 +320,9 @@ export const OBSTACLES: Obstacle[] = [
   { kind: 'circle', x: HIDE_STUMP[0], z: HIDE_STUMP[1], r: 0.34 }, { kind: 'circle', x: HIDE_STUMP[0] + 0.52, z: HIDE_STUMP[1] - 0.06, r: 0.14 },
   // すなのお城の台（まだ何も無くても、よけて歩く）と、バケツ
   { kind: 'rect', x0: CASTLE.x - CASTLE.w / 2, x1: CASTLE.x + CASTLE.w / 2, z0: CASTLE.z - CASTLE.d / 2, z1: CASTLE.z + CASTLE.d / 2 }, { kind: 'circle', x: CASTLE.bucket[0], z: CASTLE.bucket[1], r: 0.2 },
+  // 星のテント（うしろの方は細いので、2 つに分ける）
+  { kind: 'rect', x0: STARTENT.x - STARTENT.w, x1: STARTENT.x + STARTENT.w, z0: STARTENT.z - 0.8, z1: STARTENT.z + 0.18 },
+  { kind: 'rect', x0: STARTENT.x - 1.3, x1: STARTENT.x + 1.3, z0: STARTENT.z - STARTENT.back, z1: STARTENT.z - 0.8 },
   // 友だちの旗が立つところ（立っていない日も、よけて歩く）
   ...FRIEND_FLAGS.x.map((x) => ({ kind: 'circle' as const, x, z: FRIEND_FLAGS.z, r: 0.08 })),
   // はたけ（うねがふえる前から、全体をよけて歩く）と、その立て札
@@ -522,7 +530,7 @@ export function findOutsidePath(from: [number, number], to: [number, number]): [
 
 // ---------- 外ですること ----------
 export type OutActivity = 'garden' | 'flowers' | 'shells' | 'sea' | 'terrace' | 'sunbathe' | 'dance' | 'stretch' | 'stroll' | 'bench' | 'hammock' | 'pier' | 'deckchair' | 'campfire' | 'gacha' | 'swing' | 'treebench'
-  | 'parkswing' | 'slide' | 'sandbox' | 'farm' | 'lookout' | 'islet' | 'ship' | 'castle'
+  | 'parkswing' | 'slide' | 'sandbox' | 'farm' | 'lookout' | 'islet' | 'ship' | 'castle' | 'stars'
 export interface OutSpot {
   id: OutActivity
   /** 立つ場所（座るときは座る前に立つ場所） */
@@ -574,6 +582,8 @@ export const OUT_SPOTS: Record<OutActivity, OutSpot> = {
   islet: { id: 'islet', at: [DIG.x + 1.5, DIG.z + 0.5], face: -Math.PI / 2, pose: 'dig', emote: '!', stay: [7, 11] },
   // すなのお城を、しゃがんでながめる（何か作ってあるときだけ。shopScene の pickOutside）
   castle: { id: 'castle', at: CASTLE.look, face: Math.atan2(CASTLE.x - CASTLE.look[0], CASTLE.z - CASTLE.look[1]), pose: 'crouch', emote: '♡', stay: [8, 12] },
+  // 星のテントで、クッションにすわって、板の星をながめる
+  stars: { id: 'stars', at: STARTENT.watch, face: Math.PI, pose: 'sit', emote: '☆', stay: [12, 18], seat: [STARTENT.seat[0], STARTENT.cushion, STARTENT.seat[1]] },
   ship: { id: 'ship', at: [SHIP.x + 0.35, SHIP.z + 1.18], face: 0.1, pose: 'gaze', emote: '♪', stay: [14, 20], seat: [SHIP.x + 0.35, SHIP.deck, SHIP.z + 0.02] },
 }
 /** テラスの家具がいくつ届いていると、できるようになるか（features/home/terrace.ts の数。書いていない行動は、はじめからできる） */
@@ -585,9 +595,9 @@ export const OUT_DECOR: Partial<Record<OutActivity, keyof typeof DECOR_AT>> = { 
 /** 外にいるときの、時間帯ごとの選ばれやすさ（朝は花壇、夕方は海） */
 export const OUT_PLAN: Record<LifePart, [OutActivity, number][]> = {
   morning: [['garden', 3], ['farm', 3], ['flowers', 2], ['stretch', 2], ['sea', 1], ['stroll', 1], ['swing', 1], ['parkswing', 1], ['slide', 1], ['lookout', 1], ['islet', 1], ['castle', 2], ['ship', 1]],
-  day: [['sea', 2], ['shells', 2], ['terrace', 2], ['sunbathe', 1], ['dance', 1], ['garden', 1], ['farm', 2], ['flowers', 1], ['stroll', 2], ['hammock', 2], ['bench', 1], ['pier', 2], ['deckchair', 2], ['swing', 3], ['treebench', 2], ['parkswing', 2], ['slide', 3], ['sandbox', 2], ['lookout', 2], ['islet', 2], ['castle', 2], ['ship', 2]],
-  evening: [['sea', 3], ['terrace', 2], ['shells', 1], ['stroll', 1], ['bench', 2], ['hammock', 1], ['pier', 2], ['deckchair', 1], ['campfire', 3], ['swing', 2], ['parkswing', 2], ['slide', 1], ['lookout', 2], ['islet', 1], ['castle', 2], ['ship', 2]],
-  late: [['sea', 2], ['terrace', 1], ['stroll', 1], ['bench', 1], ['pier', 1], ['campfire', 2], ['parkswing', 1]],
+  day: [['sea', 2], ['shells', 2], ['terrace', 2], ['sunbathe', 1], ['dance', 1], ['garden', 1], ['farm', 2], ['flowers', 1], ['stroll', 2], ['hammock', 2], ['bench', 1], ['pier', 2], ['deckchair', 2], ['swing', 3], ['treebench', 2], ['parkswing', 2], ['slide', 3], ['sandbox', 2], ['lookout', 2], ['islet', 2], ['castle', 2], ['stars', 1], ['ship', 2]],
+  evening: [['sea', 3], ['terrace', 2], ['shells', 1], ['stroll', 1], ['bench', 2], ['hammock', 1], ['pier', 2], ['deckchair', 1], ['campfire', 3], ['swing', 2], ['parkswing', 2], ['slide', 1], ['lookout', 2], ['islet', 1], ['castle', 2], ['stars', 2], ['ship', 2]],
+  late: [['sea', 2], ['terrace', 1], ['stroll', 1], ['bench', 1], ['pier', 1], ['campfire', 2], ['parkswing', 1], ['stars', 3]],
   sleep: [['stroll', 1]],
 }
 /** 雨の日に外ですること（傘をさしたまま立っていられることだけ）: 海を眺める・ふらふら散歩・桟橋の先で海を見る */

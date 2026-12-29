@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BENCH, CHAIR, CHAIR2, DECK, DOOR_SPOT, FLOAT_AT, HAMMOCK, LANTERNS, OUT_NEEDS, OUT_PLAN, OUT_PLAN_RAIN, OUT_PLAN_SNOW, OUT_SPOTS, PALMS, PIER, PIER_WATCH, ROD_BASE, ROOM, SHORE_Z, STOOLS, STROLL_POINTS, TABLE, TABLE2, TERRACE_LOOK, TERRACE_PLANT, findOutsidePath, groundY, inRoom, nearestFree, onPier, outsideBlocked, type OutActivity, BUSHES, FIELD, FOLLOW, GRASS, PARK, PARK_BENCH, PARK_FENCE, PARK_GATE, PARK_LAMP, PARK_SWING, PARK_TREES, SAND, SANDBOX, SAND_BUCKET, SAND_MOUND, SLIDE, SLIDE_AT } from './outside'
+import { BENCH, CHAIR, CHAIR2, DECK, DOOR_SPOT, FLOAT_AT, HAMMOCK, LANTERNS, OUT_NEEDS, OUT_PLAN, OUT_PLAN_RAIN, OUT_PLAN_SNOW, OUT_SPOTS, PALMS, PIER, PIER_WATCH, ROD_BASE, ROOM, SHORE_Z, STARTENT, STOOLS, STROLL_POINTS, TABLE, TABLE2, TERRACE_LOOK, TERRACE_PLANT, findOutsidePath, groundY, inRoom, nearestFree, onPier, outsideBlocked, type OutActivity, BUSHES, FIELD, FOLLOW, GRASS, PARK, PARK_BENCH, PARK_FENCE, PARK_GATE, PARK_LAMP, PARK_SWING, PARK_TREES, SAND, SANDBOX, SAND_BUCKET, SAND_MOUND, SLIDE, SLIDE_AT } from './outside'
 import { BRIDGE, DIG, FIELD as LAND, FRIEND_FLAGS, HILL, ISLET, ISLET_PALMS, ISLET_SIGN, LOOKOUT, LOOKOUT_TOP, SHIP, digStand, followAt, groundKind, hillY, inDig, onBridge, onIslet } from './outside'
 import { CASTLE, ROCKS, SAND_Z, TOWEL, UMBRELLA } from './outside'
 import { FRIEND_WITH } from './friendPlay'
@@ -292,6 +292,28 @@ describe('outside', () => {
     it('ながめに行くのは、昼間だけ（寝る時間・雨や雪の日には、行かない）', () => {
       for (const plan of [OUT_PLAN_RAIN, OUT_PLAN_SNOW, OUT_PLAN.sleep]) expect(plan.map(([a]) => a)).not.toContain('castle')
       expect(OUT_PLAN.day.map(([a]) => a)).toContain('castle')
+    })
+  })
+  describe('星のテント', () => {
+    it('テラスのおくの草地。ほかの物とぶつからず、よけて歩く。敷きものの手前へは、ドアから歩いて行けて、LuRu のとなりと重ならない', () => {
+      const x0 = STARTENT.x - STARTENT.w, x1 = STARTENT.x + STARTENT.w, z0 = STARTENT.z - STARTENT.back, z1 = STARTENT.z + 0.2
+      expect(z1).toBeLessThan(DECK.z0 - 1); expect(x1 + 0.6).toBeLessThan(PARK.x0)
+      for (const [x, z] of [[STARTENT.x, STARTENT.z], [x0 + 0.05, STARTENT.z], [x1 - 0.05, STARTENT.z], [STARTENT.x, z0 + 0.1]]) expect(outsideBlocked(x, z), `${x},${z}`).toBe(true)
+      const gap = (x: number, z: number) => Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1))
+      for (const [x, z] of PALMS) expect(gap(x, z), `palm ${x}`).toBeGreaterThan(0.6)
+      const mate = FRIEND_WITH.stars!
+      for (const at of [STARTENT.watch, mate.at]) {
+        expect(outsideBlocked(...at), `${at}`).toBe(false)
+        for (const from of [DOOR_SPOT, OUT_SPOTS.castle.at, OUT_SPOTS.swing.at]) { const path = findOutsidePath(from, at); expect(path[path.length - 1]).toEqual(at); expect(walkable(from, path)).toBe(true) }
+      }
+      expect(Math.hypot(STARTENT.watch[0] - mate.at[0], STARTENT.watch[1] - mate.at[1])).toBeGreaterThan(0.7)
+      // すわるところは、テントの口の前（中にめりこまない）
+      for (const [x, z] of [STARTENT.seat, STARTENT.mate]) { expect(z).toBeGreaterThan(z1 + 0.5); expect(Math.abs(x - STARTENT.x)).toBeLessThan(STARTENT.w) }
+      expect(Math.hypot(STARTENT.seat[0] - STARTENT.mate[0], STARTENT.seat[1] - STARTENT.mate[1])).toBeGreaterThan(0.7)
+    })
+    it('ながめに行くのは、晴れた日と、夜（寝る時間・雨や雪の日には、行かない）', () => {
+      for (const plan of [OUT_PLAN_RAIN, OUT_PLAN_SNOW, OUT_PLAN.sleep]) expect(plan.map(([a]) => a)).not.toContain('stars')
+      for (const plan of [OUT_PLAN.day, OUT_PLAN.evening, OUT_PLAN.late]) expect(plan.map(([a]) => a)).toContain('stars')
     })
   })
   describe('もうひとつの小島', () => {

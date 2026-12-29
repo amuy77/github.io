@@ -8,6 +8,7 @@ import { cropById, farmView, readFarm } from '@/features/home/farm'
 import { placeById, readHide } from '@/features/home/hide'
 import { decode, readSweets, secretById, sweetName } from '@/features/home/sweets'
 import { castleName, castleOf, countOf, readCastle, secretById as castleSecret } from '@/features/home/castle'
+import { readStars, secretById as starSecret, starName } from '@/features/home/stars'
 import { SHIP_PARTS, partsOn, readIsle, relicById, totalFound } from '@/features/home/isle'
 import { readScope, thingById } from '@/features/home/scope'
 import { readShells } from '@/features/home/shells'
@@ -62,6 +63,10 @@ export function lifeNotes(day = today()): string[] {
   if (row && countOf(stands)) out.push(`浜辺に、いっしょに作った、すなのお城が立っている: 「${castleName(stands)}」${when(row.day) ? `（${when(row.day)}もさわった）` : ''}`)
   const forts = Object.entries(castle.got).flatMap(([id, g]) => (when(g.first) && castleSecret(id) ? [`${when(g.first)}「${castleSecret(id)!.name}」`] : []))
   if (forts.length) out.push(`はじめてできた、ひみつのお城: ${forts.slice(0, 3).join('、')}`)
+  const stars = readStars('lara.stars'), made = stars.list[stars.list.length - 1]
+  if (made) out.push(`星つなぎで、いっしょに作った星座: 「${starName(made.w)}」${when(made.day) ? `（${when(made.day)}）` : ''}`)
+  const found = Object.entries(stars.got).flatMap(([id, g]) => (when(g.first) && starSecret(id) ? [`${when(g.first)}「${starSecret(id)!.name}」`] : []))
+  if (found.length) out.push(`はじめてできた、ひみつの星座: ${found.slice(0, 3).join('、')}`)
   const shells = readShells('lara.shells').n
   if (shells) out.push(`集めた貝がら: ${shells} 個`)
   return out

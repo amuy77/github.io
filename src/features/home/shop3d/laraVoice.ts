@@ -419,6 +419,10 @@ export function sweetsHintLine(): Say {
 export function castleHintLine(): Say {
   return pickFrom(lines('castle.hint')) ?? ['すなで、お城つくろう']
 }
+/** 星つなぎ（features/home/stars.ts）を、まだしたことがない人に教える（はじめの 1 回だけ。お店側もお客さん側も同じ） */
+export function starsHintLine(): Say {
+  return pickFrom(lines('stars.hint')) ?? ['星、つないであそぼう']
+}
 /** テラスに家具が届いているのに、テラスが画面に見えていないとき（1 日 1 回。お店側もお客さん側も同じ） */
 export function terraceHintLine(): Say {
   return pickFrom(lines('terrace.hint')) ?? ['テラスに、何か届いたみたい']

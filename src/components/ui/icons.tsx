@@ -46,6 +46,8 @@ export const IconPeek = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><pa
 export const IconCupcake = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M5.500 13h13l-1.700 7.500H7.200z" /><path d="M5.500 13a3 3 0 0 1 .8-5.800 5.800 5.800 0 0 1 11.400 0 3 3 0 0 1 .8 5.800" /><path d="M10 15.500v2.500M14 15.500v2.500" /></svg>)
 /** すなのお城（とう 2 つと、もんと、はた） */
 export const IconCastle = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M4 20.500v-10h1.800V12h1.700v-1.500h1.800V13h5.400v-2.500h1.800V12h1.700v-1.500H20v10z" /><path d="M10 20.500V18a2 2 0 0 1 4 0v2.500" /><path d="M12 13V4l4 1.800-4 1.800" /></svg>)
+/** 星座（線でつながった、4 つの星） */
+export const IconConstellation = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M6.600 7 11.500 9.700M13.600 12.200 15.200 16M17 16.200 18.700 7.900" /><circle cx="5" cy="6" r="1.900" /><circle cx="13" cy="10.500" r="1.900" /><circle cx="16" cy="18" r="1.900" /><circle cx="19" cy="6" r="1.900" /></svg>)
 /** 貝がら（ゲームの中のお金。扇の形） */
 export const IconShell = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M12 20 4.4 13.5a8 8 0 1 1 15.2 0z" /><path d="M12 20V3.4M12 20 7.9 5M12 20l4.1-15" /></svg>)
 /** 模様替え（ソファ） */

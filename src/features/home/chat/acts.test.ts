@@ -17,6 +17,7 @@ describe('さそうと、LaRa が本当にやる', () => {
       'かくれんぼしよう': 'hide', '外でかくれんぼしよ！': 'hide', 'かくれんぼやろうよ': 'hide',
       'おかし作ろう': 'sweets', 'おかしづくりしよう！': 'sweets', 'LaRa、いっしょにお菓子を作ろうよ': 'sweets', 'おかし作りたいな': 'sweets',
       'すなのお城作ろう': 'castle', '砂のお城をつくろうよ': 'castle', 'お城作ろう！': 'castle', 'LaRa、いっしょにすなあそびしよう': 'castle', '砂遊びしたいな': 'castle', 'すなでお城つくろ〜': 'castle',
+      '星つなぎしよう': 'stars', 'LaRa、いっしょに星つなぎしよ〜': 'stars', '星座を作ろう': 'stars', '星座づくりしたいな': 'stars', '星をつなごう！': 'stars', 'ほしつなぎやろうよ': 'stars',
       'ボールで遊ぼう': 'ball', 'ボールしよ！': 'ball', 'サッカーしようよ': 'ball', 'ボールけって': 'ball', 'ボール遊びしたいな': 'ball',
     }
     for (const [q, act] of Object.entries(cases)) expect(inviteOf(q, all), q).toBe(act)
@@ -29,6 +30,10 @@ describe('さそうと、LaRa が本当にやる', () => {
   })
   it('お城の話だけでは、お城づくりを始めない', () => {
     for (const q of ['お城のケーキを作ろう', 'お城に行ったよ', 'お城を見に行こう', 'お城ってだれの？', '砂場、そうじしよう', 'すなのお城、くずれた？']) expect(inviteOf(q, all), q).not.toBe('castle')
+  })
+  it('星や星座の話だけでは、星つなぎを始めない（「星を見よう」は、本物の夜空のほう）', () => {
+    for (const q of ['星座ってなに？', 'わたしの星座はなに？', '星座うらない見せて', '星をつなぐとなにになる？', '昨日、星座作ったよ', '星のクッキー作ろう', '手をつなごう']) expect(inviteOf(q, all), q).not.toBe('stars')
+    expect(inviteOf('星を見よう', all)).toBe('sky')
   })
   it('「かくれよう」だけでは、かくれんぼを始めない（遊びのさそいではないかもしれない）', () => {
     for (const q of ['こわいから、かくれよう', 'いっしょに隠れよう', 'どこかにかくれようよ', '見つからないようにかくれよう', 'かくれたいな']) expect(inviteOf(q, all), q).not.toBe('hide')
