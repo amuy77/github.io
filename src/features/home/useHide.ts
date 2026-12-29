@@ -91,8 +91,8 @@ export function useHide(sceneRef: RefObject<ShopScene | null>, opts: HideOptions
     if (phaseRef.current !== 'count') return
     clear(); place(); setPhase('seek')
     for (const [h, s] of HINTS) later(s * 1000, () => {
-      if (phaseRef.current !== 'seek' || run.current?.lara) return
-      setHint(h); sceneRef.current?.hideHint(h)
+      if (phaseRef.current !== 'seek' || run.current?.lara || sceneRef.current?.hideHint(h) === false) return
+      setHint(h)
       if (h >= 2) sound.play({ kind: 'giggle' })
     })
   }, [clear, later, place, sceneRef, setPhase])

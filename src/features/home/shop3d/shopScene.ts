@@ -2643,13 +2643,18 @@ export class ShopScene {
     this.stepHide(this.lastT, 0)
     this.shadowDirty = true; this.invalidate()
   }
-  /** 見つからないときの手がかり（hide.ts の HINTS） */
-  hideHint(h: HideHint) {
+  /** 見つからないときの手がかり（hide.ts の HINTS）。false = 出さなかった（テストが止めている: debugHideHints） */
+  hideHint(h: HideHint): boolean {
+    if (this.hideHintsOff) return false
     const r = this.hideRun
-    if (!r || r.hint === h) return
+    if (!r || r.hint === h) return true
     r.hint = h; r.since = this.clock.elapsedTime; r.stir = Math.min(r.stir, r.since + 0.6); r.side = null
     this.invalidate()
+    return true
   }
+  private hideHintsOff = false
+  /** テスト用: 手がかりを止める・また出す。手がかりは本物の時計（6・15・30 秒）で出るので、遅い機械では、さがす手順の途中で出てしまう。止めている間の分は、出ないまま */
+  debugHideHints(on: boolean) { this.hideHintsOff = !on }
   /** 見つけた: とび出してくる。カメラも、そっちへ */
   hideFound(who: 'lara' | 'luru') {
     const r = this.hideRun

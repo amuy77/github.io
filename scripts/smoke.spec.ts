@@ -1396,7 +1396,7 @@ test('islet: over the bridge — tapping the little island starts the hunt, LaRa
 test('hide and seek: tapping the stump by the door starts it — you shut your eyes while they hide, a wrong place says which way to look, LaRa jumps out where you tap, the arrow leads to LuRu beside a palm, and the place goes in the book', async ({ page }, info) => {
   test.setTimeout(300_000)
   type H = { on: boolean; x: number; spot: HideId | null; palm: number | null; hint: number; lara: boolean; luru: boolean; still: boolean }
-  type W = { __lara: { debugState(): { figure: boolean; area: string }; debugHide(): H; hideTo(x: number): void; debugSetHour(h: number | null): void; debugGoto(a: string | null): void; camera: { position: { clone(): { set(x: number, y: number, z: number): { project(c: unknown): { x: number; y: number } } } } }; renderer: { domElement: HTMLCanvasElement } } }
+  type W = { __lara: { debugState(): { figure: boolean; area: string }; debugHide(): H; debugHideHints(on: boolean): void; hideTo(x: number): void; debugSetHour(h: number | null): void; debugGoto(a: string | null): void; camera: { position: { clone(): { set(x: number, y: number, z: number): { project(c: unknown): { x: number; y: number } } } } }; renderer: { domElement: HTMLCanvasElement } } }
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   await stubSupabase(page, { freshHide: true })
@@ -1406,6 +1406,9 @@ test('hide and seek: tapping the stump by the door starts it — you shut your e
     await page.evaluate(() => { const l = (window as unknown as W).__lara; l.debugSetHour(14); l.debugGoto('counter') })
   }
   await ready()
+  // 1 回目は、手がかり（6・15・30 秒で出る）を止めておく。本物の時計で出るので、遅い機械だと、30 秒の「手をふってる！」が
+  // ちがう所を押したときの言葉より先に出て、手順と競争になる。手がかりは、2 回目（もういっかい）で確かめる
+  await page.evaluate(() => (window as unknown as W).__lara.debugHideHints(false))
   const hide = () => page.evaluate(() => (window as unknown as W).__lara.debugHide())
   const kept = () => page.evaluate(() => ({ hide: JSON.parse(localStorage.getItem('lara.hide') ?? '{}') as { day?: string; n?: number; got?: Record<string, { n: number; first: string }> }, shells: (JSON.parse(localStorage.getItem('lara.shells') ?? '{}') as { n?: number }).n ?? 0 }))
   const at = ([x, y, z]: readonly [number, number, number]) => page.evaluate(([x, y, z]) => {
@@ -1518,6 +1521,7 @@ test('hide and seek: tapping the stump by the door starts it — you shut your e
   await expect(book).toHaveCount(0, { timeout: 20_000 })
 
   // もういっかい: 待たずに、タップで目をあけられる。さっきとはちがう所。見つからないと、だんだん手がかりが出る（せかさない・おわらない）
+  await page.evaluate(() => (window as unknown as W).__lara.debugHideHints(true))
   await page.getByTestId('hide-again').click()
   await expect(count).toBeVisible()
   await count.click()

@@ -3553,6 +3553,9 @@ test('club world: hide and seek with the keyboard alone, less motion, and LuRu a
   const db = await stubClub(page, { days: [jstDay(9)], play: { data: { v: 1, buddy: { id: 'luru' }, hide: { day: jstDay(5), n: 5, got: { taru: { n: 5, first: jstDay(30) } } } }, rev: 1 } })
   await page.goto(`${CLUB}#/world`)
   await worldReady(page)
+  // 手がかり（6・15・30 秒）は、本物の時計で出る。はしから順に見ていく間に 30 秒の「手をふってる！」が出ると、いない所の言葉が読めなくなるので、
+  // 止めておく（手がかりそのものは、お店側のかくれんぼのテストで確かめている）
+  await page.evaluate(() => (window as unknown as { __lara: { debugHideHints(on: boolean): void } }).__lara.debugHideHints(false))
   await expect.poll(() => page.evaluate(() => localStorage.getItem('lara.club.hide:1001')), { timeout: 20_000 }).toContain('taru')
   const open = page.getByRole('button', { name: 'かくれんぼ', exact: true })
   await open.focus()
