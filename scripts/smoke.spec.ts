@@ -25,6 +25,7 @@ import { ASLEEP as CASTLE_ASLEEP, CASTLE_SHELLS, HIGH, SECRETS as CASTLES, secre
 import { ASLEEP as STARS_ASLEEP, HOWS, SECRETS as STAR_SECRETS, STARS, STAR_SHELLS, THINGS as STAR_THINGS, secretById as starById, skyFor } from '../src/features/home/stars'
 import { HIDE_PALMS, HIDE_SPOTS, HIDE_X, camOf } from '../src/features/home/shop3d/hideSpots'
 import { loose, plain } from './loose'
+import { stopDate } from './stopDate'
 import { tapOutside } from './tapOutside'
 
 /** カタログとお礼の品の数（来店ガチャのものは、数えない） */
@@ -1637,6 +1638,8 @@ test('bouquets: once every flower is out, going on brings a bouquet every few re
 
   // もう 1 日記録して、開き直す: まず前に見た姿で出て、LaRa の手があいたら、カウンターに飾って、どうするとふえるかを教える
   recorded++
+  // （端末に残した問い合わせの結果は 30 秒は新しい扱いなので、花壇のテストと同じに、捨ててから開く。アプリの中で記録したときは、数え直す）
+  await page.addInitScript(() => localStorage.removeItem('lara.query-cache'))
   await page.reload()
   await ready()
   expect(await vases(), 'first shown as it was last time').toEqual([0, 0, 0, 0, 0])
@@ -5352,7 +5355,7 @@ test('joining stars: tapping the blue tent starts it — trace from star to star
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   // 晴れた夜（夜空が見える時刻）。遊んでいる間の昼と夜は、debugSetHour で変える
-  await page.clock.setFixedTime(new Date(2027, 4, 12, 20, 0))
+  await stopDate(page, new Date(2027, 4, 12, 20, 0))
   await stubSupabase(page, { freshStars: true })
   await page.goto('#/')
   const today = '2027-05-12'
