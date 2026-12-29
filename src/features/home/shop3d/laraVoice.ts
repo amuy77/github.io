@@ -347,9 +347,9 @@ export function terraceNewLine(arrived: TerraceItem[]): Say {
   const base = guest ? 'guest.terrace.new' : 'terrace.new'
   return pickFrom(lines(`${base}.${arrived.length === 1 ? arrived[0] : 'many'}`)) ?? ['テラスに、新しい家具がきたよ']
 }
-/** 指でなぞると見まわせることを、まだ回したことがない人に教える（はじめの 1 回だけ。お店側もお客さん側も同じ） */
+/** 指でなぞると見ている場所が動くことを、まだ動かしたことがない人に教える（はじめの 1 回だけ。お店側もお客さん側も同じ） */
 export function lookHintLine(): Say {
-  return pickFrom(lines('look.hint')) ?? ['指でなぞると、ぐるっと見まわせるよ']
+  return pickFrom(lines('look.hint')) ?? ['指でなぞると、あちこち見に行けるよ']
 }
 /** LaRa をタップすると話せることを、まだ話しかけたことがない人に教える（はじめの 1 回だけ。お店側だけ） */
 export function talkHintLine(): Say {

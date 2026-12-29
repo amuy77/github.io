@@ -8,15 +8,16 @@ export type LookAroundOptions = Omit<FirstHintOptions, 'after' | 'lesson'>
 const HINT_AFTER_MS = 20_000
 
 /**
- * 指でお店と島を見まわす（shop3d/lookAround.ts）ための、画面側の部品（お店側のホームと LaRa Club の「LaRa のお店」で同じ）。
- * - turned: いつもの向きから動いている（「向きを戻す」を出す）
+ * 指でお店と島を見わたす（shop3d/lookAround.ts）ための、画面側の部品（お店側のホームと LaRa Club の「LaRa のお店」で同じ）。
+ * まわす・ぜんたい のボタンは LookPad.tsx。
+ * - turned: いつもの向き・場所から動いている（「向きを戻す」を出す）
  * - onLook: 3D の世界から「動いた / 戻った」を受け取る（ShopScene の onLook に渡す）
  * - reset: 「向きを戻す」
- * まだ一度も回したことがない人には、LaRa の手があいたときに 1 回だけ教える。自分で回せた人には言わない
+ * まだ一度も動かしたことがない人には、LaRa の手があいたときに 1 回だけ教える。自分で動かせた人には言わない
  */
 export function useLookAround(sceneRef: RefObject<ShopScene | null>, opts: LookAroundOptions) {
   const [turned, setTurned] = useState(false)
-  // まだ回したことがない人には、LaRa がはじめの 1 回だけ教える。自分で回せた人には言わない
+  // まだ動かしたことがない人には、LaRa がはじめの 1 回だけ教える。自分で動かせた人には言わない
   const learn = useFirstHint(sceneRef, { ...opts, lesson: 'look', after: HINT_AFTER_MS })
   const onLook = useCallback((t: boolean) => { setTurned(t); if (t) learn() }, [learn])
   const reset = useCallback(() => sceneRef.current?.resetLook(), [sceneRef])

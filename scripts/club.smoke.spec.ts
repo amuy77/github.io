@@ -471,7 +471,7 @@ async function stubWeather(page: Page) {
 
 /** 「LaRa のお店」（3D の世界）の、確認用の窓口 */
 type World = { __lara?: {
-  debugState(): { figure: boolean; counts: { books: number; cards: number; leaves: number; decor: number; chalk: number; inbox: number }; decor: number; area: string; shell: number; look: { turned: boolean } }
+  debugState(): { figure: boolean; counts: { books: number; cards: number; leaves: number; decor: number; chalk: number; inbox: number }; decor: number; area: string; shell: number; look: { turned: boolean; yaw: number; home: number; zoom: number; zoomMax: number; pan: [number, number]; to: boolean } }
   debugSetHour(h: number | null): void
   debugHotspotScreenPos(h: string): { x: number; y: number } | null
   debugLoseContext(): void
@@ -2337,17 +2337,28 @@ test('club world: she walks outside when you tap there, and the sound can be swi
   await snd.click()
   await expect(snd).toHaveAccessibleName('音を消す')
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('lara.settings') ?? '{}').sound)).toBe(true)
-  // 指でなぞると、お店をぐるっと見まわせる（お店側のアプリと同じ）。動かしたら「向きを戻す」が出て、押すといつもの向きに戻る
+  // 指でなぞると、見ている場所が動く（お店側のアプリと同じ）。動かしたら「向きを戻す」が出て、押すといつもの向きに戻る
   const back = page.getByRole('button', { name: '向きを戻す' })
+  const lookNow = async () => (await page.evaluate(() => (window as unknown as World).__lara!.debugState())).look
   await expect(back).toHaveCount(0)
   const box = (await page.locator('canvas').first().boundingBox())!
   const cx = box.x + box.width / 2, cy = box.y + box.height * 0.46
   await page.mouse.move(cx + 60, cy); await page.mouse.down(); await page.mouse.move(cx - 60, cy, { steps: 6 }); await page.mouse.up()
   await expect(back).toBeVisible()
-  expect((await page.evaluate(() => (window as unknown as World).__lara!.debugState())).look.turned).toBe(true)
+  const moved = await lookNow()
+  expect(moved.turned).toBe(true)
+  expect(Math.hypot(...moved.pan), 'a one-finger drag moves the view').toBeGreaterThan(0.5)
+  expect(Math.abs(moved.yaw - moved.home), 'and does not turn it').toBeLessThan(0.001)
+  // 「まわす」のボタン: 押すと 8 分の 1 周。「ぜんたい」で、島ぜんたいが入るところまで引く
+  await page.getByRole('button', { name: '右へまわす' }).click()
+  await expect.poll(async () => { const l = await lookNow(); return l.yaw - l.home }, { timeout: 8_000, message: '右へまわす turns an eighth' }).toBeCloseTo(Math.PI / 4, 2)
   await page.screenshot({ path: `screenshots/${info.project.name}-club-world-look.png` })
+  await page.getByRole('button', { name: 'ぜんたい' }).click()
+  await expect.poll(async () => { const l = await lookNow(); return l.to || l.zoom < l.zoomMax - 0.01 }, { timeout: 20_000, message: 'ぜんたい pulls back to the whole island' }).toBe(false)
+  await page.waitForTimeout(600)
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-world-all.png` })
   await back.click()
-  await expect(back).toHaveCount(0, { timeout: 8_000 })
+  await expect(back).toHaveCount(0, { timeout: 12_000 })
   // 外をタップ: LaRa が玄関から出て、お店に壁と屋根がかぶさる。外にいる間だけ「おみせ」のボタンが出る
   await expect(page.getByRole('button', { name: 'お店にもどる' })).toHaveCount(0)
   await tapOutside(page)

@@ -8,7 +8,7 @@ import { SHOP_TERRACE_AT } from '../src/features/home/terrace'
 import { SHOP_BOUQUET_EVERY, SHOP_GARDEN_FULL_AT } from '../src/features/home/bouquets'
 import { PARK_SWING, SANDBOX, SLIDE, TERRACE_LOOK, yardAt } from '../src/features/home/shop3d/outside'
 import { TREE_AT } from '../src/features/home/tree'
-import { LOOK, shopHides, wrapAngle } from '../src/features/home/shop3d/lookAround'
+import { ISLAND_BOX, LOOK, shopHides, wrapAngle } from '../src/features/home/shop3d/lookAround'
 import { VOICE_LINES } from '../src/features/home/shop3d/voiceLines'
 import { TREASURES } from '../src/features/home/album'
 import { FISH } from '../src/features/home/fishing'
@@ -664,11 +664,14 @@ test('garden: the flowerbed grows with the days you record — LaRa says how at 
 type LookWall = 'front' | 'right' | 'back' | 'left'
 type LookS = {
   figure: boolean; area: string; shell: number; arrived: boolean; resident: [number, number, number] | null
-  look: { yaw: number; home: number; pitch: number; zoom: number; pan: [number, number]; turned: boolean; back: boolean; cam: [number, number, number] }
+  look: { yaw: number; home: number; pitch: number; zoom: number; zoomMax: number; pan: [number, number]; hold: [number, number] | null; to: boolean; turning: boolean; turned: boolean; back: boolean; panBack: boolean; lara: boolean | null; target: [number, number, number]; cam: [number, number, number] }
   walls: Record<LookWall, number>
 }
 type LookW = { __lara: { debugState(): LookS; debugSetHour(h: number | null): void; debugGoto(a: string | null): void; goOutside(dest?: [number, number]): void; holdResident(sec: number): void; debugHotspotScreenPos(h: string): { x: number; y: number } | null } }
-/** 見まわすテストの道具: 3D の絵の上を、マウス（指 1 本と同じ）でなぞる。step = 4 分の 1 周ぶんの幅（px） */
+/**
+ * 見まわすテストの道具: 3D の絵の上を、マウスでなぞる。step = 4 分の 1 周ぶんの幅（px）。
+ * drag = ふつうになぞる（指 1 本と同じ: 見ている場所が動く）。turn = 右ボタンで引っぱる（回す・見下ろす角。「まわす」のボタンの上からなぞるのと同じ動き）
+ */
 async function lookTools(page: Page) {
   const box = (await page.locator('canvas').first().boundingBox())!
   const cx = box.x + box.width / 2, cy = box.y + box.height * 0.46
@@ -680,9 +683,10 @@ async function lookTools(page: Page) {
     await page.mouse.move(cx + dx / 2, cy + dy / 2, { steps: 4 })
     await page.mouse.up({ button })
   }
+  const turn = (dx: number, dy: number) => drag(dx, dy, 'right')
   /** いつもの向きから、どれだけ回っているか（−π〜π） */
   const turned = async () => { const l = (await state()).look; return wrapAngle(l.yaw - l.home) }
-  return { box, cx, cy, step, state, drag, turned }
+  return { box, cx, cy, step, state, drag, turn, turned }
 }
 
 /**
@@ -699,8 +703,8 @@ async function tapHot(page: Page, id: string, message: string) {
   }, id), { timeout: 60_000, message }).toBe(true)
 }
 
-test('look around: one finger turns the shop a full 360°, the walls on your side drop, tilt and zoom stop at their limits, and 向きを戻す brings the usual view back', async ({ page }, info) => {
-  test.setTimeout(180_000)
+test('look around: a finger moves the view, the まわす buttons and a twist turn it a full 360°, the walls on your side drop, tilt and zoom stop at their limits, and 向きを戻す brings the usual view back', async ({ page }, info) => {
+  test.setTimeout(240_000)
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   // まだ見まわしたことがない人として始める
@@ -708,29 +712,61 @@ test('look around: one finger turns the shop a full 360°, the walls on your sid
   await page.goto('#/')
   await page.waitForFunction(() => (window as unknown as Partial<LookW>).__lara?.debugState().figure, null, { timeout: 20_000 })
   await page.evaluate(() => { const l = (window as unknown as LookW).__lara; l.debugSetHour(14); l.debugGoto('mailbox') })
-  const { box, cx, cy, step, state, drag, turned } = await lookTools(page)
+  const { box, cx, cy, step, state, drag, turn, turned } = await lookTools(page)
   const back = page.getByRole('button', { name: '向きを戻す' })
+  const left = page.getByRole('button', { name: '左へまわす' }), right = page.getByRole('button', { name: '右へまわす' })
   const bubble = page.getByRole('status', { name: 'LaRa のひとこと' }).last()
   const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const home = async () => {
+    await back.click()
+    await expect.poll(async () => (await state()).look.turned, { timeout: 8_000 }).toBe(false)
+    await expect(back).toHaveCount(0)
+    await expect.poll(async () => (await state()).look.back, { timeout: 8_000 }).toBe(false)
+    const l = (await state()).look
+    expect(l.zoom).toBeCloseTo(1, 3)
+    expect(Math.hypot(...l.pan)).toBeLessThan(0.01)
+    expect(l.hold).toBeNull()
+    expect(Math.abs(wrapAngle(l.yaw - l.home))).toBeLessThan(0.001)
+  }
 
-  // いつもの向き: 手前と右の壁が外れている。「向きを戻す」は出ていない
+  // いつもの向き: 手前と右の壁が外れている。「向きを戻す」は出ていない。見わたすボタン（まわす・ぜんたい）は、いつも出ている
   const s0 = await state()
   expect(s0.look.turned).toBe(false)
   expect(s0.walls, 'usual view: the front and right walls are down').toEqual({ front: 0, right: 0, back: 1, left: 1 })
   await expect(back).toHaveCount(0)
-  // まだ回したことがない人には、LaRa が手のあいたときに 1 回だけ教える
+  for (const b of [left, right, page.getByRole('button', { name: 'ぜんたい' })]) {
+    await expect(b).toBeVisible()
+    const r = (await b.boundingBox())!
+    expect(Math.min(r.width, r.height), 'big enough to press').toBeGreaterThanOrEqual(44)
+  }
+  // まだ動かしたことがない人には、LaRa が手のあいたときに 1 回だけ教える
   expect(await page.evaluate(() => localStorage.getItem('lara.home.lookHint'))).toBeNull()
   await expect(bubble).toHaveText(loose(new RegExp(`^(${VOICE_LINES['look.hint'].flat().map(esc).join('|')})$`)), { timeout: 60_000 })
   expect(await page.evaluate(() => localStorage.getItem('lara.home.lookHint'))).toBe('1')
 
-  // 上下になぞる: 見下ろす角が変わる。行きすぎない（地面の下・真上までは行かない）
-  await drag(0, -box.height * 0.36)
+  // 1 本の指でなぞる: 見ている場所が動く。向きは変わらない。つかんだ地面（まん中の床）が、指についてくる
+  const spot = (at: [number, number, number]) => page.evaluate(([x, y, z]) => (window as unknown as { __lara: { debugScreenOf(x: number, y: number, z: number): { x: number; y: number } } }).__lara.debugScreenOf(x, y, z), at)
+  const floor = s0.look.target, f0 = await spot([floor[0], 0, floor[2]])
+  await drag(90, 50)
+  const moved = (await state()).look, f1 = await spot([floor[0], 0, floor[2]])
+  expect(Math.hypot(...moved.pan), 'a one-finger drag moves the view').toBeGreaterThan(0.5)
+  expect(moved.hold, 'the place you moved to is kept').not.toBeNull()
+  expect(Math.abs(wrapAngle(moved.yaw - moved.home)), 'moving does not turn').toBeLessThan(0.001)
+  expect(Math.abs(f1.x - f0.x - 90), 'the ground follows the finger (x)').toBeLessThan(14)
+  expect(Math.abs(f1.y - f0.y - 50), 'the ground follows the finger (y)').toBeLessThan(14)
+  await expect(back).toBeVisible()
+  await home()
+
+  // 見下ろす角（右ボタンで上下に引っぱる。スマホは「まわす」のボタンの上からなぞる）。行きすぎない（地面の下・真上までは行かない）
+  await turn(0, -box.height * 0.36)
   expect((await state()).look.pitch, 'dragging up stops at the lowest eye level').toBeCloseTo(LOOK.pitchMax, 3)
   await expect(back).toBeVisible()
-  await drag(0, box.height * 0.36); await drag(0, box.height * 0.36)
+  await turn(0, box.height * 0.36); await turn(0, box.height * 0.36)
   expect((await state()).look.pitch, 'dragging down stops before straight overhead').toBeCloseTo(LOOK.pitchMin, 3)
 
-  // 寄る / 引く、見ている場所をずらす: スマホは 2 本の指、パソコンはホイールと右ボタン
+  // 寄る / 引く、ひねって回す: スマホは 2 本の指、パソコンはホイール。引くのは、島ぜんたいが入るところまで
+  const far = (await state()).look.zoomMax
+  expect(far, 'the farthest view holds the whole island').toBeGreaterThan(LOOK.zoomMax * 1.5)
   if (info.project.name === 'phone') {
     const cdp = await page.context().newCDPSession(page)
     const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', pts: [number, number][]) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) })
@@ -739,42 +775,58 @@ test('look around: one finger turns the shop a full 360°, the walls on your sid
       for (let i = 1; i <= 4; i++) { const h = from + ((to - from) * i) / 4, mx = (shift[0] * i) / 4, my = (shift[1] * i) / 4; await touch('touchMove', [[cx - h + mx, cy + my], [cx + h + mx, cy + my]]) }
       await touch('touchEnd', [])
     }
+    /** 2 本の指を、まん中のまわりにひねる（a = 画面の上で時計回りに回す角） */
+    const twist = async (a: number) => {
+      const at = (k: number): [number, number][] => [[cx - 80 * Math.cos(k), cy - 80 * Math.sin(k)], [cx + 80 * Math.cos(k), cy + 80 * Math.sin(k)]]
+      await touch('touchStart', at(0))
+      for (let i = 1; i <= 6; i++) await touch('touchMove', at((a * i) / 6))
+      await touch('touchEnd', [])
+    }
     await pinch(30, 150)   // 指を広げる: 寄る
     expect((await state()).look.zoom, 'pinching out stops at the closest').toBeCloseTo(LOOK.zoomMin, 3)
-    await pinch(160, 20)   // つまむ: 引く
-    expect((await state()).look.zoom, 'pinching in stops at the farthest').toBeCloseTo(LOOK.zoomMax, 3)
-    await pinch(60, 60, [70, 50])   // 2 本そろえて動かす: 見ている場所がずれる（寄り具合はそのまま）
+    await pinch(160, 20); await pinch(160, 20)   // つまむ: 引く
+    expect((await state()).look.zoom, 'pinching in stops at the farthest').toBeCloseTo(far, 3)
+    await pinch(160, 80)   // 少し寄って、そこから
+    const z = (await state()).look
+    await pinch(60, 60, [70, 50])   // 2 本そろえて動かす: 見ている場所が動く（寄り具合と向きはそのまま）
     const l = (await state()).look
-    expect(l.zoom).toBeCloseTo(LOOK.zoomMax, 3)
-    expect(Math.hypot(...l.pan), 'two fingers moved together shift the view').toBeGreaterThan(0.5)
+    expect(l.zoom).toBeCloseTo(z.zoom, 3)
+    expect(Math.hypot(l.pan[0] - z.pan[0], l.pan[1] - z.pan[1]), 'two fingers moved together shift the view').toBeGreaterThan(0.5)
+    expect(Math.abs(wrapAngle(l.yaw - z.yaw)), 'a pinch does not turn').toBeLessThan(0.001)
+    // ひねる: 指の回った向きへ、世界が回る。つまむときの小さなぶれでは回らない
+    await twist(0.1)
+    expect(Math.abs(wrapAngle((await state()).look.yaw - l.yaw)), 'a tiny wobble does not turn').toBeLessThan(0.001)
+    await twist(0.9)
+    expect(wrapAngle((await state()).look.yaw - l.yaw), 'a clockwise twist turns the world clockwise').toBeCloseTo(0.9 - LOOK.twistStart, 2)
+    await twist(-0.9)
+    expect(wrapAngle((await state()).look.yaw - l.yaw), 'and back').toBeCloseTo(0, 2)
     // 2 本の指は、タップ（家具を開く・LaRa を呼ぶ）にはならない
     await expect(page.getByRole('button', { name: '開く →' })).toHaveCount(0)
   } else {
     await page.mouse.move(cx, cy)
     for (let i = 0; i < 5; i++) await page.mouse.wheel(0, -300)
     await expect.poll(async () => (await state()).look.zoom, { message: 'the wheel stops at the closest' }).toBeCloseTo(LOOK.zoomMin, 3)
-    for (let i = 0; i < 8; i++) await page.mouse.wheel(0, 300)
-    await expect.poll(async () => (await state()).look.zoom, { message: 'the wheel stops at the farthest' }).toBeCloseTo(LOOK.zoomMax, 3)
-    await drag(160, 90, 'right')   // 右ボタンで引っぱる: 見ている場所がずれる（向きは変わらない）
+    for (let i = 0; i < 14; i++) await page.mouse.wheel(0, 300)
+    await expect.poll(async () => (await state()).look.zoom, { message: 'the wheel stops at the farthest' }).toBeCloseTo(far, 3)
+    for (let i = 0; i < 2; i++) await page.mouse.wheel(0, -300)
+    const z = (await state()).look
+    await turn(160, 0)   // 右ボタンで引っぱる: 回る（見ている場所は動かない）
     const l = (await state()).look
-    expect(Math.hypot(...l.pan), 'a right-button drag shifts the view').toBeGreaterThan(0.5)
-    expect(Math.abs(wrapAngle(l.yaw - l.home))).toBeLessThan(0.01)
+    expect(Math.abs(wrapAngle(l.yaw - z.yaw)), 'a right-button drag turns the view').toBeGreaterThan(0.3)
+    expect(Math.hypot(l.pan[0] - z.pan[0], l.pan[1] - z.pan[1])).toBeLessThan(0.01)
   }
   await page.screenshot({ path: `screenshots/${info.project.name}-look-far.png` })
 
   // 「向きを戻す」: いつもの向き・角・距離・場所へ戻って、ボタンは消える
-  await back.click()
-  await expect.poll(async () => (await state()).look.turned, { timeout: 8_000 }).toBe(false)
-  await expect(back).toHaveCount(0)
-  await expect.poll(async () => (await state()).look.back, { timeout: 8_000 }).toBe(false)
-  const home = (await state()).look
-  expect(home.zoom).toBeCloseTo(1, 3)
-  expect(Math.hypot(...home.pan)).toBeLessThan(0.01)
-  expect(Math.abs(wrapAngle(home.yaw - home.home))).toBeLessThan(0.001)
+  await home()
 
-  // 横になぞる: 止まらずに回る。半周して裏へ回ると、奥と左の壁が下がって、手前と右の壁が立つ（どこから見ても中が見える）
-  for (let i = 0; i < 2; i++) await drag(-step, 0)
-  expect(Math.abs(await turned()), 'two quarter-turns reach the far side').toBeGreaterThan(Math.PI - 0.2)
+  // 「まわす」のボタン: 押すたびに 8 分の 1 周。4 回で裏へ回ると、奥と左の壁が下がって、手前と右の壁が立つ（どこから見ても中が見える）
+  await right.click()
+  await expect.poll(turned, { timeout: 8_000, message: '右へまわす: an eighth of a turn, clockwise' }).toBeCloseTo(LOOK.turnStep, 2)
+  await left.click()
+  await expect.poll(turned, { timeout: 8_000, message: '左へまわす: back again' }).toBeCloseTo(0, 2)
+  for (let i = 0; i < 4; i++) await left.click()
+  await expect.poll(async () => Math.abs(await turned()), { timeout: 12_000, message: 'four presses reach the far side' }).toBeGreaterThan(Math.PI - 0.05)
   await expect.poll(async () => (await state()).walls, { timeout: 8_000, message: 'from behind: the back and left walls are down' }).toEqual({ front: 1, right: 1, back: 0, left: 0 })
   await expect(back).toBeVisible()
   await page.waitForTimeout(600)
@@ -795,11 +847,74 @@ test('look around: one finger turns the shop a full 360°, the walls on your sid
   // 下がっている壁にかかっているもの（ネタ帳のボード）は、押せない
   expect(await page.evaluate(() => (window as unknown as LookW).__lara.debugHotspotScreenPos('clips'))).toBeNull()
 
-  // そのまま同じ向きへ回しつづけると、1 周していつもの向きに戻る（360°）。壁も元どおりで、「向きを戻す」は消える
-  for (let i = 0; i < 2; i++) await drag(-step, 0)
-  expect(Math.abs(await turned()), 'four quarter-turns come back around').toBeLessThan(0.1)
+  // ボタンの上からなぞると、指についてぐるっと回る。同じ向きへ半周ぶん回しつづけると、1 周していつもの向きに戻る（360°）。壁も元どおりで、「向きを戻す」は消える
+  const pad = (await left.boundingBox())!, px = pad.x + pad.width / 2, py = pad.y + pad.height / 2
+  for (let i = 0; i < 2; i++) { await page.mouse.move(px, py); await page.mouse.down(); await page.mouse.move(px - step, py, { steps: 5 }); await page.mouse.up() }
+  expect(Math.abs(await turned()), 'two more quarter-turns come back around').toBeLessThan(0.1)
   await expect.poll(async () => (await state()).walls, { timeout: 8_000 }).toEqual({ front: 0, right: 0, back: 1, left: 1 })
   await expect(back).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
+test('look around: ぜんたい shows the whole island, a place you moved to stays while LaRa walks, and the view comes back to her when she is out of sight', async ({ page }, info) => {
+  test.setTimeout(240_000)
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await stubSupabase(page)
+  await page.goto('#/')
+  await page.waitForFunction(() => (window as unknown as Partial<LookW>).__lara?.debugState().figure, null, { timeout: 20_000 })
+  await page.evaluate(() => { const l = (window as unknown as LookW).__lara; l.debugSetHour(14); l.debugGoto('counter') })
+  const { box, state, drag } = await lookTools(page)
+  const back = page.getByRole('button', { name: '向きを戻す' }), all = page.getByRole('button', { name: 'ぜんたい' })
+  const spot = (x: number, z: number) => page.evaluate(([x, z]) => (window as unknown as { __lara: { debugScreenOf(x: number, y: number, z: number): { x: number; y: number } } }).__lara.debugScreenOf(x, 0, z), [x, z])
+
+  // 「ぜんたい」: 島ぜんたいが入るところまで引いて、真上に近い角から見下ろす（地図のように）
+  await all.click()
+  await expect.poll(async () => { const l = (await state()).look; return l.to || l.zoom < l.zoomMax - 0.01 }, { timeout: 20_000, message: 'the view pulls back to the whole island' }).toBe(false)
+  await expect.poll(async () => (await state()).look.pitch, { timeout: 20_000, message: 'looking down from high above' }).toBeLessThan(LOOK.pitchAll + 0.02)
+  await expect(back).toBeVisible()
+  // 島の 4 すみ（西の小島・東の原っぱ・奥の木立・桟橋の先）が、どれも画面の中。上の見出しと下のボタンにも隠れない
+  const top = (await page.getByRole('button', { name: /今日の予定と ToDo/ }).first().boundingBox())!, low = (await back.boundingBox())!
+  for (const [x, z] of [[ISLAND_BOX.x0, ISLAND_BOX.z0], [ISLAND_BOX.x1, ISLAND_BOX.z0], [ISLAND_BOX.x0, ISLAND_BOX.z1], [ISLAND_BOX.x1, ISLAND_BOX.z1]]) {
+    const p = await spot(x, z)
+    expect(p.x, `corner ${x},${z} is on screen (x)`).toBeGreaterThan(box.x); expect(p.x).toBeLessThan(box.x + box.width)
+    expect(p.y, `corner ${x},${z} is below the top bar`).toBeGreaterThan(top.y + top.height); expect(p.y, `corner ${x},${z} is above the bottom buttons`).toBeLessThan(low.y)
+  }
+  await page.waitForTimeout(600)
+  await page.screenshot({ path: `screenshots/${info.project.name}-look-all.png` })
+  // 遠くからでも、なぞれば動く。押せば戻る
+  await drag(60, 0)
+  expect((await state()).look.hold, 'the far view can be moved too').not.toBeNull()
+  await back.click()
+  await expect.poll(async () => { const l = (await state()).look; return l.turned || l.back }, { timeout: 12_000 }).toBe(false)
+  expect((await state()).look.zoom).toBeCloseTo(1, 3)
+
+  // 外へ出てもらう。カメラは LaRa についていく
+  await page.evaluate(() => (window as unknown as LookW).__lara.goOutside([3.0, 7.4]))
+  await page.waitForFunction(() => { const s = (window as unknown as LookW).__lara.debugState(); return s.area === 'outside' && s.shell === 1 && s.arrived }, null, { timeout: 60_000 })
+  await page.evaluate(() => (window as unknown as LookW).__lara.holdResident(120))
+  await expect.poll(async () => (await state()).look.lara, { timeout: 10_000 }).toBe(true)
+  // 東の原っぱのほうへ、何度かなぞって動かす: LaRa は画面の外へ。そこを見たまま（すぐには戻らない）
+  for (let i = 0; i < 4; i++) await drag(-Math.min(260, box.width * 0.7), 0)
+  const away = (await state()).look
+  expect(away.hold).not.toBeNull()
+  expect(away.lara, 'LaRa is out of sight now').toBe(false)
+  await page.waitForTimeout(1500)
+  const kept = (await state()).look
+  expect(kept.hold).toEqual(away.hold)
+  expect(Math.hypot(kept.target[0] - away.hold![0], kept.target[2] - away.hold![1]), 'the camera stays where you moved it').toBeLessThan(1.5)
+  await page.screenshot({ path: `screenshots/${info.project.name}-look-moved.png` })
+  // さわらずにいると、LaRa のところへ戻る（置いてきぼりにしない）。「向きを戻す」も消える
+  await expect.poll(async () => (await state()).look.hold, { timeout: (LOOK.idleBack + 15) * 1000, message: 'left alone, the view lets go of the place' }).toBeNull()
+  await expect.poll(async () => (await state()).look.lara, { timeout: 20_000, message: 'and comes back to LaRa' }).toBe(true)
+  await expect(back).toHaveCount(0, { timeout: 15_000 })
+
+  // キーボード: 見ている場所を動かすボタンは、キーで選んだときだけ見える（指では、なぞる）
+  const east = page.getByRole('button', { name: '右へうごかす' })
+  const p0 = (await state()).look.pan
+  await east.focus(); await page.keyboard.press('Enter')
+  const p1 = (await state()).look
+  expect(Math.hypot(p1.pan[0] - p0[0], p1.pan[1] - p0[1]), 'the key button moves the view').toBeGreaterThan(0.5)
   expect(errors).toEqual([])
 })
 
@@ -811,9 +926,9 @@ test('look around outside: going behind the shop takes its roof and walls off so
   await page.goto('#/')
   await page.waitForFunction(() => (window as unknown as Partial<LookW>).__lara?.debugState().figure, null, { timeout: 20_000 })
   await page.evaluate(() => { const l = (window as unknown as LookW).__lara; l.debugSetHour(14); l.debugGoto('mailbox') })
-  const { step, state, drag, turned } = await lookTools(page)
+  const { step, state, drag, turn, turned } = await lookTools(page)
   const back = page.getByRole('button', { name: '向きを戻す' })
-  // 自分で回せた人には、LaRa はもう教えない（その場で「知っている」と覚える）
+  // 自分で動かせた人には、LaRa はもう教えない（その場で「知っている」と覚える）
   expect(await page.evaluate(() => localStorage.getItem('lara.home.lookHint'))).toBeNull()
   await drag(-step / 2, 0)
   expect(await page.evaluate(() => localStorage.getItem('lara.home.lookHint'))).toBe('1')
@@ -829,7 +944,7 @@ test('look around outside: going behind the shop takes its roof and walls off so
   expect((await state()).walls).toEqual({ front: 1, right: 1, back: 1, left: 1 })
 
   // 裏へ回る: お店が LaRa の手前に来るので、屋根と、さえぎっている壁が外れる（LaRa を見失わない）
-  for (let i = 0; i < 2; i++) await drag(-step, 0)
+  for (let i = 0; i < 2; i++) await turn(-step, 0)
   expect(Math.abs(await turned())).toBeGreaterThan(Math.PI - 0.2)
   expect(await hidden(), 'from behind, the closed shop would hide LaRa').toBe(true)
   await expect.poll(async () => (await state()).shell, { timeout: 8_000, message: 'the roof comes off' }).toBe(0)
@@ -3819,12 +3934,12 @@ test('home ask: tapping LaRa while she invites opens the chat with the same ques
   expect(sent).toEqual([])
 })
 
-test('home pet: stroking LaRa makes her happy without turning the view; a drag beside her still turns it', async ({ page }, info) => {
+test('home pet: stroking LaRa makes her happy without moving the view; a drag beside her still moves it', async ({ page }, info) => {
   test.setTimeout(120_000)
   await stubSupabase(page)
   await page.goto('#/')
   await page.waitForFunction(() => (window as unknown as TalkW).__lara?.debugState().figure, null, { timeout: 20_000 })
-  const look = () => page.evaluate(() => { const s = (window as unknown as { __lara: { debugState(): { look: { yaw: number; home: number; turned: boolean }; state: string; listening: boolean } } }).__lara.debugState(); return { off: Math.abs(s.look.yaw - s.look.home), turned: s.look.turned, state: s.state, listening: s.listening } })
+  const look = () => page.evaluate(() => { const s = (window as unknown as { __lara: { debugState(): { look: { yaw: number; home: number; pan: [number, number]; turned: boolean }; state: string; listening: boolean } } }).__lara.debugState(); return { off: Math.abs(s.look.yaw - s.look.home) + Math.hypot(...s.look.pan), turned: s.look.turned, state: s.state, listening: s.listening } })
   const lara = (hour: number) => page.evaluate(async (h) => {
     const l = (window as unknown as TalkW).__lara
     l.debugSetHour(h); l.debugGoto(h < 6 ? 'sleep' : 'counter')
@@ -3846,7 +3961,7 @@ test('home pet: stroking LaRa makes her happy without turning the view; a drag b
   await pet(await lara(14), VOICE_LINES['pet.awake'])
   await page.screenshot({ path: `screenshots/${info.project.name}-home-pet.png` })
   await page.mouse.up()
-  // なでても、向きは変わらず、会話も始まらない（タップとはちがう）
+  // なでても、見ている場所も向きも変わらず、会話も始まらない（タップとはちがう）
   expect(await look()).toMatchObject({ off: 0, turned: false, listening: false })
   await expect(page.getByRole('textbox', { name: 'LaRa に話しかける' })).toHaveCount(0)
   // 寝ているときは、起こさない（寝たまま、むにゃむにゃ言う）
@@ -3854,7 +3969,7 @@ test('home pet: stroking LaRa makes her happy without turning the view; a drag b
   await pet(bed, VOICE_LINES['pet.asleep'])
   await page.mouse.up()
   expect((await look()).state).toBe('sleep')
-  // LaRa から指が離れていくと、そこからは見まわす
+  // LaRa から指が離れていくと、そこからは見ている場所が動く
   await page.mouse.move(bed.x, bed.y); await page.mouse.down(); await page.mouse.move(bed.x > 200 ? bed.x - 180 : bed.x + 180, bed.y + 20, { steps: 12 }); await page.mouse.up()
   expect((await look()).off).toBeGreaterThan(0.1)
 })
@@ -4724,8 +4839,8 @@ test('battery: rebuilding the scene for reduced motion keeps the books and leave
   // 壁の出し入れと「向きを戻す」は、すっと動かさずにすぐ切り替わる
   await page.reload()
   await expect.poll(() => page.evaluate(() => !!(window as unknown as { __lara?: unknown }).__lara), { timeout: 40_000 }).toBe(true)
-  const { step, drag, state: look } = await lookTools(page)
-  await drag(-step, 0)
+  const { step, turn, state: look } = await lookTools(page)
+  await turn(-step, 0)
   const back = page.getByRole('button', { name: '向きを戻す' })
   await expect(back).toBeVisible()
   const turned = (await look()).look

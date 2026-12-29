@@ -40,6 +40,7 @@ import { recordedLine, takeJustRecorded } from '@/features/game/justRecorded'
 import { noteOutfit, noteSaying, pickTreasure, readAlbum } from '@/features/home/album'
 import { useBeachFind } from '@/features/home/useBeachFind'
 import { useLookAround } from '@/features/home/useLookAround'
+import { LookPad } from '@/features/home/LookPad'
 import { useFirstHint } from '@/features/home/useFirstHint'
 import { noteTopic, topicSoon } from '@/features/home/talkPace'
 import { useFishing } from '@/features/home/useFishing'
@@ -1037,6 +1038,8 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
   const toOutside = area === 'inside' || area === 'going-in'
   /** うしろが暗い（夜・ぼうえんきょうをのぞいている間） */
   const onDark = part === 'night' || (scope.on && scope.seeing)
+  /** ふだんの眺め（遊び・話・模様替えの間ではない）: 見わたすボタンを出す */
+  const freeLook = !talking && !fishing.on && !gacha.on && !farm.on && !scope.on && !isle.on && !hide.on && !sweets.on && !castle.on && !stars.on && !tunes.on && !seasons.sky.watching && !room.edit && !yard.edit
   /** 指で見まわして、いつもの向きから動いているときだけ: いつもの向きへ戻す */
   const turnBack = look.turned && <button type="button" className={cx(AREA_BTN, 'pointer-events-auto')} onClick={() => { sound.play({ kind: 'click' }); look.reset() }}><IconTurnBack size={20} /> 向きを戻す</button>
   /** 家具のページを開く: その家具へカメラが寄ってから、ページへ */
@@ -1074,11 +1077,15 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
             <ShellChip shells={shells} onOpen={() => { sound.play({ kind: 'click' }); shells.opened(); setCatalogOpen(true) }} />
           </div>
         </div>
-        <div className="flex items-center gap-1.5 max-[359px]:gap-1">
-          <AgendaChip />
-          <AlbumChip where="浜辺" />
-          <HomeModeChip showing="3d" />
-          <SettingsChip />
+        <div className="flex flex-col items-end gap-2">
+          <div className="flex items-center gap-1.5 max-[359px]:gap-1">
+            <AgendaChip />
+            <AlbumChip where="浜辺" />
+            <HomeModeChip showing="3d" />
+            <SettingsChip />
+          </div>
+          {/* 見わたす: まわす・島ぜんたい（動かすのは、世界をなぞるだけ）。遊びや話の間は出さない */}
+          {freeLook && <LookPad sceneRef={sceneRef} onTap={() => sound.play({ kind: 'click' })} />}
         </div>
       </div>
 

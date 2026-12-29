@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LOOK, LOOK_HOME, PAN_BOX, ROOM_PIVOT, SHOP, WALLS_HOME, WALL_NAMES, clampPitch, clampTarget, clampZoom, inShop, lookTurned, pitchPerPx, shopHides, turnAbout, wallsCrossed, wallsFor, wrapAngle, yawPerPx, type Walls } from './lookAround'
+import { ISLAND_BOX, LOOK, LOOK_HOME, PAN_BOX, ROOM_PIVOT, SHOP, WALLS_HOME, WALL_NAMES, allYaw, clampPitch, clampTarget, clampZoom, farPitch, inShop, lookTurned, pitchPerPx, shopHides, turnAbout, twistStep, wallsCrossed, wallsFor, wrapAngle, yawPerPx, type Walls } from './lookAround'
 import { DOOR_SPOT, ISLET, MAILBOX, OUT_SPOTS, ROOM, SAND } from './outside'
 
 /** 注視点 (tx, tz) のまわりを、向き yaw・水平の距離 d で回るカメラの真下の点 */
@@ -181,5 +181,50 @@ describe('lookAround', () => {
   })
   it('カメラがお店の中に入るほど寄ったときも「隠れる」（屋根を外す）', () => {
     expect(shopHides({ x: 1, y: 3.6, z: 2 }, chest(DOOR_SPOT))).toBe(true)
+  })
+  it('ふだんの眺めでは、島ぜんたいが入るところまで引ける（遊びの画面は、今までどおり zoomMax まで）', () => {
+    expect(clampZoom(99)).toBe(LOOK.zoomMax)
+    expect(clampZoom(99, 4.4)).toBe(4.4)
+    expect(clampZoom(3, 4.4)).toBe(3)
+    expect(clampZoom(0.01, 4.4)).toBe(LOOK.zoomMin)
+    // 島ぜんたいが zoomMax より近くで入る（とても広い画面）ときも、zoomMax までは引ける
+    expect(clampZoom(99, 1.2)).toBe(LOOK.zoomMax)
+  })
+  it('遠くへ引くほど、真上から見下ろす角へ。zoomMax までは、いつもの角のまま', () => {
+    const base = 0.95, max = 4.4
+    for (const z of [LOOK.zoomMin, 1, LOOK.zoomMax]) expect(farPitch(base, z, max)).toBe(base)
+    expect(farPitch(base, max, max)).toBeCloseTo(LOOK.pitchAll, 9)
+    expect(farPitch(base, 99, max)).toBeCloseTo(LOOK.pitchAll, 9)
+    // 途中は、なめらかに（行ったり来たりしない）
+    let was = base
+    for (let z = LOOK.zoomMax; z <= max; z += 0.1) { const p = farPitch(base, z, max); expect(p).toBeLessThanOrEqual(was + 1e-9); expect(p).toBeGreaterThanOrEqual(LOOK.pitchAll - 1e-9); was = p }
+    // 遊びの画面（引けるのは zoomMax まで）・もう真上に近い角からは、変えない
+    expect(farPitch(base, 3, LOOK.zoomMax)).toBe(base)
+    expect(farPitch(0.45, 3, max)).toBe(0.45)
+    expect(LOOK.pitchAll).toBeGreaterThanOrEqual(LOOK.pitchMin)
+  })
+  it('2 本の指のひねり: つまむときの小さなぶれでは回さない。こえたら、指についてくる', () => {
+    const st = { sum: 0, on: false }
+    expect(twistStep(st, 0.05)).toBe(0)
+    expect(twistStep(st, 0.05)).toBe(0)
+    expect(twistStep(st, -0.08)).toBe(0)   // 戻った分は、数えない
+    expect(st.on).toBe(false)
+    // こえた分だけ回りはじめる（がくっと飛ばない）
+    expect(twistStep(st, 0.2)).toBeCloseTo(0.22 - LOOK.twistStart, 9)
+    expect(st.on).toBe(true)
+    // そのあとは、そのまま（逆へも）
+    expect(twistStep(st, 0.03)).toBe(0.03)
+    expect(twistStep(st, -0.4)).toBe(-0.4)
+    // 逆向きも同じ
+    const back = { sum: 0, on: false }
+    expect(twistStep(back, -0.3)).toBeCloseTo(-(0.3 - LOOK.twistStart), 9)
+  })
+  it('島ぜんたい: 小島から原っぱ、奥の木立から桟橋の先まで。たて長の画面では、長い向きをたてに', () => {
+    expect(ISLAND_BOX.x0).toBeLessThan(PAN_BOX.x0 + 1)
+    expect(ISLAND_BOX.x1).toBeGreaterThanOrEqual(PAN_BOX.x1 - 1)
+    expect(ISLAND_BOX.x1 - ISLAND_BOX.x0).toBeGreaterThan(ISLAND_BOX.z1 - ISLAND_BOX.z0)   // 東西に長い
+    expect(allYaw(390 / 844)).toBeCloseTo(Math.PI / 2, 9)
+    expect(allYaw(1280 / 800)).toBe(0)
+    expect(LOOK.turnStep * 8).toBeCloseTo(Math.PI * 2, 9)
   })
 })

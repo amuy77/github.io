@@ -58,6 +58,10 @@ export const IconSofa = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><pa
 export const IconArrow = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M5 12h14M13 6l6 6-6 6" /></svg>)
 /** まわす */
 export const IconTurn = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M20 12a8 8 0 1 1-2.6-5.9" /><path d="M20 4.5V9h-4.5" /></svg>)
+/** 左へ回す / 右へ回す（3D の世界を見わたすボタン）と、島ぜんたい */
+export const IconSpinLeft = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M19 15.5a7.5 7.5 0 0 0-14-3.6" /><path d="M4.4 7.2v4.9h4.9" /></svg>)
+export const IconSpinRight = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M5 15.5a7.5 7.5 0 0 1 14-3.6" /><path d="M19.6 7.2v4.9h-4.9" /></svg>)
+export const IconIsland = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M4.5 17.5c1.6-2.6 4.2-4 7.5-4s5.9 1.4 7.5 4" /><path d="M12 13.5c0-2.9.4-4.9 1.3-6.8" /><path d="M13.3 6.7c-1.2-1.5-3.2-1.9-4.9-.9M13.3 6.7c.9-1.6 2.8-2.3 4.6-1.6M13.3 6.7c-.3-1.4.1-2.7 1-3.6" /><path d="M2.5 20.5c1.6-1 3.1-1 4.75 0s3.15 1 4.75 0 3.1-1 4.75 0 3.15 1 4.75 0" /></svg>)
 /** 原っぱ（芽） */
 export const IconSprout = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M12 20v-8" /><path d="M12 12c0-3.5-2.500-6-7-6 0 4 2.500 6 7 6zM12 10c0-3 2.200-5 6.500-5 0 3.500-2.200 5.500-6.500 5.500" /><path d="M4 20h16" /></svg>)
 export const IconArrowLeft = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M19 12H5M11 6l-6 6 6 6" /></svg>)
