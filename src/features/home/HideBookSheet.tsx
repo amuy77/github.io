@@ -16,7 +16,7 @@ export function HideBookSheet({ open, onClose, book }: { open: boolean; onClose:
     <>
       <Sheet open={open} onClose={onClose} title="かくれんぼ図かん" tall>
         <div data-testid="hide-book">
-          <Soft as="p" className="text-[16px] font-bold">{n.all} かしょのうち、{n.got} かしょで見つけたよ</Soft>
+          <Soft as="p" className="text-[16px] font-bold">{n.got ? `${n.all} かしょのうち、${n.got} かしょで見つけたよ` : `かくれる所は、${n.all} かしょあるよ`}</Soft>
           <Soft as="p" className="mt-0.5 text-[14px] text-muted">お店の前の切りかぶをタップすると、かくれんぼができるよ。</Soft>
           <ul className="mt-3 grid grid-cols-2 gap-2 min-[380px]:grid-cols-3 sm:grid-cols-4">
             {SPOTS.map((s) => {

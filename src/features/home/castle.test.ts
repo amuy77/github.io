@@ -129,6 +129,9 @@ describe('すなのお城: 言葉', () => {
   })
   it('名前: 大きさと、いちばん多いかざり', () => {
     expect(castleName(build(['H', 'tou']))).toBe('ちいさな、すなのお城')
+    // ひみつのお城の名前は、ふつうの名前と重ならない
+    const plainNames = DECOS.map((d) => `${d.name}のお城`)
+    for (const x of SECRETS) expect(plainNames).not.toContain(x.name)
     expect(castleName(mash(...Array<PieceId>(8).fill('kabe'), 'hana', 'hana', 'hata'))).toBe('お花のお城')
     expect(castleName(mash(...Array<PieceId>(24).fill('kabe'), 'kai'))).toBe('大きな、貝がらのお城')
   })

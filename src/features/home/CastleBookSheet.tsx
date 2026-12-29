@@ -29,7 +29,7 @@ export function CastleBookSheet({ open, onClose, book, onStand }: { open: boolea
     <>
       <Sheet open={open} onClose={onClose} title="お城図かん" tall>
         <div data-testid="castle-book">
-          <Soft as="p" className="text-[16px] font-bold">{`ひみつのお城 ${n.all} しゅるいのうち、${n.got} しゅるい作ったよ`}</Soft>
+          <Soft as="p" className="text-[16px] font-bold">{n.got ? `ひみつのお城 ${n.all} しゅるいのうち、${n.got} しゅるい作ったよ` : `ひみつのお城が、${n.all} しゅるいあるよ`}</Soft>
           <Soft as="p" className="mt-0.5 text-[14px] text-muted">浜べの赤いバケツをタップすると、作れるよ。</Soft>
           <ul className="mt-3 grid grid-cols-2 gap-2 min-[380px]:grid-cols-3 sm:grid-cols-4">
             {SECRETS.map((s) => {

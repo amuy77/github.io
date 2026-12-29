@@ -189,9 +189,9 @@ export const SECRETS: readonly Secret[] = [
   { id: 'tunnel', name: 'トンネルのお城', clue: 'もんを、おくへまっすぐ 3 つ', line: 'おーい。…おーいって聞こえた〜', art: 'GkHmyIkLkMmNkQkRmSk', is: isTunnel },
   { id: 'mizu', name: '海にうかぶお城', clue: 'お水のますを、8 つ', line: 'ぷかぷかしそう。どこ行くの？', art: 'BoCoDoFoGtyHkhItyJoKoLkMmNkOoQoRoSo', is: (c) => cells(c, 'hori') >= 8 },
   { id: 'dango', name: 'おだんごの村', clue: 'まる山を、6 つ', line: 'ひとつだけ…。だめ？すなだもんね', art: 'AaCaEaKaMaOaQlSl', is: (c) => cells(c, 'yama') >= 6 },
-  { id: 'hata', name: 'はたのお城', clue: 'はたを、6 本', line: 'みんなで、手をふってるみたい', art: 'AthCkhEthGkHttyhIkKthLkMmNkOth', is: (c) => cells(c, 'hata') >= 6 },
+  { id: 'hata', name: 'おまつりのお城', clue: 'はたを、6 本', line: 'みんなで、手をふってるみたい', art: 'AthCkhEthGkHttyhIkKthLkMmNkOth', is: (c) => cells(c, 'hata') >= 6 },
   { id: 'akari', name: '夜にひかるお城', clue: 'あかりを、6 つ', line: 'まっくらでも、こわくないねぇ', art: 'AkiEkiGtyHkItyKkiLkMmNkOkiQiSi', is: (c) => cells(c, 'akari') >= 6 },
-  { id: 'kai', name: '貝がらのお城', clue: '貝がらを、6 つ', line: '耳をあてたら、ざざーんって', art: 'BkgDkgGkHttyIkLkgMmgNkgQgSg', is: (c) => cells(c, 'kai') >= 6 },
+  { id: 'kai', name: '人魚のお城', clue: '貝がらを、6 つ', line: '耳をあてたら、ざざーんって', art: 'BkgDkgGkHttyIkLkgMmgNkgQgSg', is: (c) => cells(c, 'kai') >= 6 },
   { id: 'jungle', name: 'ジャングルのお城', clue: '海そうを、6 つ', line: 'まいごになっちゃった。…ここどこ', art: 'AlCklElFlGkHtyIkJlLklMmNklPlTl', is: (c) => cells(c, 'kusa') >= 6 },
   { id: 'minna', name: 'ぜんぶのお城', clue: 'すなもかざりも、ぜんぶの種類', line: 'ぜんぶある〜！…おなかすいた', art: 'AtyhCkgEtywGaeHttyIkrLkiMmNkiPoQlRsTo', is: (c) => PIECES.every((p) => cells(c, p.id)) },
 ]

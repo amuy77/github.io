@@ -22,7 +22,7 @@ export function SweetsBookSheet({ open, onClose, book }: { open: boolean; onClos
     <>
       <Sheet open={open} onClose={onClose} title="おかし図かん" tall>
         <div data-testid="sweets-book">
-          <Soft as="p" className="text-[16px] font-bold">{`ひみつのおかし ${n.all} しゅるいのうち、${n.got} しゅるい作ったよ`}</Soft>
+          <Soft as="p" className="text-[16px] font-bold">{n.got ? `ひみつのおかし ${n.all} しゅるいのうち、${n.got} しゅるい作ったよ` : `ひみつのおかしが、${n.all} しゅるいあるよ`}</Soft>
           <Soft as="p" className="mt-0.5 text-[14px] text-muted">お店のカウンターのショーケースをタップすると、作れるよ。お店のメニューとは、べつのもの。</Soft>
           <ul className="mt-3 grid grid-cols-2 gap-2 min-[380px]:grid-cols-3 sm:grid-cols-4">
             {SECRETS.map((s) => {
