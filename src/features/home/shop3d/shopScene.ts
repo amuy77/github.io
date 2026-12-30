@@ -51,6 +51,11 @@ export interface ShopSceneOptions {
   onSound?: (e: SoundEvent) => void
   /** 指で見まわして、いつもの向きから動いた（true）・戻った（false）。「向きを戻す」のボタンの表示に使う */
   onLook?: (turned: boolean) => void
+  /**
+   * 画面の下で、ボタンが乗っている高さ（px。3D を描いている枠の下のふちから）。「ぜんたい」で、島をその上に収める。
+   * 夜空のボタンや「向きを戻す」で段がふえるので、決めるたびに聞く。分からなければ null（2 段ぶんにする）。段が変わったら refitAll()
+   */
+  lookBottom?: () => number | null
   /** あらしのあとに流れついたもの（setDrift）を押した: 拾う（貝がら・アルバム）のは呼び出し側 */
   onDrift?: (id: string) => void
   /** 畑の画面（setFarmOn）の間に、うねを押した。何をするか（まく・水をやる・とる）を決めるのは features/home/useFarm.ts */
@@ -5026,7 +5031,9 @@ export class ShopScene {
   private fitAll() {
     const w = this.container.clientWidth || 1, h = this.container.clientHeight || 1, aspect = w / h
     const yaw = allYaw(aspect), pitch = LOOK.pitchAll, b = ISLAND_BOX
-    const yMax = 1 - (2 * (aspect < 0.8 ? 84 : 56)) / h, yMin = -1 + (2 * Math.min(h * 0.22, 128)) / h, xLim = 0.94
+    // 下は、ボタンが乗っている高さ（ページがはかる: lookBottom）に、すき間を足したところまで。分からなければ、2 段ぶん
+    const low = this.opts.lookBottom?.() ?? 0, lowPx = low > 0 ? Math.min(low + LOOK.allGap, h * 0.45) : Math.min(h * 0.22, 128)
+    const yMax = 1 - (2 * (aspect < 0.8 ? 84 : 56)) / h, yMin = -1 + (2 * lowPx) / h, xLim = 0.94
     const cam = new THREE.PerspectiveCamera(this.fovBase, aspect), tan = Math.tan(THREE.MathUtils.degToRad(this.fovBase) / 2), p = new THREE.Vector3()
     const right = new THREE.Vector3(), fwd = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw)), at = new THREE.Vector3((b.x0 + b.x1) / 2, 0, (b.z0 + b.z1) / 2)
     const pts = [b.x0, b.x1].flatMap((x) => [b.z0, b.z1].flatMap((z) => [0, 2.5].map((y) => new THREE.Vector3(x, y, z))))
@@ -5137,6 +5144,17 @@ export class ShopScene {
     this.lookTo = { yaw: a.yaw, zoom: a.radius / base, x: a.x, z: a.z }
     if (this.opts.reducedMotion) this.stepLookTo(1)
     this.invalidate()
+  }
+  /**
+   * 下のボタンの段が変わった（夜空のボタンが出た・「向きを戻す」が出た など）: 島ぜんたいの収め方を、はかり直す。
+   * いま「ぜんたい」の眺めにいる（か、そこへ寄せている途中）なら、そのまま収め直す。自分で動かしたあとは、動かさない
+   */
+  refitAll() {
+    const was = this.allCam, base = this.freeBase(), h = this.panHold
+    const atAll = !!base && (!!this.lookTo || (!!h && Math.hypot(h.x - was.x, h.z - was.z) < 0.1 && Math.abs(wrapAngle(was.yaw - this.yaw)) < 0.01 && Math.abs(this.look.pitch) < 0.01 && Math.abs((this.look.zoom * base) / was.radius - 1) < 0.01))
+    this.fitAll()
+    const a = this.allCam
+    if (atAll && (Math.abs(a.radius / was.radius - 1) > 0.002 || Math.hypot(a.x - was.x, a.z - was.z) > 0.02)) this.lookAll()
   }
   /** 「ぜんたい」へ寄せる（k = 寄せる割合。1 ですぐ）。ほぼ着いたら、ぴったり合わせて終わる */
   private stepLookTo(k: number) {

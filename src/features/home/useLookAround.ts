@@ -1,4 +1,4 @@
-import { useCallback, useState, type RefObject } from 'react'
+import { useCallback, useRef, useState, type RefObject } from 'react'
 import type { ShopScene } from './shop3d/shopScene'
 import { useFirstHint, type FirstHintOptions } from './useFirstHint'
 
@@ -13,6 +13,8 @@ const HINT_AFTER_MS = 20_000
  * - turned: いつもの向き・場所から動いている（「向きを戻す」を出す）
  * - onLook: 3D の世界から「動いた / 戻った」を受け取る（ShopScene の onLook に渡す）
  * - reset: 「向きを戻す」
+ * - low / lookBottom: 下のボタンの枠に low を付けると、その高さを 3D の世界が聞きに来る（ShopScene の lookBottom に渡す）。
+ *   「ぜんたい」で、島がボタンにかくれないように。夜空のボタンや「向きを戻す」で段がふえたら、収め直してもらう
  * まだ一度も動かしたことがない人には、LaRa の手があいたときに 1 回だけ教える。自分で動かせた人には言わない
  */
 export function useLookAround(sceneRef: RefObject<ShopScene | null>, opts: LookAroundOptions) {
@@ -27,5 +29,15 @@ export function useLookAround(sceneRef: RefObject<ShopScene | null>, opts: LookA
   const [made, setMade] = useState(remake)
   if (made !== remake) { setMade(remake); setTurned(false) }
 
-  return { turned, onLook, reset }
+  const lowEl = useRef<HTMLElement | null>(null), lowWatch = useRef<ResizeObserver | null>(null)
+  const low = useCallback((node: HTMLElement | null) => {
+    lowWatch.current?.disconnect(); lowWatch.current = null
+    lowEl.current = node
+    // 見はじめたときにも 1 回呼ばれる。枠がなくなったとき（模様替えの間）は、こちらから知らせる
+    if (node && typeof ResizeObserver !== 'undefined') { lowWatch.current = new ResizeObserver(() => sceneRef.current?.refitAll()); lowWatch.current.observe(node) }
+    else sceneRef.current?.refitAll()
+  }, [sceneRef])
+  const lookBottom = useCallback(() => lowEl.current?.offsetHeight ?? null, [])
+
+  return { turned, onLook, reset, low, lookBottom }
 }

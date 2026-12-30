@@ -856,6 +856,35 @@ test('look around: a finger moves the view, the まわす buttons and a twist tu
   expect(errors).toEqual([])
 })
 
+test('look around at night: 夜空を見る adds a row of buttons, and ぜんたい still keeps the whole island above them', async ({ page }) => {
+  test.setTimeout(120_000)
+  // 夜は、下のボタンに「夜空を見る」の段がふえて、「向きを戻す」がその上に出る。島は、その上に収まる
+  // （時計を夜にする。短いテストなので、時計を止めてよい）
+  await page.clock.setFixedTime(new Date(2026, 11, 30, 21, 0))
+  await stubSupabase(page)
+  await page.goto('#/')
+  await page.waitForFunction(() => (window as unknown as Partial<LookW>).__lara?.debugState().figure, null, { timeout: 20_000 })
+  await page.evaluate(() => { const l = (window as unknown as LookW).__lara; l.debugSetHour(14); l.debugGoto('counter') })
+  const { box, state } = await lookTools(page)
+  const sky = page.getByTestId('sky-start'), back = page.getByRole('button', { name: '向きを戻す' })
+  const spot = (x: number, z: number) => page.evaluate(([x, z]) => (window as unknown as { __lara: { debugScreenOf(x: number, y: number, z: number): { x: number; y: number } } }).__lara.debugScreenOf(x, 0, z), [x, z])
+  await expect(sky).toBeVisible()
+  await page.getByRole('button', { name: 'ぜんたい' }).click()
+  await expect(back).toBeVisible()
+  const low = Math.min((await back.boundingBox())!.y, (await sky.boundingBox())!.y)
+  const corners = [[ISLAND_BOX.x0, ISLAND_BOX.z0], [ISLAND_BOX.x1, ISLAND_BOX.z0], [ISLAND_BOX.x0, ISLAND_BOX.z1], [ISLAND_BOX.x1, ISLAND_BOX.z1]]
+  await expect.poll(async () => Math.max(...(await Promise.all(corners.map(([x, z]) => spot(x, z)))).map((p) => p.y)), { timeout: 20_000, message: 'the island settles above 向きを戻す and 夜空を見る' }).toBeLessThan(low)
+  await expect.poll(async () => { const l = (await state()).look; return l.to || l.zoom < l.zoomMax - 0.01 }, { timeout: 20_000, message: 'the view has settled at the whole island' }).toBe(false)
+  for (const [x, z] of corners) {
+    const p = await spot(x, z)
+    expect(p.x, `corner ${x},${z} is on screen (x)`).toBeGreaterThan(box.x); expect(p.x).toBeLessThan(box.x + box.width)
+    expect(p.y, `corner ${x},${z} is on screen (y)`).toBeGreaterThan(box.y); expect(p.y, `corner ${x},${z} is above the bottom buttons`).toBeLessThan(low)
+  }
+  // 「向きを戻す」で、いつもの眺めへ
+  await back.click()
+  await expect(back).toHaveCount(0, { timeout: 20_000 })
+})
+
 test('look around: ぜんたい shows the whole island, a place you moved to stays while LaRa walks, and the view comes back to her when she is out of sight', async ({ page }, info) => {
   test.setTimeout(240_000)
   const errors: string[] = []
@@ -873,9 +902,13 @@ test('look around: ぜんたい shows the whole island, a place you moved to sta
   await expect.poll(async () => { const l = (await state()).look; return l.to || l.zoom < l.zoomMax - 0.01 }, { timeout: 20_000, message: 'the view pulls back to the whole island' }).toBe(false)
   await expect.poll(async () => (await state()).look.pitch, { timeout: 20_000, message: 'looking down from high above' }).toBeLessThan(LOOK.pitchAll + 0.02)
   await expect(back).toBeVisible()
-  // 島の 4 すみ（西の小島・東の原っぱ・奥の木立・桟橋の先）が、どれも画面の中。上の見出しと下のボタンにも隠れない
+  // 島の 4 すみ（西の小島・東の原っぱ・奥の木立・桟橋の先）が、どれも画面の中。上の見出しと下のボタンにも隠れない。
+  // 下のボタンの段は、時間で変わる（夜は「夜空を見る」）。「向きを戻す」が出て段がふえたら、島はその上に収まり直す
   const top = (await page.getByRole('button', { name: /今日の予定と ToDo/ }).first().boundingBox())!, low = (await back.boundingBox())!
-  for (const [x, z] of [[ISLAND_BOX.x0, ISLAND_BOX.z0], [ISLAND_BOX.x1, ISLAND_BOX.z0], [ISLAND_BOX.x0, ISLAND_BOX.z1], [ISLAND_BOX.x1, ISLAND_BOX.z1]]) {
+  const corners = [[ISLAND_BOX.x0, ISLAND_BOX.z0], [ISLAND_BOX.x1, ISLAND_BOX.z0], [ISLAND_BOX.x0, ISLAND_BOX.z1], [ISLAND_BOX.x1, ISLAND_BOX.z1]]
+  await expect.poll(async () => Math.max(...(await Promise.all(corners.map(([x, z]) => spot(x, z)))).map((p) => p.y)), { timeout: 20_000, message: 'the island settles above the bottom buttons' }).toBeLessThan(low.y)
+  await expect.poll(async () => (await state()).look.to, { timeout: 20_000, message: 'the view has settled' }).toBe(false)
+  for (const [x, z] of corners) {
     const p = await spot(x, z)
     expect(p.x, `corner ${x},${z} is on screen (x)`).toBeGreaterThan(box.x); expect(p.x).toBeLessThan(box.x + box.width)
     expect(p.y, `corner ${x},${z} is below the top bar`).toBeGreaterThan(top.y + top.height); expect(p.y, `corner ${x},${z} is above the bottom buttons`).toBeLessThan(low.y)

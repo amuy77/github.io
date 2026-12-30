@@ -277,7 +277,7 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
     busy: () => { const st = sceneRef.current?.residentStatus(); return fishOnRef.current || skyOnRef.current || roomEditRef.current || talkingRef.current || !!pickedRef.current || !!bubbleRef.current || !greetedRef.current || !st || st.sleeping || st.waking },
     onHint: (scene) => say(scene, lookHintLine()),
   })
-  const { onLook } = look
+  const { onLook, lookBottom } = look
   // ボタンの無い操作: LaRa をタップすると話せること・外をタップするとおでかけすることも、はじめの 1 回だけ教える（自分でできた人には言わない）
   const quiet = () => { const st = sceneRef.current?.residentStatus(); return !fishOnRef.current && !skyOnRef.current && !roomEditRef.current && !talkingRef.current && !pickedRef.current && !bubbleRef.current && greetedRef.current && !!st && !st.sleeping && !st.waking }
   const learnTalk = useFirstHint(sceneRef, { lesson: 'talk', hintKey: 'lara.home.talkHint', after: 8_000, remake: reduced, busy: () => !quiet(), onHint: (scene) => say(scene, talkHintLine()) })
@@ -376,7 +376,7 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
         if (byLara && !talkingRef.current) say(scene, [got.line])
       },
       onArea: (a) => { setArea(a); if (a === 'outside' || a === 'going-out') setPicked(null) },
-      onLook, onCall: learnOut,
+      onLook, lookBottom, onCall: learnOut,
       onSound: (e) => sound.play(e),
       onFriend: (e) => friendRef.current.onEvent(scene, e),
       onContextLost: () => onContextLostRef.current?.(),
@@ -414,7 +414,7 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
     w.__lara = scene   // デバッグ用
     ;(window as unknown as { __laraSound?: typeof sound }).__laraSound = sound
     return () => { scene.dispose(); sceneRef.current = null; if (w.__lara === scene) delete w.__lara }
-  }, [reduced, garden, terrace, tree, bouquets, onLook, learnTalk, learnOut])
+  }, [reduced, garden, terrace, tree, bouquets, onLook, lookBottom, learnTalk, learnOut])
   // 浜辺に 1 日 1 つ落ちているもの: 画面に見えている砂浜のどこかに置く（今日もう拾っていたら置かない）
   useBeachFind(sceneRef, ref, {
     day, waiting: foundOn !== day, remake: reduced, hintKey: 'lara.home.findHint',
@@ -1125,7 +1125,7 @@ export function ShopHome({ counts, streak, leaves = 0, decor = 0, worried = fals
       )}
 
       {/* 下部: 案内シート。枠そのものはタップを受け止めない（ボタンの無いところは、うしろの庭や浜辺にさわれる） */}
-      {!room.edit && !yard.edit && <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col gap-2 pb-3 pl-4 pr-[max(16px,var(--safe-right))]">
+      {!room.edit && !yard.edit && <div ref={look.low} className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col gap-2 pb-3 pl-4 pr-[max(16px,var(--safe-right))]">
         {/* 小物を選んだときは、その名前と「開く」。× で閉じられる。出ていても下のボタンは消さない */}
         {info && !talking && !fishing.on && !gacha.on && !farm.on && !scope.on && !isle.on && !hide.on && !sweets.on && !castle.on && !stars.on && !tunes.on && !seasons.sky.watching && (
           <motion.div layout role="group" aria-label={info.name} className="pointer-events-auto flex items-center gap-2 rounded-card border border-line bg-paper/95 py-2 pl-4 pr-1 shadow-card backdrop-blur sm:gap-3">

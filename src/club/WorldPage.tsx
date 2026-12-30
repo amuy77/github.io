@@ -335,7 +335,7 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
     busy: busyOrAsleep,
     onHint: (scene) => say(scene, lookHintLine()),
   })
-  const { onLook } = look
+  const { onLook, lookBottom } = look
   // ボタンの無い操作: 外をタップするとおでかけすることも、はじめの 1 回だけ教える（自分でできた人には言わない）
   const learnOut = useFirstHint(sceneRef, {
     lesson: 'out', hintKey: 'lara.club.outHint', after: 12_000, remake: reduced,
@@ -412,7 +412,7 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
         if (byLara) say(scene, [itemLine(`find.${got.id}`, got.line)])
       },
       onArea: (a) => setArea(a),
-      onLook, onCall: learnOut,
+      onLook, lookBottom, onCall: learnOut,
       onSound: (e) => sound.play(e),
       onFriend: (e) => friendRef.current.onEvent(scene, e),
       onContextLost: () => onLostRef.current(),
@@ -447,7 +447,7 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
     const w = window as unknown as { __lara?: ShopScene }
     w.__lara = scene   // デバッグ・確認用
     return () => { scene.dispose(); sceneRef.current = null; if (w.__lara === scene) delete w.__lara }
-  }, [reduced, garden, terrace, tree, bouquets, onLook, learnOut])
+  }, [reduced, garden, terrace, tree, bouquets, onLook, lookBottom, learnOut])
   // 浜辺に 1 日 1 つ落ちているもの: 画面に見えている砂浜のどこかに置く（会員が分かるまで・今日もう拾っていたら置かない）
   useBeachFind(sceneRef, ref, {
     day, waiting: shop !== null && (foundOn ?? readFinds(shop).pickedOn) !== day, remake: reduced, hintKey: 'lara.club.findHint',
@@ -997,7 +997,7 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
       <FriendBubble bubble={friend.bubble} max={BUBBLE_MAX} className="text-[14px]" />
 
       {/* 下: することのボタン（多いときは上へ折り返す）。おでかけは、庭や浜辺をタップ（ボタンは置かない。はじめの 1 回だけ LaRa が教える） */}
-      {!room.edit && !yard.edit && <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col gap-2 pb-[calc(12px+var(--safe-bottom))] pl-[max(16px,var(--safe-left))] pr-[max(16px,var(--safe-right))]">
+      {!room.edit && !yard.edit && <div ref={look.low} className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col gap-2 pb-[calc(12px+var(--safe-bottom))] pl-[max(16px,var(--safe-left))] pr-[max(16px,var(--safe-right))]">
         {/* LaRa をタップしただけの間は、ボタンを残す。入力欄にさわったら、すぐ送れる言葉に替わる */}
         {!seasons.sky.watching && !gacha.on && !farm.on && !scope.on && !isle.on && !hide.on && !sweets.on && !castle.on && !stars.on && !tunes.on && (!talkUi.talking || talkUi.casual) && <div className="flex flex-wrap-reverse items-end gap-2">
           {/* 見えないけれど、キーボードと読み上げでは押せる（3D の絵の中は、指でしかさわれないので） */}
