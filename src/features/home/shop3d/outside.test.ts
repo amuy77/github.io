@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { BENCH, CHAIR, CHAIR2, DECK, DOOR_SPOT, FLOAT_AT, HAMMOCK, LANTERNS, OUT_NEEDS, OUT_PLAN, OUT_PLAN_RAIN, OUT_PLAN_SNOW, OUT_SPOTS, PALMS, PIER, PIER_WATCH, ROD_BASE, ROOM, SHORE_Z, STARTENT, STOOLS, STROLL_POINTS, TABLE, TABLE2, TERRACE_LOOK, TERRACE_PLANT, findOutsidePath, groundY, inRoom, nearestFree, onPier, outsideBlocked, type OutActivity, BUSHES, FIELD, FOLLOW, GRASS, PARK, PARK_BENCH, PARK_FENCE, PARK_GATE, PARK_LAMP, PARK_SWING, PARK_TREES, SAND, SANDBOX, SAND_BUCKET, SAND_MOUND, SLIDE, SLIDE_AT } from './outside'
 import { BRIDGE, DIG, FIELD as LAND, FRIEND_FLAGS, HILL, ISLET, ISLET_PALMS, ISLET_SIGN, LOOKOUT, LOOKOUT_TOP, SHIP, digStand, followAt, groundKind, hillY, inDig, onBridge, onIslet } from './outside'
-import { CASTLE, FARM, ROCKS, SAND_Z, TOWEL, TUNES, UMBRELLA } from './outside'
+import { CASTLE, FARM, KITE, ROCKS, SAND_Z, TOWEL, TUNES, UMBRELLA } from './outside'
 import { FRIEND_WITH } from './friendPlay'
 import { TERRACE_ITEMS } from '../terrace'
 import { NODES } from './shopLayout'
@@ -337,6 +337,28 @@ describe('outside', () => {
     it('鳴らしに行くのは、昼間と夕方だけ（寝る時間・雨や雪の日には、行かない）', () => {
       for (const plan of [OUT_PLAN_RAIN, OUT_PLAN_SNOW, OUT_PLAN.sleep, OUT_PLAN.late]) expect(plan.map(([a]) => a)).not.toContain('tunes')
       for (const plan of [OUT_PLAN.morning, OUT_PLAN.day, OUT_PLAN.evening]) expect(plan.map(([a]) => a)).toContain('tunes')
+    })
+  })
+
+  describe('たこあげ', () => {
+    it('たこの台は、東の砂浜の上。ほかの物とぶつからず、よけて歩く。台のとなりと、LuRu のところは、ドアから歩いて行けて、重ならない', () => {
+      const x0 = KITE.x - KITE.w / 2, x1 = KITE.x + KITE.w / 2, z0 = KITE.z - KITE.d / 2, z1 = KITE.z + KITE.d / 2
+      expect(z1).toBeLessThan(SHORE_Z)
+      for (const [x, z] of [[KITE.x, KITE.z], [x0 + 0.05, z0 + 0.05], [x1 - 0.05, z1 - 0.05]]) expect(outsideBlocked(x, z), `${x},${z}`).toBe(true)
+      const gap = (x: number, z: number) => Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1))
+      for (const [x, z, r] of ROCKS) expect(gap(x, z), `rock ${x}`).toBeGreaterThan(r)
+      for (const [x, z] of PALMS) expect(gap(x, z), `palm ${x}`).toBeGreaterThan(0.6)
+      expect(x0).toBeGreaterThan(TUNES.x + TUNES.w / 2 + 1)
+      const mate = FRIEND_WITH.kite!.at
+      for (const at of [KITE.watch, mate]) {
+        expect(outsideBlocked(...at), `${at}`).toBe(false)
+        for (const from of [DOOR_SPOT, OUT_SPOTS.castle.at, OUT_SPOTS.farm.at]) { const path = findOutsidePath(from, at); expect(path[path.length - 1]).toEqual(at); expect(walkable(from, path)).toBe(true) }
+      }
+      expect(Math.hypot(KITE.watch[0] - mate[0], KITE.watch[1] - mate[1])).toBeGreaterThan(0.7)
+    })
+    it('空を見上げに行くのは、昼間と夕方だけ（寝る時間・雨や雪の日には、行かない）', () => {
+      for (const plan of [OUT_PLAN_RAIN, OUT_PLAN_SNOW, OUT_PLAN.sleep, OUT_PLAN.late]) expect(plan.map(([a]) => a)).not.toContain('kite')
+      for (const plan of [OUT_PLAN.morning, OUT_PLAN.day, OUT_PLAN.evening]) expect(plan.map(([a]) => a)).toContain('kite')
     })
   })
   describe('もうひとつの小島', () => {

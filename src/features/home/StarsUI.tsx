@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { motion, useReducedMotion } from 'motion/react'
 import { Button } from '@/components/ui/Button'
 import { IconBook, IconCheck, IconShell } from '@/components/ui/icons'
@@ -12,6 +12,7 @@ import { itemLine } from './shop3d/laraVoice'
 import { SIDE_PANEL } from './sidePanel'
 import { sound } from './sound'
 import type { StarsPlay } from './useStars'
+import { useKeyNext } from './useKeyNext'
 
 export const STARS_NAME = '星つなぎ'
 const BADGE = 'inline-block whitespace-nowrap rounded-chip bg-mustard-300 px-2.5 py-0.5 text-[14px] font-bold text-espresso-900 [@media(max-width:359px)]:px-2 [@media(max-width:359px)]:tracking-[-0.06em]'
@@ -37,14 +38,7 @@ export function StarsPanel({ stars }: { stars: StarsPlay }) {
   const [bookOpen, setBookOpen] = useState(false)
   const [naming, setNaming] = useState<string | null>(null)
   const { on, step, done, draw } = stars
-  // キーボードで選んでいるとき（かくれたボタンで開いたときも）は、ボタンが入れかわっても、つづきを押せるところへ。指のときは動かさない
-  const keys = useRef(false), box = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const down = (e: Event) => { keys.current = e.type === 'keydown' && !(e.target instanceof Element && e.target.closest('input, textarea')) }
-    document.addEventListener('keydown', down, true); document.addEventListener('pointerdown', down, true)
-    return () => { document.removeEventListener('keydown', down, true); document.removeEventListener('pointerdown', down, true) }
-  }, [])
-  useEffect(() => { if (on && keys.current) box.current?.querySelector<HTMLElement>('[data-next]')?.focus() }, [on, step])
+  const box = useKeyNext(on, step)
   if (!on) return null
   const [line, sub] = words(stars), n = draw.lines.length, row = naming ? stars.book.list.find((x) => x.id === naming) ?? null : null
   const click = () => sound.play({ kind: 'click' })

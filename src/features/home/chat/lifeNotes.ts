@@ -10,6 +10,7 @@ import { decode, readSweets, secretById, sweetName } from '@/features/home/sweet
 import { castleName, castleOf, countOf, readCastle, secretById as castleSecret } from '@/features/home/castle'
 import { readStars, secretById as starSecret, starName } from '@/features/home/stars'
 import { readTunes, secretById as songSecret, tuneName } from '@/features/home/tunes'
+import { kiteName, meetById, readKites, secretById as kiteSecret } from '@/features/home/kites'
 import { SHIP_PARTS, partsOn, readIsle, relicById, totalFound } from '@/features/home/isle'
 import { readScope, thingById } from '@/features/home/scope'
 import { readShells } from '@/features/home/shells'
@@ -72,6 +73,13 @@ export function lifeNotes(day = today()): string[] {
   if (song) out.push(`貝がらの音あそびで、いっしょに作った歌: 「${tuneName(song)}」${when(song.day) ? `（${when(song.day)}）` : ''}`)
   const sung = Object.entries(tunes.got).flatMap(([id, g]) => (when(g.first) && songSecret(id) ? [`${when(g.first)}「${songSecret(id)!.name}」`] : []))
   if (sung.length) out.push(`はじめてできた、ひみつの歌: ${sung.slice(0, 3).join('、')}`)
+  // たこあげ: いちばんあたらしいたこ（いまも、島の空に浮かんでいる）と、はじめてのもの
+  const kites = readKites('lara.kites'), kite = kites.list[kites.list.length - 1]
+  if (kite) out.push(`たこあげで、いっしょにあげたたこ（いまも島の空に浮かんでいる）: 「${kiteName(kite.k)}」${when(kite.day) ? `（${when(kite.day)}）` : ''}`)
+  const flown = Object.entries(kites.got).flatMap(([id, g]) => (when(g.first) && kiteSecret(id) ? [`${when(g.first)}「${kiteSecret(id)!.name}」`] : []))
+  if (flown.length) out.push(`はじめて見つけた、ひみつのたこ: ${flown.slice(0, 3).join('、')}`)
+  const sky = Object.entries(kites.met).flatMap(([id, g]) => (when(g.first) && meetById(id) ? [`${when(g.first)}「${meetById(id)!.name}」`] : []))
+  if (sky.length) out.push(`たこあげで、はじめて空で会ったもの: ${sky.slice(0, 3).join('、')}`)
   const shells = readShells('lara.shells').n
   if (shells) out.push(`集めた貝がら: ${shells} 個`)
   return out

@@ -152,6 +152,11 @@ export const CASTLE = { x: 8.8, z: 9.75, cell: 0.4, w: 2.12, d: 1.72, bucket: [1
  */
 export const TUNES = { x: 14.35, z: 9.95, w: 2.76, d: 0.86, watch: [14.05, 8.95] as [number, number], mate: [15.3, 8.9] as [number, number] }
 /**
+ * たこあげ（決まりは features/home/kites.ts、絵は kitePieces.ts、とばす動きは kiteFlight.ts）: 東の浜辺の、2 本のヤシの木のあいだ。木の台に、たこがひとつ。
+ * LaRa は台の左（watch）、友だちは右（mate）で、手前の空を見上げる。w・d は、足もとの広さ
+ */
+export const KITE = { x: 21.7, z: 9.5, w: 1.5, d: 1.1, watch: [20.45, 9.75] as [number, number], mate: [22.95, 9.7] as [number, number] }
+/**
  * 星のテント（決まりは features/home/stars.ts、絵は starPieces.ts）: テラスの奥の草地。口は、いつものカメラの方（+z）。
  * x・z: 口の下のまん中 / w: 口のよこ半分 / back: うしろの深さ / watch: 敷きものの手前 / seat・mate: LaRa と、となりの子のクッション（板の方を向いてすわる）
  */
@@ -327,6 +332,7 @@ export const OBSTACLES: Obstacle[] = [
   { kind: 'rect', x0: CASTLE.x - CASTLE.w / 2, x1: CASTLE.x + CASTLE.w / 2, z0: CASTLE.z - CASTLE.d / 2, z1: CASTLE.z + CASTLE.d / 2 }, { kind: 'circle', x: CASTLE.bucket[0], z: CASTLE.bucket[1], r: 0.2 },
   // 音あそびの、流木の台
   { kind: 'rect', x0: TUNES.x - TUNES.w / 2, x1: TUNES.x + TUNES.w / 2, z0: TUNES.z - TUNES.d / 2, z1: TUNES.z + TUNES.d / 2 },
+  { kind: 'rect', x0: KITE.x - KITE.w / 2, x1: KITE.x + KITE.w / 2, z0: KITE.z - KITE.d / 2, z1: KITE.z + KITE.d / 2 },
   // 星のテント（うしろの方は細いので、2 つに分ける）
   { kind: 'rect', x0: STARTENT.x - STARTENT.w, x1: STARTENT.x + STARTENT.w, z0: STARTENT.z - 0.8, z1: STARTENT.z + 0.18 },
   { kind: 'rect', x0: STARTENT.x - 1.3, x1: STARTENT.x + 1.3, z0: STARTENT.z - STARTENT.back, z1: STARTENT.z - 0.8 },
@@ -537,7 +543,7 @@ export function findOutsidePath(from: [number, number], to: [number, number]): [
 
 // ---------- 外ですること ----------
 export type OutActivity = 'garden' | 'flowers' | 'shells' | 'sea' | 'terrace' | 'sunbathe' | 'dance' | 'stretch' | 'stroll' | 'bench' | 'hammock' | 'pier' | 'deckchair' | 'campfire' | 'gacha' | 'swing' | 'treebench'
-  | 'parkswing' | 'slide' | 'sandbox' | 'farm' | 'lookout' | 'islet' | 'ship' | 'castle' | 'stars' | 'tunes'
+  | 'parkswing' | 'slide' | 'sandbox' | 'farm' | 'lookout' | 'islet' | 'ship' | 'castle' | 'stars' | 'tunes' | 'kite'
 export interface OutSpot {
   id: OutActivity
   /** 立つ場所（座るときは座る前に立つ場所） */
@@ -593,6 +599,7 @@ export const OUT_SPOTS: Record<OutActivity, OutSpot> = {
   stars: { id: 'stars', at: STARTENT.watch, face: Math.PI, pose: 'sit', emote: '☆', stay: [12, 18], seat: [STARTENT.seat[0], STARTENT.cushion, STARTENT.seat[1]] },
   // 貝がらをたたいて、いちばんあたらしい歌でおどる（何か作ってあるときだけ。歌は shopScene の stepTunes が鳴らす）
   tunes: { id: 'tunes', at: TUNES.watch, face: 0, pose: 'dance', emote: '♪', stay: [9, 12] },
+  kite: { id: 'kite', at: KITE.watch, face: 0.1, pose: 'gaze', emote: '♪', stay: [8, 11] },
   ship: { id: 'ship', at: [SHIP.x + 0.35, SHIP.z + 1.18], face: 0.1, pose: 'gaze', emote: '♪', stay: [14, 20], seat: [SHIP.x + 0.35, SHIP.deck, SHIP.z + 0.02] },
 }
 /** テラスの家具がいくつ届いていると、できるようになるか（features/home/terrace.ts の数。書いていない行動は、はじめからできる） */
@@ -603,9 +610,9 @@ export const OUT_TREE: Partial<Record<OutActivity, number>> = { treebench: 2, sw
 export const OUT_DECOR: Partial<Record<OutActivity, keyof typeof DECOR_AT>> = { deckchair: 'deckchair', campfire: 'campfire' }
 /** 外にいるときの、時間帯ごとの選ばれやすさ（朝は花壇、夕方は海） */
 export const OUT_PLAN: Record<LifePart, [OutActivity, number][]> = {
-  morning: [['garden', 3], ['farm', 3], ['flowers', 2], ['stretch', 2], ['sea', 1], ['stroll', 1], ['swing', 1], ['parkswing', 1], ['slide', 1], ['lookout', 1], ['islet', 1], ['castle', 2], ['tunes', 1], ['ship', 1]],
-  day: [['sea', 2], ['shells', 2], ['terrace', 2], ['sunbathe', 1], ['dance', 1], ['garden', 1], ['farm', 2], ['flowers', 1], ['stroll', 2], ['hammock', 2], ['bench', 1], ['pier', 2], ['deckchair', 2], ['swing', 3], ['treebench', 2], ['parkswing', 2], ['slide', 3], ['sandbox', 2], ['lookout', 2], ['islet', 2], ['castle', 2], ['stars', 1], ['tunes', 2], ['ship', 2]],
-  evening: [['sea', 3], ['terrace', 2], ['shells', 1], ['stroll', 1], ['bench', 2], ['hammock', 1], ['pier', 2], ['deckchair', 1], ['campfire', 3], ['swing', 2], ['parkswing', 2], ['slide', 1], ['lookout', 2], ['islet', 1], ['castle', 2], ['stars', 2], ['tunes', 2], ['ship', 2]],
+  morning: [['garden', 3], ['farm', 3], ['flowers', 2], ['stretch', 2], ['sea', 1], ['stroll', 1], ['swing', 1], ['parkswing', 1], ['slide', 1], ['lookout', 1], ['islet', 1], ['castle', 2], ['tunes', 1], ['kite', 1], ['ship', 1]],
+  day: [['sea', 2], ['shells', 2], ['terrace', 2], ['sunbathe', 1], ['dance', 1], ['garden', 1], ['farm', 2], ['flowers', 1], ['stroll', 2], ['hammock', 2], ['bench', 1], ['pier', 2], ['deckchair', 2], ['swing', 3], ['treebench', 2], ['parkswing', 2], ['slide', 3], ['sandbox', 2], ['lookout', 2], ['islet', 2], ['castle', 2], ['stars', 1], ['tunes', 2], ['kite', 2], ['ship', 2]],
+  evening: [['sea', 3], ['terrace', 2], ['shells', 1], ['stroll', 1], ['bench', 2], ['hammock', 1], ['pier', 2], ['deckchair', 1], ['campfire', 3], ['swing', 2], ['parkswing', 2], ['slide', 1], ['lookout', 2], ['islet', 1], ['castle', 2], ['stars', 2], ['tunes', 2], ['kite', 1], ['ship', 2]],
   late: [['sea', 2], ['terrace', 1], ['stroll', 1], ['bench', 1], ['pier', 1], ['campfire', 2], ['parkswing', 1], ['stars', 3]],
   sleep: [['stroll', 1]],
 }

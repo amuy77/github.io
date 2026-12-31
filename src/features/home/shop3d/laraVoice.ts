@@ -427,6 +427,10 @@ export function starsHintLine(): Say {
 export function tunesHintLine(): Say {
   return pickFrom(lines('tunes.hint')) ?? ['貝がら、たたいてあそぼう']
 }
+/** たこあげ（features/home/kites.ts）を、まだしたことがない人に教える（はじめの 1 回だけ。お店側もお客さん側も同じ） */
+export function kitesHintLine(): Say {
+  return pickFrom(lines('kites.hint')) ?? ['たこ、あげてあそぼう']
+}
 /** テラスに家具が届いているのに、テラスが画面に見えていないとき（1 日 1 回。お店側もお客さん側も同じ） */
 export function terraceHintLine(): Say {
   return pickFrom(lines('terrace.hint')) ?? ['テラスに、何か届いたみたい']
