@@ -1,4 +1,5 @@
 import { QR_QUIET, qrMatrix } from '@/club/qr'
+import { DISPLAY_FONT, TEXT_FONT, fontListReady, loadImage } from '@/lib/canvasText'
 
 /**
  * お店に置くカード（QR）の絵。印刷用の大きさ（300dpi）で描く。
@@ -25,8 +26,6 @@ export const cardFileName = (target: CardTarget, sheet: CardSheet) => `lara-${ta
 /** ロゴの絵（public/brand/logo-full.png）の、使うところ。まわりの色とカードの地の色は同じ */
 const LOGO = { x: 119, y: 199, w: 400, h: 568 }
 const PAPER = '#fef4eb', INK = '#3b1f14', SUB = '#7a5a48'
-export const DISPLAY_FONT = '"Shippori Mincho B1", "Hiragino Mincho ProN", "Yu Mincho", serif'
-export const TEXT_FONT = '"Zen Kaku Gothic New", "Hiragino Sans", "Noto Sans JP", sans-serif'
 
 /** QR の 1 マスの大きさ（きっちり割り切れる大きさにして、ふちをぼかさない） */
 export const QR_BOX = 560
@@ -64,22 +63,6 @@ function drawOne(ctx: CanvasRenderingContext2D, x: number, y: number, target: Ca
   ctx.font = `500 36px ${TEXT_FONT}`
   ctx.fillText(words.more, mid, y + 1656)
 }
-
-const loadImage = (src: string) => new Promise<HTMLImageElement>((ok, ng) => {
-  const img = new Image()
-  img.onload = () => ok(img)
-  img.onerror = () => ng(new Error('logo'))
-  img.src = src
-})
-
-/** 字の一覧（Google Fonts の CSS）が届くのを待つ。届く前に字を頼むと「その字は無いよ」とすぐ返ってきて、端末の字で描いてしまう。届かなければ 4 秒であきらめる */
-let fontList: Promise<void> | null = null
-const fontListReady = () => (fontList ??= new Promise<void>((ok) => {
-  const link = document.querySelector<HTMLLinkElement>('link[rel="stylesheet"][href*="fonts.googleapis.com"]')
-  if (!link || link.sheet) return ok()
-  for (const e of ['load', 'error']) link.addEventListener(e, () => ok(), { once: true })
-  window.setTimeout(ok, 4000)
-}))
 
 /** カードを PNG にする。字の形がそろってから描く（読めなければ、端末の字で描く） */
 export async function makeCard(target: CardTarget, sheet: CardSheet, url: string, logoSrc: string): Promise<Blob> {

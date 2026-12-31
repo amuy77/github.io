@@ -11,7 +11,9 @@ export type TunesStage = 'make' | 'dance' | 'done'
 export type KitesStage = 'make' | 'fly' | 'done'
 /** ころころコースの段: しかけをならべる → ころがす → できあがり */
 export type RollsStage = 'make' | 'roll' | 'done'
-export type Hotspot = 'clips' | 'recipes' | 'menu' | 'inbox' | 'add' | 'resident' | 'friend' | 'door' | 'garden' | 'treasure' | 'pier' | 'drift' | 'ball' | 'gacha' | 'tree' | 'yard' | 'farm' | 'flags' | 'scope' | 'isle' | 'hide' | 'sweets' | 'castle' | 'stars' | 'tunes' | 'kites' | 'rolls'
+/** お絵かきラテの段: のみものをえらぶ → かく → 「これ、な〜に？」 → できあがり */
+export type LatteStage = 'drink' | 'draw' | 'ask' | 'done'
+export type Hotspot = 'clips' | 'recipes' | 'menu' | 'inbox' | 'add' | 'resident' | 'friend' | 'door' | 'garden' | 'treasure' | 'pier' | 'drift' | 'ball' | 'gacha' | 'tree' | 'yard' | 'farm' | 'flags' | 'scope' | 'isle' | 'hide' | 'sweets' | 'castle' | 'stars' | 'tunes' | 'kites' | 'rolls' | 'latte'
 /**
  * 桟橋のうきのようす（つりの進み具合。決めるのは画面の側 = features/home/useFishing.ts で、ここは絵を動かすだけ）:
  * rest: 竿を立てて、うきは竿の先にぶら下がっている / cast: うきが海へ飛んでいく / wait: ぷかぷか（魚の影が近くを泳ぐ）/
@@ -76,6 +78,8 @@ export interface ShopSceneOptions {
   onKites?: (e: FlightEvent) => void
   /** ころころコース: 板の段をさわった（row）・玉をさわった（go）・ころがっている間に板をさわった（add）・受け皿に入った（goal）・ぜんぶとまった（end） */
   onRolls?: (e: RollsEvent) => void
+  /** お絵かきラテ: ひとつかけた（stroke）・もうソースが無い（full） */
+  onLatte?: (e: LatteEvent) => void
   /** digAt でたのんだ場所を、ほりおわった（LaRa がほった・来られないときは、すぐ） */
   onDug?: (x: number, z: number) => void
   /** かくれんぼ（setHideOn）の間に、かくれる場所・ヤシの木を押した（いたかどうかを決めるのは features/home/useHide.ts）/ さがしている子が、画面のどっちにいるか（変わったときだけ） */
@@ -150,6 +154,10 @@ const KITES_PITCH = 1.24, KITES_NIGHT = 1, KITES_FAR_NIGHT = 1.5
 /** ころころコース: 板を見る角（ほぼ正面）・夜の明るさ */
 const ROLLS_PITCH = 1.36, ROLLS_NIGHT = 1, ROLLS_DAY = 0.7
 /** ころころコースで、3D の世界から知らせること */
+/** お絵かきラテで、3D の世界から知らせること */
+export type LatteEvent = { kind: 'stroke' } | { kind: 'full' }
+/** お絵かきラテ: かくところ（ほぼ真上から）と、LaRa と話すところを見下ろす角・カップの場所・マシンのとなりの小さなカップの場所 */
+const LATTE_PITCH = 0.62, LATTE_TALK_PITCH = 0.98, LATTE_AT = new THREE.Vector3(-0.25, 0.995, 0.37), MINI_AT: [number, number, number] = [-1.13, 0.995, 0.3]
 export type RollsEvent = { kind: 'row'; i: number } | { kind: 'go' } | { kind: 'add' } | { kind: 'goal'; k: number } | { kind: 'end' }
 /** 星と星の間の、だいたいの広さ（世界の中で） */
 const STAR_STEP = new THREE.Vector3(0.36, 0, 0)
@@ -254,6 +262,9 @@ import { KiteFlight, type FlightEvent, type FreeBox } from './kiteFlight'
 import { FIRST_KITE, encode, type Kite, type MeetId } from '../kites'
 import { RollBoard } from './rollPieces'
 import type { Course } from '../rolls'
+import { FOAM_R, LatteCup, LatteMini } from './lattePieces'
+import type { LattePad } from '../lattePad'
+import { encode as latteCode, type DrinkId, type Latte } from '../latte'
 import { REST, TONES, secOf, soundOf, tuneSeconds, type DanceId, type Tune } from '../tunes'
 import { TUNE_LEAD } from '../sound/engine'
 import { STARS, type Draw } from '../stars'
@@ -653,7 +664,7 @@ export class ShopScene {
   private isleCome = 0
   private digAlone = 0
   /** ガチャか畑の間（カメラが寄っていて、地面のタップや、ほかのものを見せる動きはしない） */
-  private get closeUp() { return this.gachaOn || this.farmOn || this.scopeOn || this.isleOn || this.hideOn || this.sweetsOn || this.castleOn || this.starsOn || this.tunesOn || this.kitesOn || this.rollsOn }
+  private get closeUp() { return this.gachaOn || this.farmOn || this.scopeOn || this.isleOn || this.hideOn || this.sweetsOn || this.castleOn || this.starsOn || this.tunesOn || this.kitesOn || this.rollsOn || this.latteOn }
   /** かくれんぼ: 絵・遊びの間・カメラ（x は指ですべらせた場所）・いまの回（だれが、どこに。k = 顔の出ぐあい、got = 見つけた時刻） */
   private hide: HideSet | null = null
   private hideOn = false
@@ -728,6 +739,18 @@ export class ShopScene {
   private rollsCall = false
   private rollStroll = 0
   private rollTidy = 0
+  /** お絵かきラテ: カップ・小さなカップ・かくところ（useLatte が持っている）・段・カメラ・かいている指・ひとくちのおわり・LaRa の口の泡 */
+  private latteCup: LatteCup | null = null
+  private latteMini: LatteMini | null = null
+  private lattePad: LattePad | null = null
+  private latteOn = false
+  /** 小さなカップに、いま出ている絵（テストで見る） */
+  private latteShown = ''
+  private latteStage: LatteStage = 'drink'
+  private latteCam = { target: new THREE.Vector3(), radius: 3 }
+  private latteFinger: number | null = null
+  private latteSip = 0
+  private latteFoam: string | null = null
   private gachaDecor: GachaDecor | null = null
   /** LaRa と LuRu が身につけているもの（gacha.ts の WEARS の id） */
   private wear: readonly string[] = []
@@ -855,7 +878,7 @@ export class ShopScene {
     this.festoonMat.emissiveIntensity = Math.max(d.garland, w.lamp > 0 ? 0.9 : 0)
     if (this.tree) this.tree.pool.visible = this.tree.level >= 1 && this.festoonMat.emissiveIntensity > 0.5
     this.yard?.setNight(this.festoonMat.emissiveIntensity > 0.5)
-    this.kiteStand?.setNight(this.mode === 'night'); this.flight?.setNight(this.mode === 'night'); this.rollBoard?.setNight(this.mode === 'night')
+    this.kiteStand?.setNight(this.mode === 'night'); this.flight?.setNight(this.mode === 'night'); this.rollBoard?.setNight(this.mode === 'night'); this.latteCup?.setNight(this.mode === 'night'); this.latteMini?.setNight(this.mode === 'night')
     this.outWindowMat.emissiveIntensity = lamp > 0 ? 1.1 : 0
     // 内側から見た窓: 外の空の色で明るく（壁が日かげでも、窓だとわかるように）。夜は暗い外
     this.inWindowMat.color.set(skyColor(this.mode, sky)); this.inWindowMat.emissive.copy(this.inWindowMat.color); this.inWindowMat.emissiveIntensity = this.mode === 'night' ? 0.3 : 0.75
@@ -1888,8 +1911,9 @@ export class ShopScene {
       this.hibiscus(aS, fx, fy, fz, k === 1 ? C.hibiscusB : C.hibiscus, 0.07)
     }
     // コーヒーマシン（ミントのエスプレッソマシン）+ 湯気
-    const machine = new THREE.Group(); counter.add(machine); machine.position.set(-1.0, 0.99, -0.05)
-    const mS = new THREE.Group(); cS.add(mS); mS.position.copy(machine.position)
+    // さわると、お絵かきラテ（lattePieces.ts）。となりの小さなカップは、いちばんあたらしい絵
+    const machine = this.hot('latte'); counter.add(machine); machine.position.set(-1.0, 0.99, -0.05)
+    const mS = new THREE.Group(); machine.add(mS)
     box(mS, 0.6, 0.46, 0.42, C.mint, 0, 0.25, 0, { rough: 0.5 })
     box(mS, 0.62, 0.05, 0.44, C.chrome, 0, 0.5, 0, { rough: 0.35, metal: 0.6 })
     box(mS, 0.2, 0.08, 0.16, C.chrome, 0, 0.36, 0.25, { rough: 0.35, metal: 0.6 })
@@ -1905,6 +1929,10 @@ export class ShopScene {
       s.userData.t = i / 10; s.userData.ox = (rand() - 0.5) * 0.04
       steamG.add(s); this.steam.push(s)
     }
+    this.mergeStatic(mS)
+    this.latteMini = new LatteMini(this.kit()); this.latteMini.root.position.set(MINI_AT[0] - counter.position.x - machine.position.x, MINI_AT[1] - machine.position.y, MINI_AT[2] - counter.position.z - machine.position.z); machine.add(this.latteMini.root)
+    this.finishHot(machine)
+    this.latteCup = new LatteCup(this.kit()); this.latteCup.root.position.copy(LATTE_AT); this.latteCup.root.visible = false; room.add(this.latteCup.root)
     // ガラスドームのサンドイッチ
     const dome = new THREE.Group(); aside.add(dome); dome.position.set(0.15, 0.99, -0.02)
     const dS = new THREE.Group(); aS.add(dS); dS.position.copy(dome.position)
@@ -2322,7 +2350,7 @@ export class ShopScene {
     const was = !!this.yardEdit
     this.yardEdit = onCell
     if (was === !!onCell) return
-    if (onCell) { this.setFarmOn(false); this.setScope(null); this.setIsleOn(false); this.setHideOn(false); this.setSweetsOn(false); this.setCastleOn(false); this.setStarsOn(false); this.setTunesOn(false); this.setKitesOn(false); this.setRollsOn(false) }
+    if (onCell) { this.setFarmOn(false); this.setScope(null); this.setIsleOn(false); this.setHideOn(false); this.setSweetsOn(false); this.setCastleOn(false); this.setStarsOn(false); this.setTunesOn(false); this.setKitesOn(false); this.setRollsOn(false); this.setLatteOn(false) }
     this.yard?.showGrid(!!onCell)
     this.hovered = null; this.el.style.cursor = 'grab'
     this.focus = null
@@ -2427,7 +2455,7 @@ export class ShopScene {
    */
   setScope(to: { id: ThingId; az: number; up: number } | null) {
     if (!to && !this.scopeOn) return
-    if (to) { this.setFishing(false); this.setSkyWatch(false); this.setGacha(false); this.setFarmOn(false); this.setIsleOn(false); this.setHideOn(false); this.setSweetsOn(false); this.setCastleOn(false); this.setStarsOn(false); this.setTunesOn(false); this.setKitesOn(false); this.setRollsOn(false) }
+    if (to) { this.setFishing(false); this.setSkyWatch(false); this.setGacha(false); this.setFarmOn(false); this.setIsleOn(false); this.setHideOn(false); this.setSweetsOn(false); this.setCastleOn(false); this.setStarsOn(false); this.setTunesOn(false); this.setKitesOn(false); this.setRollsOn(false); this.setLatteOn(false) }
     this.scopeOn = !!to
     this.focus = null
     if (to) {
@@ -2551,7 +2579,7 @@ export class ShopScene {
    */
   setFarmOn(on: boolean) {
     if (this.farmOn === on) return
-    if (on) { this.setFishing(false); this.setSkyWatch(false); this.setGacha(false); this.setScope(null); this.setIsleOn(false); this.setHideOn(false); this.setSweetsOn(false); this.setCastleOn(false); this.setStarsOn(false); this.setTunesOn(false); this.setKitesOn(false); this.setRollsOn(false) }
+    if (on) { this.setFishing(false); this.setSkyWatch(false); this.setGacha(false); this.setScope(null); this.setIsleOn(false); this.setHideOn(false); this.setSweetsOn(false); this.setCastleOn(false); this.setStarsOn(false); this.setTunesOn(false); this.setKitesOn(false); this.setRollsOn(false); this.setLatteOn(false) }
     this.farmOn = on
     this.focus = null; this.farmCan = 0
     if (on) {
@@ -2637,7 +2665,7 @@ export class ShopScene {
     if (this.hideOn === on || !this.resident) return
     const t = this.clock.elapsedTime
     if (on) {
-      this.setFishing(false); this.setSkyWatch(false); this.setGacha(false); this.setFarmOn(false); this.setScope(null); this.setIsleOn(false); this.setSweetsOn(false); this.setCastleOn(false); this.setStarsOn(false); this.setTunesOn(false); this.setKitesOn(false); this.setRollsOn(false)
+      this.setFishing(false); this.setSkyWatch(false); this.setGacha(false); this.setFarmOn(false); this.setScope(null); this.setIsleOn(false); this.setSweetsOn(false); this.setCastleOn(false); this.setStarsOn(false); this.setTunesOn(false); this.setKitesOn(false); this.setRollsOn(false); this.setLatteOn(false)
       if (this.findGoing) this.foundTreasure(false)   // 拾いに行く途中なら、先にひろっておく
       if (this.area !== 'outside') { this.out.then = null; this.stepOut(true) }
       this.out.home = false; this.out.path = []; this.out.seat = null; this.out.spot = null; this.out.then = null
@@ -2812,7 +2840,7 @@ export class ShopScene {
    */
   setCastleOn(on: boolean) {
     if (this.castleOn === on) return
-    if (on) { this.setFishing(false); this.setSkyWatch(false); this.setGacha(false); this.setFarmOn(false); this.setScope(null); this.setIsleOn(false); this.setHideOn(false); this.setSweetsOn(false); this.setStarsOn(false); this.setTunesOn(false); this.setKitesOn(false); this.setRollsOn(false) }
+    if (on) { this.setFishing(false); this.setSkyWatch(false); this.setGacha(false); this.setFarmOn(false); this.setScope(null); this.setIsleOn(false); this.setHideOn(false); this.setSweetsOn(false); this.setStarsOn(false); this.setTunesOn(false); this.setKitesOn(false); this.setRollsOn(false); this.setLatteOn(false) }
     this.castleOn = on; this.castleShow = false; this.castleJoy = false; this.focus = null
     this.castle?.setOn(on)
     this.castleCall = on && !this.castleCome()
@@ -2917,7 +2945,7 @@ export class ShopScene {
    */
   setKitesOn(on: boolean) {
     if (this.kitesOn === on) return
-    if (on) { this.setFishing(false); this.setSkyWatch(false); this.setGacha(false); this.setFarmOn(false); this.setScope(null); this.setIsleOn(false); this.setHideOn(false); this.setSweetsOn(false); this.setCastleOn(false); this.setStarsOn(false); this.setTunesOn(false); this.setRollsOn(false) }
+    if (on) { this.setFishing(false); this.setSkyWatch(false); this.setGacha(false); this.setFarmOn(false); this.setScope(null); this.setIsleOn(false); this.setHideOn(false); this.setSweetsOn(false); this.setCastleOn(false); this.setStarsOn(false); this.setTunesOn(false); this.setRollsOn(false); this.setLatteOn(false) }
     this.kitesOn = on; this.focus = null
     this.landKite()
     this.kitesCall = on && !this.kitesCome()
@@ -3070,7 +3098,7 @@ export class ShopScene {
    */
   setRollsOn(on: boolean) {
     if (this.rollsOn === on) return
-    if (on) { this.setFishing(false); this.setSkyWatch(false); this.setGacha(false); this.setFarmOn(false); this.setScope(null); this.setIsleOn(false); this.setHideOn(false); this.setSweetsOn(false); this.setCastleOn(false); this.setStarsOn(false); this.setTunesOn(false); this.setKitesOn(false) }
+    if (on) { this.setFishing(false); this.setSkyWatch(false); this.setGacha(false); this.setFarmOn(false); this.setScope(null); this.setIsleOn(false); this.setHideOn(false); this.setSweetsOn(false); this.setCastleOn(false); this.setStarsOn(false); this.setTunesOn(false); this.setKitesOn(false); this.setLatteOn(false) }
     this.rollsOn = on; this.rollsStage = 'make'; this.focus = null; this.rollStroll = this.rollTidy = 0
     this.rollBoard?.clear(); this.rollBoard?.select(null)
     this.rollsCall = on && !this.rollsCome()
@@ -3187,7 +3215,7 @@ export class ShopScene {
    */
   setTunesOn(on: boolean) {
     if (this.tunesOn === on) return
-    if (on) { this.setFishing(false); this.setSkyWatch(false); this.setGacha(false); this.setFarmOn(false); this.setScope(null); this.setIsleOn(false); this.setHideOn(false); this.setSweetsOn(false); this.setCastleOn(false); this.setStarsOn(false); this.setKitesOn(false); this.setRollsOn(false) }
+    if (on) { this.setFishing(false); this.setSkyWatch(false); this.setGacha(false); this.setFarmOn(false); this.setScope(null); this.setIsleOn(false); this.setHideOn(false); this.setSweetsOn(false); this.setCastleOn(false); this.setStarsOn(false); this.setKitesOn(false); this.setRollsOn(false); this.setLatteOn(false) }
     this.stopTune()
     this.tunesOn = on; this.tunesStage = 'make'; this.focus = null; this.tuneStroll = 0; this.tuneFingers.clear(); this.bop.until = 0
     this.tunesCall = on && !this.tunesCome()
@@ -3349,7 +3377,7 @@ export class ShopScene {
    */
   setStarsOn(on: boolean) {
     if (this.starsOn === on) return
-    if (on) { this.setFishing(false); this.setSkyWatch(false); this.setGacha(false); this.setFarmOn(false); this.setScope(null); this.setIsleOn(false); this.setHideOn(false); this.setSweetsOn(false); this.setCastleOn(false); this.setTunesOn(false); this.setKitesOn(false); this.setRollsOn(false) }
+    if (on) { this.setFishing(false); this.setSkyWatch(false); this.setGacha(false); this.setFarmOn(false); this.setScope(null); this.setIsleOn(false); this.setHideOn(false); this.setSweetsOn(false); this.setCastleOn(false); this.setTunesOn(false); this.setKitesOn(false); this.setRollsOn(false); this.setLatteOn(false) }
     this.starsOn = on; this.starsShow = false; this.starsJoy = false; this.starsDrag = null; this.focus = null
     this.starTent?.setOn(on)
     this.starsCall = on && !this.starsCome()
@@ -3491,7 +3519,7 @@ export class ShopScene {
    */
   setSweetsOn(on: boolean) {
     if (this.sweetsOn === on) return
-    if (on) { this.setFishing(false); this.setSkyWatch(false); this.setGacha(false); this.setFarmOn(false); this.setScope(null); this.setIsleOn(false); this.setHideOn(false); this.setCastleOn(false); this.setStarsOn(false); this.setTunesOn(false); this.setKitesOn(false); this.setRollsOn(false) }
+    if (on) { this.setFishing(false); this.setSkyWatch(false); this.setGacha(false); this.setFarmOn(false); this.setScope(null); this.setIsleOn(false); this.setHideOn(false); this.setCastleOn(false); this.setStarsOn(false); this.setTunesOn(false); this.setKitesOn(false); this.setRollsOn(false); this.setLatteOn(false) }
     this.sweetsOn = on; this.sweetShow = false; this.focus = null
     if (this.sweetStand) this.sweetStand.root.visible = on
     for (const o of this.sweetAside) o.visible = !on
@@ -3571,6 +3599,144 @@ export class ShopScene {
     return { x: r.left + ((this.tmp.x + 1) / 2) * r.width, y: r.top + ((1 - this.tmp.y) / 2) * r.height }
   }
 
+  // ---------- お絵かきラテ（決まりは features/home/latte.ts、かくところは lattePad.ts、進め方は useLatte.ts、形は lattePieces.ts） ----------
+  /** マシンのとなりの小さなカップに、この絵を */
+  setLatteMini(l: Latte) { this.latteMini?.set(l); this.latteShown = latteCode(l); this.invalidate() }
+  /** お絵かきラテを始める（true）/ 終える: カメラがカウンターへ寄る。LaRa は動けるなら、カウンターのむこうに来る（おかしづくりと同じ） */
+  setLatteOn(on: boolean) {
+    if (this.latteOn === on) return
+    if (on) { this.setFishing(false); this.setSkyWatch(false); this.setGacha(false); this.setFarmOn(false); this.setScope(null); this.setIsleOn(false); this.setHideOn(false); this.setSweetsOn(false); this.setCastleOn(false); this.setStarsOn(false); this.setTunesOn(false); this.setKitesOn(false); this.setRollsOn(false) }
+    this.dropLatte()
+    this.latteOn = on; this.latteStage = 'drink'; this.focus = null; this.latteFoam = null
+    this.figure?.setFoam(null)
+    if (this.latteCup) this.latteCup.root.visible = on
+    for (const o of this.sweetAside) o.visible = !on
+    if (on) this.fitLatte()
+    else {
+      this.camBackUntil = this.clock.elapsedTime + 1.8; this.latteCup?.cursor(null); this.latteSip = 0
+      if (this.figure?.prop() === 'cup') this.setResidentProp('none')
+      this.nextSwitch = Math.max(this.nextSwitch, this.lastT + 3)
+    }
+    this.resetLook()
+    this.shadowDirty = true; this.invalidate()
+  }
+  /** かくところ（絵は、ここにかかれる） */
+  setLattePad(pad: LattePad) {
+    if (this.lattePad) this.lattePad.onPaint = null
+    this.lattePad = pad; this.latteCup?.setPad(pad)
+    pad.onPaint = () => { this.latteCup?.refresh(); this.invalidate() }
+  }
+  /** のみものを注ぐ */
+  pourLatte(d: DrinkId) { this.latteCup?.fill(d, !!this.opts.reducedMotion); this.invalidate() }
+  setLatteStage(s: LatteStage) {
+    if (!this.latteOn || this.latteStage === s) return
+    this.dropLatte()
+    this.latteStage = s
+    if (s === 'drink' || s === 'draw') { this.latteFoam = null; this.figure?.setFoam(null) }
+    if (s !== 'draw') this.latteCup?.cursor(null)
+    this.fitLatte(); this.resetLook(); this.invalidate()
+  }
+  /** キーボードでかくときの目印（null: しまう）。pen: かいている間は、道具も見せる */
+  latteCursor(at: readonly [number, number] | null, pen = false) {
+    const p = this.lattePad
+    this.latteCup?.cursor(at); if (p) this.latteCup?.hold(pen ? at : null, p.tool.k, p.tool.c)
+    this.invalidate()
+  }
+  /** LaRa が、自分のカップで、ひとくちのむ（foam: 泡の色）。返すのは、LaRa のようす（eatSweet と同じ） */
+  sipLatte(foam: string): 'sip' | 'asleep' | 'away' {
+    if (lifePart(this.hourNow()) === 'sleep') return 'asleep'
+    if (!this.latteHere() && this.resident && this.area === 'inside' && !this.listening) this.goTo('counter', true)
+    if (!this.latteHere()) return 'away'
+    this.gesture = null; this.latteFoam = foam
+    this.setResidentProp('cup')
+    this.latteSip = this.lastT + 1.9; this.react = { pose: 'eat', until: this.latteSip }
+    this.invalidate()
+    return 'sip'
+  }
+  /** LaRa は、もう寝る時間か（起こさない） */
+  asleep() { return lifePart(this.hourNow()) === 'sleep' }
+  private latteHere() { return !!this.resident && this.area === 'inside' && this.residentState === 'counter' && this.arrivedAt >= 0 && !this.listening }
+  /** かくところ: カップを大きく（むこうから、LaRa がのぞいている）/ ほか: カップと、カウンターのむこうの LaRa */
+  private fitLatte() {
+    const p = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), c = this.latteCam, right = panelAtSide() ? sidePanelPx() : 0, low = window.innerHeight <= 640
+    const { x, y, z } = LATTE_AT, R = FOAM_R + 0.05
+    if (this.latteStage === 'draw') {
+      c.target.set(x, y + 0.2, z)
+      this.fitPoints(c, [p(x - R, y + 0.2, z), p(x + R, y + 0.2, z), p(x, y + 0.2, z + R), low || right ? p(x, y + 0.24, z - R - 0.02) : p(-0.2, 1.6, -0.3)], LATTE_PITCH, right ? 14 : low ? 232 : 256, 1.2, right, 0.6)
+    } else {
+      c.target.set(x, 1.2, 0.2)
+      this.fitPoints(c, [p(x - 0.5, 0.99, 0.8), p(x + 0.5, 0.99, 0.8), p(-0.2, 1.86, -0.35)], LATTE_TALK_PITCH, right ? 14 : low ? 262 : 300, 2.2, right, 0.56)
+    }
+  }
+  private latteAt(e: PointerEvent, far = false): [number, number] | null {
+    const r = this.el.getBoundingClientRect()
+    this.ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1)
+    this.ray.setFromCamera(this.ndc, this.camera)
+    return this.latteCup?.at(this.ray.ray, far) ?? null
+  }
+  /** 指をカップにおいた: かきはじめる。かいている間は、ほかの指では何も起きない（手のひらがあたっても、絵がみだれない） */
+  private latteDown(e: PointerEvent): boolean {
+    const pad = this.lattePad
+    if (!this.latteOn || this.latteStage !== 'draw' || !pad || e.shiftKey || (e.pointerType === 'mouse' && e.button !== 0)) return false
+    if (this.latteFinger !== null) return true
+    const at = this.latteAt(e)
+    if (!at) return false
+    if (!pad.down(e.pointerId, ...at)) { if (pad.full) this.opts.onLatte?.({ kind: 'full' }); return true }
+    this.latteFinger = e.pointerId
+    this.latteCup?.cursor(null); this.latteCup?.hold(at, pad.tool.k, pad.tool.c)
+    this.opts.onSound?.({ kind: 'latte', h: pad.tool.k })
+    this.invalidate()
+    return true
+  }
+  private latteMove(e: PointerEvent): boolean {
+    if (this.latteFinger !== e.pointerId) return false
+    // 速くなぞると、指の場所はとびとびに届くので、間の場所も、もらう
+    for (const q of e.getCoalescedEvents?.() ?? []) { const at = this.latteAt(q, true); if (at) this.lattePad?.move(e.pointerId, ...at) }
+    const at = this.latteAt(e, true)
+    if (at) { this.lattePad?.move(e.pointerId, ...at); this.latteCup?.hold(at, this.lattePad?.tool.k, this.lattePad?.tool.c) }
+    return true
+  }
+  private latteUp(e: PointerEvent, ok: boolean): boolean {
+    if (this.latteFinger !== e.pointerId) return false
+    this.latteFinger = null; this.latteCup?.hold(null)
+    if (this.lattePad?.up(e.pointerId, ok)) {
+      this.opts.onLatte?.({ kind: 'stroke' })
+      if (this.latteHere() && !this.react && Math.random() < 0.12) this.showEmote('♪')
+    }
+    this.invalidate()
+    return true
+  }
+  /** かいている途中なら、やめる */
+  private dropLatte() { if (this.latteFinger !== null) { this.lattePad?.up(this.latteFinger, false); this.latteFinger = null } this.latteCup?.hold(null) }
+  private latteUpAt = 0
+  /** お絵かきラテの間: かいているときは、カップをのぞきこんで、手をとめると、こっちを見上げる（カメラが真上に近いので、いつもの顔だと、にっこりが見えない） */
+  private latteGaze(dt: number, arrived: boolean) {
+    const to = !this.latteOn || !arrived || this.latteSip ? 0 : this.latteStage === 'draw' ? (this.latteFinger !== null ? 0.3 : 0.52) : 0.22
+    this.latteUpAt = this.opts.reducedMotion ? to : this.latteUpAt + (to - this.latteUpAt) * Math.min(1, dt * 5)
+    return this.latteUpAt
+  }
+  private stepLatte(t: number, dt: number) {
+    if (this.latteCup?.step(dt)) this.needsRender = true
+    if (!this.latteOn || !this.resident) return
+    // のみおわったら、口に泡がついて、うれしくてはねる
+    if (this.latteSip && t > this.latteSip) { this.latteSip = 0; this.setResidentProp('none'); this.figure?.setFoam(this.latteFoam); this.react = { pose: 'hop', until: t + 1.4 }; this.showEmote('♡') }
+    if (this.listening || this.findGoing || lifePart(this.hourNow()) === 'sleep') return
+    if (this.area === 'outside') { if (!this.out.home) this.goInside() }
+    else if (this.residentState !== 'counter' && !this.pet) { const was = this.residentState; this.goTo('counter', !!this.opts.reducedMotion); if (was === 'outside') this.notifyArea() }
+  }
+  /** テスト用: 遊びの間か・段・LaRa がカウンターにいるか・注いでいる間か・カメラが着いたか */
+  debugLatte() {
+    const c = this.latteCam
+    return { mini: this.latteShown, on: this.latteOn, stage: this.latteStage, here: this.latteHere(), sipping: this.latteSip > 0, foam: !!this.latteFoam, pouring: !!this.latteCup?.pouring, still: this.latteOn && !this.lookBack && this.target.distanceTo(c.target) < 0.004 && Math.abs(this.radius - c.radius * this.look.zoom) < 0.004 }
+  }
+  /** テスト用: 泡の上の、その場所（まん中が 0、ふちが 1）が、画面のどこに見えるか */
+  latteScreenPos(u: number, v: number): { x: number; y: number } | null {
+    if (!this.latteCup) return null
+    this.latteCup.worldAt(u, v, this.tmp).project(this.camera)
+    const r = this.el.getBoundingClientRect()
+    return { x: r.left + ((this.tmp.x + 1) / 2) * r.width, y: r.top + ((1 - this.tmp.y) / 2) * r.height }
+  }
+
   // ---------- もうひとつの小島（決まりは features/home/isle.ts、進め方は useIsle.ts、形は islePieces.ts） ----------
   private buildIsle(out: THREE.Group) {
     const i = new Islet(this.kit(), { shallow: this.shallowMat }), h = this.hot('isle')
@@ -3593,7 +3759,7 @@ export class ShopScene {
    */
   setIsleOn(on: boolean) {
     if (this.isleOn === on) return
-    if (on) { this.setFishing(false); this.setSkyWatch(false); this.setGacha(false); this.setFarmOn(false); this.setScope(null); this.setHideOn(false); this.setSweetsOn(false); this.setCastleOn(false); this.setStarsOn(false); this.setTunesOn(false); this.setKitesOn(false); this.setRollsOn(false) }
+    if (on) { this.setFishing(false); this.setSkyWatch(false); this.setGacha(false); this.setFarmOn(false); this.setScope(null); this.setHideOn(false); this.setSweetsOn(false); this.setCastleOn(false); this.setStarsOn(false); this.setTunesOn(false); this.setKitesOn(false); this.setRollsOn(false); this.setLatteOn(false) }
     this.isleOn = on
     this.focus = null; this.digJob = null; this.digNext = null; this.isleCome = 0; this.digAlone = 0
     if (on) {
@@ -4065,7 +4231,7 @@ export class ShopScene {
    */
   setGacha(on: boolean) {
     if (this.gachaOn === on) return
-    if (on) { this.setFishing(false); this.setSkyWatch(false); this.setFarmOn(false); this.setScope(null); this.setIsleOn(false); this.setHideOn(false); this.setSweetsOn(false); this.setCastleOn(false); this.setStarsOn(false); this.setTunesOn(false); this.setKitesOn(false); this.setRollsOn(false) }
+    if (on) { this.setFishing(false); this.setSkyWatch(false); this.setFarmOn(false); this.setScope(null); this.setIsleOn(false); this.setHideOn(false); this.setSweetsOn(false); this.setCastleOn(false); this.setStarsOn(false); this.setTunesOn(false); this.setKitesOn(false); this.setRollsOn(false); this.setLatteOn(false) }
     this.gachaOn = on
     if (on) {
       // 裏や遠くから見ていたら、いつもの向きへ戻しながら寄る
@@ -4936,7 +5102,7 @@ export class ShopScene {
   private baseActivity(): ResidentActivity { return lifePart(this.hourNow()) === 'morning' ? 'machine' : 'counter' }
   private updateResidentState(force = false) {
     if (!this.resident) return
-    if ((this.hideOn || this.sweetsOn) && !force) { this.nextScheduleCheck = this.lastT + 2; return }   // かくれんぼ・おかしづくりの間は、寝る時間も郵便も、終わってから
+    if ((this.hideOn || this.sweetsOn || this.latteOn) && !force) { this.nextScheduleCheck = this.lastT + 2; return }   // かくれんぼ・おかしづくり・お絵かきラテの間は、寝る時間も郵便も、終わってから
     const want = this.forcedActivity(), s = this.residentState
     // なでられている間は、郵便も寝る時間も、少しあとで
     if (!force && (this.pet || this.lastT < this.pettedUntil)) { this.nextScheduleCheck = Math.min(this.nextScheduleCheck, this.lastT + 2); return }
@@ -5048,7 +5214,7 @@ export class ShopScene {
   private idleGesture(t: number, spot: Spot) {
     this.nextGesture = t + 4 + Math.random() * 4
     // おかしづくりの間は、あくびや居ねむりをしない（たのしみに待っている）
-    if (this.sweetsOn) { const hop = Math.random() < 0.4; this.gesture = { pose: hop ? 'hop' : 'lookaround', until: t + 1.8 }; if (hop) this.showEmote('♪'); return }
+    if (this.sweetsOn || this.latteOn) { const hop = Math.random() < 0.4; this.gesture = { pose: hop ? 'hop' : 'lookaround', until: t + 1.8 }; if (hop) this.showEmote('♪'); return }
     if (this.residentState === 'dance' || this.residentState === 'record') { this.figure?.spin(); this.showEmote('♪'); return }
     if (spot.sleeping) return
     const h = this.hourNow(), life = lifePart(h)
@@ -5177,6 +5343,7 @@ export class ShopScene {
     if (this.tunesOn) this.fitTunes()
     if (this.kitesOn) this.fitKites()
     if (this.rollsOn) this.fitRolls()
+    if (this.latteOn) this.fitLatte()
     this.stepCamera(1)
     this.updateCamera()
     this.invalidate()
@@ -5224,7 +5391,7 @@ export class ShopScene {
   private bindPointer() {
     const el = this.el
     el.addEventListener('pointerdown', (e) => {
-      if (this.tunesDown(e) || this.kitesDown(e)) { try { el.setPointerCapture(e.pointerId) } catch { /* もう離れている指 */ } return }
+      if (this.tunesDown(e) || this.kitesDown(e) || this.latteDown(e)) { try { el.setPointerCapture(e.pointerId) } catch { /* もう離れている指 */ } return }
       this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
       this.touchedAt = this.clock.elapsedTime
       try { el.setPointerCapture(e.pointerId) } catch { /* もう離れている指 */ }
@@ -5239,7 +5406,7 @@ export class ShopScene {
       else { this.dropStars(); this.pressed = null; this.pet = null; this.moved = 99; this.pinch = this.pinchNow(); this.pinchZoom = this.look.zoom; this.twist = { sum: 0, on: false } }   // 2 本目: タップにはしない
     })
     el.addEventListener('pointermove', (e) => {
-      if (this.tunesMove(e) || this.kitesMove(e)) return
+      if (this.tunesMove(e) || this.kitesMove(e) || this.latteMove(e)) return
       const at = this.pointers.get(e.pointerId)
       if (at) { at.x = e.clientX; at.y = e.clientY }
       if (this.hideOn) {
@@ -5277,7 +5444,7 @@ export class ShopScene {
       }
     })
     const lift = (e: PointerEvent, tap: boolean) => {
-      if (this.tuneFingers.delete(e.pointerId) || this.kitesUpFinger(e, tap)) return
+      if (this.tuneFingers.delete(e.pointerId) || this.kitesUpFinger(e, tap) || this.latteUp(e, tap)) return
       const had = this.pointers.delete(e.pointerId)
       if (this.pointers.size >= 2) { this.pinch = this.pinchNow(); this.pinchZoom = this.look.zoom; return }
       this.pinch = null
@@ -5344,11 +5511,11 @@ export class ShopScene {
     return { dist: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, a: Math.atan2(b.y - a.y, b.x - a.x) }
   }
   /** カメラが追いかけているもの: 家具へ寄っている（focus）・話している LaRa（talk）・釣りの桟橋の先（fish）・外の LaRa（follow）・お店の中の部屋全体（room）・原っぱに物を置く画面（yard） */
-  private camMode(): 'focus' | 'yard' | 'scope' | 'sky' | 'fish' | 'gacha' | 'farm' | 'isle' | 'hide' | 'sweets' | 'castle' | 'stars' | 'tunes' | 'kites' | 'rolls' | 'talk' | 'follow' | 'room' {
-    return this.focus ? 'focus' : this.yardEdit ? 'yard' : this.scopeOn ? 'scope' : this.skyWatch ? 'sky' : this.fishOn ? 'fish' : this.gachaOn ? 'gacha' : this.farmOn ? 'farm' : this.isleOn ? 'isle' : this.hideOn ? 'hide' : this.sweetsOn ? 'sweets' : this.castleOn ? 'castle' : this.starsOn ? 'stars' : this.tunesOn ? 'tunes' : this.kitesOn ? 'kites' : this.rollsOn ? 'rolls' : this.listening && this.resident && !this.opts.reducedMotion && !this.roomView() ? 'talk' : this.area === 'outside' && this.resident && this.out.home !== 'enter' && !this.roomView() ? 'follow' : 'room'
+  private camMode(): 'focus' | 'yard' | 'scope' | 'sky' | 'fish' | 'gacha' | 'farm' | 'isle' | 'hide' | 'sweets' | 'castle' | 'stars' | 'tunes' | 'kites' | 'rolls' | 'latte' | 'talk' | 'follow' | 'room' {
+    return this.focus ? 'focus' : this.yardEdit ? 'yard' : this.scopeOn ? 'scope' : this.skyWatch ? 'sky' : this.fishOn ? 'fish' : this.gachaOn ? 'gacha' : this.farmOn ? 'farm' : this.isleOn ? 'isle' : this.hideOn ? 'hide' : this.sweetsOn ? 'sweets' : this.castleOn ? 'castle' : this.starsOn ? 'stars' : this.tunesOn ? 'tunes' : this.kitesOn ? 'kites' : this.rollsOn ? 'rolls' : this.latteOn ? 'latte' : this.listening && this.resident && !this.opts.reducedMotion && !this.roomView() ? 'talk' : this.area === 'outside' && this.resident && this.out.home !== 'enter' && !this.roomView() ? 'follow' : 'room'
   }
   /** いつもの見下ろす角（指で動かす前）: お店の中は fit が決めた角、外では少し高めから */
-  private basePitch() { const m = this.camMode(); if (m === 'yard') return YARD_PITCH; if (m === 'farm') return FARM_PITCH; if (m === 'isle') return ISLE_PITCH; if (m === 'hide') return HIDE_PITCH; if (m === 'sweets') return this.sweetShow ? CASE_PITCH : BAKE_PITCH; if (m === 'castle') return this.castleShow ? CASTLE_SHOW_PITCH : CASTLE_PITCH; if (m === 'stars') return this.starsShow ? STARS_SHOW_PITCH : STARS_PITCH; if (m === 'tunes') return TUNES_PITCH; if (m === 'kites') return KITES_PITCH; if (m === 'rolls') return ROLLS_PITCH; const base = this.roomCam.pitch - (m === 'gacha' ? 0.2 : m === 'follow' || m === 'fish' ? 0.08 : 0); return m === 'room' || m === 'follow' ? farPitch(base, this.look.zoom, this.zoomMax()) : base }
+  private basePitch() { const m = this.camMode(); if (m === 'yard') return YARD_PITCH; if (m === 'farm') return FARM_PITCH; if (m === 'isle') return ISLE_PITCH; if (m === 'hide') return HIDE_PITCH; if (m === 'sweets') return this.sweetShow ? CASE_PITCH : BAKE_PITCH; if (m === 'latte') return this.latteStage === 'draw' ? LATTE_PITCH : LATTE_TALK_PITCH; if (m === 'castle') return this.castleShow ? CASTLE_SHOW_PITCH : CASTLE_PITCH; if (m === 'stars') return this.starsShow ? STARS_SHOW_PITCH : STARS_PITCH; if (m === 'tunes') return TUNES_PITCH; if (m === 'kites') return KITES_PITCH; if (m === 'rolls') return ROLLS_PITCH; const base = this.roomCam.pitch - (m === 'gacha' ? 0.2 : m === 'follow' || m === 'fish' ? 0.08 : 0); return m === 'room' || m === 'follow' ? farPitch(base, this.look.zoom, this.zoomMax()) : base }
   /** ふだんの眺め（お店の中・外の LaRa）の、いつもの距離。遊びの画面・話している間などは null（そこでは、島ぜんたいまでは引かない） */
   private freeBase(): number | null { const m = this.camMode(); return m === 'room' ? this.roomCam.radius : m === 'follow' ? THREE.MathUtils.clamp(this.roomCam.radius * 0.94, 9, 28) : null }
   /** いちばん引いたところ: ふだんの眺めでは、島ぜんたいが入るところまで（fitAll） */
@@ -5395,6 +5562,7 @@ export class ShopScene {
   private lookBy(d: { yaw?: number; pitch?: number; zoom?: number; panX?: number; panZ?: number }, byHand = true) {
     // 夜空を見ている間は、指で見まわさない（空のまん中を見たまま）。ぼうえんきょうの向きは、scopeTurn が変える
     if (this.skyWatch || this.scopeOn || (this.hideOn && byHand)) return   // かくれんぼの間は、横へすべらせるだけ（hideSlide）
+    if (byHand && this.latteOn && this.latteStage === 'draw') return   // 絵をかいている間は、カップのそばをなぞっても、カップが動かないように
     const l = this.look
     if (d.yaw) {
       const [ax, az] = this.roomTurn(this.yaw)
@@ -5507,7 +5675,7 @@ export class ShopScene {
   /** この点が、画面の中（はしの少し内側）に見えているか */
   private inView(p: THREE.Vector3) { this.tmp.copy(p).project(this.camera); return this.tmp.z < 1 && Math.abs(this.tmp.x) < 0.94 && this.tmp.y > -0.9 && this.tmp.y < 0.84 }
   /** いつもの向き（原っぱに物を置く画面・畑・小島の画面では、まっすぐ奥へ） */
-  private homeYaw() { return this.yardEdit || this.farmOn || this.isleOn || this.hideOn || this.sweetsOn || this.castleOn || this.starsOn || this.tunesOn || this.kitesOn || this.rollsOn ? YARD_YAW : this.yawBase }
+  private homeYaw() { return this.yardEdit || this.farmOn || this.isleOn || this.hideOn || this.sweetsOn || this.castleOn || this.starsOn || this.tunesOn || this.kitesOn || this.rollsOn || this.latteOn ? YARD_YAW : this.yawBase }
   /** いつもの向きから動いたか・戻ったかを、変わったときだけ知らせる */
   private noteLook() {
     const turned = lookTurned(this.yaw - this.homeYaw(), this.look)
@@ -5540,6 +5708,7 @@ export class ShopScene {
     if (this.isleOn) { this.tapIsle(g, e); return }
     if (this.hideOn) { this.tapHide(e); return }
     if (this.sweetsOn) { this.tapSweet(e); return }
+    if (this.latteOn) { if (this.resident && !this.latteSip && this.onLara(e.clientX, e.clientY)) this.reactTap(); this.invalidate(); return }
     if (this.castleOn) { this.tapCastle(e); return }
     if (this.starsOn) { this.tapStars(e); return }
     if (this.rollsOn) { this.tapRolls(e); return }
@@ -5669,6 +5838,7 @@ export class ShopScene {
     this.stepTunes(t, dt)
     this.stepKites(t, dt)
     this.stepRolls(t, dt)
+    this.stepLatte(t, dt)
     if (this.hide?.step(t, !!this.opts.reducedMotion)) { this.needsRender = true; this.shadowDirty = true }
     if (this.flags?.step(t, !!this.opts.reducedMotion)) this.needsRender = true
     // 住人: 通り道に沿って歩く（曲がり角でときどき立ち止まる）→ 着いたら場所ごとの仕草と、合間の小さな仕草 → しばらくしたら次の行動へ
@@ -5694,7 +5864,7 @@ export class ShopScene {
       else {
       const p = this.resident.position
       const paused = t < this.pauseUntil
-      const hurry = this.welcoming || this.residentState === 'ballCatch' || this.sweetsOn   // かけよってくるとき・ボールを追いかけるときは、小走りで、寄り道しない
+      const hurry = this.welcoming || this.residentState === 'ballCatch' || this.sweetsOn || this.latteOn   // かけよってくるとき・ボールを追いかけるときは、小走りで、寄り道しない
       let walking = false
       let facing: number | null = null
       if (!paused) {
@@ -5752,7 +5922,7 @@ export class ShopScene {
           if (this.mode !== 'night' && since > 1.5 && since < 5) { this.flyWaved = true; this.react = { pose: 'stand', waving: true, until: t + 2 }; this.showEmote('!'); this.emitSay('gull') }
           else if (this.mode === 'night' && since > 0.2 && since < 1.5) { this.flyWaved = true; this.react = { pose: 'hop', until: t + 1.4 }; this.showEmote('☆'); this.emitSay('star') }
         }
-        if (free && t > this.nextSwitch && !this.kickDue() && !this.sweetsOn) {
+        if (free && t > this.nextSwitch && !this.kickDue() && !this.sweetsOn && !this.latteOn) {
           if (spot.next) this.goTo(spot.next, false, true)
           else if (this.residentState === 'wander' && Math.random() < 0.5) this.goTo('wander')   // ふらふら、もう一か所
           else this.pickNext()
@@ -5766,7 +5936,7 @@ export class ShopScene {
       this.figure.update(t, dt, {
         walking, facing, reduced: !!this.opts.reducedMotion, pose, skip: walking && this.skip, sleepSide: this.sleepSide,
         waving: (arrived && !!spot.waving) || (!walking && !!this.react?.waving), brewing: arrived && !!spot.brewing && !this.react, sleeping: arrived && !!spot.sleeping && !waking,
-        worried: this.worried,
+        worried: this.worried, up: this.latteGaze(dt, arrived),
       })
       this.updateEmote(dt)
       this.needsRender = true
@@ -5887,7 +6057,7 @@ export class ShopScene {
   /** 壁と屋根をかぶせるか: LaRa が外にいる間。ただし、お店が LaRa を隠す向きから見ている間は外しておく */
   private shellWant() {
     if (this.hideOn) return 1
-    if (this.sweetsOn) return 0
+    if (this.sweetsOn || this.latteOn) return 0
     return this.outsideAway() && this.clock.elapsedTime >= this.sightUntil && !this.roomView() ? 1 : 0
   }
   /**
@@ -5895,7 +6065,7 @@ export class ShopScene {
    * （指でぐるっと回して裏へ行っても、LaRa を見失わない。カメラがお店の中へ入るほど寄ったときも）
    */
   private stepSight(t: number) {
-    if (!this.resident || this.hideOn || this.sweetsOn || !this.outsideAway()) { this.sightUntil = -1; return }
+    if (!this.resident || this.hideOn || this.sweetsOn || this.latteOn || !this.outsideAway()) { this.sightUntil = -1; return }
     const p = this.resident.position, cam = this.camera.position
     // 足元と顔のどちらかでも隠れたら（屋根のふちから耳だけ見えている、というのも隠れているうち）
     for (const h of [0.3, 0.95]) {
@@ -6159,6 +6329,7 @@ export class ShopScene {
       else if (mode === 'tunes') { goal.copy(this.tunesCam.target); rad = this.tunesCam.radius * l.zoom }
       else if (mode === 'kites') { goal.copy(this.kitesCam.target); rad = this.kitesCam.radius * l.zoom }
       else if (mode === 'rolls') { goal.copy(this.rollsCam.target); rad = this.rollsCam.radius * l.zoom }
+      else if (mode === 'latte') { goal.copy(this.latteCam.target); rad = this.latteCam.radius * l.zoom }
       else if (mode === 'fish') {
         // 釣り: 桟橋の先と、うきの間を見る（LaRa が見に来ていても、いなくても同じ）
         goal.set((PIER.x0 + PIER.x1) / 2 + 0.3, 0.45, PIER.z1 + 0.9)
@@ -6462,7 +6633,7 @@ export class ShopScene {
   setSkyWatch(on: boolean) {
     if (this.skyWatch === on) return
     if (on && this.fishOn) this.setFishing(false)
-    if (on) { this.setGacha(false); this.setFarmOn(false); this.setScope(null); this.setIsleOn(false); this.setHideOn(false); this.setSweetsOn(false); this.setCastleOn(false); this.setStarsOn(false); this.setTunesOn(false); this.setKitesOn(false); this.setRollsOn(false) }
+    if (on) { this.setGacha(false); this.setFarmOn(false); this.setScope(null); this.setIsleOn(false); this.setHideOn(false); this.setSweetsOn(false); this.setCastleOn(false); this.setStarsOn(false); this.setTunesOn(false); this.setKitesOn(false); this.setRollsOn(false); this.setLatteOn(false) }
     this.skyWatch = on
     this.skyFx?.set(this.skyShow, on, this.skyTsukimi)
     // 置き竿は、夜空を見る間だけ片づける（空を見上げる画面のまん中に、竿とうきが立ってしまうので）
@@ -6582,7 +6753,7 @@ export class ShopScene {
   setFishing(on: boolean) {
     if (this.fishOn === on) return
     if (on && this.skyWatch) this.setSkyWatch(false)
-    if (on) { this.setGacha(false); this.setFarmOn(false); this.setScope(null); this.setIsleOn(false); this.setHideOn(false); this.setSweetsOn(false); this.setCastleOn(false); this.setStarsOn(false); this.setTunesOn(false); this.setKitesOn(false); this.setRollsOn(false) }
+    if (on) { this.setGacha(false); this.setFarmOn(false); this.setScope(null); this.setIsleOn(false); this.setHideOn(false); this.setSweetsOn(false); this.setCastleOn(false); this.setStarsOn(false); this.setTunesOn(false); this.setKitesOn(false); this.setRollsOn(false); this.setLatteOn(false) }
     this.fishOn = on
     this.lookNear()
     if (on) {

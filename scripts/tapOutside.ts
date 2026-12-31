@@ -18,12 +18,18 @@ const outsidePoints = (page: Page) => page.evaluate(() => {
 })
 /**
  * カメラが止まるまで待つ（「向きを戻す」のあとは、ボタンが消えてからも、少しのあいだ動いている）。
- * くらべる前に、絵が何枚か進むのを待つ（重い機械では、1 枚も進まないうちに 2 回見て、止まったと思ってしまう）
+ * くらべる前に、絵が何枚か進むのを待つ（重い機械では、1 枚も進まないうちに 2 回見て、止まったと思ってしまう）。
+ * 待っている間に LaRa が自分で外へ出ると、カメラがついていって、いつまでも止まらない。だから、いまいるところに、いてもらう。
+ * 見くらべるのは、カメラの場所だけ。カメラは、だんだんゆっくりになって止まるので、1cm より小さい動きは、止まったとみなす
  */
 async function cameraStill(page: Page) {
+  type L = { lastT: number; nextSwitch: number; debugState(): { look: { cam: number[]; target: number[] } } }
   const look = () => page.evaluate(async () => {
+    const l = (window as unknown as { __lara: L }).__lara
+    l.nextSwitch = l.lastT + 1e6
     for (let i = 0; i < 6; i++) await new Promise((r) => requestAnimationFrame(r))
-    return JSON.stringify((window as unknown as { __lara: { debugState(): { look: unknown } } }).__lara.debugState().look)
+    const { cam, target } = l.debugState().look
+    return [...cam, ...target].map((v) => v.toFixed(2)).join()
   })
   let last = await look()
   await expect.poll(async () => { const now = await look(), same = now === last; last = now; return same }, { intervals: [250], timeout: 30_000 }).toBe(true)

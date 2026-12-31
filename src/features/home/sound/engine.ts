@@ -42,6 +42,8 @@ export type SoundEvent =
   | { kind: 'fin' }
   /** ころころコース: 玉がころがる・当たる・しかけが鳴る（n: 低いドからの半音。goal では何こ目か）。soft: そっと（散歩のとちゅう・2 つ目からの玉） */
   | { kind: 'roll'; h: 'tick' | 'koro' | 'kai' | 'bell' | 'boing' | 'plop' | 'in' | 'out' | 'goal'; n?: number; soft?: boolean }
+  /** お絵かきラテ: 注ぐ / ソースをしぼる・のばす・こなをぽふっ / LaRa がひとくちのむ */
+  | { kind: 'latte'; h: 'pour' | 'line' | 'pull' | 'stamp' | 'sip' }
 
 /** まわりの音（波）の聞こえ方: outside = 外にいる度合い（0 = お店の中でかすかに 〜 1 = 浜辺ではっきり）、night = 夜（虫の声が混ざる） */
 /** まわりの音: outside = 外にいる度合い 0..1、night = 夜（虫の声）、rain = 雨の強さ 0..1（0 か無しは降っていない） */
@@ -108,6 +110,8 @@ const V = {
   kai: 0.18, kaiBack: 0.036, drum: 0.13, bells: 0.03, clap: 0.17, swell: 0.07,
   // ころころコース: 玉の音は、続けて鳴るので小さく。木きん・かねが、前に出る
   koro: 0.2, chirin: 0.085,
+  // お絵かきラテ: かくたびに鳴るので、小さく
+  latte: 0.13,
   // 来店ガチャと LaRa のうた: うたのふしは声より少し後ろ、伴奏はもっと後ろ
   crank: 0.2, capsule: 0.2, open: 0.1, song: 0.075, back: 0.045,
   wavesIn: 0.042, wavesOut: 0.13, cricketIn: 0.01, cricketOut: 0.024,
@@ -325,6 +329,17 @@ class SoundEngine {
       case 'goal': knock(420, 0.8, 0.08); [0, 4, 7].forEach((x, i) => this.chime(c, 783.99 * 2 ** ((x + (n % 5) * 2) / 12), t + 0.05 + i * 0.07, 0.6, V.koro * (n ? 0.26 : 0.42) * k)); break
     }
   }
+  private latte(c: Ctx, h: 'pour' | 'line' | 'pull' | 'stamp' | 'sip', t: number) {
+    switch (h) {
+      // とくとく…と、だんだん高く
+      case 'pour': this.hiss(c, 'bandpass', 900, 0.8, t, 0.95, V.latte * 0.8, 2600, 0.06); for (let i = 0; i < 7; i++) { const f = 300 + i * 62 + Math.random() * 40; this.tone(c, 'sine', f, f * 1.5, t + 0.06 + i * 0.115, 0.07, V.latte * 0.75, 0.01) } break
+      case 'line': this.hiss(c, 'bandpass', 1500, 1.4, t, 0.16, V.latte, 900, 0.03); this.tone(c, 'sine', 260, 330, t, 0.12, V.latte * 0.6, 0.02); break
+      case 'pull': this.hiss(c, 'bandpass', 2600, 1.2, t, 0.26, V.latte * 0.9, 1100, 0.05); break
+      case 'stamp': this.tone(c, 'sine', 330, 190, t, 0.09, V.latte * 1.5, 0.004); this.hiss(c, 'lowpass', 1700, 0.7, t, 0.13, V.latte * 0.9, 700, 0.006); break
+      // ず…っ、こくん
+      case 'sip': this.hiss(c, 'bandpass', 1300, 2.2, t + 0.25, 0.42, V.latte * 0.9, 2700, 0.12); for (const at of [0.85, 1.12]) this.tone(c, 'sine', 330, 150, t + at, 0.12, V.latte * 0.8, 0.02); break
+    }
+  }
   /** 作った歌を 1 回。貝の音と、おどりに合わせた伴奏を、いっぺんに予約する（鳴っているうたは、やめてから） */
   private tune(c: Ctx, s: TuneSound, t: number) {
     const out = c.createGain(), end = s.notes.length * s.sec, bar = s.sec * 4
@@ -442,6 +457,7 @@ class SoundEngine {
       case 'munch': for (const [d, f] of [[0, 520], [0.42, 460], [0.84, 500], [1.26, 440]]) { this.hiss(c, 'bandpass', f * 2.4, 1.3, t + d, 0.11, V.munch, f * 1.5, 0.02); this.tone(c, 'triangle', f, f * 0.8, t + d + 0.02, 0.1, V.munch * 0.35, 0.02) } break
       case 'song': this.stopSong(); if (e.id === null) return; this.sing(c, e.id, t + 0.05); break
       case 'kai': this.kai(c, e.n, t + (e.late ?? 0)); break
+      case 'latte': this.latte(c, e.h, t); break
       case 'roll': this.koro(c, e.h, e.n ?? 0, t, e.soft ? 0.42 : 1); break
       case 'tune': this.stopSong(); if (e.t === null) return; this.tune(c, e.t, t + TUNE_LEAD); break
       case 'fin': [261.63, 392, 523.25, 659.25, 784, 1046.5].forEach((f, i) => { this.pluck(c, f, t + i * 0.03, 0.9, V.kaiBack * 1.1); this.chime(c, f * 2, t + 0.05 + i * 0.05, 0.7, V.open * 0.5) }); this.tone(c, 'sine', 230, 92, t, 0.2, V.drum); break

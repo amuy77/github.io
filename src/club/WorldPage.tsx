@@ -3,9 +3,9 @@ import { Link, useSearchParams } from 'react-router'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { ShopScene, skyColor, type HideEvent, type ScopeSign, type ShopArea, type ShopWeather } from '@/features/home/shop3d/shopScene'
 import type { FlightEvent } from '@/features/home/shop3d/kiteFlight'
-import type { RollsEvent } from '@/features/home/shop3d/shopScene'
+import type { LatteEvent, RollsEvent } from '@/features/home/shop3d/shopScene'
 import { noteRally } from '@/features/home/shop3d/ballPlay'
-import { bouquetLine, seasonLine, ballLine, eventLine, findHintLine, fishHintLine, gachaHintLine, farmHintLine, farmReadyLine, scopeHintLine, isleHintLine, hideHintLine, sweetsHintLine, castleHintLine, starsHintLine, tunesHintLine, kitesHintLine, rollsHintLine, shellHintLine, roomHintLine, yardHintLine, lookHintLine, outHintLine, petLine, terraceHintLine, terraceNewLine, treeHintLine, treeNewLine, treeTapLine, gardenGrewLine, gardenTapLine, greetLine, itemLine, monologue, placeLine, setTasteLines, setVoiceGuest, setVoiceSpeaker, voiceSpeaker, tapLine, voicePitch, weatherReport, type Say, type Speaker, type VoiceCtx } from '@/features/home/shop3d/laraVoice'
+import { bouquetLine, seasonLine, ballLine, eventLine, findHintLine, fishHintLine, gachaHintLine, farmHintLine, farmReadyLine, scopeHintLine, isleHintLine, hideHintLine, sweetsHintLine, castleHintLine, starsHintLine, tunesHintLine, kitesHintLine, rollsHintLine, latteHintLine, shellHintLine, roomHintLine, yardHintLine, lookHintLine, outHintLine, petLine, terraceHintLine, terraceNewLine, treeHintLine, treeNewLine, treeTapLine, gardenGrewLine, gardenTapLine, greetLine, itemLine, monologue, placeLine, setTasteLines, setVoiceGuest, setVoiceSpeaker, voiceSpeaker, tapLine, voicePitch, weatherReport, type Say, type Speaker, type VoiceCtx } from '@/features/home/shop3d/laraVoice'
 import { bubbleLines, bubbleMs } from '@/features/home/shop3d/bubbleLines'
 import { outfitFor } from '@/features/home/shop3d/outfit'
 import { sound } from '@/features/home/sound'
@@ -51,6 +51,7 @@ import { STARS_NAME, StarsPanel } from '@/features/home/StarsUI'
 import { TUNES_NAME, TunesPanel } from '@/features/home/TunesUI'
 import { KITES_NAME, KitesPanel } from '@/features/home/KitesUI'
 import { ROLLS_NAME, RollsPanel } from '@/features/home/RollsUI'
+import { LATTE_NAME, LattePanel } from '@/features/home/LatteUI'
 import { useScope } from '@/features/home/useScope'
 import { useIsle } from '@/features/home/useIsle'
 import { useHide } from '@/features/home/useHide'
@@ -60,6 +61,7 @@ import { useStars, type StarsPlay } from '@/features/home/useStars'
 import { useTunes } from '@/features/home/useTunes'
 import { useKites } from '@/features/home/useKites'
 import { useRolls } from '@/features/home/useRolls'
+import { useLatte } from '@/features/home/useLatte'
 import { useShells } from '@/features/home/useShells'
 import { CatalogSheet, ShellChip } from '@/features/home/ShellsUI'
 import { isRoomKind, takeFindShells, type ShopItem } from '@/features/home/shells'
@@ -211,6 +213,8 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
   const kitesEventRef = useRef<(e: FlightEvent) => void>(() => {})
   const startRollsRef = useRef<() => void>(() => {})
   const rollsEventRef = useRef<(e: RollsEvent) => void>(() => {})
+  const startLatteRef = useRef<() => void>(() => {})
+  const latteEventRef = useRef<(e: LatteEvent) => void>(() => {})
   const tapSweetRef = useRef<(u: number, v: number) => void>(() => {})
   /** かくれんぼ: 3D の島のタップを受け取る・いま遊んでいるか */
   const seekRef = useRef<{ on: boolean; onHide: (e: HideEvent) => void }>({ on: false, onHide: () => {} })
@@ -391,6 +395,8 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
         if (h === 'kites') { startKitesRef.current(); return }
         // 浜辺の、たて長の板: ころころコース
         if (h === 'rolls') { startRollsRef.current(); return }
+        // カウンターの、コーヒーのきかい: お絵かきラテ
+        if (h === 'latte') { startLatteRef.current(); return }
         // 原っぱの立て札: 物を置く画面へ
         if (h === 'yard') { startYardRef.current(); return }
         greetedRef.current = true
@@ -442,6 +448,7 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
       onTunes: (i, late) => tapKaiRef.current(i, late),
       onKites: (e) => kitesEventRef.current(e),
       onRolls: (e) => rollsEventRef.current(e),
+      onLatte: (e) => latteEventRef.current(e),
       // くしゃみ・つまずく・本を見つけた・カモメ・流れ星 などの直後に、ときどきひとこと
       onSay: (e) => {
         // 開いてすぐは、あいさつが先（つまずいた「てへ。」が、来たばかりの人へのひとことめにならないように）
@@ -560,6 +567,12 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
     busy: busyOrAsleep,
     onHint: (scene) => say(scene, rollsHintLine()),
   })
+  // お絵かきラテ: カウンターの小さなカップは、いちばんあたらしい絵のまま（お店側と LaRa Club で同じ遊び）
+  const latte = useLatte(sceneRef, {
+    storeKey: keys?.lattes ?? null, shellKey: keys?.shells ?? null, day, remake: reduced, hintKey: 'lara.club.latteHint',
+    busy: busyOrAsleep,
+    onHint: (scene) => say(scene, latteHintLine()),
+  })
   // 模様替え: カタログで買った家具やかべ紙を、お店の中に自分で置く（置き方は、お店ごとにこの端末に覚える）
   const room = useRoom(sceneRef, {
     storeKey: keys?.room ?? null, shellKey: keys?.shells ?? null,
@@ -638,7 +651,7 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
     if (!fishing.ready) return
     talkRef.current.leave()
     if (skyOnRef.current) stopSky()
-    gacha.stop(); farm.stop(); scope.stop(); isle.stop(); hide.stop(); sweets.stop(); castle.stop(); stars.stop(); tunes.stop(); kites.stop(); rolls.stop()
+    gacha.stop(); farm.stop(); scope.stop(); isle.stop(); hide.stop(); sweets.stop(); castle.stop(); stars.stop(); tunes.stop(); kites.stop(); rolls.stop(); latte.stop()
     greetedRef.current = true
     // 見に出かける LaRa の「いってきます」が、桟橋を向いた画面に出ないように、先に「釣りの間」にしておく
     fishOnRef.current = true
@@ -650,7 +663,7 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
     talkRef.current.leave()
     if (skyOnRef.current) stopSky()
     if (fishing.on) fishing.stop()
-    farm.stop(); scope.stop(); isle.stop(); hide.stop(); sweets.stop(); castle.stop(); stars.stop(); tunes.stop(); kites.stop(); rolls.stop()
+    farm.stop(); scope.stop(); isle.stop(); hide.stop(); sweets.stop(); castle.stop(); stars.stop(); tunes.stop(); kites.stop(); rolls.stop(); latte.stop()
     greetedRef.current = true
     fishOnRef.current = true
     hushNow()
@@ -667,7 +680,7 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
     talkRef.current.leave()
     if (skyOnRef.current) stopSky()
     if (fishing.on) fishing.stop()
-    gacha.stop(); scope.stop(); isle.stop(); hide.stop(); sweets.stop(); castle.stop(); stars.stop(); tunes.stop(); kites.stop(); rolls.stop()
+    gacha.stop(); scope.stop(); isle.stop(); hide.stop(); sweets.stop(); castle.stop(); stars.stop(); tunes.stop(); kites.stop(); rolls.stop(); latte.stop()
     greetedRef.current = true
     fishOnRef.current = true
     hushNow()
@@ -679,7 +692,7 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
     talkRef.current.leave()
     if (skyOnRef.current) stopSky()
     if (fishing.on) fishing.stop()
-    gacha.stop(); farm.stop(); isle.stop(); hide.stop(); sweets.stop(); castle.stop(); stars.stop(); tunes.stop(); kites.stop(); rolls.stop()
+    gacha.stop(); farm.stop(); isle.stop(); hide.stop(); sweets.stop(); castle.stop(); stars.stop(); tunes.stop(); kites.stop(); rolls.stop(); latte.stop()
     greetedRef.current = true
     fishOnRef.current = true
     hushNow()
@@ -691,7 +704,7 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
     talkRef.current.leave()
     if (skyOnRef.current) stopSky()
     if (fishing.on) fishing.stop()
-    gacha.stop(); farm.stop(); scope.stop(); hide.stop(); sweets.stop(); castle.stop(); stars.stop(); tunes.stop(); kites.stop(); rolls.stop()
+    gacha.stop(); farm.stop(); scope.stop(); hide.stop(); sweets.stop(); castle.stop(); stars.stop(); tunes.stop(); kites.stop(); rolls.stop(); latte.stop()
     greetedRef.current = true
     fishOnRef.current = true
     hushNow()
@@ -703,7 +716,7 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
     talkRef.current.leave()
     if (skyOnRef.current) stopSky()
     if (fishing.on) fishing.stop()
-    gacha.stop(); farm.stop(); scope.stop(); isle.stop(); sweets.stop(); castle.stop(); stars.stop(); tunes.stop(); kites.stop(); rolls.stop()
+    gacha.stop(); farm.stop(); scope.stop(); isle.stop(); sweets.stop(); castle.stop(); stars.stop(); tunes.stop(); kites.stop(); rolls.stop(); latte.stop()
     greetedRef.current = true
     fishOnRef.current = true
     hushNow()
@@ -716,7 +729,7 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
     talkRef.current.leave()
     if (skyOnRef.current) stopSky()
     if (fishing.on) fishing.stop()
-    gacha.stop(); farm.stop(); scope.stop(); isle.stop(); hide.stop(); castle.stop(); stars.stop(); tunes.stop(); kites.stop(); rolls.stop()
+    gacha.stop(); farm.stop(); scope.stop(); isle.stop(); hide.stop(); castle.stop(); stars.stop(); tunes.stop(); kites.stop(); rolls.stop(); latte.stop()
     greetedRef.current = true
     fishOnRef.current = true
     hushNow()
@@ -729,7 +742,7 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
     talkRef.current.leave()
     if (skyOnRef.current) stopSky()
     if (fishing.on) fishing.stop()
-    gacha.stop(); farm.stop(); scope.stop(); isle.stop(); hide.stop(); sweets.stop(); stars.stop(); tunes.stop(); kites.stop(); rolls.stop()
+    gacha.stop(); farm.stop(); scope.stop(); isle.stop(); hide.stop(); sweets.stop(); stars.stop(); tunes.stop(); kites.stop(); rolls.stop(); latte.stop()
     greetedRef.current = true
     fishOnRef.current = true
     hushNow()
@@ -742,7 +755,7 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
     talkRef.current.leave()
     if (skyOnRef.current) stopSky()
     if (fishing.on) fishing.stop()
-    gacha.stop(); farm.stop(); scope.stop(); isle.stop(); hide.stop(); sweets.stop(); castle.stop(); tunes.stop(); kites.stop(); rolls.stop()
+    gacha.stop(); farm.stop(); scope.stop(); isle.stop(); hide.stop(); sweets.stop(); castle.stop(); tunes.stop(); kites.stop(); rolls.stop(); latte.stop()
     greetedRef.current = true
     fishOnRef.current = true
     hushNow()
@@ -755,7 +768,7 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
     talkRef.current.leave()
     if (skyOnRef.current) stopSky()
     if (fishing.on) fishing.stop()
-    gacha.stop(); farm.stop(); scope.stop(); isle.stop(); hide.stop(); sweets.stop(); castle.stop(); stars.stop(); kites.stop(); rolls.stop()
+    gacha.stop(); farm.stop(); scope.stop(); isle.stop(); hide.stop(); sweets.stop(); castle.stop(); stars.stop(); kites.stop(); rolls.stop(); latte.stop()
     greetedRef.current = true
     fishOnRef.current = true
     hushNow()
@@ -768,7 +781,7 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
     talkRef.current.leave()
     if (skyOnRef.current) stopSky()
     if (fishing.on) fishing.stop()
-    gacha.stop(); farm.stop(); scope.stop(); isle.stop(); hide.stop(); sweets.stop(); castle.stop(); stars.stop(); tunes.stop(); rolls.stop()
+    gacha.stop(); farm.stop(); scope.stop(); isle.stop(); hide.stop(); sweets.stop(); castle.stop(); stars.stop(); tunes.stop(); rolls.stop(); latte.stop()
     greetedRef.current = true
     fishOnRef.current = true
     hushNow()
@@ -781,15 +794,28 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
     talkRef.current.leave()
     if (skyOnRef.current) stopSky()
     if (fishing.on) fishing.stop()
-    gacha.stop(); farm.stop(); scope.stop(); isle.stop(); hide.stop(); sweets.stop(); castle.stop(); stars.stop(); tunes.stop(); kites.stop()
+    gacha.stop(); farm.stop(); scope.stop(); isle.stop(); hide.stop(); sweets.stop(); castle.stop(); stars.stop(); tunes.stop(); kites.stop(); latte.stop()
     greetedRef.current = true
     fishOnRef.current = true
     hushNow()
     friendRef.current.hush()
     rolls.start()
   }
-  useEffect(() => { startFarmRef.current = startFarm; tapBedRef.current = farm.tap; startScopeRef.current = startScope; scopeSignRef.current = scope.sign; startIsleRef.current = startIsle; isleRef.current = isle; startHideRef.current = startHide; seekRef.current = hide; startSweetsRef.current = startSweets; tapSweetRef.current = sweets.tap; startCastleRef.current = startCastle; tapCastleRef.current = castle.tap; startStarsRef.current = startStars; touchStarRef.current = stars.touch; startTunesRef.current = startTunes; tapKaiRef.current = tunes.tap; startKitesRef.current = startKites; kitesEventRef.current = kites.event; startRollsRef.current = startRolls; rollsEventRef.current = rolls.event })
-  useEffect(() => { fishOnRef.current = fishing.on || gacha.on || farm.on || scope.on || isle.on || hide.on || sweets.on || castle.on || stars.on || tunes.on || kites.on || rolls.on; startFishRef.current = startFishing; tapGachaRef.current = () => { if (gacha.on) gacha.turn(); else startGacha() } })
+  /** お絵かきラテを始める（カウンターの、コーヒーのきかいのタップ）: ほかのことをしている途中なら、それを閉じてから */
+  function startLatte() {
+    if (!latte.ready || latte.on) return
+    talkRef.current.leave()
+    if (skyOnRef.current) stopSky()
+    if (fishing.on) fishing.stop()
+    gacha.stop(); farm.stop(); scope.stop(); isle.stop(); hide.stop(); sweets.stop(); castle.stop(); stars.stop(); tunes.stop(); kites.stop(); rolls.stop()
+    greetedRef.current = true
+    fishOnRef.current = true
+    hushNow()
+    friendRef.current.hush()
+    latte.start()
+  }
+  useEffect(() => { startFarmRef.current = startFarm; tapBedRef.current = farm.tap; startScopeRef.current = startScope; scopeSignRef.current = scope.sign; startIsleRef.current = startIsle; isleRef.current = isle; startHideRef.current = startHide; seekRef.current = hide; startSweetsRef.current = startSweets; tapSweetRef.current = sweets.tap; startCastleRef.current = startCastle; tapCastleRef.current = castle.tap; startStarsRef.current = startStars; touchStarRef.current = stars.touch; startTunesRef.current = startTunes; tapKaiRef.current = tunes.tap; startKitesRef.current = startKites; kitesEventRef.current = kites.event; startRollsRef.current = startRolls; rollsEventRef.current = rolls.event; startLatteRef.current = startLatte; latteEventRef.current = latte.event })
+  useEffect(() => { fishOnRef.current = fishing.on || gacha.on || farm.on || scope.on || isle.on || hide.on || sweets.on || castle.on || stars.on || tunes.on || kites.on || rolls.on || latte.on; startFishRef.current = startFishing; tapGachaRef.current = () => { if (gacha.on) gacha.turn(); else startGacha() } })
   // 会員証の「ガチャ」から来たとき: 会員とスタンプが読めたら、すぐ始める（1 回だけ）
   const [params, setParams] = useSearchParams()
   const wantGacha = params.has('gacha')
@@ -801,7 +827,7 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
   /** 模様替えを始める（釣りの途中なら、釣りは終える） */
   function startRoomEdit() {
     talkRef.current.leave()
-    if (fishOnRef.current) { fishing.stop(); gacha.stop(); farm.stop(); scope.stop(); isle.stop(); hide.stop(); sweets.stop(); castle.stop(); stars.stop(); tunes.stop(); kites.stop(); rolls.stop() }
+    if (fishOnRef.current) { fishing.stop(); gacha.stop(); farm.stop(); scope.stop(); isle.stop(); hide.stop(); sweets.stop(); castle.stop(); stars.stop(); tunes.stop(); kites.stop(); rolls.stop(); latte.stop() }
     if (skyOnRef.current) stopSky()
     room.start()
   }
@@ -809,7 +835,7 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
   function startYardEdit() {
     if (!yard.ready) return
     talkRef.current.leave()
-    if (fishOnRef.current) { fishing.stop(); gacha.stop(); farm.stop(); scope.stop(); isle.stop(); hide.stop(); sweets.stop(); castle.stop(); stars.stop(); tunes.stop(); kites.stop(); rolls.stop() }
+    if (fishOnRef.current) { fishing.stop(); gacha.stop(); farm.stop(); scope.stop(); isle.stop(); hide.stop(); sweets.stop(); castle.stop(); stars.stop(); tunes.stop(); kites.stop(); rolls.stop(); latte.stop() }
     if (skyOnRef.current) stopSky()
     yard.start()
   }
@@ -818,7 +844,7 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
   /** 夜空を見る（釣りの途中なら、釣りは終える） */
   function startSky() {
     talkRef.current.leave()
-    if (fishOnRef.current) { fishing.stop(); gacha.stop(); farm.stop(); scope.stop(); isle.stop(); hide.stop(); sweets.stop(); castle.stop(); stars.stop(); tunes.stop(); kites.stop(); rolls.stop() }
+    if (fishOnRef.current) { fishing.stop(); gacha.stop(); farm.stop(); scope.stop(); isle.stop(); hide.stop(); sweets.stop(); castle.stop(); stars.stop(); tunes.stop(); kites.stop(); rolls.stop(); latte.stop() }
     greetedRef.current = true
     skyOnRef.current = true
     seasons.sky.start()
@@ -832,7 +858,7 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
   function canDo(): LaraAct[] {
     const scene = sceneRef.current
     if (!scene) return []
-    return [...scene.playable(), ...(fishing.ready && !fishing.on ? ['fish' as const] : []), ...(farm.ready && !farm.on ? ['farm' as const] : []), ...(scope.ready && !scope.on ? ['lookout' as const] : []), ...(isle.ready && !isle.on && isle.left ? ['isle' as const] : []), ...(hide.ready && !hide.on ? ['hide' as const] : []), ...(sweets.ready && !sweets.on ? ['sweets' as const] : []), ...(castle.ready && !castle.on ? ['castle' as const] : []), ...(stars.ready && !stars.on ? ['stars' as const] : []), ...(tunes.ready && !tunes.on ? ['tunes' as const] : []), ...(kites.ready && !kites.on ? ['kites' as const] : []), ...(rolls.ready && !rolls.on ? ['rolls' as const] : []), ...(seasons.sky.open ? ['sky' as const] : [])]
+    return [...scene.playable(), ...(fishing.ready && !fishing.on ? ['fish' as const] : []), ...(farm.ready && !farm.on ? ['farm' as const] : []), ...(scope.ready && !scope.on ? ['lookout' as const] : []), ...(isle.ready && !isle.on && isle.left ? ['isle' as const] : []), ...(hide.ready && !hide.on ? ['hide' as const] : []), ...(sweets.ready && !sweets.on ? ['sweets' as const] : []), ...(castle.ready && !castle.on ? ['castle' as const] : []), ...(stars.ready && !stars.on ? ['stars' as const] : []), ...(tunes.ready && !tunes.on ? ['tunes' as const] : []), ...(kites.ready && !kites.on ? ['kites' as const] : []), ...(rolls.ready && !rolls.on ? ['rolls' as const] : []), ...(latte.ready && !latte.on ? ['latte' as const] : []), ...(seasons.sky.open ? ['sky' as const] : [])]
   }
   /** さそいにのって、本当に始める */
   function doAct(a: LaraAct) {
@@ -852,6 +878,7 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
     else if (a === 'tunes') startTunes()
     else if (a === 'kites') startKites()
     else if (a === 'rolls') startRolls()
+    else if (a === 'latte') startLatte()
     else if (a === 'treasure') scene.fetchTreasure()
     else if (a === 'ball') scene.askBall()
     else if (a === 'dance') scene.askDance()
@@ -998,7 +1025,7 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
   const toOutside = area === 'inside' || area === 'going-in'
 
   /** ふだんの眺め（遊び・話・模様替えの間ではない）: 見わたすボタンを出す */
-  const freeLook = !talkUi.talking && !fishing.on && !gacha.on && !farm.on && !scope.on && !isle.on && !hide.on && !sweets.on && !castle.on && !stars.on && !tunes.on && !kites.on && !rolls.on && !seasons.sky.watching && !room.edit && !yard.edit
+  const freeLook = !talkUi.talking && !fishing.on && !gacha.on && !farm.on && !scope.on && !isle.on && !hide.on && !sweets.on && !castle.on && !stars.on && !tunes.on && !kites.on && !rolls.on && !latte.on && !seasons.sky.watching && !room.edit && !yard.edit
   return (
     <div className="fixed inset-0 z-10 bg-oat-50" data-testid="club-world">
       <div ref={ref} className="absolute inset-0" />
@@ -1012,7 +1039,7 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
         <div className="flex flex-col items-start gap-2">
           <Link to="/" aria-label="会員証にもどる" className={FLOAT_BTN}><IconArrowLeft size={20} /> 会員証</Link>
           {/* 押すと LaRa が天気を教えてくれる */}
-          {weather && !hide.on && !sweets.on && !castle.on && !stars.on && !tunes.on && !kites.on && !rolls.on && <WeatherChip large who={getCharacter(talker).name} weather={weather} night={part === 'night'} onTap={() => {
+          {weather && !hide.on && !sweets.on && !castle.on && !stars.on && !tunes.on && !kites.on && !rolls.on && !latte.on && <WeatherChip large who={getCharacter(talker).name} weather={weather} night={part === 'night'} onTap={() => {
             const scene = sceneRef.current
             if (!scene) return
             sound.play({ kind: 'click' })
@@ -1057,7 +1084,7 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
       {/* 下: することのボタン（多いときは上へ折り返す）。おでかけは、庭や浜辺をタップ（ボタンは置かない。はじめの 1 回だけ LaRa が教える） */}
       {!room.edit && !yard.edit && <div ref={look.low} className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col gap-2 pb-[calc(12px+var(--safe-bottom))] pl-[max(16px,var(--safe-left))] pr-[max(16px,var(--safe-right))]">
         {/* LaRa をタップしただけの間は、ボタンを残す。入力欄にさわったら、すぐ送れる言葉に替わる */}
-        {!seasons.sky.watching && !gacha.on && !farm.on && !scope.on && !isle.on && !hide.on && !sweets.on && !castle.on && !stars.on && !tunes.on && !kites.on && !rolls.on && (!talkUi.talking || talkUi.casual) && <div className="flex flex-wrap-reverse items-end gap-2">
+        {!seasons.sky.watching && !gacha.on && !farm.on && !scope.on && !isle.on && !hide.on && !sweets.on && !castle.on && !stars.on && !tunes.on && !kites.on && !rolls.on && !latte.on && (!talkUi.talking || talkUi.casual) && <div className="flex flex-wrap-reverse items-end gap-2">
           {/* 見えないけれど、キーボードと読み上げでは押せる（3D の絵の中は、指でしかさわれないので） */}
           {talkOn && !talkUi.talking && !fishing.on && <button type="button" aria-label={`${getCharacter(talker).name} と話す`} className={cx(FLOAT_BTN, 'key-only')} onClick={() => { sound.play({ kind: 'click' }); talkUi.open() }}><IconChat size={20} /> 話す</button>}
           {!fishing.on && toOutside && <button type="button" aria-label="そと（お店の外へ）" className={cx(FLOAT_BTN, 'key-only')} onClick={() => { sound.play({ kind: 'click' }); talkUi.leave(); sceneRef.current?.goOutside() }}><IconPalm size={20} /> そと</button>}
@@ -1072,6 +1099,7 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
           {!fishing.on && tunes.ready && <button type="button" className={cx(FLOAT_BTN, 'key-only')} onClick={() => { sound.play({ kind: 'click' }); startTunes() }}>{TUNES_NAME}</button>}
           {!fishing.on && kites.ready && <button type="button" className={cx(FLOAT_BTN, 'key-only')} onClick={() => { sound.play({ kind: 'click' }); startKites() }}>{KITES_NAME}</button>}
           {!fishing.on && rolls.ready && <button type="button" className={cx(FLOAT_BTN, 'key-only')} onClick={() => { sound.play({ kind: 'click' }); startRolls() }}>{ROLLS_NAME}</button>}
+          {!fishing.on && latte.ready && <button type="button" className={cx(FLOAT_BTN, 'key-only')} onClick={() => { sound.play({ kind: 'click' }); startLatte() }}>{LATTE_NAME}</button>}
           {!fishing.on && flags.length > 0 && <button type="button" className={cx(FLOAT_BTN, 'key-only')} onClick={() => { sound.play({ kind: 'click' }); tapFlags() }}>友だちの旗</button>}
           {/* 桟橋で釣りをする（カメラが桟橋へ。LaRa は来られるときは見に来る）。会員が分かるまでは出さない */}
           {!fishing.on && fishing.ready && (
@@ -1093,7 +1121,7 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
           )}
         </div>}
         {/* 話している間: 入力欄・AI だという知らせ・こまったとき */}
-        {talkUi.talking && !fishing.on && !gacha.on && !farm.on && !scope.on && !isle.on && !hide.on && !sweets.on && !castle.on && !stars.on && !tunes.on && !kites.on && !rolls.on && !seasons.sky.watching && <ClubTalkBar ui={talkUi} talk={talk} can={canDo()} name={getCharacter(talker).name} />}
+        {talkUi.talking && !fishing.on && !gacha.on && !farm.on && !scope.on && !isle.on && !hide.on && !sweets.on && !castle.on && !stars.on && !tunes.on && !kites.on && !rolls.on && !latte.on && !seasons.sky.watching && <ClubTalkBar ui={talkUi} talk={talk} can={canDo()} name={getCharacter(talker).name} />}
         {/* 釣りをしている間: 投げる・ひく・釣れたもの・図鑑 */}
         <FishingPanel fishing={fishing} guest visited={stampedToday} />
         {/* ガチャの間: まわす・出たもの・あつめたもの */}
@@ -1114,6 +1142,7 @@ function World({ talker, met, onContextLost }: { talker: Speaker; met: boolean; 
         <TunesPanel tunes={tunes} />
         <KitesPanel kites={kites} />
         <RollsPanel rolls={rolls} />
+        <LattePanel latte={latte} />
         {/* 夜空を見ている間: LaRa のことば・ねがいごと・もどる */}
         <SkyPanel sky={seasons.sky} onStop={() => { sound.play({ kind: 'click' }); stopSky() }} />
       </div>}
