@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { inviteOf, LARA_ACTS, suggestions, type LaraAct } from './acts'
+import { mayNeedCare } from '../../../../supabase/functions/_shared/laraDanger'
 
 const all = Object.keys(LARA_ACTS) as LaraAct[]
 
@@ -20,6 +21,7 @@ describe('さそうと、LaRa が本当にやる', () => {
       '星つなぎしよう': 'stars', 'LaRa、いっしょに星つなぎしよ〜': 'stars', '星座を作ろう': 'stars', '星座づくりしたいな': 'stars', '星をつなごう！': 'stars', 'ほしつなぎやろうよ': 'stars',
       '音あそびしよう': 'tunes', '貝がらの音あそびしよ〜': 'tunes', 'LaRa、いっしょに歌を作ろうよ': 'tunes', '曲作りしよう！': 'tunes', '貝がらをたたこう': 'tunes', '音あそびしたいな': 'tunes',
       'たこあげしよう': 'kites', 'LaRa、いっしょに凧揚げしようよ': 'kites', 'たこを作ろう！': 'kites', 'たこをとばそう': 'kites', 'たこあげしたいな': 'kites', '浜辺でたこあげしよ〜': 'kites',
+      'ころころしよう': 'rolls', 'LaRa、いっしょに玉ころがししようよ': 'rolls', 'ころころコースで遊ぼう！': 'rolls', 'どんぐりをころがそう': 'rolls', 'ころころしたいな': 'rolls', '玉を転がそ〜': 'rolls',
       'ボールで遊ぼう': 'ball', 'ボールしよ！': 'ball', 'サッカーしようよ': 'ball', 'ボールけって': 'ball', 'ボール遊びしたいな': 'ball',
     }
     for (const [q, act] of Object.entries(cases)) expect(inviteOf(q, all), q).toBe(act)
@@ -44,6 +46,9 @@ describe('さそうと、LaRa が本当にやる', () => {
   it('食べるたこ・たこあげの思い出では、たこあげを始めない', () => {
     for (const q of ['たこ焼き作ろう', 'たこを食べよう', '昨日、たこあげしたよ', 'たこって足が何本？', 'たこ焼きをメニューにしたいな', 'たこのマリネを作ろう']) expect(inviteOf(q, all), q).not.toBe('kites')
   })
+  it('ころころの話だけでは、ころころコースを始めない', () => {
+    for (const q of ['昨日、ころころしたよ', 'どんぐりをひろおう', 'ころころって音がかわいい', 'おにぎりがころころ転がった', 'コースのメニューを作りたい', 'たまごを割ろう']) expect(inviteOf(q, all), q).not.toBe('rolls')
+  })
   it('「かくれよう」だけでは、かくれんぼを始めない（遊びのさそいではないかもしれない）', () => {
     for (const q of ['こわいから、かくれよう', 'いっしょに隠れよう', 'どこかにかくれようよ', '見つからないようにかくれよう', 'かくれたいな']) expect(inviteOf(q, all), q).not.toBe('hide')
   })
@@ -57,6 +62,8 @@ describe('さそうと、LaRa が本当にやる', () => {
   })
   it('すぐ送れる言葉: 時間に合ったあいさつと、いまできることだけ。送ると本当に始まる', () => {
     expect(suggestions(8, all)[0]).toBe('おはよう')
+    // どの言葉も、あぶない話の見張りにひっかからない（ひっかかると、遊びが始まらない）
+    for (const a of all) for (const s of suggestions(14, [a])) expect(mayNeedCare(s), s).toBe(false)
     expect(suggestions(16, all)).not.toContain('おはよう')
     expect(suggestions(23, [])[0]).toBe('おやすみ')
     // 外にいるとき（できることが多い昼間でも）、お店に戻れる
