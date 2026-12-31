@@ -52,6 +52,8 @@ export const IconConstellation = ({ size = 22, ...p }: P) => (<svg {...base(size
 export const IconMusic = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M9 17.500V6l10-2.200v11.500" /><path d="M9 9.800l10-2.200" /><ellipse cx="6.500" cy="17.600" rx="2.600" ry="2.200" /><ellipse cx="16.500" cy="15.400" rx="2.600" ry="2.200" /></svg>)
 /** たこ（ひしがたの紙と、しっぽ） */
 export const IconKite = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M14 2.500l6.500 6.200L12.500 16 7 7.500z" /><path d="M14 2.500l-1.500 13.500M7 7.500l13.500 1.200" /><path d="M12.500 16c-1.500 1.200-.8 2.800-2.600 3.200S7 17.800 5.400 18.800 4.400 21 3 21.500" /></svg>)
+/** ころころコース（玉と、つづら折りの坂） */
+export const IconRoll = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><circle cx="6" cy="5" r="2.500" /><path d="M3 9.500l15 3.200M21 15.500L6 18.700M3 21.500h18" /></svg>)
 /** 貝がら（ゲームの中のお金。扇の形） */
 export const IconShell = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M12 20 4.4 13.5a8 8 0 1 1 15.2 0z" /><path d="M12 20V3.4M12 20 7.9 5M12 20l4.1-15" /></svg>)
 /** 模様替え（ソファ） */

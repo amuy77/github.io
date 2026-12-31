@@ -59,7 +59,7 @@ function letters(): THREE.Texture {
   return t
 }
 /** ふわっと上がる音符 */
-function noteTexture(): THREE.Texture {
+export function noteTexture(): THREE.Texture {
   const c = document.createElement('canvas'); c.width = c.height = 64
   const x = c.getContext('2d')
   if (x) {

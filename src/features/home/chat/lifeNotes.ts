@@ -11,6 +11,7 @@ import { castleName, castleOf, countOf, readCastle, secretById as castleSecret }
 import { readStars, secretById as starSecret, starName } from '@/features/home/stars'
 import { readTunes, secretById as songSecret, tuneName } from '@/features/home/tunes'
 import { kiteName, meetById, readKites, secretById as kiteSecret } from '@/features/home/kites'
+import { courseName, readRolls, secretById as courseSecret } from '@/features/home/rolls'
 import { SHIP_PARTS, partsOn, readIsle, relicById, totalFound } from '@/features/home/isle'
 import { readScope, thingById } from '@/features/home/scope'
 import { readShells } from '@/features/home/shells'
@@ -80,6 +81,11 @@ export function lifeNotes(day = today()): string[] {
   if (flown.length) out.push(`はじめて見つけた、ひみつのたこ: ${flown.slice(0, 3).join('、')}`)
   const sky = Object.entries(kites.met).flatMap(([id, g]) => (when(g.first) && meetById(id) ? [`${when(g.first)}「${meetById(id)!.name}」`] : []))
   if (sky.length) out.push(`たこあげで、はじめて空で会ったもの: ${sky.slice(0, 3).join('、')}`)
+  // ころころコース: いちばんあたらしいコース（いまも、浜べに立っている）と、はじめて見つけたもの
+  const rolls = readRolls('lara.rolls'), course = rolls.list[rolls.list.length - 1]
+  if (course) out.push(`ころころコースで、いっしょに作ったコース（いまも浜べに立っている）: 「${courseName(course.c)}」${when(course.day) ? `（${when(course.day)}）` : ''}`)
+  const rolled = Object.entries(rolls.got).flatMap(([id, g]) => (when(g.first) && courseSecret(id) ? [`${when(g.first)}「${courseSecret(id)!.name}」`] : []))
+  if (rolled.length) out.push(`はじめて見つけた、ひみつのコース: ${rolled.slice(0, 3).join('、')}`)
   const shells = readShells('lara.shells').n
   if (shells) out.push(`集めた貝がら: ${shells} 個`)
   return out

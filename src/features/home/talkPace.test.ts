@@ -18,7 +18,7 @@ function run(pace: TalkPace, asks: Partial<Record<Lesson, number>>, seconds: num
   }
   return said
 }
-const ALL: Record<Lesson, number> = { kites: 150, tunes: 140, stars: 130, castle: 120, sweets: 110, hide: 100, isle: 90, scope: 75, farm: 40, shell: 28, fish: 24, look: 20, gacha: 16, out: 12, talk: 8 }
+const ALL: Record<Lesson, number> = { rolls: 160, kites: 150, tunes: 140, stars: 130, castle: 120, sweets: 110, hide: 100, isle: 90, scope: 75, farm: 40, shell: 28, fish: 24, look: 20, gacha: 16, out: 12, talk: 8 }
 
 describe('LaRa が自分から言い出すことの間合い', () => {
   it('はじめて開いた日: 案内は、決めた順に、間をあけて、3 つまで', () => {

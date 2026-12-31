@@ -69,6 +69,7 @@ const code = { engine: js('engine'), songs: js('songs') }
     for (const kind of ['squeeze', 'munch']) await one(`おかし ${kind}`, (s) => s.play({ kind }))
     await one('お城 sand', (s) => s.play({ kind: 'sand' }))
     for (const n of [0, 12]) await one(`音あそび 貝 ${n}`, (s) => s.play({ kind: 'kai', n }))
+    for (const h of ['tick', 'koro', 'kai', 'bell', 'boing', 'plop', 'in', 'out', 'goal']) await one(`ころころ ${h}`, (s) => s.play({ kind: 'roll', h, n: 0 }))
     await one('音あそび fin', (s) => s.play({ kind: 'fin' }))
     for (const w of ['drum', 'bell', 'wave', 'clap']) {
       const t = { sec: 0.31, chords: [0, 2], with: w }
