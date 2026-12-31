@@ -54,6 +54,8 @@ export const IconMusic = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><p
 export const IconKite = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M14 2.500l6.500 6.200L12.500 16 7 7.500z" /><path d="M14 2.500l-1.500 13.500M7 7.500l13.500 1.200" /><path d="M12.500 16c-1.500 1.200-.8 2.800-2.600 3.200S7 17.800 5.400 18.800 4.400 21 3 21.500" /></svg>)
 /** ころころコース（玉と、つづら折りの坂） */
 export const IconRoll = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><circle cx="6" cy="5" r="2.500" /><path d="M3 9.500l15 3.200M21 15.500L6 18.700M3 21.500h18" /></svg>)
+/** お絵かきラテ（カップと、湯気） */
+export const IconLatte = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M4 11h13v3a6 6 0 0 1-6 6h-1a6 6 0 0 1-6-6z" /><path d="M17 12.500h1.500a2.5 2.5 0 0 1 0 5H16" /><path d="M8 8c-1-1.5 1-2.5 0-4M13 8c-1-1.5 1-2.5 0-4" /></svg>)
 /** 貝がら（ゲームの中のお金。扇の形） */
 export const IconShell = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M12 20 4.4 13.5a8 8 0 1 1 15.2 0z" /><path d="M12 20V3.4M12 20 7.9 5M12 20l4.1-15" /></svg>)
 /** 模様替え（ソファ） */

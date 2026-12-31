@@ -24,6 +24,7 @@ import { ASLEEP, BAKE_SHELLS, SECRETS, TOP_MAX, decode, secretById } from '../sr
 import { ASLEEP as CASTLE_ASLEEP, CASTLE_SHELLS, HIGH, SECRETS as CASTLES, secretById as castleById } from '../src/features/home/castle'
 import { ASLEEP as STARS_ASLEEP, HOWS, SECRETS as STAR_SECRETS, STARS, STAR_SHELLS, THINGS as STAR_THINGS, secretById as starById, skyFor } from '../src/features/home/stars'
 import { ASLEEP as TUNES_ASLEEP, MAX as TONES_MAX, SECRETS as SONGS, TONES, TUNE_SHELLS, secretById as songById, tuneName } from '../src/features/home/tunes'
+import { ASLEEP as LATTE_ASLEEP, LATTE_SHELLS, SECRETS as LATTES, decode as latteDecode, fromGrid, secretById as latteById, whatOf } from '../src/features/home/latte'
 import { ASLEEP as ROLLS_ASLEEP, FIRST_COURSE, ROLL_SHELLS, SECRETS as ROLLS, courseName, encode as courseCode, secretById as courseById, type Course } from '../src/features/home/rolls'
 import { ASLEEP as KITES_ASLEEP, KITE_SHELLS, MEETS as KITE_MEETS, MEET_SHELLS, SECRETS as KITES, STOPS as KITE_STOPS, encode as kiteCode, kiteName, secretById as kiteById, type Kite } from '../src/features/home/kites'
 import { HIDE_PALMS, HIDE_SPOTS, HIDE_X, camOf } from '../src/features/home/shop3d/hideSpots'
@@ -198,7 +199,7 @@ interface ShopPlay { row: { data: Record<string, unknown>; rev: number } | null 
  */
 const alone = (): ShopPlay => ({ row: 'missing', writes: 0 })
 
-async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean; agenda?: (date: string) => object; weather?: StubWeather; rpc?: Record<string, (args: unknown) => unknown>; freshGarden?: boolean; freshTerrace?: boolean; freshBouquets?: boolean; freshLook?: boolean; freshTaps?: boolean; freshQuiz?: boolean; freshAsk?: boolean; freshFish?: boolean; freshGacha?: boolean; freshShells?: boolean; freshFarm?: boolean; freshScope?: boolean; freshIsle?: boolean; freshHide?: boolean; freshSweets?: boolean; freshCastle?: boolean; freshStars?: boolean; freshTunes?: boolean; freshKites?: boolean; freshRolls?: boolean; freshSeasons?: boolean; shopPlay?: ShopPlay; shopCal?: ShopCal } = {}) {
+async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean; agenda?: (date: string) => object; weather?: StubWeather; rpc?: Record<string, (args: unknown) => unknown>; freshGarden?: boolean; freshTerrace?: boolean; freshBouquets?: boolean; freshLook?: boolean; freshTaps?: boolean; freshQuiz?: boolean; freshAsk?: boolean; freshFish?: boolean; freshGacha?: boolean; freshShells?: boolean; freshFarm?: boolean; freshScope?: boolean; freshIsle?: boolean; freshHide?: boolean; freshSweets?: boolean; freshCastle?: boolean; freshStars?: boolean; freshTunes?: boolean; freshKites?: boolean; freshRolls?: boolean; freshLatte?: boolean; freshSeasons?: boolean; shopPlay?: ShopPlay; shopCal?: ShopCal } = {}) {
   const s = session()
   // LaRa の島の記録（お店の人みんなで 1 行）。テストが渡さなければ、まだ何も無いところから
   const shopPlay: ShopPlay = opts.shopPlay ?? { row: null, writes: 0 }
@@ -274,6 +275,7 @@ async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean
   if (!opts.freshTunes) await page.addInitScript(() => localStorage.setItem('lara.home.tunesHint', '1'))
   if (!opts.freshKites) await page.addInitScript(() => localStorage.setItem('lara.home.kitesHint', '1'))
   if (!opts.freshRolls) await page.addInitScript(() => localStorage.setItem('lara.home.rollsHint', '1'))
+  if (!opts.freshLatte) await page.addInitScript(() => localStorage.setItem('lara.home.latteHint', '1'))
   // 季節と行事は、今日（今夜）の分はもう教わったことにしておく（行事の日・特別な夜だと、LaRa が手のあいたときに 1 回教えてくれて、
   // おくりものの知らせも出る。関係のないテストが、走る日しだいでたまに落ちないように）。季節のテスト（freshSeasons）では、覚えていないところから
   if (!opts.freshSeasons) await page.addInitScript(() => {
@@ -6070,6 +6072,242 @@ test('rolls: tapping the tall board on the beach starts it — tap a row to pick
   expect(errors).toEqual([])
 })
 
+test('latte: tapping the coffee machine starts it — pick a drink, draw on the foam with a finger, undo, let the pattern help, LaRa asks what it is and answers, the picture stays on the counter and can be saved, an empty cup is a secret one, and she is not woken at night', async ({ page }, info) => {
+  test.setTimeout(240_000)
+  type C = { on: boolean; stage: string; here: boolean; sipping: boolean; foam: boolean; pouring: boolean; still: boolean; mini: string }
+  type W = { __lara: { debugState(): { figure: boolean; area: string }; debugLatte(): C; latteScreenPos(u: number, v: number): { x: number; y: number } | null; debugSetHour(h: number | null): void; debugGoto(a: string | null): void } }
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  // スマホは「共有」で、パソコンはファイルで残す
+  await page.addInitScript((touch) => {
+    Object.defineProperty(navigator, 'maxTouchPoints', { get: () => touch })
+    const w = window as unknown as { __shared: string[] }
+    w.__shared = []
+    navigator.canShare = () => true
+    navigator.share = async (d) => { for (const f of d?.files ?? []) w.__shared.push(`${f.name} ${f.type} ${f.size > 20_000}`) }
+  }, info.project.name === 'phone' ? 5 : 0)
+  await stubSupabase(page, { freshLatte: true })
+  await page.goto('#/')
+  const today = iso(daysAgo(0))
+  const ready = async () => {
+    await page.waitForFunction(() => (window as unknown as Partial<W>).__lara?.debugState().figure, null, { timeout: 20_000 })
+    await page.evaluate(() => { const l = (window as unknown as W).__lara; l.debugSetHour(14); l.debugGoto('window') })
+  }
+  await ready()
+  const cup = () => page.evaluate(() => (window as unknown as W).__lara.debugLatte())
+  type Kept = { lattes: { day?: string; n?: number; list?: { id: string; day: string; s: string; w?: string }[]; got?: Record<string, { n: number; first: string }> }; shells: number }
+  const kept = () => page.evaluate(() => ({ lattes: JSON.parse(localStorage.getItem('lara.lattes') ?? '{}'), shells: (JSON.parse(localStorage.getItem('lara.shells') ?? '{}') as { n?: number }).n ?? 0 })) as Promise<Kept>
+  const panel = page.getByTestId('latte-panel'), served = page.getByTestId('latte-served'), book = page.getByTestId('latte-book')
+  const press = (id: string) => page.getByTestId(`latte-${id}`).click()
+  const step = (s: string) => expect(panel).toHaveAttribute('data-step', s, { timeout: 30_000 })
+  const ops = (n: number) => expect(panel).toHaveAttribute('data-ops', String(n))
+  const settled = () => expect.poll(async () => { const c = await cup(); return c.still && !c.pouring }, { timeout: 40_000 }).toBe(true)
+  // 泡の上（まん中が 0、ふちが 1）を、ゆびでなぞる。1 点だけなら、ちょん
+  const draw = async (...pts: [number, number][]) => {
+    for (const [i, [u, v]] of pts.entries()) {
+      const p = (await page.evaluate(([a, b]) => (window as unknown as W).__lara.latteScreenPos(a, b), [u, v]))!
+      await page.mouse.move(p.x, p.y, { steps: i ? 4 : 1 })
+      if (!i) await page.mouse.down()
+    }
+    await page.mouse.up()
+  }
+
+  // コーヒーのきかいをタップすると、始まる。LaRa も、カウンターのむこうに来る
+  await tapHot(page, 'latte', 'the coffee machine comes into view')
+  await step('drink')
+  await expect(panel).toContainText(plain('なにを、のむ〜？'))
+  // もう知っているので、さそいは出さない。ほかのボタンは、遊んでいる間は出さない
+  expect(await page.evaluate(() => localStorage.getItem('lara.home.latteHint'))).toBe('1')
+  await expect(page.getByRole('button', { name: 'つりをする' })).toHaveCount(0)
+  await expect.poll(async () => (await cup()).here, { timeout: 40_000 }).toBe(true)
+  await press('drink-ichigo')
+  await step('draw')
+  await settled()
+
+  // ゆびでかく。カップの外をなぞっても、線にはならないし、カップも動かない
+  await draw([-0.4, -0.3], [-0.45, 0.2], [0, 0.55], [0.45, 0.2], [0.4, -0.3])
+  await ops(1)
+  await press('sauce-ichigo')
+  await expect(page.getByTestId('latte-sauce-ichigo')).toHaveAttribute('aria-pressed', 'true')
+  await draw([-0.2, -0.1])
+  await ops(2)
+  await draw([-1.42, 0.5], [-1.42, -0.2])
+  await ops(2)
+  await page.waitForTimeout(300)
+  expect((await cup()).still).toBe(true)
+  // こな: ちょんとさわると、ひとつ。くるくるで、6 つにふえる
+  await press('tool-stamp'); await press('stamp-star')
+  await press('mode'); await press('mode')
+  await expect(page.getByTestId('latte-mode')).toHaveAttribute('data-mode', '2')
+  await draw([0, -0.75])
+  await ops(3)
+  await press('mode')
+  await expect(page.getByTestId('latte-mode')).toHaveAttribute('data-mode', '0')
+  // のばす: かいたソースを、つ〜っと
+  await press('tool-pull')
+  await draw([0, 0.2], [0, 0.8])
+  await ops(4)
+  // もどす: ひとつずつ
+  await press('undo')
+  await ops(3)
+  // おまかせ: 自分でかいた絵は、そのまま。まわりに、かざり。もどすと、まとめてきえる
+  await press('surprise')
+  await expect.poll(async () => Number(await panel.getAttribute('data-ops'))).toBeGreaterThan(3)
+  await press('undo')
+  await ops(3)
+  await page.waitForTimeout(400)
+  await page.screenshot({ path: `screenshots/${info.project.name}-latte-draw.png` })
+
+  // できあがり！ 記録は、ここですむ。LaRa が「これ、な〜に？」
+  await expect.poll(async () => (await kept()).shells, { timeout: 20_000 }).toBeGreaterThan(0)   // 今日の記録の貝がらが届いてから、数える
+  const shells = (await kept()).shells, miniWas = (await cup()).mini
+  await press('done')
+  await step('ask')
+  await expect(panel).toContainText(plain('これ、な〜に？'))
+  const made = await kept(), first = made.lattes.list![0]
+  expect(made.lattes).toMatchObject({ day: today, n: 1 })
+  expect(first.w).toBeUndefined()
+  const art = latteDecode(first.s)!
+  expect(art).toMatchObject({ drink: 'ichigo', ops: [{ k: 'line', c: 0, m: 0 }, { k: 'line', c: 1, m: 0 }, { k: 'stamp', s: 1, m: 2 }] })
+  // なぞった場所に、ちゃんと線がある（さいごは、右上）
+  const lineEnd = (art.ops[0] as { p: readonly number[] }).p.slice(-2).map(fromGrid)
+  expect(lineEnd[0]).toBeCloseTo(0.4, 1); expect(lineEnd[1]).toBeCloseTo(-0.3, 1)
+  expect(made.shells).toBe(shells + LATTE_SHELLS)
+  await page.waitForTimeout(500)
+  await page.screenshot({ path: `screenshots/${info.project.name}-latte-ask.png` })
+  // 答えると、ラテの名前になる。カウンターの小さなカップも、この絵に
+  await press('what-doubutsu')
+  await step('done')
+  await expect(page.getByTestId('latte-name')).toHaveText(loose(/どうぶつのラテ/))
+  await expect(served).toHaveAttribute('data-what', 'f')
+  await expect(served).toContainText(whatOf('f')!.line)
+  await expect(page.getByTestId('latte-shells')).toHaveText(`貝がら +${LATTE_SHELLS}`)
+  expect((await kept()).lattes.list![0]).toEqual({ ...first, w: 'f' })
+  await expect.poll(async () => (await cup()).mini).toBe(first.s)
+  expect(miniWas).not.toBe(first.s)
+  // LaRa がひとくちのんで、口に泡のひげ
+  await expect.poll(async () => (await cup()).foam, { timeout: 30_000, message: 'LaRa takes a sip and gets a foam moustache' }).toBe(true)
+  await page.waitForTimeout(300)
+  await page.screenshot({ path: `screenshots/${info.project.name}-latte-done.png` })
+  // 絵をのこす
+  const file = `lara-latte-${today.replaceAll('-', '')}.png`, download = info.project.name === 'desktop' ? page.waitForEvent('download') : null
+  await press('save')
+  if (download) expect((await download).suggestedFilename()).toBe(file)
+  else await expect.poll(() => page.evaluate(() => (window as unknown as { __shared: string[] }).__shared), { timeout: 20_000 }).toEqual([`${file} image/png true`])
+  await expect(page.getByTestId('latte-save')).toHaveText('のこしたよ')
+
+  // もう 1 ぱい: なにもかかないで、できあがり → 聞かないで、そのまま。ひみつのラテ
+  await press('again')
+  await step('drink')
+  expect((await cup()).foam).toBe(false)
+  await press('drink-cocoa')
+  await step('draw')
+  await press('done')
+  await step('done')
+  await expect(served).toHaveAttribute('data-secret', 'suppin')
+  await expect(served).toContainText(`見つけた！${latteById('suppin')!.name}`)
+  await expect(served).toContainText(latteById('suppin')!.line)
+  await expect(page.getByTestId('latte-shells')).toHaveText(`貝がら +${LATTE_SHELLS + NEW_BONUS}`)
+  expect((await kept()).lattes).toMatchObject({ n: 2, got: { suppin: { n: 1, first: today } } })
+
+  // 図かん: かいた絵は、あたらしい順。まだのひみつは、名前を出さない（手がかりだけ）
+  await press('book-open')
+  await expect(book).toContainText(plain(`${LATTES.length} しゅるいのうち、1 しゅるい見つけたよ`))
+  await expect(book.locator('button[data-secret]')).toHaveCount(LATTES.length)
+  await expect(book.locator('button[data-secret][data-got]')).toHaveCount(1)
+  await expect(book.locator('button[data-secret="heart"]')).toContainText('？？？')
+  await expect(book.locator('button[data-secret="heart"]')).toContainText(plain(latteById('heart')!.hint))
+  const list = page.getByTestId('latte-made').getByRole('listitem')
+  await expect(list).toHaveCount(2)
+  await expect(list.nth(1)).toContainText(plain('どうぶつのラテ'))
+  await page.waitForTimeout(400)
+  await page.screenshot({ path: `screenshots/${info.project.name}-latte-book.png` })
+  await list.nth(1).getByRole('button').click()
+  const big = page.getByRole('dialog', { name: 'どうぶつのラテ' })
+  await expect(big.getByTestId('latte-big')).toContainText(plain(whatOf('f')!.line))
+  await expect(big.getByTestId('latte-save')).toBeVisible()
+  await big.getByRole('button', { name: '閉じる' }).click()
+  await expect(page.getByTestId('latte-big')).toHaveCount(0, { timeout: 20_000 })
+  await page.getByRole('dialog', { name: 'ラテ図かん' }).getByRole('button', { name: '閉じる' }).click()
+  await expect(book).toHaveCount(0, { timeout: 20_000 })
+
+  // かきかけは、おわっても、つぎに始めたときに、つづきから。夜、寝ている LaRa は、起こさない
+  await press('again')
+  await press('drink-milk')
+  await step('draw')
+  await settled()
+  await press('tool-line')
+  await draw([-0.3, 0], [0.3, 0])
+  await ops(1)
+  await panel.getByRole('button', { name: 'おわる' }).click()
+  await expect(panel).toHaveCount(0)
+  expect((await cup()).on).toBe(false)
+  await expect(page.getByRole('button', { name: 'つりをする' })).toBeVisible()
+  await page.evaluate(() => { const l = (window as unknown as W).__lara; l.debugSetHour(2); l.debugGoto('sleep') })
+  await page.getByRole('button', { name: 'お絵かきラテ', exact: true }).press('Enter')
+  await step('draw')
+  await ops(1)
+  await press('done')
+  await step('ask')
+  await expect(panel).toContainText(plain('LaRa は、ねているよ'))
+  // 記録は、もうすんでいる。答えないで、ほかの画面へ行っても のこる
+  await page.evaluate(() => { location.hash = '#/settings' })
+  await expect(page.getByRole('heading', { name: '設定', exact: true })).toBeVisible({ timeout: 20_000 })
+  const last = (await kept()).lattes
+  expect(last.list!.map((x) => [latteDecode(x.s)!.drink, x.w ?? null])).toEqual([['ichigo', 'f'], ['cocoa', null], ['milk', null]])
+
+  // 開きなおしても、カウンターの小さなカップは、いちばんあたらしい絵。寝ているときに答えると、ねごと
+  await page.reload()
+  await page.goto('#/')
+  await ready()
+  await expect.poll(async () => (await cup()).mini, { timeout: 20_000 }).toBe(last.list![2].s)
+  await page.evaluate(() => { const l = (window as unknown as W).__lara; l.debugSetHour(2); l.debugGoto('sleep') })
+  await page.getByRole('button', { name: 'お絵かきラテ', exact: true }).press('Enter')
+  await step('drink')
+  await press('drink-matcha')
+  await step('draw')
+  await press('surprise')
+  await press('done')
+  await press('what-moyou')
+  await expect(served).toContainText(LATTE_ASLEEP.line)
+  await page.waitForTimeout(2500)
+  expect(await cup()).toMatchObject({ sipping: false, foam: false })
+  expect(errors).toEqual([])
+})
+
+/** 遊びのパネルの中身が、右や左へはみ出していないか（幅 360 のスマホで、大きいボタンが少しだけ出ていた） */
+test('plays: nothing sticks out of a play\'s panel at the usual phone widths', async ({ page }, info) => {
+  test.skip(info.project.name !== 'phone', 'スマホの幅だけ')
+  test.setTimeout(150_000)
+  type W = { __lara: { debugState(): { figure: boolean }; debugSetHour(h: number): void; debugGoto(a: string): void } }
+  await stubSupabase(page)
+  await page.goto('./')
+  await page.waitForFunction(() => (window as unknown as Partial<W>).__lara?.debugState().figure, undefined, { timeout: 60_000 })
+  await page.evaluate(() => { const l = (window as unknown as W).__lara; l.debugSetHour(14); l.debugGoto('window') })
+  const bad: string[] = []
+  const look = async (name: string) => {
+    for (const width of [320, 360, 390]) {
+      await page.setViewportSize({ width, height: 800 })
+      const out = () => page.evaluate(() => {
+        const p = document.querySelector<HTMLElement>('[data-testid$="-panel"]')
+        if (!p) return ['パネルが無い']
+        const b = p.getBoundingClientRect()
+        return [...p.querySelectorAll('button')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.left < b.left + 8 || r.right > b.right - 8) }).map((e) => e.textContent ?? '')
+      })
+      await expect.poll(out, { timeout: 3_000 }).toEqual([]).catch(async () => bad.push(`${name} ${width}: ${(await out()).join('、')}`))
+    }
+  }
+  for (const name of ['おかしづくり', 'すなのお城づくり', '貝がらの音あそび', 'たこあげ', 'ころころコース', '星つなぎ', 'お絵かきラテ']) {
+    await page.getByRole('button', { name, exact: true }).dispatchEvent('click')
+    await expect(page.locator('[data-testid$="-panel"]')).toBeVisible({ timeout: 15_000 })
+    await look(name)
+    if (name === 'お絵かきラテ') { await page.getByTestId('latte-drink-milk').click(); await expect(page.getByTestId('latte-done')).toBeVisible({ timeout: 15_000 }); await look('ラテをかく') }
+    await page.getByRole('button', { name: 'おわる', exact: true }).click()
+    await expect(page.locator('[data-testid$="-panel"]')).toHaveCount(0)
+  }
+  expect(bad).toEqual([])
+})
+
 test('kites: tapping the stand on the beach starts it — pick shape, colour, print and tail, pull the kite up with a finger, meet things in the sky, see the whole island from up there, a secret kite goes in the book, and what you flew stays floating over the island', async ({ page }, info) => {
   test.setTimeout(280_000)
   type F = { on: boolean; go: number; climb: number; top: number; u: number; v: number; finger: boolean; stops: { id: string; met: boolean }[] }
@@ -6244,15 +6482,15 @@ test('home: the bottom has only things to do — no 話す or そと button, bec
   expect(r.x).toBeGreaterThan(a.x + a.width)   // 別々のボタンで、つりが左・記録が右
   expect(Math.abs(r.y - a.y), 'one row').toBeLessThan(2)
   // 「話す」「そと」は、見せない（キーボードと読み上げのためにだけ残す）。キーボードで選ぶと見える
-  for (const name of ['LaRa と話す', 'そと（お店の外へ）', 'ガチャ', 'はたけ', '見はらし台', '小島のたからさがし', 'かくれんぼ', 'おかしづくり', 'すなのお城づくり', '星つなぎ', '貝がらの音あそび', 'たこあげ', 'ころころコース']) {
+  for (const name of ['LaRa と話す', 'そと（お店の外へ）', 'ガチャ', 'はたけ', '見はらし台', '小島のたからさがし', 'かくれんぼ', 'おかしづくり', 'すなのお城づくり', '星つなぎ', '貝がらの音あそび', 'たこあげ', 'ころころコース', 'お絵かきラテ']) {
     const b = page.getByRole('button', { name, exact: true })
     expect((await b.boundingBox())!.width, `${name} is not shown`).toBeLessThanOrEqual(1)
   }
   await expect(page.getByRole('button', { name: 'お店にもどる' })).toHaveCount(0)
   await page.screenshot({ path: `screenshots/${info.project.name}-home-bottom.png` })
   await fish.focus()
-  // ひとつ前へもどるたびに、ころころコース → たこあげ → 貝がらの音あそび → 星つなぎ → すなのお城づくり → おかしづくり → かくれんぼ → 小島のたからさがし → 見はらし台 → はたけ → ガチャ → お店の外へ の順で見える（どれも、ふだんは絵をタップする）
-  for (const name of ['ころころコース', 'たこあげ', '貝がらの音あそび', '星つなぎ', 'すなのお城づくり', 'おかしづくり', 'かくれんぼ', '小島のたからさがし', '見はらし台', 'はたけ', 'ガチャ', 'そと（お店の外へ）']) {
+  // ひとつ前へもどるたびに、お絵かきラテ → ころころコース → たこあげ → 貝がらの音あそび → 星つなぎ → すなのお城づくり → おかしづくり → かくれんぼ → 小島のたからさがし → 見はらし台 → はたけ → ガチャ → お店の外へ の順で見える（どれも、ふだんは絵をタップする）
+  for (const name of ['お絵かきラテ', 'ころころコース', 'たこあげ', '貝がらの音あそび', '星つなぎ', 'すなのお城づくり', 'おかしづくり', 'かくれんぼ', '小島のたからさがし', '見はらし台', 'はたけ', 'ガチャ', 'そと（お店の外へ）']) {
     const b = page.getByRole('button', { name, exact: true })
     await page.keyboard.press('Shift+Tab')
     await expect(b).toBeFocused()
@@ -6550,7 +6788,8 @@ test('stage3: pick today\'s treasure on the home, and the album shows treasures,
     window.dispatchEvent(new Event('lara-farm'))
   })
   const books = sheet.getByTestId('island-books')
-  await expect(books.getByRole('button')).toHaveCount(11)
+  await expect(books.getByRole('button')).toHaveCount(12)
+  await expect(books.getByRole('button', { name: /ひみつのラテ/ })).toContainText('お店のコーヒーのきかいで、かけるよ')
   await expect(books.getByRole('button', { name: /たこと、空のもの/ })).toContainText('東の浜べの、たこの台からあげられるよ')
   await expect(books.getByRole('button', { name: /ころころコース/ })).toContainText('浜べの、たて長の板からころがせるよ')
   await expect(books.getByRole('button', { name: /ひみつの歌/ })).toContainText('浜べの貝がらを、たたくと作れるよ')

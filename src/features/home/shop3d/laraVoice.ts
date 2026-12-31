@@ -435,6 +435,10 @@ export function kitesHintLine(): Say {
 export function rollsHintLine(): Say {
   return pickFrom(lines('rolls.hint')) ?? ['玉を、ころがしてあそぼう']
 }
+/** お絵かきラテ（features/home/latte.ts）を、まだしたことがない人に教える（はじめの 1 回だけ。お店側もお客さん側も同じ） */
+export function latteHintLine(): Say {
+  return pickFrom(lines('latte.hint')) ?? ['ラテに、絵をかこう']
+}
 /** テラスに家具が届いているのに、テラスが画面に見えていないとき（1 日 1 回。お店側もお客さん側も同じ） */
 export function terraceHintLine(): Say {
   return pickFrom(lines('terrace.hint')) ?? ['テラスに、何か届いたみたい']

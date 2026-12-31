@@ -16,6 +16,7 @@ import { tidyRows as tidyStars } from '@/features/home/stars'
 import { tidyRows as tidyTunes } from '@/features/home/tunes'
 import { tidyRows as tidyKites } from '@/features/home/kites'
 import { tidyRows as tidyRolls } from '@/features/home/rolls'
+import { tidyRows as tidyLattes } from '@/features/home/latte'
 type Obj = Record<string, unknown>
 /** まとめた記録。1 つ 1 つの中身の形は、それぞれの持ち主（features/home の fishing.ts・shells.ts…）が決めている */
 export interface PlayData {
@@ -55,10 +56,12 @@ export interface PlayData {
   kites?: Obj
   /** ころころコース: 作ったコース・ひみつのコース・今日貝がらをもらった数（features/home/rolls.ts） */
   rolls?: Obj
+  /** お絵かきラテ: かいた絵・ひみつのラテ・今日貝がらをもらった数（features/home/latte.ts） */
+  lattes?: Obj
   /** ボールがいちばん続いた回数 */
   ball?: number
 }
-export const PARTS = ['finds', 'fish', 'shells', 'room', 'guests', 'events', 'gacha', 'menu', 'buddy', 'yard', 'farm', 'scope', 'isle', 'hide', 'sweets', 'castle', 'stars', 'tunes', 'kites', 'rolls'] as const
+export const PARTS = ['finds', 'fish', 'shells', 'room', 'guests', 'events', 'gacha', 'menu', 'buddy', 'yard', 'farm', 'scope', 'isle', 'hide', 'sweets', 'castle', 'stars', 'tunes', 'kites', 'rolls', 'lattes'] as const
 export type PlayPart = (typeof PARTS)[number]
 
 // ---------- 小さな道具（こわれた中身が来ても、数は 0・一覧は空として読む） ----------
@@ -231,6 +234,13 @@ const MERGE: Record<PlayPart, (t: Three) => Obj> = {
     const got = Object.fromEntries(keysOf(l, r).map((id) => { const [x, y, z] = [obj(l[id]), obj(b[id]), obj(r[id])]; return [id, { n: Math.max(1, grown(x.n, y.n, z.n)), first: early(x.first, z.first) ?? '' }] }))
     return { day, n: grown(n(t[0]), n(t[1]), n(t[2])), list: tidyRolls([...rows(t[2]), ...rows(t[0])]), got }
   },
+  // お絵かきラテ: かいた絵は、どちらでかいたものも残す（かいた順。しまっておける長さまで）
+  lattes: (t) => {
+    const [l, b, r] = at(t, 'got'), day = [str(t[0].day), str(t[2].day)].filter((d): d is string => !!d).sort().at(-1) ?? null
+    const n = (o: Obj) => (day && o.day === day ? num(o.n) : 0), rows = (o: Obj) => (Array.isArray(o.list) ? o.list : [])
+    const got = Object.fromEntries(keysOf(l, r).map((id) => { const [x, y, z] = [obj(l[id]), obj(b[id]), obj(r[id])]; return [id, { n: Math.max(1, grown(x.n, y.n, z.n)), first: early(x.first, z.first) ?? '' }] }))
+    return { day, n: grown(n(t[0]), n(t[1]), n(t[2])), list: tidyLattes([...rows(t[2]), ...rows(t[0])]), got }
+  },
   // おかしづくり: 作ったおかしは、どちらで作ったものも残す（作った順。しまっておける数まで）。作った数と、ひみつのおかしは、かくれんぼと同じ足し方
   sweets: (t) => {
     const [gl, gb, gr] = at(t, 'got'), day = [str(t[0].day), str(t[2].day)].filter((d): d is string => !!d).sort().at(-1) ?? null
@@ -256,7 +266,39 @@ export function mergePlay(local: Omit<PlayData, 'v'>, base: PlayData | null, rem
   }
   const ball = Math.max(num(local.ball), num(remote?.ball))
   if (ball) out.ball = ball
-  return out
+  return fitPlay(out)
+}
+
+/** サーバーの表の決まりは 60000 バイトまで（octet_length(data::text)）。こえると保存をことわられて、だまって記録が止まるので、その手前で整える */
+export const PLAY_ROOM = 56_000
+/** どんなにいっぱいでも、遊びごとに、これだけは残す */
+const KEEP_ROWS = 6
+/** Postgres が jsonb を文字にしたときの大きさ（「: 」「, 」に、すき間が入る） */
+export function jsonbBytes(v: unknown): number {
+  if (Array.isArray(v)) return 2 + v.reduce<number>((n, x) => n + jsonbBytes(x), 0) + Math.max(0, v.length - 1) * 2
+  if (!v || typeof v !== 'object') return new TextEncoder().encode(JSON.stringify(v ?? null)).length
+  const all = Object.entries(v).filter(([, x]) => x !== undefined)
+  return 2 + all.reduce((n, [k, x]) => n + jsonbBytes(k) + 2 + jsonbBytes(x), 0) + Math.max(0, all.length - 1) * 2
+}
+/**
+ * 全部の遊びの作品（おかし・お城・星座・歌・たこ・コース・ラテ）を合わせて、大きくなりすぎたら、いちばん場所をとっている遊びの、いちばん古いものから外す。
+ * 図かん（ひみつ・数・はじめての日）・貝がら・食べたものは、へらさない。いま浜辺に立っているお城（cur）も、外さない。
+ * どのスマホで合わせても同じ答えになるので、外したものが行ったり来たりしない
+ */
+export function fitPlay<T extends Omit<PlayData, 'v'>>(d: T, room = PLAY_ROOM): T {
+  let over = jsonbBytes(d) - room
+  if (over <= 0) return d
+  const lists = PARTS.flatMap((p) => {
+    const o = obj(d[p]), rows = Array.isArray(o.list) ? o.list.map((r: unknown) => ({ r, size: jsonbBytes(r) + 2 })) : []
+    return rows.length ? [{ p, o, rows, size: rows.reduce((n, x) => n + x.size, 0) }] : []
+  })
+  while (over > 0) {
+    const big = lists.filter((l) => l.rows.length > KEEP_ROWS).reduce<(typeof lists)[number] | null>((a, l) => (a && a.size >= l.size ? a : l), null)
+    if (!big) break
+    const [out] = big.rows.splice(big.rows.findIndex((x) => obj(x.r).id !== (big.o.cur ?? null)), 1)
+    big.size -= out.size; over -= out.size
+  }
+  return { ...d, ...Object.fromEntries(lists.map((l) => [l.p, { ...l.o, list: l.rows.map((x) => x.r) }])) }
 }
 
 /**

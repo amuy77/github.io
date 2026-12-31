@@ -19,6 +19,7 @@ import { BAKE_SHELLS } from '../src/features/home/sweets'
 import { CASTLE_SHELLS } from '../src/features/home/castle'
 import { STAR_SHELLS } from '../src/features/home/stars'
 import { TUNE_SHELLS, secretById as songById } from '../src/features/home/tunes'
+import { LATTE_SHELLS, SECRETS as LATTES, encode as latteCode, whatOf } from '../src/features/home/latte'
 import { ROLL_SHELLS, encode as courseCode, secretById as courseById } from '../src/features/home/rolls'
 import { KITE_SHELLS, MEET_SHELLS, STOPS as KITE_STOPS, encode as kiteCode, secretById as kiteById } from '../src/features/home/kites'
 import { LURU_ITEM_LINES } from '../src/characters/luru/voiceItems'
@@ -188,7 +189,7 @@ async function untilReopened(page: Page, act: () => Promise<unknown>) {
   await expect.poll(() => page.evaluate(() => !(window as unknown as { smokeOld?: boolean }).smokeOld).catch(() => false), { timeout: 30_000 }).toBe(true)
 }
 
-async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[]; name?: string; menu?: object[] | 'missing'; calendar?: ClubDb['calendar']; play?: ClubDb['play']; freshGarden?: boolean; freshFinds?: boolean; freshTerrace?: boolean; freshBouquets?: boolean; freshLook?: boolean; freshTaps?: boolean; freshFish?: boolean; freshGacha?: boolean; freshShells?: boolean; freshFarm?: boolean; freshScope?: boolean; freshIsle?: boolean; freshHide?: boolean; freshSweets?: boolean; freshCastle?: boolean; freshStars?: boolean; freshTunes?: boolean; freshKites?: boolean; freshRolls?: boolean; freshSeasons?: boolean; freshFriend?: boolean; freshBuddy?: boolean } = {}): Promise<ClubDb> {
+async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[]; name?: string; menu?: object[] | 'missing'; calendar?: ClubDb['calendar']; play?: ClubDb['play']; freshGarden?: boolean; freshFinds?: boolean; freshTerrace?: boolean; freshBouquets?: boolean; freshLook?: boolean; freshTaps?: boolean; freshFish?: boolean; freshGacha?: boolean; freshShells?: boolean; freshFarm?: boolean; freshScope?: boolean; freshIsle?: boolean; freshHide?: boolean; freshSweets?: boolean; freshCastle?: boolean; freshStars?: boolean; freshTunes?: boolean; freshKites?: boolean; freshRolls?: boolean; freshLatte?: boolean; freshSeasons?: boolean; freshFriend?: boolean; freshBuddy?: boolean } = {}): Promise<ClubDb> {
   const s = session()
   const now = new Date().toISOString()
   const db: ClubDb = {
@@ -225,6 +226,7 @@ async function stubClub(page: Page, opts: { loggedIn?: boolean; days?: string[];
   if (!opts.freshTunes) await page.addInitScript(() => localStorage.setItem('lara.club.tunesHint', '1'))
   if (!opts.freshKites) await page.addInitScript(() => localStorage.setItem('lara.club.kitesHint', '1'))
   if (!opts.freshRolls) await page.addInitScript(() => localStorage.setItem('lara.club.rollsHint', '1'))
+  if (!opts.freshLatte) await page.addInitScript(() => localStorage.setItem('lara.club.latteHint', '1'))
   // 季節と行事は、今日（今夜）の分はもう教わったことにしておく（行事の日・特別な夜だと、LaRa が 1 回教えてくれて、おくりものの知らせも出る）。
   // そのテスト（freshSeasons）では、覚えていないところから
   if (!opts.freshSeasons) await page.addInitScript(() => {
@@ -2166,11 +2168,11 @@ test('club: what you met on the island is on the card page too — how many so f
   await expect(row('やさい図かん')).toContainText('ぜんぶそろったよ')
   await expect(row('ぼうえんきょう')).toContainText('おかの上から、のぞけるよ')
   await expect(row('島のたから')).toContainText('小島の砂に、うまっているよ')
-  for (const name of ['つり図鑑', 'やさい図かん', 'ぼうえんきょう', '島のたから', 'かくれんぼ', 'ひみつのおかし', 'ひみつのお城', 'ひみつの星座', 'ひみつの歌', 'たこと、空のもの', 'ころころコース']) expect((await row(name).boundingBox())!.height, name).toBeGreaterThanOrEqual(44)
+  for (const name of ['つり図鑑', 'やさい図かん', 'ぼうえんきょう', '島のたから', 'かくれんぼ', 'ひみつのおかし', 'ひみつのお城', 'ひみつの星座', 'ひみつの歌', 'たこと、空のもの', 'ころころコース', 'ひみつのラテ']) expect((await row(name).boundingBox())!.height, name).toBeGreaterThanOrEqual(44)
   await section.scrollIntoViewIfNeeded()
   await page.screenshot({ path: `screenshots/${info.project.name}-club-books.png` })
   // 押すと、その図かん。3D のお店へ行かなくても見られる
-  for (const [name, title, id] of [['つり図鑑', 'つり図鑑', 'fish-book'], ['やさい図かん', 'やさい図かん', 'farm-book'], ['ぼうえんきょう', '見つけたもの', 'scope-book'], ['島のたから', '島のたから', 'isle-book'], ['かくれんぼ', 'かくれんぼ図かん', 'hide-book'], ['ひみつのおかし', 'おかし図かん', 'sweets-book'], ['ひみつのお城', 'お城図かん', 'castle-book'], ['ひみつの星座', '星座図かん', 'stars-book'], ['ひみつの歌', '歌図かん', 'tunes-book'], ['たこと、空のもの', 'たこ図かん', 'kites-book'], ['ころころコース', 'ころころ図かん', 'rolls-book']] as const) {
+  for (const [name, title, id] of [['つり図鑑', 'つり図鑑', 'fish-book'], ['やさい図かん', 'やさい図かん', 'farm-book'], ['ぼうえんきょう', '見つけたもの', 'scope-book'], ['島のたから', '島のたから', 'isle-book'], ['かくれんぼ', 'かくれんぼ図かん', 'hide-book'], ['ひみつのおかし', 'おかし図かん', 'sweets-book'], ['ひみつのお城', 'お城図かん', 'castle-book'], ['ひみつの星座', '星座図かん', 'stars-book'], ['ひみつの歌', '歌図かん', 'tunes-book'], ['たこと、空のもの', 'たこ図かん', 'kites-book'], ['ころころコース', 'ころころ図かん', 'rolls-book'], ['ひみつのラテ', 'ラテ図かん', 'latte-book']] as const) {
     await row(name).click()
     const sheet = page.getByRole('dialog', { name: title })
     await expect(sheet.getByTestId(id)).toBeVisible()
@@ -2325,7 +2327,7 @@ test('club world: a member can play ball with LaRa too — poke it, she kicks it
 
 test('club world: she walks outside when you tap there, and the sound can be switched off right there', async ({ page }, info) => {
   // LaRa が玄関まで歩いて外へ出るのを待つ（3D が重い機械では、それだけで 50 秒ほどかかる）
-  test.setTimeout(120_000)
+  test.setTimeout(180_000)
   const db = await stubClub(page)
   await stubWeather(page)
   // 「LaRa のお店」を直接開いても出る（ログインしていれば）
@@ -2513,7 +2515,7 @@ test('club world: LaRa tells you once that you can tap outside to go for a walk 
 
 test('club world: a first visitor is not taught everything at once — after three things in a day, the rest waits for another day', async ({ page }) => {
   test.setTimeout(150_000)
-  await stubClub(page, { freshTaps: true, freshLook: true, freshFish: true, freshFarm: true, freshScope: true, freshIsle: true, freshHide: true, freshSweets: true, freshCastle: true, freshStars: true, freshTunes: true, freshKites: true, freshRolls: true })
+  await stubClub(page, { freshTaps: true, freshLook: true, freshFish: true, freshFarm: true, freshScope: true, freshIsle: true, freshHide: true, freshSweets: true, freshCastle: true, freshStars: true, freshTunes: true, freshKites: true, freshRolls: true, freshLatte: true })
   await stubWeather(page)
   await page.addInitScript(sayRecorder)
   // 今日はもう 2 つ教わったところ: あと 1 つ（いちばん先に知っていると楽しい、おさんぽ）だけ教える
@@ -2524,13 +2526,13 @@ test('club world: a first visitor is not taught everything at once — after thr
   })
   await page.goto(`${CLUB}#/world`)
   await worldReady(page)
-  const kept = () => page.evaluate(() => ['out', 'look', 'fish', 'farm', 'scope', 'isle', 'hide', 'sweets', 'castle', 'stars', 'tunes', 'kites', 'rolls'].filter((k) => localStorage.getItem(`lara.club.${k}Hint`)))
+  const kept = () => page.evaluate(() => ['out', 'look', 'fish', 'farm', 'scope', 'isle', 'hide', 'sweets', 'castle', 'stars', 'tunes', 'kites', 'rolls', 'latte'].filter((k) => localStorage.getItem(`lara.club.${k}Hint`)))
   await expect.poll(kept, { timeout: 70_000 }).toEqual(['out'])
   // 次の案内が言えるようになる時間を過ぎても、今日はもう言わない
   await page.waitForTimeout(55_000)
   expect(await kept()).toEqual(['out'])
   const said = (await saidSoFar(page)).join('\n')
-  for (const k of ['look.hint', 'fish.hint', 'farm.hint', 'scope.hint', 'isle.hint', 'hide.hint', 'sweets.hint', 'castle.hint', 'stars.hint', 'tunes.hint', 'kites.hint', 'rolls.hint']) for (const line of VOICE_LINES[k].flat()) expect(said).not.toContain(line)
+  for (const k of ['look.hint', 'fish.hint', 'farm.hint', 'scope.hint', 'isle.hint', 'hide.hint', 'sweets.hint', 'castle.hint', 'stars.hint', 'tunes.hint', 'kites.hint', 'rolls.hint', 'latte.hint']) for (const line of VOICE_LINES[k].flat()) expect(said).not.toContain(line)
 })
 
 /** お客さんが LaRa と話せるビルドにする印（画面テスト用のビルドでだけ効く。本番のビルドでは、印があっても話せない） */
@@ -2751,6 +2753,13 @@ test('club talk: an invitation really starts — 「つりしよう」 begins fi
   await page.getByRole('button', { name: 'LaRa と話す' }).press('Enter')
   await box.fill('ころころしよう'); await box.press('Enter')
   await expect(page.getByTestId('rolls-panel')).toBeVisible({ timeout: 30_000 })
+  await expect(box).toHaveCount(0)
+  // お絵かきラテも
+  await page.getByTestId('rolls-panel').getByRole('button', { name: 'おわる' }).click()
+  await expect(page.getByTestId('rolls-panel')).toHaveCount(0)
+  await page.getByRole('button', { name: 'LaRa と話す' }).press('Enter')
+  await box.fill('お絵かきしよう'); await box.press('Enter')
+  await expect(page.getByTestId('latte-panel')).toBeVisible({ timeout: 30_000 })
   await expect(box).toHaveCount(0)
   // さそいは、その場で始める（サーバーには聞かない・回数も使わない）
   expect(sent).toHaveLength(0)
@@ -3462,6 +3471,84 @@ test('club world: a rolling course with the keyboard alone, less motion, and LuR
   expect(saved.rolls!.list[0]).toEqual(old)
   expect(saved.rolls!.list[1]).toMatchObject({ day: today, c: 'kkkkkk' })
   expect(saved.shells!.n).toBeGreaterThanOrEqual(ROLL_SHELLS + NEW_BONUS)
+  expect(db.strays).toEqual([])
+})
+
+test('club world: a drawn latte with the keyboard alone, less motion, and LuRu as your own friend — the arrows and the space key draw, the little cup shows what the family drew last, LuRu asks and answers his way, the next button is always under your fingers, and it goes to the server', async ({ page }, info) => {
+  test.setTimeout(200_000)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  // ほかのスマホで、前にかいている（星空のラテ）
+  const night = LATTES.find((s) => s.id === 'hoshizora')!, old = { id: '000000001aa', day: jstDay(5), s: latteCode(night.sample), w: 'l' }
+  const db = await stubClub(page, { days: [jstDay(9)], play: { data: { v: 1, buddy: { id: 'luru' }, lattes: { day: jstDay(5), n: 1, list: [old], got: { hoshizora: { n: 1, first: jstDay(5) } } } }, rev: 1 } })
+  await page.goto(`${CLUB}#/world`)
+  await worldReady(page)
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('lara.club.lattes:1001')), { timeout: 20_000 }).toContain('hoshizora')
+  type C = { mini: string; foam: boolean; here: boolean }
+  type W = { __lara: { debugSetHour(h: number | null): void; debugGoto(a: string | null): void; debugLatte(): C } }
+  await page.evaluate(() => { const l = (window as unknown as W).__lara; l.debugSetHour(14); l.debugGoto('counter') })
+  const cup = () => page.evaluate(() => (window as unknown as W).__lara.debugLatte())
+  // 家族のかいた絵が、もうカウンターにある
+  await expect.poll(async () => (await cup()).mini).toBe(old.s)
+  const panel = page.getByTestId('latte-panel'), served = page.getByTestId('latte-served'), keys = page.getByTestId('latte-keys')
+  await page.getByRole('button', { name: 'お絵かきラテ', exact: true }).focus()
+  await page.keyboard.press('Enter')
+  await expect(panel).toHaveAttribute('data-step', 'drink')
+  await expect(page.getByRole('link', { name: '会員証にもどる' })).toBeVisible()
+  await expect(page.getByTestId('latte-drink-milk')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(panel).toHaveAttribute('data-step', 'draw')
+  // 矢印で目印を動かして、スペースでかきはじめて、スペースでとめる
+  await expect(keys).toBeFocused()
+  await expect(keys).toHaveAccessibleName('矢印でうごかす・スペースでかく')
+  expect((await keys.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await page.keyboard.press('Space')
+  await expect(keys).toHaveAttribute('aria-pressed', 'true')
+  for (const k of ['ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowDown', 'ArrowDown']) await page.keyboard.press(k)
+  await expect(panel).toHaveAttribute('data-ops', '0')
+  await page.keyboard.press('Space')
+  await expect(keys).toHaveAttribute('aria-pressed', 'false')
+  await expect(panel).toHaveAttribute('data-ops', '1')
+  await page.waitForTimeout(400)
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-latte-keys.png` })
+  // 消して、こなの はっぱを 1 まいだけ = しあわせのラテ
+  await page.getByTestId('latte-undo').press('Enter')
+  await expect(panel).toHaveAttribute('data-ops', '0')
+  await page.getByTestId('latte-tool-stamp').press('Enter')
+  await page.getByTestId('latte-stamp-clover').press('Enter')
+  await keys.focus()
+  await page.keyboard.press('Space')
+  await expect(panel).toHaveAttribute('data-ops', '1')
+  await page.getByTestId('latte-done').press('Enter')
+  await expect(panel).toHaveAttribute('data-step', 'ask')
+  await expect(panel).toContainText(plain(LURU_ITEM_LINES['latte.ask']))
+  await expect(page.getByTestId('latte-what-lara')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(served).toHaveAttribute('data-secret', 'yotsuba')
+  await expect(page.getByTestId('latte-name')).toHaveText(loose(/ララのラテ/))
+  await expect(served).toContainText(LURU_ITEM_LINES['latte.yotsuba'])
+  await expect(page.getByTestId('latte-shells')).toHaveText(`貝がら +${LATTE_SHELLS + NEW_BONUS}`)
+  await expect.poll(async () => (await cup()).foam, { timeout: 30_000, message: 'LuRu takes a sip too' }).toBe(true)
+  await page.waitForTimeout(400)
+  await page.screenshot({ path: `screenshots/${info.project.name}-club-latte-done.png` })
+  await expect(page.getByTestId('latte-again')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(panel).toHaveAttribute('data-step', 'drink')
+  await expect(page.getByTestId('latte-drink-milk')).toBeFocused()
+  await panel.getByRole('button', { name: 'おわる' }).press('Enter')
+  await expect(panel).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'つりをする' })).toBeVisible()
+
+  // サーバーの記録にも入る（前にかいた絵も、のこっている）
+  const today = await page.evaluate(() => { const d = new Date(), z = (n: number) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}` })
+  type Row = { data: { lattes?: { day: string; n: number; list: { w?: string }[]; got: Record<string, { n: number; first: string }> }; shells?: { n: number } } }
+  await expect.poll(() => (db.play as unknown as Row).data.lattes?.list.at(-1)?.w, { timeout: 20_000 }).toBe('a')
+  const saved = (db.play as unknown as Row).data
+  expect(saved.lattes).toMatchObject({ day: today, n: 1, got: { hoshizora: { n: 1, first: jstDay(5) }, yotsuba: { n: 1, first: today } } })
+  expect(saved.lattes!.list).toHaveLength(2)
+  expect(saved.lattes!.list[0]).toEqual(old)
+  expect(saved.lattes!.list[1]).toMatchObject({ day: today, w: 'a' })
+  expect(whatOf('a')!.id).toBe('lara')
+  expect(saved.shells!.n).toBeGreaterThanOrEqual(LATTE_SHELLS + NEW_BONUS)
   expect(db.strays).toEqual([])
 })
 

@@ -18,8 +18,8 @@ export const STARS_NAME = '星つなぎ'
 const BADGE = 'inline-block whitespace-nowrap rounded-chip bg-mustard-300 px-2.5 py-0.5 text-[14px] font-bold text-espresso-900 [@media(max-width:359px)]:px-2 [@media(max-width:359px)]:tracking-[-0.06em]'
 /** 幅 320 でも、横向きの右のパネル（幅 320）でも、ボタンが 3 つならぶように */
 /** 「はじめから・もどす・できた！」は、幅 320 でも 1 列に */
-const ROW = '[@media(max-width:359px)]:px-2.5 [@media(max-height:559px)_and_(min-width:600px)]:px-3'
-const SLIM = '[@media(max-width:359px)]:px-3 [@media(max-height:559px)_and_(min-width:600px)]:px-3', NO_ICON = '[@media(max-width:359px)]:hidden [@media(max-height:559px)_and_(min-width:600px)]:hidden'
+const ROW = '[@media(max-width:359px)]:px-2.5 [@media(min-width:360px)_and_(max-width:374px)]:px-3 [@media(max-height:559px)_and_(min-width:600px)]:px-3'
+const SLIM = '[@media(max-width:359px)]:px-3 [@media(min-width:360px)_and_(max-width:374px)]:px-3 [@media(max-height:559px)_and_(min-width:600px)]:px-3', NO_ICON = '[@media(max-width:359px)]:hidden [@media(max-height:559px)_and_(min-width:600px)]:hidden'
 
 /** LaRa が言うこと: 大きい字と、その下の小さい字 */
 function words({ step, full, draw }: StarsPlay): [string, string] {

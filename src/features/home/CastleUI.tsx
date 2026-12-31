@@ -22,7 +22,7 @@ const NAME = 'whitespace-nowrap text-[14px] font-bold leading-tight [@media(max-
 /** 低いスマホ（縦向き）では、お城がかくれないように、絵を小さくする */
 const ART = 'h-9 w-auto [@media(max-height:640px)]:h-7'
 /** 幅 320 でも、横向きの右のパネル（幅 320）でも、ボタンが 3 つならぶように */
-const SLIM = '[@media(max-width:359px)]:px-3 [@media(max-height:559px)_and_(min-width:600px)]:px-3', NO_ICON = '[@media(max-width:359px)]:hidden [@media(max-height:559px)_and_(min-width:600px)]:hidden'
+const SLIM = '[@media(max-width:359px)]:px-3 [@media(min-width:360px)_and_(max-width:374px)]:px-3 [@media(max-height:559px)_and_(min-width:600px)]:px-3', NO_ICON = '[@media(max-width:359px)]:hidden [@media(max-height:559px)_and_(min-width:600px)]:hidden'
 
 /** LaRa が言うこと: 大きい字と、その下の小さい字 */
 function words({ step, count, note, tool }: CastlePlay): [string, string] {

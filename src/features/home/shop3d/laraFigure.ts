@@ -60,6 +60,8 @@ export interface LaraMotion {
   skip?: boolean
   /** pose が dance のとき、歌に合わせておどる（features/home/tunes.ts の DANCES）。b: はじまってから何拍か（1 拍 = 音 2 つ） */
   dance?: { kind: 'pyon' | 'kuru' | 'yura' | 'furi'; b: number }
+  /** どの仕草にも足す、見上げる角（真上に近いカメラから、にっこりした口まで見えるように） */
+  up?: number
 }
 
 export interface LaraFigure {
@@ -75,6 +77,8 @@ export interface LaraFigure {
   prop(): LaraProp
   /** ひとくちのおかし（bite）の、クリームの色 */
   setBite(cream: string): void
+  /** 口の上に、泡のひげ（ラテをのんだあと）。色は泡の色、null ならなし */
+  setFoam(color: string | null): void
   update(t: number, dt: number, m: LaraMotion): void
   /** タップ演出: ジャンプしながら 1 回転 */
   spin(): void
@@ -531,6 +535,11 @@ export function buildLaraFigure(kind: FigureKind = 'lara'): LaraFigure {
     const ring = new THREE.Mesh(G(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rim, true), 36, 0.0105, 6, true)), inkMat())
     lick.raycast = ring.raycast = () => {}
     tongue.add(lick, ring); face.add(tongue)
+  }
+  // ラテの泡のひげ: 鼻の下に、もこもこを 4 つ。ふだんは出さない（setFoam）
+  const foam = new THREE.Group(), foamMat = toonMat(0xffffff); foam.visible = false; face.add(foam)
+  for (const [x, y, r] of [[-0.082, -0.112, 0.03], [-0.03, -0.1, 0.037], [0.03, -0.1, 0.037], [0.082, -0.112, 0.03]]) {
+    const b = new THREE.Mesh(G(new THREE.SphereGeometry(r, 14, 10)), foamMat); b.position.copy(onFace(x, y, 0.006)); b.scale.z = 0.6; foam.add(b); hull(b, 0.007, true)
   }
   // LuRu の八重歯（口の右に 1 本、下向きの白い三角）
   const fang = new THREE.Mesh(G(new THREE.ConeGeometry(0.02, 0.045, 8)), toonMat(0xffffff))
@@ -1268,6 +1277,7 @@ export function buildLaraFigure(kind: FigureKind = 'lara'): LaraFigure {
     setWear(ids) { for (const [id, w] of Object.entries(wears)) w.visible = ids.includes(id) },
     setProp(p) { if (p === prop) return; prop = p; for (const [k, g] of Object.entries(props)) g.visible = k === p },
     setBite(cream) { (biteCream?.material as THREE.MeshToonMaterial | undefined)?.color.set(cream) },
+    setFoam(color) { foam.visible = !!color; if (color) foamMat.color.set(color) },
     prop: () => prop,
     spin() { spinT = 0 },
     headTop(out) {
@@ -1709,6 +1719,7 @@ export function buildLaraFigure(kind: FigureKind = 'lara'): LaraFigure {
         handArm.pivot.rotation.x = -1.77; handArm.tilt.rotation.z = 0.93
         propTilt = [-0.15 + (m.walking && !reduced ? Math.sin(t * 9) * 0.03 : 0), 0, 0.3]
       }
+      if (m.up && !sleeping) headG.rotation.x -= m.up
       if (prop !== 'none') orientProp(propTilt)
       // ドレスの日に寝ころぶときは、体とスカートを床の向きに平たく、スカートは脚に沿う筒に
       const lying = dressOn && flat < 1

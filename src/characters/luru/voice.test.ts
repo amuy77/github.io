@@ -7,6 +7,7 @@ import { ASLEEP as STARS_ASLEEP, SECRETS as STARS, THINGS as STAR_THINGS } from 
 import { ASLEEP as TUNES_ASLEEP, SECRETS as TUNES, THINGS as SOUNDS } from '@/features/home/tunes'
 import { ASLEEP as KITES_ASLEEP, MEETS, PRINTS, SECRETS as KITES } from '@/features/home/kites'
 import { ASLEEP as ROLLS_ASLEEP, PIECES, SECRETS as ROLLS } from '@/features/home/rolls'
+import { ASLEEP as LATTE_ASLEEP, SECRETS as LATTES, WHATS } from '@/features/home/latte'
 import { THINGS } from '@/features/home/scope'
 import { afterEach, describe, expect, it } from 'vitest'
 import { VOICE_LINES } from '@/features/home/shop3d/voiceLines'
@@ -141,7 +142,7 @@ const NOT_LURU = [/しね/, /おまえ|わり[ゃぁ]|われ|くらす|せから
 describe('LuRu が主役のときの、ひとつずつのひとこと（魚・買ったもの・拾ったもの・夜空）', () => {
   it('LaRa がひとこと言うものは、LuRu も全部言える（知らない id は無い）', () => {
     const need = [
-      ...FISH.map((f) => `fish.${f.id}`), ...CROPS.flatMap((c) => [`farm.${c.id}`, `farm.${c.id}.odd`]), ...THINGS.map((t) => `scope.${t.id}`), ...RELICS.map((r) => `isle.${r.id}`), ...SHIP_PARTS.map((p) => `ship.${p.id}`), ...BASES.map((b) => `sweets.base.${b.id}`), ...CREAMS.map((c) => `sweets.cream.${c.id}`), ...TOPS.map((x) => `sweets.top.${x.id}`), ...SECRETS.map((s) => `sweets.${s.id}`), ASLEEP.key, ...[...SANDS, ...DECOS].map((p) => `castle.on.${p.id}`), ...CASTLES.map((s) => `castle.${s.id}`), CASTLE_ASLEEP.key, ...STAR_THINGS.map((x) => `stars.as.${x.id}`), ...STARS.map((s) => `stars.${s.id}`), STARS_ASLEEP.key, ...SOUNDS.map((x) => `tunes.as.${x.id}`), ...TUNES.map((s) => `tunes.${s.id}`), TUNES_ASLEEP.key, ...PRINTS.map((x) => `kites.as.${x.id}`), ...KITES.map((s) => `kites.${s.id}`), ...MEETS.map((x) => `kites.met.${x.id}`), KITES_ASLEEP.key, ...PIECES.map((x) => `rolls.as.${x.id}`), ...ROLLS.map((s) => `rolls.${s.id}`), ROLLS_ASLEEP.key, ...ITEMS.map((i) => `shop.${i.id}`), ...TREASURES.map((t) => `find.${t.id}`), ...DRIFT.map((d) => `drift.${d.id}`),
+      ...FISH.map((f) => `fish.${f.id}`), ...CROPS.flatMap((c) => [`farm.${c.id}`, `farm.${c.id}.odd`]), ...THINGS.map((t) => `scope.${t.id}`), ...RELICS.map((r) => `isle.${r.id}`), ...SHIP_PARTS.map((p) => `ship.${p.id}`), ...BASES.map((b) => `sweets.base.${b.id}`), ...CREAMS.map((c) => `sweets.cream.${c.id}`), ...TOPS.map((x) => `sweets.top.${x.id}`), ...SECRETS.map((s) => `sweets.${s.id}`), ASLEEP.key, ...[...SANDS, ...DECOS].map((p) => `castle.on.${p.id}`), ...CASTLES.map((s) => `castle.${s.id}`), CASTLE_ASLEEP.key, ...STAR_THINGS.map((x) => `stars.as.${x.id}`), ...STARS.map((s) => `stars.${s.id}`), STARS_ASLEEP.key, ...SOUNDS.map((x) => `tunes.as.${x.id}`), ...TUNES.map((s) => `tunes.${s.id}`), TUNES_ASLEEP.key, ...PRINTS.map((x) => `kites.as.${x.id}`), ...KITES.map((s) => `kites.${s.id}`), ...MEETS.map((x) => `kites.met.${x.id}`), KITES_ASLEEP.key, ...PIECES.map((x) => `rolls.as.${x.id}`), ...ROLLS.map((s) => `rolls.${s.id}`), ROLLS_ASLEEP.key, 'latte.ask', ...LATTES.map((s) => `latte.${s.id}`), ...WHATS.map((w) => `latte.what.${w.id}`), LATTE_ASLEEP.key, ...ITEMS.map((i) => `shop.${i.id}`), ...TREASURES.map((t) => `find.${t.id}`), ...DRIFT.map((d) => `drift.${d.id}`),
       ...Object.keys(SKY_BUTTON).flatMap((k) => (k === 'stars' ? [`sky.${k}`] : [`sky.${k}`, `sky.${k}.sub`])), 'sky.meteors', 'sky.mine', 'wish.ok', 'wish.again', 'wish.miss', 'wish.miss.sub',
     ]
     expect(need.filter((k) => !LURU_ITEM_LINES[k])).toEqual([])
