@@ -24,6 +24,7 @@ import { ASLEEP, BAKE_SHELLS, SECRETS, TOP_MAX, decode, secretById } from '../sr
 import { ASLEEP as CASTLE_ASLEEP, CASTLE_SHELLS, HIGH, SECRETS as CASTLES, secretById as castleById } from '../src/features/home/castle'
 import { ASLEEP as STARS_ASLEEP, HOWS, SECRETS as STAR_SECRETS, STARS, STAR_SHELLS, THINGS as STAR_THINGS, secretById as starById, skyFor } from '../src/features/home/stars'
 import { ASLEEP as TUNES_ASLEEP, MAX as TONES_MAX, SECRETS as SONGS, TONES, TUNE_SHELLS, secretById as songById, tuneName } from '../src/features/home/tunes'
+import { ASLEEP as KITES_ASLEEP, KITE_SHELLS, MEETS as KITE_MEETS, MEET_SHELLS, SECRETS as KITES, STOPS as KITE_STOPS, encode as kiteCode, kiteName, secretById as kiteById, type Kite } from '../src/features/home/kites'
 import { HIDE_PALMS, HIDE_SPOTS, HIDE_X, camOf } from '../src/features/home/shop3d/hideSpots'
 import { loose, plain } from './loose'
 import { stopDate } from './stopDate'
@@ -196,7 +197,7 @@ interface ShopPlay { row: { data: Record<string, unknown>; rev: number } | null 
  */
 const alone = (): ShopPlay => ({ row: 'missing', writes: 0 })
 
-async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean; agenda?: (date: string) => object; weather?: StubWeather; rpc?: Record<string, (args: unknown) => unknown>; freshGarden?: boolean; freshTerrace?: boolean; freshBouquets?: boolean; freshLook?: boolean; freshTaps?: boolean; freshQuiz?: boolean; freshAsk?: boolean; freshFish?: boolean; freshGacha?: boolean; freshShells?: boolean; freshFarm?: boolean; freshScope?: boolean; freshIsle?: boolean; freshHide?: boolean; freshSweets?: boolean; freshCastle?: boolean; freshStars?: boolean; freshTunes?: boolean; freshSeasons?: boolean; shopPlay?: ShopPlay; shopCal?: ShopCal } = {}) {
+async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean; agenda?: (date: string) => object; weather?: StubWeather; rpc?: Record<string, (args: unknown) => unknown>; freshGarden?: boolean; freshTerrace?: boolean; freshBouquets?: boolean; freshLook?: boolean; freshTaps?: boolean; freshQuiz?: boolean; freshAsk?: boolean; freshFish?: boolean; freshGacha?: boolean; freshShells?: boolean; freshFarm?: boolean; freshScope?: boolean; freshIsle?: boolean; freshHide?: boolean; freshSweets?: boolean; freshCastle?: boolean; freshStars?: boolean; freshTunes?: boolean; freshKites?: boolean; freshSeasons?: boolean; shopPlay?: ShopPlay; shopCal?: ShopCal } = {}) {
   const s = session()
   // LaRa の島の記録（お店の人みんなで 1 行）。テストが渡さなければ、まだ何も無いところから
   const shopPlay: ShopPlay = opts.shopPlay ?? { row: null, writes: 0 }
@@ -270,6 +271,7 @@ async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean
   if (!opts.freshCastle) await page.addInitScript(() => localStorage.setItem('lara.home.castleHint', '1'))
   if (!opts.freshStars) await page.addInitScript(() => localStorage.setItem('lara.home.starsHint', '1'))
   if (!opts.freshTunes) await page.addInitScript(() => localStorage.setItem('lara.home.tunesHint', '1'))
+  if (!opts.freshKites) await page.addInitScript(() => localStorage.setItem('lara.home.kitesHint', '1'))
   // 季節と行事は、今日（今夜）の分はもう教わったことにしておく（行事の日・特別な夜だと、LaRa が手のあいたときに 1 回教えてくれて、
   // おくりものの知らせも出る。関係のないテストが、走る日しだいでたまに落ちないように）。季節のテスト（freshSeasons）では、覚えていないところから
   if (!opts.freshSeasons) await page.addInitScript(() => {
@@ -5807,6 +5809,7 @@ test('shell music: tapping the shells on the beach starts it — tap or slide to
   expect(await stand()).toMatchObject({ on: false })
   await page.getByRole('button', { name: '貝がらの音あそび', exact: true }).press('Enter')
   await expect(panel).toHaveAttribute('data-step', 'make')
+  await expect(page.getByTestId('tunes-kai-0')).toBeFocused()   // キーで始めたら、キーのまま続けられる
   await score('012-456765432106')
   await press('clear')
   await settled()
@@ -5919,6 +5922,166 @@ test('shell music: tapping the shells on the beach starts it — tap or slide to
   expect(errors).toEqual([])
 })
 
+test('kites: tapping the stand on the beach starts it — pick shape, colour, print and tail, pull the kite up with a finger, meet things in the sky, see the whole island from up there, a secret kite goes in the book, and what you flew stays floating over the island', async ({ page }, info) => {
+  test.setTimeout(280_000)
+  type F = { on: boolean; go: number; climb: number; top: number; u: number; v: number; finger: boolean; stops: { id: string; met: boolean }[] }
+  type K = { on: boolean; stage: string; here: boolean; still: boolean; flying: number; kite: Record<string, string> | null; flight: F }
+  type W = { __lara: { debugState(): { figure: boolean; area: string }; debugKites(): K; kiteScreenPos(i?: number, float?: boolean): { x: number; y: number; z: number } | null; resident: { position: { set(x: number, y: number, z: number): void } }; debugSetHour(h: number | null): void; debugGoto(a: string | null): void; debugArea(a: 'inside' | 'outside'): void; debugOutGoto(a: string, stay?: number): void } }
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await stubSupabase(page, { freshKites: true })
+  await page.goto('#/')
+  const today = iso(daysAgo(0))
+  const ready = async () => {
+    await page.waitForFunction(() => (window as unknown as Partial<W>).__lara?.debugState().figure, null, { timeout: 20_000 })
+    await page.evaluate(() => { const l = (window as unknown as W).__lara; l.debugSetHour(14); l.debugGoto('mailbox') })
+  }
+  await ready()
+  const stand = () => page.evaluate(() => (window as unknown as W).__lara.debugKites()), air = async () => (await stand()).flight
+  type Kept = { kites: { day?: string; n?: number; list?: { id: string; day: string; k: string }[]; got?: Record<string, { n: number; first: string }>; met?: Record<string, { n: number; first: string }> }; shells: number }
+  const kept = () => page.evaluate(() => ({ kites: JSON.parse(localStorage.getItem('lara.kites') ?? '{}'), shells: (JSON.parse(localStorage.getItem('lara.shells') ?? '{}') as { n?: number }).n ?? 0 })) as Promise<Kept>
+  const panel = page.getByTestId('kites-panel'), done = page.getByTestId('kites-done')
+  const press = (id: string) => page.getByTestId(`kites-${id}`).click()
+  const build = async (k: Kite) => { for (const key of ['shape', 'color', 'print', 'tail'] as const) { await press(`tab-${key}`); await press(`${key}-${k[key]}`) } await expect(panel).toHaveAttribute('data-kite', [k.shape, k.color, k.print, k.tail].join('/')) }
+  const flown = () => expect.poll(async () => (await air()).go, { timeout: 40_000 }).toBe(1)
+  const step = (s: string) => expect(panel).toHaveAttribute('data-step', s, { timeout: 60_000 })
+
+  // 浜べへ散歩に出た LaRa のそばで、台をタップすると、始まる
+  await expect.poll(() => page.evaluate(() => { const l = (window as unknown as W).__lara; if (l.debugState().area === 'inside') l.debugArea('outside'); return l.debugState().area }), { timeout: 30_000 }).toBe('outside')
+  await page.evaluate(() => { const l = (window as unknown as W).__lara; l.resident.position.set(19.4, 0, 9.2); l.debugOutGoto('kite', 60) })
+  await tapHot(page, 'kites', 'the kite stand comes into view')
+  await step('make')
+  await expect(panel).toContainText(plain('どんなたこにする〜？'))
+  // もう知っているので、さそいは出さない。ほかのボタンは、遊んでいる間は出さない
+  expect(await page.evaluate(() => localStorage.getItem('lara.home.kitesHint'))).toBe('1')
+  await expect(page.getByRole('button', { name: 'つりをする' })).toHaveCount(0)
+  await expect.poll(async () => { const s = await stand(); return s.still && s.here }, { timeout: 40_000 }).toBe(true)
+  expect((await stand()).flying).toBe(0)
+
+  // おまかせは、いまとちがうたこ。えらぶたびに、台のたこも変わる
+  const first = await panel.getAttribute('data-kite')
+  await press('surprise')
+  await expect(panel).not.toHaveAttribute('data-kite', first!)
+  const rice = kiteById('onigiri')!
+  await build(rice.art)
+  expect((await stand()).kite).toEqual(rice.art)
+  await page.waitForTimeout(400)
+  await page.screenshot({ path: `screenshots/${info.project.name}-kites-make.png` })
+
+  // あげる！ 記録は、あげたときにすむ（ひみつのたこは、貝がらも多い）
+  await expect.poll(async () => (await kept()).shells, { timeout: 20_000 }).toBeGreaterThan(0)   // 今日の記録の貝がらが届いてから、数える
+  const shells = (await kept()).shells
+  await press('fly')
+  await step('fly')
+  const up = await kept()
+  expect(up.kites).toMatchObject({ day: today, n: 1, got: { onigiri: { n: 1, first: today } } })
+  expect(up.kites.list!.map(({ day, k }) => [day, k])).toEqual([[today, kiteCode(rice.art)]])
+  expect(up.shells).toBe(shells + KITE_SHELLS + NEW_BONUS)
+  await flown()
+  // 指でなぞると、たこがついてくる。上へ引っぱっている間は、どんどん上がる。はなしても、おちない
+  const at = () => page.evaluate(() => (window as unknown as W).__lara.kiteScreenPos()!), size = page.viewportSize()!
+  const from = await at(), low = (await air()).climb
+  const to = { x: Math.round(from.x + (from.x > size.width / 2 ? -90 : 90)), y: 150 }
+  await page.mouse.move(from.x, from.y); await page.mouse.down(); await page.mouse.move(to.x, to.y, { steps: 6 })
+  await expect.poll(async () => { const p = await at(); return Math.hypot(p.x - to.x, p.y - to.y) }, { timeout: 20_000, message: 'the kite comes to your finger' }).toBeLessThan(40)
+  await expect.poll(async () => (await air()).climb, { timeout: 30_000 }).toBeGreaterThan(low + 0.12)
+  await page.mouse.up()
+  const held = (await air()).climb
+  await page.waitForTimeout(900)
+  expect((await air()).climb).toBeGreaterThan(held - 0.02)
+  await page.screenshot({ path: `screenshots/${info.project.name}-kites-fly.png` })
+  // 「もっと上へ」でも、つぎのものまで飛ぶ。会うたびに、絵が入って、貝がらがふえて、記録される
+  const things = (await air()).stops.map((s) => s.id)
+  expect(new Set(things).size).toBe(KITE_STOPS)
+  for (let i = 0; i < KITE_STOPS && (await panel.getAttribute('data-step')) === 'fly'; i++) {
+    const met = (await air()).stops.filter((s) => s.met).length
+    if (met >= KITE_STOPS) break
+    await press('up')
+    await expect.poll(async () => (await air()).stops.filter((s) => s.met).length, { timeout: 40_000 }).toBeGreaterThan(met)
+  }
+  // ぜんぶに会うと、島ぜんたいが見えるところまで上がって、できあがり
+  await step('done')
+  await expect(done).toHaveAttribute('data-secret', 'onigiri')
+  await expect(done).toContainText('ひみつのたこ、見つけた！')
+  await expect(page.getByTestId('kites-done-name')).toHaveText(loose(new RegExp(rice.name)))
+  await expect(done).toContainText(plain(rice.line))
+  await expect(done.locator('li[data-met][data-new]')).toHaveCount(KITE_STOPS)
+  await expect(page.getByTestId('kites-shells')).toHaveText(`貝がら +${KITE_SHELLS + NEW_BONUS + MEET_SHELLS * KITE_STOPS}`)
+  const after = await kept()
+  expect(Object.keys(after.kites.met!).sort()).toEqual([...things].sort())
+  expect(after.shells).toBe(shells + KITE_SHELLS + NEW_BONUS + MEET_SHELLS * KITE_STOPS)
+  // そのとき、たこは、パネルや見出しにかくれずに見えている
+  const seen = await at(), card = (await panel.boundingBox())!
+  expect(seen.y).toBeGreaterThan(60); expect(seen.y).toBeLessThan(card.y)
+  await page.waitForTimeout(600)
+  await page.screenshot({ path: `screenshots/${info.project.name}-kites-done.png` })
+
+  // もうひとつ: 夜、LaRa が寝ていても、起こさないで、あげられる。「ここまで」で、いつでもおりられる
+  await press('again')
+  await step('make')
+  await expect.poll(async () => (await stand()).flying).toBe(1)   // さっきのたこは、もう島の空に
+  const plainOne = { shape: 'hishi', color: 'ki', print: 'shima', tail: 'ribon' } as const
+  await build(plainOne)
+  await page.evaluate(() => (window as unknown as W).__lara.debugSetHour(2))
+  await press('fly')
+  await step('fly')
+  await press('enough')
+  await step('done')
+  await expect(done).toContainText(plain(KITES_ASLEEP.line))
+  await expect(done).toContainText('空まで、とどいたよ！')
+  await expect(done.locator('li[data-met]')).toHaveCount(0)
+  await expect(page.getByTestId('kites-shells')).toHaveText(`貝がら +${KITE_SHELLS}`)
+  await page.evaluate(() => (window as unknown as W).__lara.debugSetHour(14))
+
+  // 図かん: まだのものは、名前を出さない（作り方・会えるときの手がかりだけ）
+  await press('book-open')
+  const book = page.getByTestId('kites-book'), made = page.getByTestId('kites-made').getByRole('listitem')
+  await expect(book).toContainText(plain(`ひみつのたこ ${KITES.length} しゅるいのうち、1 しゅるい見つけたよ`))
+  await expect(book).toContainText(plain(`${KITE_MEETS.length} しゅるいのうち、${KITE_STOPS} しゅるい会ったよ`))
+  await expect(book.locator('button[data-secret]')).toHaveCount(KITES.length)
+  await expect(book.locator('button[data-secret][data-got]')).toHaveCount(1)
+  await expect(book.locator('button[data-meet][data-got]')).toHaveCount(KITE_STOPS)
+  await expect(book.locator('button[data-secret="kujira"]')).toContainText('？？？')
+  await expect(book.locator('button[data-secret="kujira"]')).toContainText(plain(kiteById('kujira')!.clue))
+  await expect(made).toHaveCount(2)
+  await expect(made.nth(0)).toContainText(plain(kiteName(kiteCode(plainOne))))
+  await page.waitForTimeout(400)
+  await page.screenshot({ path: `screenshots/${info.project.name}-kites-book.png` })
+  await book.locator('button[data-secret="kujira"]').click()
+  await expect(page.getByTestId('kites-detail')).toContainText('まだ、見つけていないよ。')
+  await page.getByRole('dialog', { name: '？？？' }).getByRole('button', { name: '閉じる' }).click()
+  await expect(page.getByTestId('kites-detail')).toHaveCount(0, { timeout: 20_000 })
+  await page.getByRole('dialog', { name: 'たこ図かん' }).getByRole('button', { name: '閉じる' }).click()
+  await expect(book).toHaveCount(0, { timeout: 20_000 })
+
+  // 記録は、「もう 1 回」を押したときにすむ。とんでいる間に、ほかの画面へ行っても のこる
+  const n = await page.getByTestId('kites-refly').evaluate((x) => {
+    (x as HTMLButtonElement).click()
+    const v = JSON.parse(localStorage.getItem('lara.kites') ?? '{}') as { n?: number }
+    location.hash = '#/settings'
+    return v.n
+  })
+  expect(n).toBe(3)
+  await expect(page.getByRole('heading', { name: '設定', exact: true })).toBeVisible({ timeout: 20_000 })
+
+  // 開きなおしても、あげたたこは、島の空に（同じたこを 2 回あげても、1 つ）。「ぜんたい」で見わたすと、画面の中に見える
+  await page.reload()
+  await page.goto('#/')
+  await ready()
+  await expect.poll(async () => (await stand()).flying, { timeout: 20_000 }).toBe(2)
+  await page.getByRole('button', { name: 'ぜんたい' }).click()
+  await expect.poll(() => page.evaluate(() => [0, 1].every((i) => { const p = (window as unknown as W).__lara.kiteScreenPos(i, true); return !!p && p.z < 1 && p.x > 0 && p.x < innerWidth && p.y > 0 && p.y < innerHeight })), { timeout: 20_000 }).toBe(true)
+  // またはじめると、この前のたこから
+  await page.getByRole('button', { name: 'たこあげ', exact: true }).press('Enter')
+  await expect(panel).toHaveAttribute('data-kite', Object.values(plainOne).join('/'))
+  await expect(page.getByTestId('kites-fly')).toBeFocused()
+  await panel.getByRole('button', { name: 'おわる' }).press('Enter')
+  await expect(panel).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'つりをする' })).toBeVisible()
+  expect((await stand()).on).toBe(false)
+  expect(errors).toEqual([])
+})
+
 test('home: the bottom has only things to do — no 話す or そと button, because you tap LaRa and the ground', async ({ page }, info) => {
   await stubSupabase(page)
   await page.goto('#/')
@@ -5933,15 +6096,15 @@ test('home: the bottom has only things to do — no 話す or そと button, bec
   expect(r.x).toBeGreaterThan(a.x + a.width)   // 別々のボタンで、つりが左・記録が右
   expect(Math.abs(r.y - a.y), 'one row').toBeLessThan(2)
   // 「話す」「そと」は、見せない（キーボードと読み上げのためにだけ残す）。キーボードで選ぶと見える
-  for (const name of ['LaRa と話す', 'そと（お店の外へ）', 'ガチャ', 'はたけ', '見はらし台', '小島のたからさがし', 'かくれんぼ', 'おかしづくり', 'すなのお城づくり', '星つなぎ', '貝がらの音あそび']) {
+  for (const name of ['LaRa と話す', 'そと（お店の外へ）', 'ガチャ', 'はたけ', '見はらし台', '小島のたからさがし', 'かくれんぼ', 'おかしづくり', 'すなのお城づくり', '星つなぎ', '貝がらの音あそび', 'たこあげ']) {
     const b = page.getByRole('button', { name, exact: true })
     expect((await b.boundingBox())!.width, `${name} is not shown`).toBeLessThanOrEqual(1)
   }
   await expect(page.getByRole('button', { name: 'お店にもどる' })).toHaveCount(0)
   await page.screenshot({ path: `screenshots/${info.project.name}-home-bottom.png` })
   await fish.focus()
-  // ひとつ前へもどるたびに、貝がらの音あそび → 星つなぎ → すなのお城づくり → おかしづくり → かくれんぼ → 小島のたからさがし → 見はらし台 → はたけ → ガチャ → お店の外へ の順で見える（どれも、ふだんは絵をタップする）
-  for (const name of ['貝がらの音あそび', '星つなぎ', 'すなのお城づくり', 'おかしづくり', 'かくれんぼ', '小島のたからさがし', '見はらし台', 'はたけ', 'ガチャ', 'そと（お店の外へ）']) {
+  // ひとつ前へもどるたびに、たこあげ → 貝がらの音あそび → 星つなぎ → すなのお城づくり → おかしづくり → かくれんぼ → 小島のたからさがし → 見はらし台 → はたけ → ガチャ → お店の外へ の順で見える（どれも、ふだんは絵をタップする）
+  for (const name of ['たこあげ', '貝がらの音あそび', '星つなぎ', 'すなのお城づくり', 'おかしづくり', 'かくれんぼ', '小島のたからさがし', '見はらし台', 'はたけ', 'ガチャ', 'そと（お店の外へ）']) {
     const b = page.getByRole('button', { name, exact: true })
     await page.keyboard.press('Shift+Tab')
     await expect(b).toBeFocused()
@@ -6239,7 +6402,8 @@ test('stage3: pick today\'s treasure on the home, and the album shows treasures,
     window.dispatchEvent(new Event('lara-farm'))
   })
   const books = sheet.getByTestId('island-books')
-  await expect(books.getByRole('button')).toHaveCount(9)
+  await expect(books.getByRole('button')).toHaveCount(10)
+  await expect(books.getByRole('button', { name: /たこと、空のもの/ })).toContainText('東の浜べの、たこの台からあげられるよ')
   await expect(books.getByRole('button', { name: /ひみつの歌/ })).toContainText('浜べの貝がらを、たたくと作れるよ')
   await expect(books.getByRole('button', { name: /ひみつの星座/ })).toContainText('テラスのおくの青いテントで、作れるよ')
   await expect(books.getByRole('button', { name: /ひみつのお城/ })).toContainText('浜べの赤いバケツで、作れるよ')

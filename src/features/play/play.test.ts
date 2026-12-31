@@ -23,7 +23,7 @@ function server(row: { data: unknown; rev: number } | null = null) {
   }
   return { s, store }
 }
-const phone = (name: string): PlayKeys => Object.fromEntries(['finds', 'fish', 'shells', 'room', 'guests', 'events', 'gacha', 'menu', 'buddy', 'yard', 'farm', 'scope', 'isle', 'hide', 'sweets', 'castle', 'stars', 'tunes', 'ball', 'mark'].map((p) => [p, `${name}.${p}`])) as PlayKeys
+const phone = (name: string): PlayKeys => Object.fromEntries(['finds', 'fish', 'shells', 'room', 'guests', 'events', 'gacha', 'menu', 'buddy', 'yard', 'farm', 'scope', 'isle', 'hide', 'sweets', 'castle', 'stars', 'tunes', 'kites', 'ball', 'mark'].map((p) => [p, `${name}.${p}`])) as PlayKeys
 const give = (k: PlayKeys, n: number) => writeShells(k.shells, earn(readShells(k.shells), n))
 const shells = (k: PlayKeys) => readShells(k.shells).n
 const D = '2026-12-24'
@@ -278,6 +278,16 @@ describe('合わせ方の決まり', () => {
       .toEqual({ day: D, n: 4, list: [row('01'), row('02'), row('03')], got: { hoshi: g(2, '2026-12-01'), taki: g(1) } })
     // 今日の数は、日がかわったら数えなおす。読めない歌は、入れない
     expect(m(s(3, [], {}, '2026-01-01'), null, s(1, [row('01'), { id: 'x' }, row('02', '9')])).tunes).toEqual({ day: D, n: 1, list: [row('01')], got: {} })
+  })
+
+  it('たこあげ: 2 台であげたたこは、どちらも残る。会ったもの・ひみつのたこ・今日の数も、足し合わせる', () => {
+    const row = (id: string, k: string) => ({ id: `0000000${id}aa`, day: D, k }), g = (n: number, first = D) => ({ n, first })
+    const s = (n: number, list: object[], got: object = {}, met: object = {}, day = D) => ({ kites: { day, n, list, got, met } })
+    const base = s(1, [row('01', 'hakr')], { tako: g(1) }, { wata: g(1) })
+    expect(m(s(2, [row('01', 'hakr'), row('02', 'mamr')], { tako: g(2) }, { wata: g(3) }), base, s(3, [row('01', 'hakr'), row('03', 'hakr')], { tako: g(1, '2026-12-01'), koi: g(1) }, { wata: g(2), kutsu: g(1) })).kites)
+      .toEqual({ day: D, n: 4, list: [row('02', 'mamr'), row('03', 'hakr')], got: { tako: g(2, '2026-12-01'), koi: g(1) }, met: { wata: g(4), kutsu: g(1) } })
+    // 今日の数は、日がかわったら数えなおす。読めないたこは、入れない
+    expect(m(s(3, [], {}, {}, '2026-01-01'), null, s(1, [row('01', 'hakr'), { id: 'x' }, row('02', '9')])).kites).toEqual({ day: D, n: 1, list: [row('01', 'hakr')], got: {}, met: {} })
   })
 
   it('原っぱ: 1 マスずつ見る。2 台で別々のところに置いた物は、両方残る。しまった物は、もどってこない', () => {

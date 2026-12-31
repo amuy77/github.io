@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { motion, useReducedMotion } from 'motion/react'
 import { Button } from '@/components/ui/Button'
 import { IconBook, IconCheck, IconMusic, IconShell } from '@/components/ui/icons'
@@ -12,6 +12,7 @@ import { itemLine } from './shop3d/laraVoice'
 import { SIDE_PANEL } from './sidePanel'
 import { sound } from './sound'
 import type { TunesPlay } from './useTunes'
+import { useKeyNext } from './useKeyNext'
 
 export const TUNES_NAME = '貝がらの音あそび'
 const BADGE = 'inline-block whitespace-nowrap rounded-chip bg-mustard-300 px-2.5 py-0.5 text-[14px] font-bold text-espresso-900 [@media(max-width:359px)]:px-2 [@media(max-width:359px)]:tracking-[-0.06em]'
@@ -38,14 +39,7 @@ function words({ step, full, score }: TunesPlay): [string, string] {
 export function TunesPanel({ tunes }: { tunes: TunesPlay }) {
   const [bookOpen, setBookOpen] = useState(false)
   const { on, step, score, style, done } = tunes, { at, start, stop: rest } = usePlayhead()
-  // キーボードで選んでいるとき（かくれたボタンで開いたときも）は、ボタンが入れかわっても、つづきを押せるところへ。指のときは動かさない
-  const keys = useRef(false), box = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const down = (e: Event) => { keys.current = e.type === 'keydown' && !(e.target instanceof Element && e.target.closest('input, textarea')) }
-    document.addEventListener('keydown', down, true); document.addEventListener('pointerdown', down, true)
-    return () => { document.removeEventListener('keydown', down, true); document.removeEventListener('pointerdown', down, true) }
-  }, [])
-  useEffect(() => { if (on && keys.current) box.current?.querySelector<HTMLElement>('[data-next]')?.focus() }, [on, step])
+  const box = useKeyNext(on, step)
   // 歌の絵も、鳴っているところを光らせる: おどってもらう・えらびなおす・もういちど、のたびに（played が変わる）
   const { played } = tunes
   useEffect(() => { if (played) start(played) }, [played, start])

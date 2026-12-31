@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { motion, useReducedMotion } from 'motion/react'
 import { Button } from '@/components/ui/Button'
 import { IconBook, IconCheck, IconShell } from '@/components/ui/icons'
@@ -11,6 +11,7 @@ import { SweetArt, TopArt } from './SweetArt'
 import { SweetsBookSheet } from './SweetsBookSheet'
 import { BASES, CREAMS, TOPS, TOP_MAX, type Baked } from './sweets'
 import type { Sweets, SweetStep } from './useSweets'
+import { useKeyNext } from './useKeyNext'
 
 export const SWEETS_NAME = 'おかしづくり'
 const BADGE = 'inline-block whitespace-nowrap rounded-chip bg-mustard-300 px-2.5 py-0.5 text-[14px] font-bold text-espresso-900 [@media(max-width:359px)]:px-2 [@media(max-width:359px)]:tracking-[-0.06em]'
@@ -40,14 +41,7 @@ const STEPS: readonly SweetStep[] = ['base', 'cream', 'top']
 export function SweetsPanel({ sweets }: { sweets: Sweets }) {
   const [bookOpen, setBookOpen] = useState(false)
   const { on, step, draft, done } = sweets
-  // キーボードで選んでいるとき（かくれたボタンで開いたときも）は、ボタンが入れかわっても、つづきを押せるところへ。指のときは動かさない
-  const keys = useRef(false), box = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const down = (e: Event) => { keys.current = e.type === 'keydown' && !(e.target instanceof Element && e.target.closest('input, textarea')) }
-    document.addEventListener('keydown', down, true); document.addEventListener('pointerdown', down, true)
-    return () => { document.removeEventListener('keydown', down, true); document.removeEventListener('pointerdown', down, true) }
-  }, [])
-  useEffect(() => { if (on && keys.current) box.current?.querySelector<HTMLElement>('[data-next]')?.focus() }, [on, step])
+  const box = useKeyNext(on, step)
   if (!on) return null
   const [line, sub] = words(sweets), i = STEPS.indexOf(step)
   const click = () => sound.play({ kind: 'click' })

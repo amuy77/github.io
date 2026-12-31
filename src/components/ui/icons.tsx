@@ -50,6 +50,8 @@ export const IconCastle = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><
 export const IconConstellation = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M6.600 7 11.500 9.700M13.600 12.200 15.200 16M17 16.200 18.700 7.900" /><circle cx="5" cy="6" r="1.900" /><circle cx="13" cy="10.500" r="1.900" /><circle cx="16" cy="18" r="1.900" /><circle cx="19" cy="6" r="1.900" /></svg>)
 /** 音符（ふたつ、つながった形） */
 export const IconMusic = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M9 17.500V6l10-2.200v11.500" /><path d="M9 9.800l10-2.200" /><ellipse cx="6.500" cy="17.600" rx="2.600" ry="2.200" /><ellipse cx="16.500" cy="15.400" rx="2.600" ry="2.200" /></svg>)
+/** たこ（ひしがたの紙と、しっぽ） */
+export const IconKite = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M14 2.500l6.500 6.200L12.500 16 7 7.500z" /><path d="M14 2.500l-1.500 13.500M7 7.500l13.500 1.200" /><path d="M12.500 16c-1.500 1.200-.8 2.800-2.600 3.200S7 17.800 5.400 18.800 4.400 21 3 21.500" /></svg>)
 /** 貝がら（ゲームの中のお金。扇の形） */
 export const IconShell = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M12 20 4.4 13.5a8 8 0 1 1 15.2 0z" /><path d="M12 20V3.4M12 20 7.9 5M12 20l4.1-15" /></svg>)
 /** 模様替え（ソファ） */

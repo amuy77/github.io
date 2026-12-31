@@ -14,6 +14,7 @@ import { tidyRows } from '@/features/home/sweets'
 import { tidyRows as tidyCastles } from '@/features/home/castle'
 import { tidyRows as tidyStars } from '@/features/home/stars'
 import { tidyRows as tidyTunes } from '@/features/home/tunes'
+import { tidyRows as tidyKites } from '@/features/home/kites'
 type Obj = Record<string, unknown>
 /** まとめた記録。1 つ 1 つの中身の形は、それぞれの持ち主（features/home の fishing.ts・shells.ts…）が決めている */
 export interface PlayData {
@@ -49,10 +50,12 @@ export interface PlayData {
   stars?: Obj
   /** 貝がらの音あそび: 作った歌・ひみつの歌・今日貝がらをもらった数（features/home/tunes.ts） */
   tunes?: Obj
+  /** たこあげ: あげたたこ・ひみつのたこ・空で会ったもの・今日貝がらをもらった数（features/home/kites.ts） */
+  kites?: Obj
   /** ボールがいちばん続いた回数 */
   ball?: number
 }
-export const PARTS = ['finds', 'fish', 'shells', 'room', 'guests', 'events', 'gacha', 'menu', 'buddy', 'yard', 'farm', 'scope', 'isle', 'hide', 'sweets', 'castle', 'stars', 'tunes'] as const
+export const PARTS = ['finds', 'fish', 'shells', 'room', 'guests', 'events', 'gacha', 'menu', 'buddy', 'yard', 'farm', 'scope', 'isle', 'hide', 'sweets', 'castle', 'stars', 'tunes', 'kites'] as const
 export type PlayPart = (typeof PARTS)[number]
 
 // ---------- 小さな道具（こわれた中身が来ても、数は 0・一覧は空として読む） ----------
@@ -210,6 +213,13 @@ const MERGE: Record<PlayPart, (t: Three) => Obj> = {
       day, n: grown(n(t[0]), n(t[1]), n(t[2])), list: tidyTunes([...rows(t[2]), ...rows(t[0])]),
       got: Object.fromEntries(keysOf(gl, gr).map((id) => { const [x, y, z] = [obj(gl[id]), obj(gb[id]), obj(gr[id])]; return [id, { n: Math.max(1, grown(x.n, y.n, z.n)), first: early(x.first, z.first) ?? '' }] })),
     }
+  },
+  // たこあげ: あげたたこは、どちらであげたものも残す（同じたこは、あたらしいほうだけ）。会ったものの数も、足し合わせる
+  kites: (t) => {
+    const seen = (key: string) => { const [l, b, r] = at(t, key); return Object.fromEntries(keysOf(l, r).map((id) => { const [x, y, z] = [obj(l[id]), obj(b[id]), obj(r[id])]; return [id, { n: Math.max(1, grown(x.n, y.n, z.n)), first: early(x.first, z.first) ?? '' }] })) }
+    const day = [str(t[0].day), str(t[2].day)].filter((d): d is string => !!d).sort().at(-1) ?? null
+    const n = (o: Obj) => (day && o.day === day ? num(o.n) : 0), rows = (o: Obj) => (Array.isArray(o.list) ? o.list : [])
+    return { day, n: grown(n(t[0]), n(t[1]), n(t[2])), list: tidyKites([...rows(t[2]), ...rows(t[0])]), got: seen('got'), met: seen('met') }
   },
   // おかしづくり: 作ったおかしは、どちらで作ったものも残す（作った順。しまっておける数まで）。作った数と、ひみつのおかしは、かくれんぼと同じ足し方
   sweets: (t) => {
