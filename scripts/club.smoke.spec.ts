@@ -3585,10 +3585,11 @@ test('club world: a kite with the keyboard alone, less motion, and LuRu as your 
     await page.getByTestId('kites-up').press('Enter')
     await expect.poll(async () => (await stand()).flight.stops.filter((s) => s.met).length, { timeout: 30_000 }).toBe(i)
   }
-  const things = (await stand()).flight.stops.map((s) => s.id)
+  // 空で何に会うかは、そのつどちがう。まいごの風船には、もう会っている（はじめて会ったものだけ、貝がらがふえる）
+  const things = (await stand()).flight.stops.map((s) => s.id), won = KITE_SHELLS + NEW_BONUS + MEET_SHELLS * things.filter((id) => id !== 'fusen').length
   await expect(done).toHaveAttribute('data-secret', 'tako', { timeout: 30_000 })
   await expect(done).toContainText(plain(LURU_ITEM_LINES['kites.tako']))
-  await expect(page.getByTestId('kites-shells')).toHaveText(`貝がら +${KITE_SHELLS + NEW_BONUS + MEET_SHELLS * KITE_STOPS}`)
+  await expect(page.getByTestId('kites-shells')).toHaveText(`貝がら +${won}`)
   await page.waitForTimeout(400)
   await page.screenshot({ path: `screenshots/${info.project.name}-club-kites-done.png` })
   await expect(page.getByTestId('kites-again')).toBeFocused()
@@ -3610,7 +3611,7 @@ test('club world: a kite with the keyboard alone, less motion, and LuRu as your 
   expect(saved.kites!.met.fusen).toEqual({ n: things.includes('fusen') ? 3 : 2, first: jstDay(5) })
   expect(saved.kites!.list[0]).toEqual(old)
   expect(saved.kites!.list[1]).toMatchObject({ day: today, k: kiteCode(squid.art) })
-  expect(saved.shells!.n).toBeGreaterThanOrEqual(KITE_SHELLS + NEW_BONUS + MEET_SHELLS * KITE_STOPS)
+  expect(saved.shells!.n).toBeGreaterThanOrEqual(won)
   expect(db.strays).toEqual([])
 })
 
