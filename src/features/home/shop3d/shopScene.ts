@@ -281,7 +281,7 @@ import { SCOPE_RANGE, SCOPE_START, type ThingId } from '../scope'
 import { FriendFlags, type FriendFlag } from './friendFlags'
 import { DOOR_WAIT, FRIEND_DOOR, FRIEND_PLAY, friendPath, palmSpot, pickOutPlay, spotNear, type FriendArea, type FriendFace, type FriendPlay } from './friendPlay'
 import { isSoftwareRenderer, MAX_FRAME_DT, renderPixelRatio } from './renderBudget'
-import { ISLAND_BOX, LOOK, LOOK_HOME, ROOM_PIVOT, WALLS_ALL, WALLS_HOME, WALL_NAMES, allYaw, clampPitch, clampTarget, clampZoom, farPitch, lookTurned, pitchPerPx, shopHides, turnAbout, twistStep, wallsCrossed, wallsFor, wrapAngle, yawPerPx, type Look, type WallName, type Walls } from './lookAround'
+import { ISLAND_BOX, LOOK, LOOK_HOME, ROOM_PIVOT, WALLS_ALL, WALLS_HOME, WALL_NAMES, allYaw, clampPitch, clampTarget, panTarget, clampZoom, farPitch, lookTurned, pitchPerPx, shopHides, turnAbout, twistStep, wallsCrossed, wallsFor, wrapAngle, yawPerPx, type Look, type WallName, type Walls } from './lookAround'
 import { GARDEN_FULL, GARDEN_PLOTS, gardenPlotAt } from '@/features/home/garden'
 import { seasonOf, treeLookOf } from '@/features/home/fourSeasons'
 import { flowerColor, seasonFlower, seasonVeg, wildColors } from './seasonPieces'
@@ -2679,7 +2679,8 @@ export class ShopScene {
       this.hideX = THREE.MathUtils.clamp(this.target.x, ...HIDE_X)
     }
     this.hideOn = on
-    this.focus = null; this.hideRun = null; this.hideV = 0; this.lookBack = false; this.look = { ...LOOK_HOME }
+    // 始める前に指で動かした場所は、忘れる（おぼえたままだと、すべらせても、そこへ引きもどされる）
+    this.focus = null; this.hideRun = null; this.hideV = 0; this.forgetPan(); this.lookBack = false; this.look = { ...LOOK_HOME }
     this.hide?.show(on, !this.opts.reducedMotion, t)
     if (on) { this.fitHide(); this.yaw = YARD_YAW; this.stepShell(9); this.stepCamera(1); this.stepWalls(9) }
     else {
@@ -5392,6 +5393,7 @@ export class ShopScene {
     const el = this.el
     el.addEventListener('pointerdown', (e) => {
       if (this.tunesDown(e) || this.kitesDown(e) || this.latteDown(e)) { try { el.setPointerCapture(e.pointerId) } catch { /* もう離れている指 */ } return }
+      if (e.isPrimary) this.pointers.clear()   // はじめの 1 本なのに、ほかの指がのこっている = はなしたことが、届かなかった指
       this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
       this.touchedAt = this.clock.elapsedTime
       try { el.setPointerCapture(e.pointerId) } catch { /* もう離れている指 */ }
@@ -5407,11 +5409,12 @@ export class ShopScene {
     })
     el.addEventListener('pointermove', (e) => {
       if (this.tunesMove(e) || this.kitesMove(e) || this.latteMove(e)) return
-      const at = this.pointers.get(e.pointerId)
+      const at = this.pointers.get(e.pointerId), dragX = at ? e.clientX - at.x : 0
       if (at) { at.x = e.clientX; at.y = e.clientY }
       if (this.hideOn) {
-        if (this.dragging && at && this.pointers.size === 1) { const dx = e.clientX - this.lastX; this.lastX = e.clientX; this.lastY = e.clientY; this.moved = Math.max(this.moved, Math.hypot(e.clientX - this.downX, e.clientY - this.downY)); if (this.moved >= 6) this.hideSlide(dx) }
-        else if (e.pointerType === 'mouse' && !this.dragging) el.style.cursor = 'grab'
+        // いちばん新しい指で、すべらせる（スマホを持つ手の指が、画面のはしにふれたままでも）
+        if (at) { this.moved = Math.max(this.moved, Math.hypot(e.clientX - this.downX, e.clientY - this.downY)); if (this.moved >= 6 && e.pointerId === [...this.pointers.keys()].pop()) this.hideSlide(dragX) }
+        else if (e.pointerType === 'mouse') el.style.cursor = 'grab'
       } else if (this.pointers.size >= 2 && this.pinch) {
         // 2 本の指: 間を広げると寄る・狭めると引く。ひねると回る。そろえて動かすと、見ている場所が動く
         const now = this.pinchNow(), max = this.zoomMax()
@@ -5581,7 +5584,7 @@ export class ShopScene {
     if (d.panX || d.panZ) {
       // 見ている場所は島の上まで（カメラの行き先 = いつもの場所 + ずらした分 を、島の中に収める）
       const bx = this.camGoal.x - l.panX, bz = this.camGoal.z - l.panZ
-      const [gx, gz] = clampTarget(bx + l.panX + (d.panX ?? 0), bz + l.panZ + (d.panZ ?? 0))
+      const [gx, gz] = panTarget(bx, bz, l.panX + (d.panX ?? 0), l.panZ + (d.panZ ?? 0))
       const nx = gx - bx, nz = gz - bz
       this.target.x += nx - l.panX; this.target.z += nz - l.panZ
       this.camGoal.x += nx - l.panX; this.camGoal.z += nz - l.panZ
@@ -5683,9 +5686,11 @@ export class ShopScene {
     this.lookWasTurned = turned
     this.opts.onLook?.(turned)
   }
+  /** 指で動かして決めた場所と、「ぜんたい」「まわす」のつづきを、やめる */
+  private forgetPan() { this.panHold = null; this.lookTo = null; this.turnLeft = 0; this.panBack = false }
   /** 「向きを戻す」: いつもの向き・角・距離・場所へ、すっと戻す（省エネ設定ではすぐ） */
   resetLook() {
-    this.panHold = null; this.lookTo = null; this.turnLeft = 0; this.panBack = false
+    this.forgetPan()
     if (this.opts.reducedMotion) { this.stepLookBack(1); return }
     this.lookBack = true
     this.invalidate()
@@ -6356,7 +6361,7 @@ export class ShopScene {
       // 指で動かして決めた場所は、見たまま（いつもの場所 = LaRa が動いても、ずれた分を足し直す）
       // LaRa が遠くへ歩いて行ったら「向きを戻す」を出す（noteLook）
       if (this.panHold && !this.lookBack && !this.panBack) { l.panX = this.panHold.x - goal.x; l.panZ = this.panHold.z - goal.z; this.noteLook() }
-      if (l.panX || l.panZ) { const [x, z] = clampTarget(goal.x + l.panX, goal.z + l.panZ); goal.x = x; goal.z = z }
+      if (l.panX || l.panZ) { const [x, z] = panTarget(goal.x, goal.z, l.panX, l.panZ); goal.x = x; goal.z = z }
       // 島ぜんたいが入るところより遠くへは、引かない（LaRa が出入りして、いつもの距離が変わっても）
       if (mode === 'room' || mode === 'follow') rad = Math.min(rad, Math.max(this.allCam.radius, rad / l.zoom * LOOK.zoomMax))
     }

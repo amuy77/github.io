@@ -1432,6 +1432,73 @@ test('islet: over the bridge — tapping the little island starts the hunt, LaRa
   expect(errors).toEqual([])
 })
 
+test('plays: moving the view first does not pull a play\'s camera away — hide and seek still slides under the finger, and the kite and the marble course still come into place', async ({ page }) => {
+  test.setTimeout(240_000)
+  type W = { __lara: { debugState(): { figure: boolean }; debugHide(): { x: number; still: boolean }; debugHideHints(on: boolean): void; debugKites(): { still: boolean }; debugRolls(): { still: boolean }; debugSetHour(h: number | null): void; debugGoto(a: string | null): void; target: { x: number; z: number } } }
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await stubSupabase(page)
+  await page.goto('#/')
+  await page.waitForFunction(() => (window as unknown as Partial<W>).__lara?.debugState().figure, null, { timeout: 20_000 })
+  await page.evaluate(() => { const l = (window as unknown as W).__lara; l.debugSetHour(14); l.debugGoto('counter'); l.debugHideHints(false) })
+  const hide = () => page.evaluate(() => { const l = (window as unknown as W).__lara; return { ...l.debugHide(), z: l.target.z } })
+  const back = page.getByRole('button', { name: '向きを戻す' }), box = (await page.locator('canvas').first().boundingBox())!
+  /** 指で、景色を動かしておく（お店の左の、木のあるほうへ） */
+  const pan = async () => {
+    const x = box.x + box.width * 0.3, y = box.y + box.height * 0.4
+    await page.mouse.move(x, y); await page.mouse.down()
+    for (let i = 1; i <= 6; i++) await page.mouse.move(x + box.width * 0.07 * i, y + 8 * i)
+    await page.mouse.up()
+    await expect(back, 'the view has been moved').toBeVisible()
+  }
+  const start = (name: string) => page.getByRole('button', { name, exact: true }).dispatchEvent('click')
+
+  // 動かしていないときの、かくれんぼのカメラ（奥ゆき）
+  await start('かくれんぼ')
+  await expect.poll(async () => (await hide()).still, { timeout: 30_000 }).toBe(true)
+  const z = (await hide()).z, panel = page.getByTestId('hide-panel')
+  await expect(panel).toHaveAttribute('data-phase', 'seek', { timeout: 30_000 })
+  await panel.getByRole('button', { name: 'おわる' }).click()
+  await expect(panel).toHaveCount(0)
+
+  // 動かしてから始めても、同じカメラ。すべらせたら、指をはなしても、そこにいる（動かした場所へ、引きもどされない）
+  await pan()
+  await start('かくれんぼ')
+  await expect(panel).toHaveAttribute('data-phase', 'seek', { timeout: 30_000 })
+  await expect.poll(async () => (await hide()).still, { timeout: 30_000, message: 'the camera stands where hide and seek wants it' }).toBe(true)
+  expect((await hide()).z).toBeCloseTo(z, 1)
+  /** 指（id）を、画面のはしからはしへ（f0 → f1 は、幅の何割か）。up: はなすところまで */
+  const finger = (id: number, primary: boolean, f0: number, f1: number, up: boolean) => page.evaluate(([id, primary, f0, f1, up]) => {
+    const el = document.querySelector('canvas')!, r = el.getBoundingClientRect(), y = r.top + r.height * 0.4
+    const say = (type: string, f: number) => el.dispatchEvent(new PointerEvent(type, { pointerId: id, isPrimary: primary, pointerType: 'touch', clientX: r.left + r.width * f, clientY: y, bubbles: true, cancelable: true }))
+    say('pointerdown', f0)
+    for (let i = 1; i <= 8; i++) say('pointermove', f0 + ((f1 - f0) * i) / 8)
+    if (up) say('pointerup', f1)
+  }, [id, primary, f0, f1, up] as const)
+  const slides = async (what: string, act: () => Promise<unknown>) => {
+    const from = (await hide()).x
+    await act()
+    await expect.poll(async () => (await hide()).still, { timeout: 30_000, message: `${what}: the camera settles where the finger took it` }).toBe(true)
+    expect((await hide()).x, what).toBeGreaterThan(from + 1)
+  }
+  await slides('one finger', () => finger(11, true, 0.8, 0.5, true))
+  // スマホを持つ手の指が、画面のはしにふれたままでも、もう 1 本ですべらせられる。その指がはなれたことが届かなくても、次からは、いつもどおり
+  await slides('a thumb resting on the edge', async () => { await finger(21, true, 0.02, 0.02, false); await finger(22, false, 0.8, 0.5, true) })
+  await slides('a finger that never said goodbye', () => finger(31, true, 0.8, 0.5, true))
+  await panel.getByRole('button', { name: 'おわる' }).click()
+  await expect(panel).toHaveCount(0)
+
+  // たこあげ・ころころコース（カメラが、島のふちより手前を見る遊び）も、動かしてから始めて、決まったところへ
+  for (const [name, at] of [['たこあげ', 'debugKites'], ['ころころコース', 'debugRolls']] as const) {
+    await pan()
+    await start(name)
+    await expect.poll(() => page.evaluate((f) => (window as unknown as W).__lara[f]().still, at), { timeout: 30_000, message: `${name}: the camera comes into place` }).toBe(true)
+    await page.getByRole('button', { name: 'おわる', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'つりをする' })).toBeVisible()
+  }
+  expect(errors).toEqual([])
+})
+
 test('hide and seek: tapping the stump by the door starts it — you shut your eyes while they hide, a wrong place says which way to look, LaRa jumps out where you tap, the arrow leads to LuRu beside a palm, and the place goes in the book', async ({ page }, info) => {
   test.setTimeout(300_000)
   type H = { on: boolean; x: number; spot: HideId | null; palm: number | null; hint: number; lara: boolean; luru: boolean; still: boolean }
@@ -4033,16 +4100,16 @@ test('home welcome: after a while away, LaRa runs up to you and waves', async ({
   await page.addInitScript((t) => { localStorage.setItem('lara.lastSeen', String(t)) }, at.getTime() - 3 * 3600_000)
   type W = { __lara?: { welcome(): boolean; debugGoto(a: string): void; debugState(): { figure: boolean; state: string; path: string[]; arrived: boolean; resident: number[]; counts: { inbox: number } } } }
   const now = () => page.evaluate(() => { const d = (window as unknown as W).__lara!.debugState(); return { state: d.state, to: d.path.at(-1), inbox: d.counts.inbox } })
-  // 件数は、かけよってくる途中で届く（電波が弱いときなど）
-  await page.route(`https://${REF}.supabase.co/rest/v1/ai_jobs**`, async (route) => {
-    await page.waitForFunction(() => (window as unknown as W).__lara?.debugState().state === 'wander', null, { timeout: 60_000 })
-    await route.fallback()
-  })
+  // 件数は、かけよってくる途中で届く（電波が弱いときなど）。歩きだしたのを見てから、ここで止めておいた返事をわたす
+  let letGo = () => {}
+  const walking = new Promise<void>((r) => { letGo = r })
+  await page.route(`https://${REF}.supabase.co/rest/v1/ai_jobs**`, async (route) => { await walking; await route.fallback() })
   await page.goto('#/')
   // 開いて少しすると、お店のいちばん手前の広い所（テーブルの陰にならない所）へ向かう
   await expect.poll(async () => { const d = await page.evaluate(() => (window as unknown as W).__lara?.debugState()); return d && `${d.state} ${d.path.at(-1)}` }, { timeout: 40_000 }).toBe('wander roll')
   // 届いている郵便に気づいても、先に手をふりに来る
-  await expect.poll(async () => (await now()).inbox, { timeout: 40_000 }).toBeGreaterThan(0)
+  letGo()
+  await expect.poll(async () => (await now()).inbox, { timeout: 60_000 }).toBeGreaterThan(0)
   expect(await now()).toMatchObject({ state: 'wander', to: 'roll' })
   // 着くところまで（この確認の機械では歩くのがとてもゆっくりなので、近くから、もう一度）
   await page.evaluate(() => { const l = (window as unknown as W).__lara!; l.debugGoto('dance'); l.welcome() })

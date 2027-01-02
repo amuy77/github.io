@@ -102,6 +102,16 @@ export function clampTarget(x: number, z: number): [number, number] {
   const z0 = PAN_BOX.z0 + (ISLET.z - 1 - PAN_BOX.z0) * k, z1 = PAN_BOX.z1 + (ISLET.z + 2 - PAN_BOX.z1) * k
   return [cx, Math.min(z1, Math.max(z0, z))]
 }
+/**
+ * いつもの場所 (bx, bz) から (px, pz) だけずらしたときに、見るところ。島の上（clampTarget）まで。
+ * ただし、いつもの場所のほうが島のふちより外なら（たこ・ころころコース・桟橋の上の LaRa）、そこまでは行ける:
+ * ずらしていなければ、かならず、いつもの場所そのまま（でないと、「向きを戻す」が、いつまでも戻りきらない）
+ */
+export function panTarget(bx: number, bz: number, px: number, pz: number): [number, number] {
+  const x = bx + px, z = bz + pz, [cx, cz] = clampTarget(x, z)
+  const upTo = (v: number, edge: number, base: number) => Math.min(Math.max(edge, base), Math.max(Math.min(edge, base), v))
+  return [upTo(x, cx, bx), upTo(z, cz, bz)]
+}
 
 /** お店の中を見るときに回す中心: 部屋の真ん中。ここを軸に回すので、どの向きでも部屋が画面の同じ所に残る */
 export const ROOM_PIVOT = { x: (ROOM.x0 + ROOM.x1) / 2, z: (ROOM.z0 + ROOM.z1) / 2 }
