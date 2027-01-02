@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ISLAND_BOX, LOOK, LOOK_HOME, PAN_BOX, ROOM_PIVOT, SHOP, WALLS_HOME, WALL_NAMES, allYaw, clampPitch, clampTarget, clampZoom, farPitch, inShop, lookTurned, pitchPerPx, shopHides, turnAbout, twistStep, wallsCrossed, wallsFor, wrapAngle, yawPerPx, type Walls } from './lookAround'
+import { ISLAND_BOX, LOOK, LOOK_HOME, PAN_BOX, ROOM_PIVOT, SHOP, WALLS_HOME, WALL_NAMES, allYaw, clampPitch, clampTarget, panTarget, clampZoom, farPitch, inShop, lookTurned, pitchPerPx, shopHides, turnAbout, twistStep, wallsCrossed, wallsFor, wrapAngle, yawPerPx, type Walls } from './lookAround'
 import { DOOR_SPOT, ISLET, MAILBOX, OUT_SPOTS, ROOM, SAND } from './outside'
 
 /** 注視点 (tx, tz) のまわりを、向き yaw・水平の距離 d で回るカメラの真下の点 */
@@ -95,6 +95,17 @@ describe('lookAround', () => {
     // 見ている場所は島の上（砂浜の中）
     expect(PAN_BOX.x0).toBeGreaterThan(SAND.x0); expect(PAN_BOX.x1).toBeLessThan(SAND.x1)
     expect(PAN_BOX.z0).toBeGreaterThan(SAND.z0); expect(PAN_BOX.z1).toBeLessThan(SAND.z1)
+  })
+  it('ずらした分が無ければ、いつもの場所そのまま（いつもの場所が、島のふちより外の遊びでも）。ずらすと、島の上まで', () => {
+    const out = PAN_BOX.z1 + 2   // たこ・ころころコース・桟橋の上の LaRa: 見ているところが、島のふちより手前
+    expect(panTarget(21, out, 0, 0)).toEqual([21, out])
+    // 奥へは、そのまま動ける。手前へは、いつもの場所より先へは行かない
+    const [x, z] = panTarget(21, out, -3, -0.5)
+    expect(x).toBeCloseTo(18); expect(z).toBeCloseTo(out - 0.5)
+    expect(panTarget(21, out, 0, 5)).toEqual([21, out])
+    // いつもの場所が島の上なら、島のふちまで（clampTarget と同じ）
+    expect(panTarget(0.1, -0.3, 99, 99)).toEqual([PAN_BOX.x1, PAN_BOX.z1])
+    for (const [px, pz] of [[2, 3], [-4, 1], [60, -60], [-60, 60]]) expect(panTarget(0.1, -0.3, px, pz)).toEqual(clampTarget(0.1 + px, -0.3 + pz))
   })
   it('「向きを戻す」は、いつもの向きから動いたときだけ出す', () => {
     expect(lookTurned(0, LOOK_HOME)).toBe(false)

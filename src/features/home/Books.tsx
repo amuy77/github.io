@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useState, type ReactNode } from 'react'
-import { IconChevronRight, IconFish, IconKite, IconLatte, IconMusic, IconRoll, IconCastle, IconConstellation, IconCupcake, IconPeek, IconScope, IconShovel, IconSprout } from '@/components/ui/icons'
+import { IconChevronRight, IconClothes, IconFish, IconKite, IconLatte, IconMusic, IconRoll, IconCastle, IconConstellation, IconCupcake, IconPeek, IconScope, IconShovel, IconSprout } from '@/components/ui/icons'
 import { cx } from '@/lib/cx'
 import { bookCount, readFishBook } from './fishing'
 import { farmCount, readFarm } from './farm'
@@ -11,10 +11,13 @@ import { readTunes, tunesCount } from './tunes'
 import { kitesCount, readKites } from './kites'
 import { readRolls, rollsCount } from './rolls'
 import { lattesCount, readLattes } from './latte'
+import { clothesCount, readClothes } from './clothes'
 import { isleCount, readIsle } from './isle'
 import { readScope, scopeCount } from './scope'
 import { webglAvailable } from './webgl'
 import { Soft } from '@/components/ui/Soft'
+import { today } from '@/lib/dates'
+import { useSettings } from '@/features/settings/useSettings'
 
 // 図かんの絵は、開いたときに読む（会員証のページを、軽いままにしておく）
 const FishBookSheet = lazy(() => import('./FishBookSheet').then((m) => ({ default: m.FishBookSheet })))
@@ -29,12 +32,13 @@ const TunesBookSheet = lazy(() => import('./TunesBookSheet').then((m) => ({ defa
 const KitesBookSheet = lazy(() => import('./KitesBookSheet').then((m) => ({ default: m.KitesBookSheet })))
 const RollsBookSheet = lazy(() => import('./RollsBookSheet').then((m) => ({ default: m.RollsBookSheet })))
 const LatteBookSheet = lazy(() => import('./LatteBookSheet').then((m) => ({ default: m.LatteBookSheet })))
+const ClothesBookSheet = lazy(() => import('./ClothesBookSheet').then((m) => ({ default: m.ClothesBookSheet })))
 
-type Which = 'fish' | 'farm' | 'scope' | 'isle' | 'hide' | 'sweets' | 'castle' | 'stars' | 'tunes' | 'kites' | 'rolls' | 'lattes'
+type Which = 'fish' | 'farm' | 'scope' | 'isle' | 'hide' | 'sweets' | 'castle' | 'stars' | 'tunes' | 'kites' | 'rolls' | 'lattes' | 'clothes'
 /** 覚えてある場所（お店側と、LaRa Club のお店ごとで別） */
 export type BookKeys = Record<Which, string>
-const EVENTS: Record<Which, string> = { fish: 'lara-fish', farm: 'lara-farm', scope: 'lara-scope', isle: 'lara-isle', hide: 'lara-hide', sweets: 'lara-sweets', castle: 'lara-castle', stars: 'lara-stars', tunes: 'lara-tunes', kites: 'lara-kites', rolls: 'lara-rolls', lattes: 'lara-lattes' }
-const read = (k: BookKeys) => ({ fish: readFishBook(k.fish), farm: readFarm(k.farm), scope: readScope(k.scope), isle: readIsle(k.isle), hide: readHide(k.hide), sweets: readSweets(k.sweets), castle: readCastle(k.castle), stars: readStars(k.stars), tunes: readTunes(k.tunes), kites: readKites(k.kites), rolls: readRolls(k.rolls), lattes: readLattes(k.lattes) })
+const EVENTS: Record<Which, string> = { fish: 'lara-fish', farm: 'lara-farm', scope: 'lara-scope', isle: 'lara-isle', hide: 'lara-hide', sweets: 'lara-sweets', castle: 'lara-castle', stars: 'lara-stars', tunes: 'lara-tunes', kites: 'lara-kites', rolls: 'lara-rolls', lattes: 'lara-lattes', clothes: 'lara-clothes' }
+const read = (k: BookKeys) => ({ fish: readFishBook(k.fish), farm: readFarm(k.farm), scope: readScope(k.scope), isle: readIsle(k.isle), hide: readHide(k.hide), sweets: readSweets(k.sweets), castle: readCastle(k.castle), stars: readStars(k.stars), tunes: readTunes(k.tunes), kites: readKites(k.kites), rolls: readRolls(k.rolls), lattes: readLattes(k.lattes), clothes: readClothes(k.clothes) })
 
 /**
  * 島であつめたもの: つり図鑑・やさい図かん・ぼうえんきょうで見つけたもの・小島のたから・かくれんぼで見つけた場所・ひみつのおかし。いくつ会えたかと、押すとその図かん。
@@ -43,18 +47,18 @@ const read = (k: BookKeys) => ({ fish: readFishBook(k.fish), farm: readFarm(k.fa
  * guest: お客さん（LaRa Club）。手がかりの「来た日」の言い方が変わる
  */
 export function Books({ keys, guest, frame }: { keys: BookKeys; guest: boolean; frame: (rows: ReactNode) => ReactNode }) {
-  const { fish, farm, scope, isle, hide, sweets, castle, stars, tunes, kites, rolls, lattes } = keys
-  const [books, setBooks] = useState(() => read(keys))
+  const { fish, farm, scope, isle, hide, sweets, castle, stars, tunes, kites, rolls, lattes, clothes } = keys
+  const { outfit } = useSettings(), [books, setBooks] = useState(() => read(keys))
   const [open, setOpen] = useState<Which | null>(null)
   /** 一度開いたものは、置いておく（しまう動きが、とちゅうで消えないように） */
   const [made, setMade] = useState<Partial<Record<Which, true>>>({})
-  const at = `${fish}|${farm}|${scope}|${isle}|${hide}|${sweets}|${castle}|${stars}|${tunes}|${kites}|${rolls}|${lattes}`, [was, setWas] = useState(at)
+  const at = `${fish}|${farm}|${scope}|${isle}|${hide}|${sweets}|${castle}|${stars}|${tunes}|${kites}|${rolls}|${lattes}|${clothes}`, [was, setWas] = useState(at)
   if (was !== at) { setWas(at); setBooks(read(keys)) }
   useEffect(() => {
-    const on = () => setBooks(read({ fish, farm, scope, isle, hide, sweets, castle, stars, tunes, kites, rolls, lattes }))
+    const on = () => setBooks(read({ fish, farm, scope, isle, hide, sweets, castle, stars, tunes, kites, rolls, lattes, clothes }))
     for (const e of Object.values(EVENTS)) window.addEventListener(e, on)
     return () => { for (const e of Object.values(EVENTS)) window.removeEventListener(e, on) }
-  }, [fish, farm, scope, isle, hide, sweets, castle, stars, tunes, kites, rolls, lattes])
+  }, [fish, farm, scope, isle, hide, sweets, castle, stars, tunes, kites, rolls, lattes, clothes])
   const rows: { id: Which; name: string; icon: ReactNode; tint: string; got: number; all: number; how: string }[] = [
     { id: 'fish', name: 'つり図鑑', icon: <IconFish size={24} />, tint: 'bg-[#dcecf1] text-[#2f6272]', ...bookCount(books.fish), how: 'さんばしで、つりができるよ' },
     { id: 'farm', name: 'やさい図かん', icon: <IconSprout size={24} />, tint: 'bg-[#e6efd3] text-[#4a6a24]', ...farmCount(books.farm), how: 'はたけに、たねをまけるよ' },
@@ -68,6 +72,7 @@ export function Books({ keys, guest, frame }: { keys: BookKeys; guest: boolean; 
     { id: 'kites', name: 'たこと、空のもの', icon: <IconKite size={24} />, tint: 'bg-[#dcebf6] text-[#28567d]', ...kitesCount(books.kites), how: '東の浜べの、たこの台からあげられるよ' },
     { id: 'rolls', name: 'ころころコース', icon: <IconRoll size={24} />, tint: 'bg-[#fbe3d6] text-[#a34a33]', ...rollsCount(books.rolls), how: '浜べの、たて長の板からころがせるよ' },
     { id: 'lattes', name: 'ひみつのラテ', icon: <IconLatte size={24} />, tint: 'bg-[#f1e2cf] text-[#76492a]', ...lattesCount(books.lattes), how: 'お店のコーヒーのきかいで、かけるよ' },
+    { id: 'clothes', name: 'ひみつのふく', icon: <IconClothes size={24} />, tint: 'bg-[#e0eef5] text-[#2b5f7d]', ...clothesCount(books.clothes), how: 'テラスの前のロープで、作れるよ' },
   ]
   if (!rows.some((r) => r.got) && !webglAvailable()) return null
   const show = (id: Which) => { setMade((m) => ({ ...m, [id]: true })); setOpen(id) }
@@ -108,6 +113,7 @@ export function Books({ keys, guest, frame }: { keys: BookKeys; guest: boolean; 
         {made.kites && <KitesBookSheet open={open === 'kites'} onClose={close} book={books.kites} />}
         {made.rolls && <RollsBookSheet open={open === 'rolls'} onClose={close} book={books.rolls} />}
         {made.lattes && <LatteBookSheet open={open === 'lattes'} onClose={close} book={books.lattes} />}
+        {made.clothes && <ClothesBookSheet open={open === 'clothes'} onClose={close} book={books.clothes} storeKey={clothes} day={today()} own={guest || outfit === 'auto'} />}
       </Suspense>
     </>
   )

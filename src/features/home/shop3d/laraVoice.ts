@@ -25,7 +25,8 @@ export interface VoiceCtx {
   sleeping: boolean
   waking: boolean
   worried: boolean
-  outfit: LaraOutfit
+  /** 着ている服（made: おようふくづくりで作ってもらった服） */
+  outfit: LaraOutfit | 'made'
   /** 1〜12 */
   month: number
   /** 0 = 日曜 */
@@ -438,6 +439,10 @@ export function rollsHintLine(): Say {
 /** お絵かきラテ（features/home/latte.ts）を、まだしたことがない人に教える（はじめの 1 回だけ。お店側もお客さん側も同じ） */
 export function latteHintLine(): Say {
   return pickFrom(lines('latte.hint')) ?? ['ラテに、絵をかこう']
+}
+/** おようふくづくり（features/home/clothes.ts）を、まだしたことがない人に教える（はじめの 1 回だけ。お店側もお客さん側も同じ） */
+export function clothesHintLine(): Say {
+  return pickFrom(lines('clothes.hint')) ?? ['おようふくを、作ろう']
 }
 /** テラスに家具が届いているのに、テラスが画面に見えていないとき（1 日 1 回。お店側もお客さん側も同じ） */
 export function terraceHintLine(): Say {

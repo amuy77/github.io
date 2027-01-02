@@ -29,7 +29,7 @@ export function paintFoam(ctx: Ctx, size: number, drink: DrinkId) {
 }
 
 /** かきかたの数だけ、くり返す（かがみは左右、くるくるは 6 つに回す）。まん中が 0、ふちが 1 の目もりで */
-function repeat(ctx: Ctx, size: number, m: Mode, draw: () => void) {
+export function repeat(ctx: Ctx, size: number, m: Mode, draw: () => void) {
   const R = size / 2
   for (let i = 0; i < MODES[m].n; i++) {
     ctx.save(); ctx.setTransform(R, 0, 0, R, R, R)
@@ -54,7 +54,7 @@ function smooth(p: readonly number[]): readonly number[] {
   return out
 }
 /** 点を通る、なめらかな線 */
-function curve(ctx: Ctx, raw: readonly number[]) {
+export function curve(ctx: Ctx, raw: readonly number[]) {
   const p = smooth(raw), at = beside(p), n = p.length / 2, X = (i: number) => p[at(i)], Y = (i: number) => p[at(i) + 1]
   ctx.beginPath(); ctx.moveTo(X(0), Y(0))
   for (let i = 0; i < n - 1; i++) ctx.bezierCurveTo(X(i) + (X(i + 1) - X(i - 1)) / 6, Y(i) + (Y(i + 1) - Y(i - 1)) / 6, X(i + 1) - (X(i + 2) - X(i)) / 6, Y(i + 1) - (Y(i + 2) - Y(i)) / 6, X(i + 1), Y(i + 1))
@@ -77,7 +77,7 @@ function paintLine(ctx: Ctx, size: number, c: number, m: Mode, p: readonly numbe
   ctx.restore()
 }
 /** こなの形（まん中が原点、大きさ 1） */
-function shape(ctx: Ctx, id: StampId) {
+export function shape(ctx: Ctx, id: StampId) {
   ctx.beginPath()
   if (id === 'heart') { ctx.moveTo(0, 0.92); ctx.bezierCurveTo(-1.5, 0, -0.95, -1.12, 0, -0.44); ctx.bezierCurveTo(0.95, -1.12, 1.5, 0, 0, 0.92) }
   else if (id === 'star') { for (let i = 0; i < 10; i++) { const a = (i / 10) * TAU, r = i % 2 ? 0.46 : 1.05; if (i) ctx.lineTo(Math.sin(a) * r, -Math.cos(a) * r); else ctx.moveTo(0, -r) } ctx.closePath() }

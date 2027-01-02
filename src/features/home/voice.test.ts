@@ -48,7 +48,7 @@ describe('LaRa のセリフ', () => {
       'musing.any', ...lives.map((l) => `musing.${l}`), 'sleep.talk', 'sleep.wake', 'tap.first', 'tap.again', 'tap.many', 'tap.walking', 'worried',
       'data.inbox', 'data.answers', 'data.recipes', 'data.clips', 'data.streak', 'data.streakZero', 'data.menuDone', 'nap.wake',
       ...Array.from({ length: 12 }, (_, i) => `month.${i + 1}`), ...Array.from({ length: 7 }, (_, i) => `weekday.${i}`),
-      'outfit.moon', 'outfit.hoodie', 'outfit.pumpkin', 'outfit.fuwafuwa', 'outfit.marumaru', 'outfit.rose', 'outfit.mermaid', 'outfit.blossom', 'outfit.apple', 'outfit.glass',
+      'outfit.moon', 'outfit.hoodie', 'outfit.pumpkin', 'outfit.fuwafuwa', 'outfit.marumaru', 'outfit.rose', 'outfit.mermaid', 'outfit.blossom', 'outfit.apple', 'outfit.glass', 'outfit.made',
       'events.sneeze', 'events.trip', 'events.doze', 'events.foundBook', 'events.gull', 'events.star', 'events.yawn', 'events.goOut', 'events.comeHome',
       'weather.rain', 'weather.rain.window', 'weather.rain.outside', 'weather.cloudy', 'weather.snow', 'weather.hot', 'weather.cold', 'events.goOutRain', 'events.comeHomeRain',
       'guest.greet', 'guest.musing', 'guest.stamps', 'guest.left', 'guest.today', 'guest.half', 'guest.full', 'guest.noStamps', ...['recipes', 'clips', 'menu', 'inbox', 'add'].map((h) => `guest.tap.${h}`),
@@ -65,7 +65,7 @@ describe('LaRa のセリフ', () => {
       // 桟橋で釣りができることを教えるとき（どちらも同じ言葉）
       'ball.catch', 'ball.rally', 'ball.best', 'fish.hint', 'pet.awake', 'pet.asleep',
       'tree.hint', 'tree.new.many', ...TREE_STAGES.map((s) => `tree.tap.${s}`), ...TREE_STAGES.slice(1).map((s) => `tree.new.${s}`),
-      'gacha.hint', 'shell.hint', 'room.hint', 'yard.hint', 'farm.hint', 'farm.ready', 'scope.hint', 'isle.hint', 'hide.hint', 'sweets.hint', 'castle.hint', 'stars.hint', 'tunes.hint', 'kites.hint', 'rolls.hint', 'latte.hint', 'family.greet',
+      'gacha.hint', 'shell.hint', 'room.hint', 'yard.hint', 'farm.hint', 'farm.ready', 'scope.hint', 'isle.hint', 'hide.hint', 'sweets.hint', 'castle.hint', 'stars.hint', 'tunes.hint', 'kites.hint', 'rolls.hint', 'latte.hint', 'clothes.hint', 'family.greet',
     ]
     expect(need.filter((k) => !VOICE_LINES[k]?.length), 'scenes without lines').toEqual([])
     const withN = new Set(['bouquet.tap', 'guest.bouquet.tap', 'ball.rally', 'ball.best', 'data.inbox', 'data.recipes', 'data.clips', 'data.streak', 'guest.stamps', 'guest.left'])

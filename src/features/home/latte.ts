@@ -87,8 +87,13 @@ export const encode = (l: Latte): LatteCode => drinkById(l.drink).c + encodeOps(
 /** ひとつの、文字の長さ */
 export const costOf = (o: Op) => (o.k === 'stamp' ? 3 : 3 + o.p.length)
 export function decode(s: LatteCode): Latte | null {
-  const drink = DRINKS.find((d) => d.c === s[0]), v = [...s.slice(1)].map((c) => ABC.indexOf(c)), ops: Op[] = []
-  if (!drink || v.includes(-1)) return null
+  const drink = DRINKS.find((d) => d.c === s[0]), ops = decodeOps(s.slice(1))
+  return drink && ops ? { drink: drink.id, ops } : null
+}
+/** かいたものだけを、もとにもどす（こわれていたら null。おようふくづくりの絵も、同じ覚え方） */
+export function decodeOps(s: string): Op[] | null {
+  const v = [...s].map((c) => ABC.indexOf(c)), ops: Op[] = []
+  if (v.includes(-1)) return null
   for (let i = 0; i < v.length;) {
     const h = v[i++]
     if (h >= 21) {
@@ -103,7 +108,7 @@ export function decode(s: LatteCode): Latte | null {
     const p = v.slice(from, i)
     ops.push(h >= 18 ? { k: 'pull', m: (h - 18) as Mode, p } : { k: 'line', c: h % SHIFT, m: Math.floor(h / SHIFT) as Mode, p })
   }
-  return { drink: drink.id, ops }
+  return ops
 }
 /** 線の長さ（カップの、まん中からふちまでが 1） */
 export function lengthOf(p: readonly number[]): number {

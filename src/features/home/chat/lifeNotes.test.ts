@@ -125,8 +125,20 @@ describe('lifeNotes: 島であったこと', () => {
     updateSettings({ outfit: 'auto' })
     expect(lifeNotes(D)[0]).toContain(outfitInfo(outfitFor('auto', D)).label)
   })
+  it('おようふくづくり: いま着ている、作ってもらった服と、ロープにほしてある、いちばんあたらしい服', () => {
+    const rows = [{ id: '000000001aa', day: '2026-12-01', s: 'bcb', w: 'a' }, { id: '000000002aa', day: Y, s: 'aab', w: 'd' }]
+    const put = (wear: object | null) => localStorage.setItem('lara.clothes', JSON.stringify({ day: Y, n: 1, list: rows, got: { funanori: { n: 1, first: Y } }, wear }))
+    put({ id: '000000001aa', day: D, at: 5 })
+    const t = lifeNotes(D).join('\n')
+    expect(t).toContain('いま LaRa が着ているのは、おようふくづくりで作ってもらった「うみのワンピース」')
+    expect(t).toContain('ロープに、ほしてある）: 「はたけのシャツ」（昨日）')
+    expect(t).toContain('はじめて見つけた、ひみつの服: 昨日「ふなのりさん」')
+    // いつもの服にもどした日は、言わない
+    put({ id: '', day: D, at: 6 })
+    expect(lifeNotes(D).join('\n')).not.toContain('いま LaRa が着ている')
+  })
   it('こわれた記録があっても落ちない', () => {
-    for (const k of ['lara.farm', 'lara.scope', 'lara.isle', 'lara.hide', 'lara.sweets', 'lara.castle', 'lara.stars', 'lara.tunes', 'lara.kites', 'lara.rolls', 'lara.lattes', 'lara.album', 'lara.fish', 'lara.home.gardenSeen', 'lara.shells']) localStorage.setItem(k, '{broken')
+    for (const k of ['lara.farm', 'lara.scope', 'lara.isle', 'lara.hide', 'lara.sweets', 'lara.castle', 'lara.stars', 'lara.tunes', 'lara.kites', 'lara.rolls', 'lara.lattes', 'lara.clothes', 'lara.album', 'lara.fish', 'lara.home.gardenSeen', 'lara.shells']) localStorage.setItem(k, '{broken')
     expect(lifeNotes(D).length).toBeGreaterThan(0)
   })
 })

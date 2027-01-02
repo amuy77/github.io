@@ -56,6 +56,8 @@ export const IconKite = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><pa
 export const IconRoll = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><circle cx="6" cy="5" r="2.500" /><path d="M3 9.500l15 3.200M21 15.500L6 18.700M3 21.500h18" /></svg>)
 /** お絵かきラテ（カップと、湯気） */
 export const IconLatte = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M4 11h13v3a6 6 0 0 1-6 6h-1a6 6 0 0 1-6-6z" /><path d="M17 12.500h1.500a2.5 2.5 0 0 1 0 5H16" /><path d="M8 8c-1-1.5 1-2.5 0-4M13 8c-1-1.5 1-2.5 0-4" /></svg>)
+/** おようふくづくり（ロープにほしたシャツ） */
+export const IconClothes = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M2 5.500q10 3 20 0" /><path d="M8.500 7 3.500 10.500l2.300 4L8 13.300V21h8v-7.700l2.200 1.200 2.300-4L15.500 7c-1.500 2.200-5.500 2.200-7 0z" /></svg>)
 /** 貝がら（ゲームの中のお金。扇の形） */
 export const IconShell = ({ size = 22, ...p }: P) => (<svg {...base(size, p)}><path d="M12 20 4.4 13.5a8 8 0 1 1 15.2 0z" /><path d="M12 20V3.4M12 20 7.9 5M12 20l4.1-15" /></svg>)
 /** 模様替え（ソファ） */
