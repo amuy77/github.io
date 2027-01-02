@@ -25,6 +25,7 @@ import { ASLEEP as CASTLE_ASLEEP, CASTLE_SHELLS, HIGH, SECRETS as CASTLES, secre
 import { ASLEEP as STARS_ASLEEP, HOWS, SECRETS as STAR_SECRETS, STARS, STAR_SHELLS, THINGS as STAR_THINGS, secretById as starById, skyFor } from '../src/features/home/stars'
 import { ASLEEP as TUNES_ASLEEP, MAX as TONES_MAX, SECRETS as SONGS, TONES, TUNE_SHELLS, secretById as songById, tuneName } from '../src/features/home/tunes'
 import { ASLEEP as LATTE_ASLEEP, LATTE_SHELLS, SECRETS as LATTES, decode as latteDecode, fromGrid, secretById as latteById, whatOf } from '../src/features/home/latte'
+import { ASLEEP as CLOTHES_ASLEEP, CLOTHES_SHELLS, FIRST_CLOTHES, SECRETS as CLOTHES_SECRETS, decode as clothesDecode, encode as clothesCode, secretById as clothesById, startWith, whereOf } from '../src/features/home/clothes'
 import { ASLEEP as ROLLS_ASLEEP, FIRST_COURSE, ROLL_SHELLS, SECRETS as ROLLS, courseName, encode as courseCode, secretById as courseById, type Course } from '../src/features/home/rolls'
 import { ASLEEP as KITES_ASLEEP, KITE_SHELLS, MEETS as KITE_MEETS, MEET_SHELLS, SECRETS as KITES, STOPS as KITE_STOPS, encode as kiteCode, kiteName, secretById as kiteById, type Kite } from '../src/features/home/kites'
 import { HIDE_PALMS, HIDE_SPOTS, HIDE_X, camOf } from '../src/features/home/shop3d/hideSpots'
@@ -199,7 +200,7 @@ interface ShopPlay { row: { data: Record<string, unknown>; rev: number } | null 
  */
 const alone = (): ShopPlay => ({ row: 'missing', writes: 0 })
 
-async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean; agenda?: (date: string) => object; weather?: StubWeather; rpc?: Record<string, (args: unknown) => unknown>; freshGarden?: boolean; freshTerrace?: boolean; freshBouquets?: boolean; freshLook?: boolean; freshTaps?: boolean; freshQuiz?: boolean; freshAsk?: boolean; freshFish?: boolean; freshGacha?: boolean; freshShells?: boolean; freshFarm?: boolean; freshScope?: boolean; freshIsle?: boolean; freshHide?: boolean; freshSweets?: boolean; freshCastle?: boolean; freshStars?: boolean; freshTunes?: boolean; freshKites?: boolean; freshRolls?: boolean; freshLatte?: boolean; freshSeasons?: boolean; shopPlay?: ShopPlay; shopCal?: ShopCal } = {}) {
+async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean; agenda?: (date: string) => object; weather?: StubWeather; rpc?: Record<string, (args: unknown) => unknown>; freshGarden?: boolean; freshTerrace?: boolean; freshBouquets?: boolean; freshLook?: boolean; freshTaps?: boolean; freshQuiz?: boolean; freshAsk?: boolean; freshFish?: boolean; freshGacha?: boolean; freshShells?: boolean; freshFarm?: boolean; freshScope?: boolean; freshIsle?: boolean; freshHide?: boolean; freshSweets?: boolean; freshCastle?: boolean; freshStars?: boolean; freshTunes?: boolean; freshKites?: boolean; freshRolls?: boolean; freshLatte?: boolean; freshClothes?: boolean; freshSeasons?: boolean; shopPlay?: ShopPlay; shopCal?: ShopCal } = {}) {
   const s = session()
   // LaRa の島の記録（お店の人みんなで 1 行）。テストが渡さなければ、まだ何も無いところから
   const shopPlay: ShopPlay = opts.shopPlay ?? { row: null, writes: 0 }
@@ -276,6 +277,7 @@ async function stubSupabase(page: Page, opts: { noKey?: boolean; noRpc?: boolean
   if (!opts.freshKites) await page.addInitScript(() => localStorage.setItem('lara.home.kitesHint', '1'))
   if (!opts.freshRolls) await page.addInitScript(() => localStorage.setItem('lara.home.rollsHint', '1'))
   if (!opts.freshLatte) await page.addInitScript(() => localStorage.setItem('lara.home.latteHint', '1'))
+  if (!opts.freshClothes) await page.addInitScript(() => localStorage.setItem('lara.home.clothesHint', '1'))
   // 季節と行事は、今日（今夜）の分はもう教わったことにしておく（行事の日・特別な夜だと、LaRa が手のあいたときに 1 回教えてくれて、
   // おくりものの知らせも出る。関係のないテストが、走る日しだいでたまに落ちないように）。季節のテスト（freshSeasons）では、覚えていないところから
   if (!opts.freshSeasons) await page.addInitScript(() => {
@@ -6342,6 +6344,241 @@ test('latte: tapping the coffee machine starts it — pick a drink, draw on the 
   expect(errors).toEqual([])
 })
 
+test('clothes: tapping the laundry line starts it — pick a shape and cloth, draw on the big clothes with a finger, LaRa puts them on and jumps out over the line, the place you choose names them and she really goes there, she stays in them, the book lets you dress her again, and she is not woken at night', async ({ page }, info) => {
+  test.setTimeout(280_000)
+  type C = { on: boolean; stage: string; here: boolean; up: boolean; putting: boolean; still: boolean; made: string | null; hung: string[] }
+  type W = { __lara: { debugState(): { figure: boolean; area: string }; debugClothes(): C; clothesScreenPos(u: number, v: number): { x: number; y: number } | null; debugSetHour(h: number | null): void; debugGoto(a: string | null): void; debugArea(a: 'inside' | 'outside'): void } }
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  // スマホは「共有」で、パソコンはファイルで残す
+  await page.addInitScript((touch) => {
+    Object.defineProperty(navigator, 'maxTouchPoints', { get: () => touch })
+    const w = window as unknown as { __shared: string[] }
+    w.__shared = []
+    navigator.canShare = () => true
+    navigator.share = async (d) => { for (const f of d?.files ?? []) w.__shared.push(`${f.name} ${f.type} ${f.size > 20_000}`) }
+  }, info.project.name === 'phone' ? 5 : 0)
+  await stubSupabase(page, { freshClothes: true })
+  await page.goto('#/')
+  const today = iso(daysAgo(0))
+  const time = (h: number, at: string) => page.evaluate(([h, at]) => { const l = (window as unknown as W).__lara; l.debugSetHour(h as number); l.debugGoto(at as string) }, [h, at])
+  const area = (to: 'inside' | 'outside') => expect.poll(() => page.evaluate((to) => { const l = (window as unknown as W).__lara; if (l.debugState().area !== to) l.debugArea(to); return l.debugState().area }, to), { timeout: 30_000 }).toBe(to)
+  const ready = async () => {
+    await page.waitForFunction(() => (window as unknown as Partial<W>).__lara?.debugState().figure, null, { timeout: 20_000 })
+    await time(14, 'mailbox')
+  }
+  await ready()
+  const now = () => page.evaluate(() => (window as unknown as W).__lara.debugClothes())
+  type Kept = { clothes: { day?: string; n?: number; list?: { id: string; day: string; s: string; w?: string }[]; got?: Record<string, { n: number; first: string }>; wear?: { id: string; day: string } }; shells: number }
+  const kept = () => page.evaluate(() => ({ clothes: JSON.parse(localStorage.getItem('lara.clothes') ?? '{}'), shells: (JSON.parse(localStorage.getItem('lara.shells') ?? '{}') as { n?: number }).n ?? 0 })) as Promise<Kept>
+  const panel = page.getByTestId('clothes-panel'), card = page.getByTestId('clothes-made'), book = page.getByTestId('clothes-book')
+  const press = (id: string) => page.getByTestId(`clothes-${id}`).click()
+  const step = (s: string) => expect(panel).toHaveAttribute('data-step', s, { timeout: 30_000 })
+  const ops = (n: number) => expect(panel).toHaveAttribute('data-ops', String(n))
+  const settled = () => expect.poll(async () => (await now()).still, { timeout: 40_000 }).toBe(true)
+  const worn = (s: string | null, message: string) => expect.poll(async () => { const c = await now(); return c.putting ? 'まだ' : c.made }, { timeout: 60_000, message }).toBe(s)
+  // ふくの上（かくところのまん中が 0、はしが 1）を、ゆびでなぞる。1 点だけなら、ちょん
+  const draw = async (...pts: [number, number][]) => {
+    for (const [i, [u, v]] of pts.entries()) {
+      const p = (await page.evaluate(([a, b]) => (window as unknown as W).__lara.clothesScreenPos(a, b), [u, v]))!
+      await page.mouse.move(p.x, p.y, { steps: i ? 4 : 1 })
+      if (!i) await page.mouse.down()
+    }
+    await page.mouse.up()
+  }
+
+  // まだ作ったことがないときも、ロープには 1 まい、ほしてある。外へ出た LaRa のそばで、物干しをタップすると、始まる
+  await area('outside')
+  expect((await now()).hung).toEqual(FIRST_CLOTHES.map(clothesCode))
+  await worn(null, 'her usual clothes at first')
+  await tapHot(page, 'clothes', 'the laundry line comes into view')
+  await step('cut')
+  await expect(panel).toContainText(plain('どんなふくを、つくる〜？'))
+  // もう知っているので、さそいは出さない。ほかのボタンは、遊んでいる間は出さない
+  expect(await page.evaluate(() => localStorage.getItem('lara.home.clothesHint'))).toBe('1')
+  await expect(page.getByRole('button', { name: 'つりをする' })).toHaveCount(0)
+  await press('cut-onepiece')
+  await step('cloth')
+  await expect(page.getByTestId('clothes-color-pink')).toHaveAttribute('aria-pressed', 'true')
+  await press('color-mizuiro'); await press('print-check')
+  await expect(page.getByTestId('clothes-print-check')).toHaveAttribute('aria-pressed', 'true')
+  // LaRa が、ロープのむこうから見ている
+  await expect.poll(async () => { const c = await now(); return c.here && c.up }, { timeout: 40_000, message: 'LaRa comes to the line' }).toBe(true)
+  await page.waitForTimeout(400)
+  await page.screenshot({ path: `screenshots/${info.project.name}-clothes-cloth.png` })
+  // 形へもどっても、えらんだぬのは、そのまま
+  await press('back'); await step('cut'); await press('cut-onepiece')
+  await expect(page.getByTestId('clothes-color-mizuiro')).toHaveAttribute('aria-pressed', 'true')
+  await press('next')
+  await step('draw')
+  await settled()
+
+  // ゆびでかく。ふくの外をなぞっても、線にはならないし、けしきも動かない
+  await draw([-0.5, 0.1], [-0.3, 0.4], [0, 0.5], [0.3, 0.4], [0.5, 0.1])
+  await ops(1)
+  await press('paint-ao')
+  await expect(page.getByTestId('clothes-paint-ao')).toHaveAttribute('aria-pressed', 'true')
+  await draw([-0.3, -0.3])
+  await ops(2)
+  await draw([-2.2, -0.6], [-2.2, 0.2])
+  await ops(2)
+  await page.waitForTimeout(300)
+  expect((await now()).still).toBe(true)
+  // ワッペン: ちょんとさわると、ひとつ。かがみで、2 つにふえる
+  await press('tool-stamp'); await press('stamp-star'); await press('mode')
+  await expect(page.getByTestId('clothes-mode')).toHaveAttribute('data-mode', '1')
+  await draw([0.6, -0.6])
+  await ops(3)
+  // もどす: ひとつずつ。おまかせ: 自分でかいた絵は、そのまま。まわりに、かざり。もどすと、まとめてきえる
+  await draw([0, 0]); await ops(4); await press('undo'); await ops(3)
+  await press('surprise')
+  await expect.poll(async () => Number(await panel.getAttribute('data-ops'))).toBeGreaterThan(3)
+  await press('undo')
+  await ops(3)
+  await page.waitForTimeout(400)
+  await page.screenshot({ path: `screenshots/${info.project.name}-clothes-draw.png` })
+
+  // できあがり！ 記録は、ここですむ。LaRa がきて、ロープをとびこえて、出てくる
+  await expect.poll(async () => (await kept()).shells, { timeout: 20_000 }).toBeGreaterThan(0)   // 今日の記録の貝がらが届いてから、数える
+  const shells = (await kept()).shells
+  await press('done')
+  await step('go')
+  await expect(panel).toContainText(plain('どこに、きていく〜？'))
+  const made = await kept(), first = made.clothes.list![0]
+  expect(made.clothes).toMatchObject({ day: today, n: 1, wear: { id: first.id, day: today } })
+  expect(first.w).toBeUndefined()
+  expect(clothesDecode(first.s)).toMatchObject({ cut: 1, color: 4, print: 3, ops: [{ k: 'line', c: 1, m: 0 }, { k: 'line', c: 4, m: 0 }, { k: 'stamp', s: 1, m: 1 }] })
+  // なぞった場所に、ちゃんと線がある（さいごは、右）
+  const lineEnd = (clothesDecode(first.s)!.ops[0] as { p: readonly number[] }).p.slice(-2).map(fromGrid)
+  expect(lineEnd[0]).toBeCloseTo(0.5, 1); expect(lineEnd[1]).toBeCloseTo(0.1, 1)
+  expect(made.shells).toBe(shells + CLOTHES_SHELLS)
+  await worn(first.s, 'LaRa puts the clothes on')
+  await page.waitForTimeout(500)
+  await page.screenshot({ path: `screenshots/${info.project.name}-clothes-go.png` })
+  // 答えると、ふくの名前になる
+  await press('where-umi')
+  await step('done')
+  await expect(page.getByTestId('clothes-name')).toHaveText(loose(/うみのワンピース/))
+  await expect(card).toHaveAttribute('data-where', 'a')
+  await expect(card).toContainText(whereOf('a')!.line)
+  await expect(page.getByTestId('clothes-shells')).toHaveText(`貝がら +${CLOTHES_SHELLS}`)
+  expect((await kept()).clothes.list![0]).toEqual({ ...first, w: 'a' })
+  // 絵をのこす
+  const file = `lara-clothes-${today.replaceAll('-', '')}.png`, download = info.project.name === 'desktop' ? page.waitForEvent('download') : null
+  await press('save')
+  if (download) expect((await download).suggestedFilename()).toBe(file)
+  else await expect.poll(() => page.evaluate(() => (window as unknown as { __shared: string[] }).__shared), { timeout: 20_000 }).toEqual([`${file} image/png true`])
+  await expect(page.getByTestId('clothes-save')).toHaveText('のこしたよ')
+
+  // もう 1 まい: しろいシャツを、しましまに。なにもかかないで、できあがり → ひみつのふく
+  await press('again')
+  await step('cut')
+  await press('cut-shirt'); await press('color-shiro'); await press('print-shima'); await press('next')
+  await step('draw')
+  await press('done')
+  await step('go')
+  const sailor = clothesCode(clothesById('funanori')!.sample)
+  await worn(sailor, 'LaRa changes into the new ones')
+  await press('where-omise')
+  await step('done')
+  await expect(card).toHaveAttribute('data-secret', 'funanori')
+  await expect(card).toContainText(`見つけた！${clothesById('funanori')!.name}`)
+  await expect(card).toContainText(clothesById('funanori')!.line)
+  await expect(page.getByTestId('clothes-name')).toHaveText(loose(/お店のシャツ/))
+  await expect(page.getByTestId('clothes-shells')).toHaveText(`貝がら +${CLOTHES_SHELLS + NEW_BONUS}`)
+  expect((await kept()).clothes).toMatchObject({ n: 2, got: { funanori: { n: 1, first: today } } })
+  await page.waitForTimeout(400)
+  await page.screenshot({ path: `screenshots/${info.project.name}-clothes-done.png` })
+
+  // 図かん: 作ったふくは、あたらしい順。まだのひみつは、名前を出さない（手がかりだけ）
+  await press('book-open')
+  await expect(book).toContainText(plain(`${CLOTHES_SECRETS.length} しゅるいのうち、1 しゅるい見つけたよ`))
+  await expect(book.locator('button[data-secret]')).toHaveCount(CLOTHES_SECRETS.length)
+  await expect(book.locator('button[data-secret][data-got]')).toHaveCount(1)
+  await expect(book.locator('button[data-secret="niji"]')).toContainText('？？？')
+  await expect(book.locator('button[data-secret="niji"]')).toContainText(plain(clothesById('niji')!.hint))
+  const list = page.getByTestId('clothes-made-list').getByRole('listitem')
+  await expect(list).toHaveCount(2)
+  await expect(list.nth(0)).toContainText('いま、きているよ')
+  await expect(list.nth(1)).not.toContainText('いま、きているよ')
+  await page.waitForTimeout(400)
+  await page.screenshot({ path: `screenshots/${info.project.name}-clothes-book.png` })
+  // 前のふくを、もう一度きてもらう。いつものふくにも、もどせる
+  await list.nth(1).getByRole('button').click()
+  const big = page.getByRole('dialog', { name: 'うみのワンピース' })
+  await expect(big.getByTestId('clothes-big')).toContainText(plain(whereOf('a')!.line))
+  await big.getByTestId('clothes-wear').click()
+  await expect(big.getByTestId('clothes-big')).toContainText('いま、きているよ')
+  await worn(first.s, 'dressed from the book')
+  await big.getByTestId('clothes-usual').click()
+  await worn(null, 'back to her usual clothes')
+  await big.getByTestId('clothes-wear').click()
+  await worn(first.s, 'and in the made ones again')
+  await big.getByRole('button', { name: '閉じる' }).click()
+  await expect(page.getByTestId('clothes-big')).toHaveCount(0, { timeout: 20_000 })
+  await expect(list.nth(1)).toContainText('いま、きているよ')
+  await page.getByRole('dialog', { name: 'ふくの図かん' }).getByRole('button', { name: '閉じる' }).click()
+  await expect(book).toHaveCount(0, { timeout: 20_000 })
+
+  // おわると、答えたところ（お店）へ、本当に歩いていく。ふくは、そのまま
+  await panel.getByRole('button', { name: 'おわる' }).click()
+  await expect(panel).toHaveCount(0)
+  expect((await now()).on).toBe(false)
+  await expect(page.getByRole('button', { name: 'つりをする' })).toBeVisible()
+  await expect.poll(() => page.evaluate(() => (window as unknown as W).__lara.debugState().area), { timeout: 60_000, message: 'LaRa goes into the shop in her new clothes' }).toBe('inside')
+  await worn(first.s, 'still wearing them')
+  // きていないほうは、ロープに
+  await expect.poll(async () => (await now()).hung).toEqual([sailor])
+
+  // かきかけは、おわっても、つぎに始めたときに、つづきから。夜、寝ている LaRa は、起こさない
+  await page.getByRole('button', { name: 'おようふくづくり', exact: true }).press('Enter')
+  await step('cut')
+  await press('cut-apron'); await press('next')
+  await step('draw')
+  await settled()
+  await press('tool-line')
+  await draw([-0.3, 0], [0.3, 0])
+  await ops(1)
+  await panel.getByRole('button', { name: 'おわる' }).click()
+  await expect(panel).toHaveCount(0)
+  await area('inside')
+  await time(2, 'sleep')
+  await page.getByRole('button', { name: 'おようふくづくり', exact: true }).press('Enter')
+  await step('draw')
+  await ops(1)
+  const late = await page.evaluate(() => new Date().getHours() >= 12)
+  await press('done')
+  await step('go')
+  await expect(panel).toContainText(plain('いまは、ねているよ。おきたら、きるね'))
+  // 記録は、もうすんでいる。答えないで、ほかの画面へ行っても のこる
+  await page.evaluate(() => { location.hash = '#/settings' })
+  await expect(page.getByRole('heading', { name: '設定', exact: true })).toBeVisible({ timeout: 20_000 })
+  const last = (await kept()).clothes, apron = last.list![2]
+  expect(last.list!.map((x) => [clothesDecode(x.s)!.cut, x.w ?? null])).toEqual([[1, 'a'], [0, 'c'], [2, null]])
+  // 夜おそくに作ったふくは、つぎの日に
+  expect(last.wear).toMatchObject({ id: apron.id, day: late ? iso(daysAgo(-1)) : today })
+
+  // 開きなおしても、ロープには、作ったふく。寝ているときに答えると、ねごと
+  await page.reload()
+  await page.goto('#/')
+  await ready()
+  await expect.poll(async () => { const c = await now(); return [...c.hung, c.made].filter((s) => s && last.list!.some((x) => x.s === s)).length }, { timeout: 20_000 }).toBeGreaterThanOrEqual(2)
+  await time(2, 'sleep')
+  await page.getByRole('button', { name: 'おようふくづくり', exact: true }).press('Enter')
+  await step('cut')
+  await press('cut-overall'); await press('next')
+  await step('draw')
+  await press('surprise')
+  await press('done')
+  await press('where-hirune')
+  await expect(card).toContainText(CLOTHES_ASLEEP.line)
+  await expect(page.getByTestId('clothes-name')).toHaveText(loose(/おひるねのつなぎ/))
+  expect(clothesDecode((await kept()).clothes.list!.at(-1)!.s)).toMatchObject({ cut: 3, color: startWith(3).color, print: startWith(3).print })
+  await page.waitForTimeout(1500)
+  expect(await now()).toMatchObject({ here: false, putting: false })
+  expect(errors).toEqual([])
+})
+
 /** 遊びのパネルの中身が、右や左へはみ出していないか（幅 360 のスマホで、大きいボタンが少しだけ出ていた） */
 test('plays: nothing sticks out of a play\'s panel at the usual phone widths', async ({ page }, info) => {
   test.skip(info.project.name !== 'phone', 'スマホの幅だけ')
@@ -6364,11 +6601,18 @@ test('plays: nothing sticks out of a play\'s panel at the usual phone widths', a
       await expect.poll(out, { timeout: 3_000 }).toEqual([]).catch(async () => bad.push(`${name} ${width}: ${(await out()).join('、')}`))
     }
   }
-  for (const name of ['おかしづくり', 'すなのお城づくり', '貝がらの音あそび', 'たこあげ', 'ころころコース', '星つなぎ', 'お絵かきラテ']) {
+  for (const name of ['おかしづくり', 'すなのお城づくり', '貝がらの音あそび', 'たこあげ', 'ころころコース', '星つなぎ', 'お絵かきラテ', 'おようふくづくり']) {
     await page.getByRole('button', { name, exact: true }).dispatchEvent('click')
     await expect(page.locator('[data-testid$="-panel"]')).toBeVisible({ timeout: 15_000 })
     await look(name)
     if (name === 'お絵かきラテ') { await page.getByTestId('latte-drink-milk').click(); await expect(page.getByTestId('latte-done')).toBeVisible({ timeout: 15_000 }); await look('ラテをかく') }
+    if (name === 'おようふくづくり') {
+      await page.getByTestId('clothes-cut-overall').click(); await expect(page.getByTestId('clothes-next')).toBeVisible(); await look('ぬのをえらぶ')
+      await page.getByTestId('clothes-next').click(); await expect(page.getByTestId('clothes-done')).toBeVisible(); await look('ふくにかく')
+      await page.getByTestId('clothes-tool-stamp').click(); await look('ワッペン')
+      await page.getByTestId('clothes-done').click(); await expect(page.getByTestId('clothes-where-umi')).toBeVisible(); await look('どこに、きていく')
+      await page.getByTestId('clothes-where-party').click(); await expect(page.getByTestId('clothes-again')).toBeVisible(); await look('できあがり')
+    }
     await page.getByRole('button', { name: 'おわる', exact: true }).click()
     await expect(page.locator('[data-testid$="-panel"]')).toHaveCount(0)
   }
@@ -6536,6 +6780,7 @@ test('kites: tapping the stand on the beach starts it — pick shape, colour, pr
 })
 
 test('home: the bottom has only things to do — no 話す or そと button, because you tap LaRa and the ground', async ({ page }, info) => {
+  test.setTimeout(120_000)
   await stubSupabase(page)
   await page.goto('#/')
   const fish = page.getByRole('button', { name: 'つりをする' }), rec = page.getByRole('button', { name: '今日を記録' })
@@ -6548,20 +6793,18 @@ test('home: the bottom has only things to do — no 話す or そと button, bec
   const a = (await fish.boundingBox())!, r = (await rec.boundingBox())!
   expect(r.x).toBeGreaterThan(a.x + a.width)   // 別々のボタンで、つりが左・記録が右
   expect(Math.abs(r.y - a.y), 'one row').toBeLessThan(2)
-  // 「話す」「そと」は、見せない（キーボードと読み上げのためにだけ残す）。キーボードで選ぶと見える
-  for (const name of ['LaRa と話す', 'そと（お店の外へ）', 'ガチャ', 'はたけ', '見はらし台', '小島のたからさがし', 'かくれんぼ', 'おかしづくり', 'すなのお城づくり', '星つなぎ', '貝がらの音あそび', 'たこあげ', 'ころころコース', 'お絵かきラテ']) {
-    const b = page.getByRole('button', { name, exact: true })
-    expect((await b.boundingBox())!.width, `${name} is not shown`).toBeLessThanOrEqual(1)
-  }
+  // 「話す」「そと」は、見せない（キーボードと読み上げのためにだけ残す）。キーボードで選ぶと見える。
+  // 遊びがふえると長くなるので、画面には 1 回ずつだけ聞く（3D を描いている間は、1 回聞くのにも時間がかかる）
+  const PLAYS = ['ガチャ', 'はたけ', '見はらし台', '小島のたからさがし', 'かくれんぼ', 'おかしづくり', 'すなのお城づくり', '星つなぎ', '貝がらの音あそび', 'たこあげ', 'ころころコース', 'お絵かきラテ', 'おようふくづくり']
+  const widths = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('button')].map((b) => [b.getAttribute('aria-label') ?? b.textContent?.trim(), b.getBoundingClientRect().width])))
+  for (const name of ['LaRa と話す', 'そと（お店の外へ）', ...PLAYS]) expect(widths[name], `${name} is not shown`).toBeLessThanOrEqual(1)
   await expect(page.getByRole('button', { name: 'お店にもどる' })).toHaveCount(0)
   await page.screenshot({ path: `screenshots/${info.project.name}-home-bottom.png` })
   await fish.focus()
-  // ひとつ前へもどるたびに、お絵かきラテ → ころころコース → たこあげ → 貝がらの音あそび → 星つなぎ → すなのお城づくり → おかしづくり → かくれんぼ → 小島のたからさがし → 見はらし台 → はたけ → ガチャ → お店の外へ の順で見える（どれも、ふだんは絵をタップする）
-  for (const name of ['お絵かきラテ', 'ころころコース', 'たこあげ', '貝がらの音あそび', '星つなぎ', 'すなのお城づくり', 'おかしづくり', 'かくれんぼ', '小島のたからさがし', '見はらし台', 'はたけ', 'ガチャ', 'そと（お店の外へ）']) {
-    const b = page.getByRole('button', { name, exact: true })
+  // ひとつ前へもどるたびに、あたらしい遊びから順に → お店の外へ、と見える（どれも、ふだんは絵をタップする）
+  for (const name of [...PLAYS].reverse().concat('そと（お店の外へ）')) {
     await page.keyboard.press('Shift+Tab')
-    await expect(b).toBeFocused()
-    expect((await b.boundingBox())!.height, name).toBeGreaterThanOrEqual(44)
+    await expect.poll(() => page.evaluate(() => { const b = document.activeElement!; return [b.getAttribute('aria-label') ?? b.textContent?.trim(), b.getBoundingClientRect().height >= 44] })).toEqual([name, true])
   }
 })
 
@@ -6855,7 +7098,8 @@ test('stage3: pick today\'s treasure on the home, and the album shows treasures,
     window.dispatchEvent(new Event('lara-farm'))
   })
   const books = sheet.getByTestId('island-books')
-  await expect(books.getByRole('button')).toHaveCount(12)
+  await expect(books.getByRole('button')).toHaveCount(13)
+  await expect(books.getByRole('button', { name: /ひみつのふく/ })).toContainText('テラスの前のロープで、作れるよ')
   await expect(books.getByRole('button', { name: /ひみつのラテ/ })).toContainText('お店のコーヒーのきかいで、かけるよ')
   await expect(books.getByRole('button', { name: /たこと、空のもの/ })).toContainText('東の浜べの、たこの台からあげられるよ')
   await expect(books.getByRole('button', { name: /ころころコース/ })).toContainText('浜べの、たて長の板からころがせるよ')

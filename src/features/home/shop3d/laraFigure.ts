@@ -1,4 +1,6 @@
 import * as THREE from 'three'
+import type { Clothes } from '../clothes'
+import { MadeWear } from './madeWear'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { LaraOutfit } from './outfit'
 
@@ -69,6 +71,8 @@ export interface LaraFigure {
   setExpression(e: LaraExpression): void
   /** 着替え（作り直さずに表示と色を切り替えるだけ） */
   setOutfit(o: LaraOutfit): void
+  /** おようふくづくりで作ったふくを着る（null: いつもの服にもどす）。setOutfit の服は、その間おやすみ */
+  setMade(c: Clothes | null): void
   /** 来店ガチャの、身につけるもの（features/home/gacha.ts の WEARS の id。自分のでないものは付けない）。着替えても付けたまま */
   setWear(ids: readonly string[]): void
   /** 右手に持つ小物 */
@@ -1183,6 +1187,13 @@ export function buildLaraFigure(kind: FigureKind = 'lara'): LaraFigure {
   const glaSleeves = puffSleeves(COL.glaDress, COL.glaRim)
 
   // ---------- 服 ----------
+  // おようふくづくりで作ったふく（はじめて着るときに作る）
+  let made: MadeWear | null = null
+  const madeWear = () => (made ??= new MadeWear({
+    wide: luru ? 1.08 : 1, arms, dress: dressGroup, solid, hull, geo: G, toon: toonMat, inflated,
+    morph: (m) => { m.morphTargetInfluences![0] = skirtLying ? 1 : 0; morphing.push(m) }, lieR: (y) => radiusAt(lieProfile, y),
+  }))
+
   // 服ごとの見た目: 頭の被り物（head）、服にだけ付く小物（extras）、体・腕・足の色（cloth）、袖から手を出すか（hands）
   // 被り物の頂点（吹き出しの位置）は tipY（フードの座標）
   const looks: Record<LaraOutfit, { head: THREE.Group; extras: THREE.Object3D[]; cloth: { body: number; arms: number; legs: number }; hands: boolean; tipY: number }> = {
@@ -1256,16 +1267,19 @@ export function buildLaraFigure(kind: FigureKind = 'lara'): LaraFigure {
   const tmpBase = new THREE.Vector3(), tmpC = new THREE.Vector3()
   let outfit: LaraOutfit = 'moon'
   let dressOn = false, skirtLying = false
+  /** いま見えている服（作ったふくの日は、いつもの三日月のフード） */
+  const shownOutfit = (): LaraOutfit => (luru || made?.on ? 'moon' : outfit)
   const applyOutfit = () => {
+    const now = shownOutfit()
     luruCap.visible = luru; luruCollar.visible = luru
     for (const [id, look] of Object.entries(looks) as [LaraOutfit, (typeof looks)[LaraOutfit]][]) {
-      const on = !luru && id === outfit
+      const on = !luru && id === now
       look.head.visible = on
       for (const e of look.extras) e.visible = on
     }
-    const look = luru ? looks.moon : looks[outfit]
+    const look = looks[now]
     for (const h of hands) h.visible = !luru && look.hands
-    for (const part of ['body', 'arms', 'legs'] as const) for (const m of clothMats[part]) m.color.setHex(look.cloth[part])
+    for (const part of ['body', 'arms', 'legs'] as const) for (const m of clothMats[part]) m.color.setHex((part === 'legs' ? made?.legs : null) ?? look.cloth[part])
     dressOn = dresses.some((d) => d.visible)
   }
   applyOutfit()
@@ -1274,6 +1288,7 @@ export function buildLaraFigure(kind: FigureKind = 'lara'): LaraFigure {
     group,
     setExpression(e) { Object.assign(ex, e); applyExpression() },
     setOutfit(o) { if (!luru && o !== outfit && o in looks) { outfit = o; applyOutfit() } },
+    setMade(c) { if (!c && !made?.on) return; madeWear().set(c); applyOutfit() },
     setWear(ids) { for (const [id, w] of Object.entries(wears)) w.visible = ids.includes(id) },
     setProp(p) { if (p === prop) return; prop = p; for (const [k, g] of Object.entries(props)) g.visible = k === p },
     setBite(cream) { (biteCream?.material as THREE.MeshToonMaterial | undefined)?.color.set(cream) },
@@ -1284,7 +1299,7 @@ export function buildLaraFigure(kind: FigureKind = 'lara'): LaraFigure {
       // 被り物のいちばん上（三日月の角の先 / 猫耳の先）の高さ。寝ころぶ・しゃがむ・つんのめるときも頭についていくよう、頭の真上に取る
       headG.getWorldPosition(out)
       // LuRu はキャップのてっぺん（顔の座標なので顔の大きさ 0.85 をかける）
-      const tip = luru ? CAP_TOP * 0.85 + (wears['wear-kazaguruma'].visible ? 0.34 : 0.02) : 0.04 + looks[outfit].tipY * HOOD_SCALE
+      const tip = luru ? CAP_TOP * 0.85 + (wears['wear-kazaguruma'].visible ? 0.34 : 0.02) : 0.04 + looks[shownOutfit()].tipY * HOOD_SCALE
       out.y += tip * headScale * root.scale.y * group.scale.y
       return out
     },
@@ -1738,6 +1753,6 @@ export function buildLaraFigure(kind: FigureKind = 'lara'): LaraFigure {
       // かざぐるま: 歩くと、風を受けて速く回る
       if (luru && !reduced && wears['wear-kazaguruma'].visible) pinwheel.rotation.z -= dt * (m.walking ? 9 : 2.6 + Math.sin(t * 0.8) * 1.4)
     },
-    dispose() { geos.forEach((g) => g.dispose()); mats.forEach((m) => m.dispose()) },
+    dispose() { made?.dispose(); geos.forEach((g) => g.dispose()); mats.forEach((m) => m.dispose()) },
   }
 }

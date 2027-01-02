@@ -71,6 +71,7 @@ const code = { engine: js('engine'), songs: js('songs') }
     for (const n of [0, 12]) await one(`音あそび 貝 ${n}`, (s) => s.play({ kind: 'kai', n }))
     for (const h of ['tick', 'koro', 'kai', 'bell', 'boing', 'plop', 'in', 'out', 'goal']) await one(`ころころ ${h}`, (s) => s.play({ kind: 'roll', h, n: 0 }))
     for (const h of ['pour', 'line', 'pull', 'stamp', 'sip']) await one(`お絵かきラテ ${h}`, (s) => s.play({ kind: 'latte', h }))
+    for (const h of ['cloth', 'line', 'stamp', 'wear', 'leap']) await one(`おようふくづくり ${h}`, (s) => s.play({ kind: 'clothes', h }))
     await one('音あそび fin', (s) => s.play({ kind: 'fin' }))
     for (const w of ['drum', 'bell', 'wave', 'clap']) {
       const t = { sec: 0.31, chords: [0, 2], with: w }

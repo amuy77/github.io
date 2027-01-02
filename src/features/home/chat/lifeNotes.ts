@@ -13,6 +13,7 @@ import { readTunes, secretById as songSecret, tuneName } from '@/features/home/t
 import { kiteName, meetById, readKites, secretById as kiteSecret } from '@/features/home/kites'
 import { courseName, readRolls, secretById as courseSecret } from '@/features/home/rolls'
 import { latteName, readLattes, secretById as latteSecret } from '@/features/home/latte'
+import { clothesName, readClothes, secretById as clothesSecret, wornOn } from '@/features/home/clothes'
 import { SHIP_PARTS, partsOn, readIsle, relicById, totalFound } from '@/features/home/isle'
 import { readScope, thingById } from '@/features/home/scope'
 import { readShells } from '@/features/home/shells'
@@ -92,6 +93,12 @@ export function lifeNotes(day = today()): string[] {
   if (drawn) out.push(`お絵かきラテで、いちばんあたらしい絵（ごっこ遊び。いまもカウンターの小さなカップにのっている）: 「${latteName(drawn)}」${when(drawn.day) ? `（${when(drawn.day)}）` : ''}`)
   const poured = Object.entries(lattes.got).flatMap(([id, g]) => (when(g.first) && latteSecret(id) ? [`${when(g.first)}「${latteSecret(id)!.name}」`] : []))
   if (poured.length) out.push(`はじめて見つけた、ひみつのラテ: ${poured.slice(0, 3).join('、')}`)
+  // おようふくづくり: いま着ている、作ってもらった服・いちばんあたらしい服と、はじめて見つけたもの
+  const closet = readClothes('lara.clothes'), sewn = closet.list[closet.list.length - 1], on = wornOn(closet, day, pref === 'auto')
+  if (on) out.push(`いま LaRa が着ているのは、おようふくづくりで作ってもらった「${clothesName(on.row)}」（上の「服」の日でも、体にはこれを着ている${on.own ? '。今日は、自分でえらんだ' : ''}）`)
+  if (sewn && sewn.id !== on?.row.id) out.push(`おようふくづくりで、いちばんあたらしい服（テラスの前のロープに、ほしてある）: 「${clothesName(sewn)}」${when(sewn.day) ? `（${when(sewn.day)}）` : ''}`)
+  const wornFirst = Object.entries(closet.got).flatMap(([id, g]) => (when(g.first) && clothesSecret(id) ? [`${when(g.first)}「${clothesSecret(id)!.name}」`] : []))
+  if (wornFirst.length) out.push(`はじめて見つけた、ひみつの服: ${wornFirst.slice(0, 3).join('、')}`)
   const shells = readShells('lara.shells').n
   if (shells) out.push(`集めた貝がら: ${shells} 個`)
   return out

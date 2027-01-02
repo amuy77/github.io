@@ -23,7 +23,7 @@ function server(row: { data: unknown; rev: number } | null = null) {
   }
   return { s, store }
 }
-const phone = (name: string): PlayKeys => Object.fromEntries(['finds', 'fish', 'shells', 'room', 'guests', 'events', 'gacha', 'menu', 'buddy', 'yard', 'farm', 'scope', 'isle', 'hide', 'sweets', 'castle', 'stars', 'tunes', 'kites', 'rolls', 'lattes', 'ball', 'mark'].map((p) => [p, `${name}.${p}`])) as PlayKeys
+const phone = (name: string): PlayKeys => Object.fromEntries(['finds', 'fish', 'shells', 'room', 'guests', 'events', 'gacha', 'menu', 'buddy', 'yard', 'farm', 'scope', 'isle', 'hide', 'sweets', 'castle', 'stars', 'tunes', 'kites', 'rolls', 'lattes', 'clothes', 'ball', 'mark'].map((p) => [p, `${name}.${p}`])) as PlayKeys
 const give = (k: PlayKeys, n: number) => writeShells(k.shells, earn(readShells(k.shells), n))
 const shells = (k: PlayKeys) => readShells(k.shells).n
 const D = '2026-12-24'
@@ -308,6 +308,18 @@ describe('合わせ方の決まり', () => {
       .toEqual({ day: D, n: 3, list: [row('01', 'a', 'j'), row('02', 'e'), row('03', 'b')], got: { suppin: g(2, '2026-12-01'), niji: g(1) } })
     // 今日の数は、日がかわったら数えなおす。読めない絵は、入れない
     expect(m(s(3, [], {}, '2026-01-01'), null, s(1, [row('01', 'a'), { id: 'x' }, row('02', '9')])).lattes).toEqual({ day: D, n: 1, list: [row('01', 'a')], got: {} })
+  })
+
+  it('おようふくづくり: 2 台で作ったふくは、どちらも残る。きているふくは、あとからえらんだほう（いつものふくにもどしたのも）', () => {
+    const row = (id: string, s: string, w?: string) => ({ id: `0000000${id}aa`, day: D, s, ...(w ? { w } : {}) }), g = (n: number, first = D) => ({ n, first })
+    const wear = (id: string, at: number) => ({ id: id && `0000000${id}aa`, day: D, at })
+    const s = (n: number, list: object[], got: object, w: object | null, day = D) => ({ clothes: { day, n, list, got, wear: w } })
+    const base = s(1, [row('01', 'aaa')], { arai: g(1) }, wear('01', 5))
+    expect(m(s(2, [row('01', 'aaa', 'a'), row('02', 'bab')], { arai: g(2) }, wear('02', 9)), base, s(2, [row('01', 'aaa'), row('03', 'aab')], { arai: g(1, '2026-12-01'), funanori: g(1) }, wear('03', 8))).clothes)
+      .toEqual({ day: D, n: 3, list: [row('01', 'aaa', 'a'), row('02', 'bab'), row('03', 'aab')], got: { arai: g(2, '2026-12-01'), funanori: g(1) }, wear: wear('02', 9) })
+    expect(m(s(1, [row('01', 'aaa')], {}, wear('01', 5)), base, s(1, [row('01', 'aaa')], {}, wear('', 6))).clothes).toMatchObject({ wear: wear('', 6) })
+    // 今日の数は、日がかわったら数えなおす。読めないふくは、入れない
+    expect(m(s(3, [], {}, null, '2026-01-01'), null, s(1, [row('01', 'aaa'), { id: 'x' }, row('02', '9')], {}, { day: 'x' })).clothes).toEqual({ day: D, n: 1, list: [row('01', 'aaa')], got: {}, wear: null })
   })
 
   it('原っぱ: 1 マスずつ見る。2 台で別々のところに置いた物は、両方残る。しまった物は、もどってこない', () => {

@@ -11,6 +11,7 @@ import { OUTFITS } from '@/features/home/shop3d/outfit'
 import * as castle from '@/features/home/castle'
 import * as kites from '@/features/home/kites'
 import * as latte from '@/features/home/latte'
+import * as clothes from '@/features/home/clothes'
 import * as rolls from '@/features/home/rolls'
 import * as stars from '@/features/home/stars'
 import * as sweets from '@/features/home/sweets'
@@ -44,6 +45,7 @@ const full: PlayData = {
   kites: { day: D, n: 9, list: rows(kites.KEEP, { k: 'abcd' }), got: got(kites.SECRETS), met: got(kites.MEETS) },
   rolls: { day: D, n: 9, list: rows(rolls.KEEP, { c: 'abcdef' }), got: got(rolls.SECRETS) },
   lattes: { day: D, n: 9, list: rows(latte.KEEP, { s: 'a'.repeat(Math.floor(latte.ROOM / latte.KEEP)), w: 'l' }), got: got(latte.SECRETS) },
+  clothes: { day: D, n: 9, list: rows(clothes.KEEP, { s: 'a'.repeat(Math.floor(clothes.ROOM / clothes.KEEP)), w: 'f' }), got: got(clothes.SECRETS), wear: { id: '000000001aa', day: D, at: T } },
 }
 
 /** 「食べたもの」の記録。30 品を、days 日ずつ */
@@ -65,7 +67,7 @@ describe('遊んだ記録の大きさ', () => {
     expect(jsonbBytes(fitPlay({ ...full, menu: eaten(70) }))).toBeLessThan(LIMIT)
     // 図かん・貝がら・食べたものは、そのまま
     for (const p of ['finds', 'fish', 'shells', 'room', 'events', 'yard', 'farm', 'menu'] as const) expect(fit[p]).toEqual(all[p])
-    for (const p of ['sweets', 'castle', 'stars', 'tunes', 'kites', 'rolls', 'lattes'] as const) {
+    for (const p of ['sweets', 'castle', 'stars', 'tunes', 'kites', 'rolls', 'lattes', 'clothes'] as const) {
       const a = all[p] as { list: { id: string }[]; got: object }, b = fit[p] as { list: { id: string }[]; got: object }
       expect(b.got).toEqual(a.got)
       expect(b.list.length).toBeGreaterThanOrEqual(6)
